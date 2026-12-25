@@ -3,11 +3,29 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
-import { desk, git, print, put, together } from "./testkit.ts";
+import { alone } from "./state.ts";
+import { desk, git, print, put, tmp, together } from "./testkit.ts";
+import { DEADLINE } from "./tree.ts";
 
 const posix = process.platform !== "win32";
 const show = { mode: "show" };
 const lines = (dir: string): Record<string, any>[] => readFileSync(join(dir, "ledger.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+
+test("in a hook the lock is not waited for longer than the hook has, and a second at the least", () => {
+  const dir = tmp();
+  put(dir, { lock: "another" });
+  try {
+    for (const [left, least, most] of [[2000, 1900, 4000], [-1000, 900, 3000]] as const) {
+      DEADLINE.at = Date.now() + left;
+      const from = Date.now();
+      assert.throws(() => alone(dir, () => 0), /another hfy-limit command is at work/);
+      const took = Date.now() - from;
+      assert.ok(took >= least && took < most, `${left}: ${took}`);
+    }
+  } finally {
+    DEADLINE.at = Infinity;
+  }
+});
 
 test("R-M11: a file not changed since the start adds 0, whether it was clean, dirty or untracked", () => {
   const d = desk({ "clean.ts": "a();\n", "dirty.ts": "b();\n", "gone.ts": "c();\n" }, show);
@@ -39,7 +57,7 @@ test("R-M12 and R-S2: no command changes a file in the tree or in .git, or adds 
 test("R-S1: with the feature off every command says so and creates nothing", () => {
   const d = desk();
   d.env.HFY_LIMIT = "";
-  for (const args of [["start", "--task", "t"], ["status"], ["close"]]) assert.deepEqual([d.run(...args).stdout, readdirSync(d.home)], ['{"v":1,"enabled":false}\n', []]);
+  for (const args of [["start", "--task", "t"], ["status"], ["close"]]) assert.deepEqual([d.run(...args).stdout, readdirSync(d.home)], ['{"v":1,"enabled":false}\n', ["config"]]);
   d.settings({ enabled: true });
   assert.equal(d.run("start", "--task", "t").status, 0);
   d.env.HFY_LIMIT = "0"; // the environment wins

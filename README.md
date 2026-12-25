@@ -26,6 +26,10 @@ It prints one line of JSON. Findings with `"blocking": true` (code that says it 
 
 The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was checked is in `docs/writing-limit/BUILD_1_2.md`, `docs/writing-limit/COUNTER_FIXES.md`, `docs/writing-limit/REVIEW_FIXES_1_2.md`, `docs/writing-limit/BUILD_3_4.md` (the budget of a task), `docs/writing-limit/JOINED_1_4.md`, `docs/writing-limit/FIXES_REVIEW_2.md`, `docs/writing-limit/FIXES_REVIEW_3.md`, `docs/writing-limit/FIXES_REVIEW_1_4_C.md` and `docs/writing-limit/FIXES_REVIEW_1_4_D.md`.
 
+## The writing limit in Claude Code
+
+`hfy-limit on` switches it on for a folder, `hfy-limit off` off again: Claude states how large a larger job will be, is told a budget, and is refused what goes above its own estimate, but never below about 150 lines. After an update of this repository `on` is typed again. It is off by default, and it has not been shown yet that it saves anything. The guide is `docs/writing-limit/USE.md`; how it was built and tried is in `docs/writing-limit/BUILD_5.md` and `docs/writing-limit/FIXES_REVIEW_5.md`.
+
 ## The retrieval core
 
 Deterministic code only. No model calls, no paid dependencies. Node 22.18+ (`node:sqlite` with FTS5). Run the TypeScript files directly, no build step.

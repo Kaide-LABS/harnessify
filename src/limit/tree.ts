@@ -46,7 +46,16 @@ export function enclosing(dir: string): string | null {
   }
 }
 
-export { GIT_TIME };
+/** The main folder of the repository, if this is the top folder of a separate worktree of it. */
+export function mainOf(root: string): string | null {
+  const file = join(root, ".git");
+  if (lstatSync(file, { throwIfNoEntry: false })?.isFile() !== true) return null;
+  const at = /^gitdir: (.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$/.exec(readFileSync(file, "utf8"))?.[1];
+  return at !== undefined && existsSync(resolve(root, at)) ? realpathSync.native(resolve(root, at)) : null;
+}
+
+/** Set by a hook: everything it does ends by then, all calls of git together. `ms` is what it was given. */
+export const DEADLINE = { at: Infinity, ms: 0 };
 /** An error with its reason as the cause: the exit code of git, `stopped`, or `full` when git gave more than there was room for; `baseline-…` when the files at the start can no longer be read. */
 export const failed = (why: number | "stopped" | "full" | "baseline-lost" | "baseline-damaged", message: string): Error => new Error(message, { cause: why });
 export const causeOf = (e: unknown): unknown => (e as Error).cause;
@@ -59,13 +68,16 @@ function git(dir: string, args: readonly string[], input = "", settings: Setting
   all.forEach(([k, v], i) => Object.assign(env, { [`GIT_CONFIG_KEY_${i}`]: k, [`GIT_CONFIG_VALUE_${i}`]: v }));
   // No protocol is allowed, so a partial clone cannot fetch: a missing object is an error, not a connection.
   Object.assign(env, { GIT_CONFIG_COUNT: String(all.length), GIT_ALLOW_PROTOCOL: "none", GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" });
+  const left = DEADLINE.at - Date.now();
+  const late = (): Error => failed("stopped", `git ${args[0]} did not finish within ${left < GIT_TIME.ms ? `the ${DEADLINE.ms / 1000} seconds that all calls of git have together` : `${GIT_TIME.ms / 1000} seconds`} and was stopped (is there a pipe where git expects a file?)`);
+  if (left <= 0) throw late();
   try {
-    return execFileSync(program(dir), ["--no-pager", "--no-replace-objects", ...args], { cwd: dir, env, input, maxBuffer, timeout: GIT_TIME.ms, stdio: ["pipe", "pipe", "pipe"] });
+    return execFileSync(program(dir), ["--no-pager", "--no-replace-objects", ...args], { cwd: dir, env, input, maxBuffer, timeout: Math.min(GIT_TIME.ms, left), stdio: ["pipe", "pipe", "pipe"] });
   } catch (e) {
     const { code, status, stderr } = e as { code?: string; status?: number | null; stderr?: Buffer };
     if (stderr === undefined) throw e; // git was not found
     if (code === "ENOBUFS") throw failed("full", TOO_LARGE);
-    if (code === "ETIMEDOUT") throw failed("stopped", `git ${args[0]} did not finish within ${GIT_TIME.ms / 1000} seconds and was stopped (is there a pipe where git expects a file?)`);
+    if (code === "ETIMEDOUT") throw late();
     throw failed(status ?? "stopped", `git ${args[0]} failed: ${stderr.toString().trim().split("\n")[0] || (code ?? "no message")}`);
   }
 }
@@ -292,6 +304,18 @@ function load(dir: string, entries: ReadonlyMap<string, Entry>, notes: string[])
   return { changes: changes.filter(differs).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)), notes: notes.sort() };
 }
 
+/** Does git pass this path over? A file that git already holds is never ignored. */
+export function isIgnored({ root, git: repository }: Place, path: string): boolean {
+  if (repository === null) return false;
+  try {
+    git(root, ["check-ignore", "-q", "--", path]);
+    return true;
+  } catch (e) {
+    if (causeOf(e) !== 1) throw e;
+    return false;
+  }
+}
+
 /** What differs between two trees. */
 const between = (dir: string, from: string, to: string, notes: string[]): Map<string, Entry> =>
   rawEntries(git(dir, ["diff-tree", "-r", "-z", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=dirty", from, to]), notes);
@@ -489,7 +513,7 @@ function united(root: string, versions: readonly (readonly string[])[]): Side {
 export function changesSince(place: Place, base: Baseline, store: Store, own: string): Changes & { readonly own: Changes | null } {
   const { root, git: repository } = place;
   if (!existsSync(root)) throw new Error("the folder of this task is gone");
-  if (base.tree !== null && repository === null) throw new Error("git no longer works in this folder");
+  if (base.tree !== null && repository === null) throw new Error(DEADLINE.at < Date.now() ? "an earlier count had failed" : "git no longer works in this folder");
   const refs = base.refs === null ? "" : store.get(base.refs).toString("utf8").trim();
   const heads = base.tree === null ? [] : [repository?.head ?? null, repository?.merging ?? null].filter((h) => h !== null);
   const moved = heads.some((h) => h !== base.head);

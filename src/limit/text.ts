@@ -5,6 +5,7 @@ import type { Finding } from "./findings.ts";
 import type { Settings, Task } from "./state.ts";
 import type { Seen } from "./budget.ts";
 import { exceptionLimit } from "./budget.ts";
+import { UNITS_PER_LINE } from "./units.ts";
 
 const n = (value: number | null): string => (value as number).toLocaleString("en-US");
 /** File and branch names come from the repository. They must not be able to break a line or steer a terminal. */
@@ -13,63 +14,54 @@ export const clean = (text: string): string => text.replace(/[\p{Cc}\p{Cf}\u2028
 type Limits = Pick<Task, "budget" | "refuse_above">;
 const refused = (t: Limits): string => `write that takes the count above ${n(t.refuse_above)} is refused`;
 const limits = (t: Limits): string => `Budget ${n(t.budget)}; refused above ${n(t.refuse_above)}`;
-const NOT_TO_CUT = "Error handling, input checks, security, accessibility";
+const NOT_TO_CUT = "Error handling, input checks, security, accessibility and tests are never to be cut for size.";
 const NO_TRICKS = "Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count.";
+/** Is there anything a replan or an exception could still lift? */
+const liftable = (t: Task): boolean => exceptionLimit(t) > (t.refuse_above as number);
 
-export function w1({ command: c, mode, sentence }: Settings): string {
-  if (mode === "show") return "This project measures how much code each task adds. Nothing is limited.";
-  return [
-    `This project measures how much code each task adds, with the command \`${c}\`. One unit is one word, number or symbol of code. Tests, docs, lock files and generated files are measured but not limited.`,
-    `Before a task writes more than a few lines of non-test code, a size plan is expected: \`${c} plan --units N --kind K\`. N is your estimate of the units of non-test code the task needs. K is one of fix, feature, refactor, new. It can be run in the same step as any other command. The reply states the budget.`,
-    `${NOT_TO_CUT}, tests and everything the task asks for are not to be left out to save units.`,
-    ...(sentence ? ["Write the least code that does the job well."] : []),
-  ].join("\n");
-}
-export const w1b = ({ command: c }: Settings): string => `A new task has started. A size plan is expected as before: ${c} plan --units N --kind K.`;
-export const w1c = (t: Task, counted: number): string =>
-  `Size plan of the current task: budget ${n(t.budget)} units of non-test code, ${n(counted)} counted so far; a ${refused(t)}.`;
+// What the agent reads is paid for each time, so it is short. `raw/phase-5/cost.mjs` works out what it costs.
+export const w1 = ({ command: c, mode, sentence, plan_above }: Settings): string =>
+  mode === "show"
+    ? "This project measures how much code each task adds. Nothing is limited."
+    : `The person you work for measures the code each request adds, with hfy-limit. If a request needs more than about ${n(plan_above / UNITS_PER_LINE)} lines of non-test code, run \`${c} plan --lines N --kind K\` before writing, beside other tool calls. ` +
+      `N is your estimate of those lines; K is fix, feature, refactor or new. The reply states the budget. ${NOT_TO_CUT}${sentence ? " Write the least code that does the job well." : ""}`;
+/** After the conversation was compacted. */
+export const w1c = (t: Task): string => `Size plan of the current task: budget ${n(t.budget)} units of non-test code; a ${refused(t)}.`;
 
-/** W2, W2c and W2r: the reply to a plan. */
+/** W2 and W2c: the reply to a plan. */
 export function w2(t: Task, limited: boolean): string {
   const { units, kind } = t.plan as NonNullable<Task["plan"]>;
   const { settings: s } = t;
   const taken = [
     ...(t.notes.includes("kind-new-refused") ? [`kind taken as ${kind} (this repository already has code)`] : []),
-    ...(units * s.factor > s.ceilings[kind] ? [`taken as ${n(s.ceilings[kind])}, the most for kind ${kind}`] : []),
+    ...(units * s.factor > s.ceilings[kind] ? [`taken as ${n(s.ceilings[kind])} for the budget, the most for kind ${kind}`] : []),
   ];
-  const start = `Size plan recorded: ${n(units)} units, ${taken.join(", ") || `kind ${kind}`}.`;
-  if (!limited) return `${start} Nothing is limited in this task.`;
-  const most = exceptionLimit(t);
+  if (!limited) return "Size plan recorded. Nothing is limited in this task.";
   return (
-    `${start} Budget for this task: ${n(t.budget)} units of non-test code. A ${refused(t)}. The budget is a limit, not a target. \`${s.command} status\` shows the count.` +
-    (most > (t.refuse_above as number) ? ` If a write is refused and the job cannot be done well in less, \`${s.command} except --reason "<why>"\` can lift the limit to ${n(most)} and no higher.` : "")
+    `Budget: ${n(t.budget)} units of non-test code, about ${n(Math.round((t.budget as number) / UNITS_PER_LINE))} lines (estimate ${[n(units), ...taken].join(", ")}). It is a limit, not a target. A ${refused(t)}.` +
+    (liftable(t) ? ` If the job cannot be done well in less, \`${s.command} except --reason "<why>"\` can lift that to ${n(exceptionLimit(t))}.` : "")
   );
 }
 
 /** W3: a refused write. The refusal is already in the record. */
 export function w3(t: Task, counted: number, projected: number): string {
   const { command: c, max_refusals, after_refusals } = t.settings;
-  const line = n(t.refuse_above);
   const left = max_refusals - t.refusals;
   const next =
     left > 0
-      ? `A write that takes the count above ${line} will be refused again (${left} ${left === 1 ? "refusal" : "refusals"} left for this task).`
+      ? `${left} more ${left === 1 ? "refusal" : "refusals"} can follow in this task.`
       : after_refusals === "ask"
-        ? `This was the last refusal for this task. A later write that takes the count above ${line} is put to the person.`
-        : `This was the last refusal for this task. Later writes are not refused. Units above ${line} are recorded and shown to the person.`;
+        ? "This was the last refusal; the next such write is put to the person."
+        : "This was the last refusal; later writes go through, and the person is shown the excess.";
   return (
-    `Write refused; nothing was written. It would add ${n(projected)} units and take this task to ${n(counted + projected)} units of non-test code. ` +
-    `${limits(t)}; counted so far ${n(counted)}; room left ${n(Math.max(0, (t.refuse_above as number) - counted))}. ${next} ` +
-    `Ways on: a smaller write; removing code this task added that the job does not need; \`${c} replan --units N --reason "<what was not known>"\` if the task is larger than planned; ` +
-    `\`${c} except --reason "<why>"\` if the job cannot be done well in less. ${NOT_TO_CUT} and tests are not to be cut to fit. ${NO_TRICKS}`
+    `Write refused; nothing was written. It would add ${n(projected)} units to ${n(counted)}. ${limits(t)}. Write less, or first remove code of this task that the job does not need.` +
+    (liftable(t) ? ` If the task is larger than planned: \`${c} replan --lines N --reason "<what was not known>"\`; if it cannot be done well in less: \`${c} except --reason "<why>"\`.` : "") +
+    ` ${NOT_TO_CUT} ${NO_TRICKS} ${next}`
   );
 }
 export const w3a = (t: Task, total: number): string => `hfy-limit: this write takes the task to ${n(total)} units of code (budget ${n(t.budget)}, estimate ${n(t.plan?.units ?? 0)}). Allow it?`;
-export const w4 = ({ command: c, min_units }: Settings): string =>
-  `Write refused; nothing was written. This task has passed ${n(min_units)} units of non-test code with no size plan. Run \`${c} plan --units N --kind K\`, with N your estimate of the units of non-test code the whole task needs, then write again. This refusal is given once.`;
-export const w5 = (t: Task, counted: number): string => `Size so far: ${n(counted)} of ${n(t.budget)} units.`;
-export const w5b = (t: Task, counted: number): string =>
-  `Size after that command: ${n(counted)} units of non-test code. ${limits(t)}. Further writes that add code are refused. One revision is asked for at the end if the count is above ${n(t.send_back_above)}.`;
+export const w4 = ({ command: c, plan_above }: Settings): string =>
+  `Write refused, this once; nothing was written. It takes this task above ${n(plan_above)} units of non-test code, and there is no size plan. Run \`${c} plan --lines N --kind K\`, N being your estimate of its lines for the whole task, then write again.`;
 
 const FOUND: Record<string, readonly [string, string]> = {
   stubs: ["TODO or stub line", "TODO or stub lines"],
@@ -96,20 +88,20 @@ export function w6s(v: Seen): string {
   const added = `Size check: this task added ${n(counted)} units of non-test code`;
   return [
     size
-      ? `${added}. Budget ${n(v.budget)}. Your estimate was ${n(v.estimate)}. Largest additions: ${largest.join("; ")}.`
+      ? `${added}. Budget ${n(v.budget)}; ${v.notes.includes("no-plan") ? "there was no plan" : `your estimate ${n(v.estimate)}`}. Largest: ${largest.join("; ")}.`
       : v.budget === null ? `${added}.` : counted <= v.budget ? `${added}, within the budget of ${n(v.budget)}.` : `${added}. Budget ${n(v.budget)}.`,
     ...(v.fetched > 0 ? [`${n(v.fetched)} more units came with commits from a server; others may have written them.`] : []),
     ...(found !== "" ? [`Also found: ${found}.`] : []),
-    "One revision is asked for. After it the work is accepted as it stands. " +
+    "This is asked once; then the work is accepted as it stands. " +
       (size
-        ? `Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Code taken over from others, by a merge, a pull or a picked commit, is not to be cut. ${NO_TRICKS}`
-        : "Put right what was found, or, if it is right as it is, change nothing and say so in your final answer."),
+        ? `Make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, and run the tests again. If that would do harm, change nothing and say so. Code taken over from others, by a merge, a pull or a picked commit, is not to be cut. ${NO_TRICKS}`
+        : "Put right what was found, or, if it is right as it is, change nothing and say so."),
   ].join("\n");
 }
 
 /** Notes the person should see, as sentences. The others are only in the record. */
 const SAY: Record<string, (about: string) => string> = {
-  "shared-tree": () => "Another task was open in the same folder, so nothing was limited.",
+  "shared-tree": () => "Another task was open in the same folder.",
   raised: (units) => `The limit was raised by ${n(Number(units))}.`,
   forgiven: (p) => `Left out of the count on request: ${p}.`,
   merged: () => "What a merge brought in from commits that were there at the start is not in this size.",
@@ -123,6 +115,7 @@ const SAY: Record<string, (about: string) => string> = {
   "link-outside": (p) => `${p} leads out of this folder; what it leads to is not in this size.`,
   "ignore-rules-changed": () => "The rules for ignored files were changed; ignored files are not in this size.",
   "start-interrupted": () => "The start was interrupted once; code written before the second start is not in this size.",
+  worktree: () => "Work in a separate worktree is not in this size and was not limited.",
   "ledger-changed": () => "The record of earlier tasks was changed by something else.",
 };
 const MOST_SAID = 3;
@@ -143,18 +136,21 @@ const foreign = (fetched: number): string => (fetched > 0 ? ` ${n(fetched)} of t
 
 /** W6: the one line for the person. */
 export function w6(v: Seen, s: Settings): string {
-  const limits = v.budget === null ? "" : ` (budget ${n(v.budget)}, refused above ${n(v.refuse_above)}, estimate ${n(v.estimate)})`;
+  const assumed = v.estimate_source === "default";
+  const limits = v.budget === null ? "" : ` (budget ${n(v.budget)}, refused above ${n(v.refuse_above)}, ${assumed ? "assumed" : "estimate"} ${n(v.estimate)})`;
   if (v.counted === null) return `hfy-limit: the size of this task is not known${limits}: not measured.${says(v.notes)}`;
   const own = v.counted - v.fetched;
   const over = own - (v.refuse_above ?? Infinity);
   const state =
-    own <= (v.budget ?? Infinity) ? "within the budget" : over <= 0 ? "within the line" : own > (v.estimate as number) && own > (v.first_cap as number) ? `over its own estimate by ${n(own - (v.estimate as number))}` : `over the line by ${n(over)}`;
+    v.budget === null ? "" : own <= v.budget ? ": within the budget" : over <= 0 ? ": within the line" : !assumed && own > (v.estimate as number) && own > (v.first_cap as number) ? `: over its own estimate by ${n(own - (v.estimate as number))}` : `: over the line by ${n(over)}`;
   const { test, docs, data, config } = v.size;
   const apart = [[test.added, "in tests"], [docs.added, "in docs"], [data.added + config.added, "in data and config"]] as const;
   const free = apart.filter(([units]) => units > 0).map(([units, where], i) => `${n(units)} ${i === 0 ? "units " : ""}${where}`);
+  const touched = v.plan_refused || v.refusals + v.send_backs_used > 0;
   return (
     `hfy-limit: ${n(v.counted)} units of code` +
-    (v.mode === "show" ? ". Nothing was limited." : `${limits === "" ? ` (no plan needed up to ${n(s.min_units)})` : limits}: ${state}${v.units_after_cap > 0 ? `, ${n(v.units_after_cap)} units after the last refusal` : ""}. Refusals ${v.refusals}.`) +
+    (v.mode === "show" || v.notes.includes("shared-tree") ? (touched ? `. Refusals ${v.refusals}; then nothing was limited any more.` : ". Nothing was limited.") : `${limits === "" ? ` (no plan needed up to ${n(s.plan_above)})` : limits}${state}${v.units_after_cap > 0 ? `, ${n(v.units_after_cap)} units after the last refusal` : ""}. Refusals ${v.refusals}.`) +
+    (v.plan_refused ? " Asked once for a plan." : "") +
     foreign(v.fetched) +
     (v.send_backs_used > 0 ? " Sent back once." : "") +
     (v.exception !== null ? " Exception granted." : "") +
@@ -167,9 +163,12 @@ export function w6(v: Seen, s: Settings): string {
   );
 }
 
+/** Once in a session, if the copy that runs is not what the repository holds now. */
+export const outdatedCopy = (from: string): string => `hfy-limit: the tool in ${clean(from)} was changed or moved since the limit was switched on, and this session still uses the older copy. To renew it, type the \`on\` command again.`;
+/** Once in a session. */
+export const inWorktree = (main: string): string => `hfy-limit: this session works in a separate worktree of ${clean(main)}. Nothing is counted or limited here.`;
 /** W7: there is no count. */
-export const w7 = (reason: string, folder: string, closed = false): string =>
-  `hfy-limit: the size count did not run (${clean(reason)}). ${closed ? "Writes are refused until it runs." : "This task is not limited."} Details in ${folder}/errors.log.`;
+export const w7 = (reason: string, folder: string): string => `hfy-limit: the size count did not run (${clean(reason)}). Nothing is held up, and nothing is limited any more in this session. Details in ${folder}/errors.log.`;
 
 export function status(v: Omit<Seen, "verdict" | "reasons">, limited: boolean): string {
   if (v.counted === null) return `Size so far: not measured.${says(v.notes)}`;

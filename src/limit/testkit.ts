@@ -80,13 +80,15 @@ export function random(seed: number): (below: number) => number {
   };
 }
 
+/** The rule of the spec's tables: refused above the budget and its slack, and a plan from 300 units on. */
+export const AT_BUDGET = { refuse_at: "budget", plan_above: 300 } as const;
 /** A repository, a folder for records and one for settings, and commands run there as a host would. */
 export interface Desk { readonly dir: string; readonly home: string; readonly env: NodeJS.ProcessEnv; run(...args: string[]): Ran; json(...args: string[]): Record<string, any>; settings(all: object): void; records(): string }
 export interface Ran { readonly status: number | null; readonly stdout: string; readonly stderr: string }
 export function desk(files: Files | null = { "a.ts": "let a = 1;\n" }, settings: object = {}): Desk {
   const dir = files === null ? tmp() : repo(files);
   const home = tmp();
-  const env = { ...process.env, XDG_STATE_HOME: join(home, "state"), XDG_CONFIG_HOME: join(home, "config"), HFY_LIMIT: "1" };
+  const env = { ...process.env, XDG_STATE_HOME: join(home, "state"), XDG_CONFIG_HOME: join(home, "config"), HFY_LIMIT: "1", CLAUDE_CODE_SESSION_ID: undefined, CLAUDE_PROJECT_DIR: undefined };
   const run = (...args: string[]): Ran => spawnSync(process.execPath, ["--no-warnings", CLI, ...args, "--repo", dir], { encoding: "utf8", env });
   const d: Desk = {
     dir, home, env, run,
@@ -95,10 +97,10 @@ export function desk(files: Files | null = { "a.ts": "let a = 1;\n" }, settings:
       if (r.status !== 0 && r.status !== 3) throw new Error(`${args.join(" ")}: ${r.stderr}`);
       return JSON.parse(r.stdout) as Record<string, any>;
     },
-    settings: (all) => put(home, { "config/hfy-limit/config.json": JSON.stringify(all) }),
-    records: () => join(home, "state/hfy-limit", readdirSync(join(home, "state/hfy-limit"))[0] as string),
+    settings: (all) => put(home, { "config/hfy-limit/config.json": JSON.stringify({ ...AT_BUDGET, ...all }) }),
+    records: () => join(home, "state/hfy-limit", readdirSync(join(home, "state/hfy-limit")).find((f) => /^[0-9a-f]{16}$/.test(f)) as string),
   };
-  if (Object.keys(settings).length > 0) d.settings(settings);
+  d.settings(settings);
   return d;
 }
 export const CLI = join(ROOT, "src/limit/cli.ts");

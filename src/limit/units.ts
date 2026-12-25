@@ -30,3 +30,6 @@ export function units(text: string): number {
   }
   return n;
 }
+
+/** Agents and people think in lines, the count is in units. The texts ask for lines, so that the two cannot be mixed up. */
+export const UNITS_PER_LINE = 10;

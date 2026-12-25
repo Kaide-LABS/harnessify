@@ -1,20 +1,20 @@
 // The life of a task (SPEC.md 9.1): start, count, close. Each command reads the record under the lock, counts without it, and writes under it again.
 
 import { randomUUID } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import * as budget from "./budget.ts";
 import type { Count, Verdict } from "./budget.ts";
-import { classOf } from "./classify.ts";
+import { MAX_TEXT_BYTES, classOf } from "./classify.ts";
 import { measure, weigh } from "./measure.ts";
 import { isOpen, stranded } from "./stranded.ts";
 import { STOPS } from "./findings.ts";
 import type { Finding } from "./findings.ts";
 import type { Measure } from "./measure.ts";
-import { DEFAULTS, allTasks, dropCopies, folderOf, hash, ledgerHolds, loadTask, locked, logError, newTask, readSettings, saveTask, stateHome, storeOf, tidy, toLedger } from "./state.ts";
+import { DEFAULTS, allTasks, dropCopies, folderOf, hash, ledger, ledgerHolds, loadTask, locked, logError, newTask, readSettings, saveTask, stateHome, storeOf, tidy, toLedger } from "./state.ts";
 import type { Box, Kind, Settings, Task } from "./state.ts";
 import { excepted, replanned, status as statusText, w1, w1c, w7 } from "./text.ts";
-import { causeOf, changesSince, enclosing, placeOf, takeBaseline } from "./tree.ts";
+import { causeOf, changesSince, enclosing, isIgnored, mainOf, placeOf, takeBaseline } from "./tree.ts";
 import type { Baseline, Change, Place } from "./tree.ts";
 
 export const COUNTER = "1.1.0";
@@ -30,8 +30,8 @@ export function at(repo: string, id?: string, closing = false): At | null {
   if (left !== null) return { place: { root: left, git: null }, settings: DEFAULTS, dir: folderOf(left), id };
   const here = realpathSync.native(repo);
   let around = enclosing(here) ?? here;
-  // Where git is gone nothing says how far up the folder of the task begins, but its records do.
-  if (closing && around === here) for (let up = here; dirname(up) !== up; up = dirname(up)) if (existsSync(join(folderOf(up), "tasks"))) { around = up; break; }
+  // Without git nothing says how far up the folder of the task begins, but its records do. Only a start names a task and may begin one here.
+  if ((closing || id === undefined) && !existsSync(join(here, ".git")) && around === here) for (let up = here; dirname(up) !== up; up = dirname(up)) if (existsSync(join(folderOf(up), "tasks"))) { around = up; break; }
   const known = existsSync(join(folderOf(around), "tasks"));
   let settings = { ...DEFAULTS, enabled: process.env.HFY_LIMIT !== "0" };
   try {
@@ -47,28 +47,41 @@ export function at(repo: string, id?: string, closing = false): At | null {
   } catch (e) {
     if (!closing || !known) throw e;
   }
-  if (closing && place.git === null) place = { root: around, git: null };
+  if (place.git === null) place = { root: around, git: null };
   return { place, settings, dir: folderOf(place.root), id };
 }
 const facts = (s: Settings) => ({ counted: s.counted_paths, uncounted: s.uncounted_paths, generated: s.generated_paths });
 const add = (t: Task, ...notes: readonly string[]): void => void (t.notes = [...new Set([...t.notes, ...notes])]);
 const since = (when: string): number => Date.now() - Date.parse(when);
 
-/** The commands of the person need a terminal, or the host's key whose hash is given. Those of the host need the same once a key is set. A key set later, or in settings the caller chose, is not the task's. */
-function permit(key: string | null, person: boolean): void {
-  if (!person && key === null) return;
+/** Set by the hook program, which Claude Code starts and not the agent. */
+export const host = { here: false };
+/** The commands of the person need a terminal, or the host's key whose hash is given. Those of the host need the same once a key is set, or for a task that a hook started. A key set later, or in settings the caller chose, is not the task's. */
+export function permit(key: string | null, person: boolean): void {
+  if (host.here || (!person && key === null)) return;
   const given = process.env.HFY_LIMIT_HOST_KEY;
   if (!(process.stdin.isTTY && process.stdout.isTTY) && (key === null || given === undefined || hash(given) !== key)) throw new Error("This command is for the person or the host.");
 }
 /** The key of an open task counts before the one in the settings. */
 const keyFor = (tasks: readonly Task[], s: Settings): string | null => tasks.find((t) => !t.closed && t.settings.host_key !== null)?.settings.host_key ?? s.host_key;
 
+/** The last task of a session of Claude Code: they are named `<session>.<number>`. */
+function lastOf(box: Box, session: string): Task | null {
+  const numbers = readdirSync(join(box.dir, "tasks")).filter((f) => f.startsWith(`${session}.`)).map((f) => Number.parseInt(f.slice(session.length + 1), 10));
+  return numbers.length === 0 ? null : loadTask(box, `${session}.${Math.max(...numbers)}`);
+}
+export const latest = (a: At, session: string): Task | null => locked(a.dir, (box) => lastOf(box, session));
+
 function find(box: Box, id: string | undefined, closing = false): Task {
+  // An agent means the task of its own session, never that of another.
+  const session = process.env.CLAUDE_CODE_SESSION_ID;
+  const own = id === undefined && session !== undefined ? lastOf(box, session) : null;
   let t: Task | null | undefined;
   if (id !== undefined) t = loadTask(box, id);
+  else if (own !== null && !own.closed) t = own;
   else {
     const { tasks, bad } = allTasks(box);
-    const open = tasks.filter((o) => !o.closed);
+    const open = tasks.filter((o) => !o.closed && (session === undefined || o.agent === null));
     if (open.length > 1) throw new Error("more than one task is open; name one with --task");
     if (open.length === 0 && bad[0] !== undefined) throw bad[0];
     t = open[0];
@@ -81,14 +94,14 @@ function mustBeOpen(t: Task): void {
   if (t.closed) throw new Error(`task ${t.task} is closed`);
 }
 
-export function start(a: At, estimate?: { units: number; kind: Kind }) {
+export function start(a: At, estimate?: { units: number; kind: Kind }, agent: string | null = null, agent_version: string | null = null) {
   const { dir, place } = a;
   const id = a.id as string;
   const token = randomUUID();
   const answer = (t: Task, message: string, notes = t.notes) => ({ v: 1, task: id, enabled: true, mode: t.settings.mode, notes, message });
   const t = locked(dir, (box) => {
     const { tasks } = allTasks(box);
-    permit(keyFor(tasks, a.settings), false);
+    permit(keyFor(tasks, a.settings), tasks.some((t) => !t.closed && t.agent !== null));
     for (const old of tasks) {
       if (old.pending !== null) finish(box, old);
       else if (!old.closed && old.task !== id && since(old.updated) > FORGOTTEN_MS) {
@@ -108,14 +121,14 @@ export function start(a: At, estimate?: { units: number; kind: Kind }) {
       add(o, "shared-tree");
       saveTask(box, o);
     }
-    const fresh = newTask(id, a.settings, token);
+    const fresh = { ...newTask(id, a.settings, token), agent, agent_version };
     if (mine !== null) add(fresh, "start-interrupted");
     if (others.length > 0) add(fresh, "shared-tree");
     if (!ledgerHolds(box)) add(fresh, "ledger-changed");
     saveTask(box, fresh);
     return fresh;
   });
-  if (t.starting === null) return answer(t, t.plan !== null && budget.isLimited(t) ? w1c(t, t.counted ?? 0) : w1(t.settings), [...t.notes, "resumed"]);
+  if (t.starting === null) return answer(t, t.plan !== null && budget.isLimited(t) ? w1c(t) : w1(t.settings), [...t.notes, "resumed"]);
 
   // The copies are made without the lock: they can take a while, and nobody else touches those of this task.
   let baseline: Baseline | null = null;
@@ -141,23 +154,103 @@ export function start(a: At, estimate?: { units: number; kind: Kind }) {
   });
 }
 
-const unknown = (...notes: readonly string[]): Count => ({ measure: { ...measure({ changes: [], notes: [] }), counted: null, code_nc: null, comments: null }, evidence: null, notes, at: new Date().toISOString(), fetched: 0 });
+/** Notes once in the ledger of the main folder that a session worked in a worktree of it, where nothing is limited. True the first time. */
+export const unlimited = (main: string, session: string, agent_version: string | null): boolean =>
+  locked(folderOf(main), (box) => {
+    if (ledger(box).some((l) => l.task === session)) return false;
+    toLedger(box, { v: 1, task: session, verdict: null, notes: ["worktree"], closed_at: new Date().toISOString(), agent: "claude-code", agent_version });
+    return true;
+  });
 
-function count({ place, dir }: At, t: Task, closing: boolean): Count {
+/** What an agent must be told again when its conversation was cut down. */
+export const again = (s: Settings, t: Task | null): string => (s.mode === "show" || (t !== null && !budget.isLimited(t)) ? "" : [...(t?.plan ? [w1c(t)] : []), w1(s)].join("\n"));
+
+/** A file as a write would leave it. */
+interface Pending { readonly path: string; readonly old: string | null; readonly now: string }
+const sideOf = (text: string | null) => (text === null ? null : { text, bytes: text.length });
+/** The path of a file below the root; null when it lies outside or in a repository of its own, false when that is a worktree of this one. */
+function inside({ root, git }: Place, file: string): string | null | false {
+  let folder = dirname(file);
+  while (!existsSync(folder)) folder = dirname(folder);
+  const real = realpathSync.native(folder);
+  const path = relative(root, join(real, relative(folder, file)));
+  const own = git === null ? root : enclosing(real);
+  if (own !== root && own !== null && mainOf(own) === root) return false;
+  return isAbsolute(path) || path.split(sep)[0] === ".." || own !== root ? null : path.split(sep).join("/");
+}
+
+/**
+ * May Claude Code write this file? `next` gives its text after the write, or null when that is not known. While all writes of the task taken together
+ * stay below the line, their sum is enough and git is not asked; code from shell commands is not in that sum and is found at the next count, at the latest at the end.
+ */
+export function write(a: At, file: string, next: (now: string) => string | null): { decision: "allow" | "refuse" | "ask"; text: string } {
+  const allow = { decision: "allow", text: "" } as const;
+  const path = inside(a.place, file);
+  const there = lstatSync(file, { throwIfNoEntry: false });
+  if (path === false)
+    locked(a.dir, (box) => {
+      const t = find(box, a.id);
+      if (t.notes.includes("worktree")) return;
+      add(t, "worktree");
+      saveTask(box, t);
+    });
+  if (path === null || path === false || (there !== undefined && (!there.isFile() || there.size > MAX_TEXT_BYTES))) return allow;
+  const old = there === undefined ? null : readFileSync(file, "utf8");
+  const now = next(old ?? "");
+  if (now === null) return allow;
+  const pending = { path, old, now };
+  const settled = locked(a.dir, (box) => {
+    const t = find(box, a.id);
+    if (t.closed || !budget.isLimited(t)) return true;
+    const adds = weighing(t, true)([{ path, old: sideOf(old), now: sideOf(now) }], []).measure.counted;
+    if (adds === 0) return true;
+    if (t.most + adds > (t.refuse_above ?? t.settings.plan_above)) return false;
+    t.most += adds;
+    saveTask(box, t);
+    return true;
+  });
+  if (settled) return allow;
+  return counted(a, (box, t, c) => {
+    if (c === null || c.measure.counted === null) return allow;
+    t.counted = c.measure.counted - c.fetched;
+    const answer = budget.admit(t, c.adds);
+    t.most = t.counted + (answer.decision === "refuse" ? 0 : Math.max(0, c.adds));
+    saveTask(box, t);
+    return answer;
+  }, false, pending);
+}
+
+const unknown = (...notes: readonly string[]): Count & { adds: number } => ({ adds: 0, measure: { ...measure({ changes: [], notes: [] }), counted: null, code_nc: null, comments: null }, evidence: null, notes, at: new Date().toISOString(), fetched: 0 });
+
+/** Weighs changes by the settings of a task, without the paths that are forgiven. */
+function weighing(t: Task, brief = false) {
+  const s = t.settings;
+  return (all: readonly Change[], notes: string[]) =>
+    weigh({ changes: all.filter((c) => !t.forgiven.some((p) => c.path === p || c.path.startsWith(`${p}/`))), notes }, { facts: facts(s), allowance: s.comment_allowance, charge: s.dependency_charge, brief, max: budget.isLimited(t) ? budget.lineOf(t) : Infinity });
+}
+/** `adds` is what a pending write would add to what the agent is judged by. */
+function count({ place, dir }: At, t: Task, closing: boolean, pending?: Pending): Count & { readonly adds: number } {
   if (t.baseline === null) return unknown(...(t.starting === null ? [] : ["count-failed:the start was not finished", "unmeasured"]));
   const when = new Date().toISOString();
   try {
     const { changes, notes, own } = changesSince(place, t.baseline, storeOf(dir, t.task), stateHome());
     const s = t.settings;
-    const line = t.refuse_above ?? budget.rule(budget.capOf(s.default_estimate, "feature", s), s).refuse_above;
-    const weighed = (all: readonly Change[]) =>
-      weigh({ changes: all.filter((c) => !t.forgiven.some((p) => c.path === p || c.path.startsWith(`${p}/`))), notes }, { facts: facts(s), allowance: s.comment_allowance, charge: s.dependency_charge, max: budget.isLimited(t) ? line : Infinity });
-    const { measure: m } = weighed(changes);
+    const weighed = weighing(t, pending !== undefined); // a write is judged by its size alone
+    const whole = weighed(changes, notes);
+    const m = whole.measure;
     // What others wrote cannot be told apart for certain. It is in the size, but the agent is asked only about the rest.
-    const { measure: mine, evidence } = weighed(own === null ? changes : own.changes);
+    const judged = own === null ? changes : own.changes;
+    const { measure: mine, evidence } = own === null ? whole : weighed(judged, notes);
+    let adds = 0;
+    if (pending !== undefined) {
+      const { path, old, now } = pending;
+      const known = judged.find((c) => c.path === path);
+      const after = { path, old: known === undefined ? sideOf(old) : known.old, now: sideOf(now) };
+      if (known !== undefined || !isIgnored(place, path)) adds = weighed([...judged.filter((c) => c !== known), after], notes).measure.counted - mine.counted;
+    }
     const ofTask = (f: Finding): boolean => f.id in STOPS || f.id === "over-line";
     const findings = [...m.findings.filter((f) => !ofTask(f)), ...mine.findings.filter(ofTask)].map((f) => ({ ...f, blocking: f.id.startsWith("golf:") ? s.protect_golf : s.protect && f.blocking }));
-    return { measure: { ...m, files: mine.files, findings }, evidence, notes: m.notes, at: when, fetched: Math.max(0, m.counted - mine.counted) };
+    return { measure: { ...m, files: mine.files, findings }, evidence, notes: m.notes, at: when, fetched: Math.max(0, m.counted - mine.counted), adds };
   } catch (e) {
     const why = String(causeOf(e));
     if (why.startsWith("baseline-")) return unknown(why, "unmeasured");
@@ -169,10 +262,10 @@ function count({ place, dir }: At, t: Task, closing: boolean): Count {
 }
 
 /** Counts the files, then lets `act` decide and change the record. A closed task is not counted again: `act` gets null. */
-function counted<T>(a: At, act: (box: Box, t: Task, c: Count | null) => T, closing = false): T {
+function counted<T>(a: At, act: (box: Box, t: Task, c: ReturnType<typeof count> | null) => T, closing = false, pending?: Pending): T {
   for (let i = 0; i < 6; i++) {
     const t = locked(a.dir, (box) => find(box, a.id, closing));
-    const c = t.closed ? null : count(a, t, closing);
+    const c = t.closed ? null : count(a, t, closing, pending);
     const done = locked(a.dir, (box) => {
       const now = find(box, t.task, closing);
       // Something the count rests on was changed meanwhile: count again.
@@ -250,7 +343,7 @@ export const status = (a: At): { text: string; json: object } =>
 
 export const check = (a: At, final: boolean): Verdict =>
   counted(a, (box, t, c) => {
-    permit(t.settings.host_key, false);
+    permit(t.settings.host_key, t.agent !== null);
     if (c === null) return t.last as Verdict;
     const v = verdict(t, c, final);
     if (v.verdict !== "send_back") t.checked = true;
@@ -265,11 +358,14 @@ function verdict(t: Task, c: Count, final: boolean): Verdict {
 
 export const close = (a: At): Verdict =>
   counted(a, (box, t, c) => {
-    permit(t.settings.host_key, false);
+    permit(t.settings.host_key, t.agent !== null);
     if (c === null) finish(box, t);
     else shut(box, t, c);
     return t.last as Verdict;
   }, true);
+
+/** Closes whatever is open in a folder. */
+export const closeAll = (a: At): void => locked(a.dir, (box) => allTasks(box).tasks.filter((t) => !t.closed)).forEach((t) => void close({ ...a, id: t.task }));
 
 /** Closes a task. The record says so first and holds the ledger line until that is written, so a kill at any step loses nothing and writes nothing twice. */
 function shut(box: Box, t: Task, c: Count): void {
@@ -283,7 +379,7 @@ function shut(box: Box, t: Task, c: Count): void {
   const { files: _f, summary: _s, message: _m, ...line } = v;
   t.pending = {
     ...line, closed_at: t.closed_at, agent: t.agent, agent_version: t.agent_version, counter: COUNTER,
-    plan_chained: t.plan?.chained ?? null, plan_refused: t.plan_refused, writes: t.writes, shown: t.shown, duration_s: Math.round(since(t.created) / 1000),
+    duration_s: Math.round(since(t.created) / 1000),
   };
   saveTask(box, t);
   finish(box, t);

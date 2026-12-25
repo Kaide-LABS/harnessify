@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
-import { failed } from "./tree.ts";
+import { DEADLINE, failed } from "./tree.ts";
 import type { Baseline, Store } from "./tree.ts";
 
 export const KINDS = ["fix", "feature", "refactor", "new"] as const;
@@ -38,6 +38,10 @@ const SETTINGS = {
   share_large: setting(0.5, number(0.3, 1)),
   small_up_to: setting(1500, whole(300, 100_000)),
   min_units: setting(300, whole(0, 100_000)),
+  /** Up to here no plan is asked for: the texts would cost more than a budget could save (BUILD_5.md). */
+  plan_above: setting(1500, whole(0, 100_000)),
+  /** Where a write is refused: above the budget and its slack, or only above the agent's own estimate. The budget that is told is the same. */
+  refuse_at: setting<"budget" | "estimate">("estimate", either("budget", "estimate")),
   slack_ratio: setting(0.3, number(0, 2)),
   slack_units: setting(150, whole(0, 100_000)),
   end_units: setting(1500, whole(0, 1_000_000)),
@@ -53,7 +57,6 @@ const SETTINGS = {
   dependency_charge: setting(500, whole(0, 100_000)),
   protect: setting<boolean>(true, flag),
   protect_golf: setting<boolean>(false, flag),
-  on_error: setting<"open" | "closed">("open", either("open", "closed")),
   counted_paths: setting<string[]>([], paths),
   uncounted_paths: setting<string[]>([], paths),
   generated_paths: setting<string[]>([], paths),
@@ -107,6 +110,7 @@ export function newTask(task: string, settings: Settings, starting: string | nul
     v: 1,
     task,
     agent: null as string | null,
+    /** That of Claude Code, as its hooks see it. */
     agent_version: null as string | null,
     created: now,
     updated: now,
@@ -115,7 +119,7 @@ export function newTask(task: string, settings: Settings, starting: string | nul
     baseline: null as Baseline | null,
     /** As they were at the start. */
     settings,
-    plan: null as { units: number; kind: Kind; source: "agent" | "host" | "default"; at: string; chained: boolean | null } | null,
+    plan: null as { units: number; kind: Kind; source: "agent" | "host" | "default"; at: string } | null,
     first_cap: null as number | null,
     cap: null as number | null,
     budget: null as number | null,
@@ -132,8 +136,8 @@ export function newTask(task: string, settings: Settings, starting: string | nul
     /** Units of writes that went ahead after the last refusal. */
     units_after_cap: 0,
     send_backs_used: 0,
-    shown: 0,
-    writes: { tool: 0, shell: 0 },
+    /** What a hook adds up between two counts, so that it need not count at every write. */
+    most: 0,
     counted: null as number | null,
     counted_at: null as string | null,
     forgiven: [] as string[],
@@ -223,9 +227,14 @@ export interface Box { readonly dir: string; save(file: string, body: object): v
 /** Runs `work` while no other command reads or writes the records of this root. */
 export function locked<T>(dir: string, work: (box: Box) => T): T {
   mkdirSync(join(dir, "tasks"), { recursive: true, mode: 0o700 });
+  return alone(dir, work);
+}
+/** One command at a time in a folder. */
+export function alone<T>(dir: string, work: (box: Box) => T): T {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   const lock = join(dir, "lock");
   const token = randomUUID();
-  for (const until = Date.now() + WAIT_MS; !claim(lock, token); sleep(50)) {
+  for (const until = Date.now() + Math.min(WAIT_MS, Math.max(1000, DEADLINE.at - Date.now())); !claim(lock, token); sleep(50)) {
     breakLock(lock, token);
     if (Date.now() > until) throw new Error("another hfy-limit command is at work or was stopped; try again in half a minute");
   }
