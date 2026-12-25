@@ -1,0 +1,368 @@
+{
+  "summary": "Spec Kit, BMAD, OpenSpec, KStack, GSD Core, gstack, Compound Engineering and Superpowers largely repeat one chain (ask, write a spec, plan, build, check, review) under different names and files, while they differ in which steps are mandatory, especially test first, review and looping. All those published licences are MIT except current KStack (Apache-2.0); the plain Ralph article showed no licence, so treat it as idea only. I found no separate public definition of Loopr: KStack's NOTICE names LOOPR as its own first stage, so reading the request's 'Loopr' that way is an inference [uncertain].",
+  "key_findings": [
+    "VERSIONS (read 2026-12-25): Spec Kit v1.5.1 (2026-12-15); Superpowers v7.1.0 (2026-12-12); OpenSpec v2.4.2 (2026-12-21); BMAD Method v7.3.0 (2026-12-23); KStack package 0.5.0; GSD Core, gstack and Compound Engineering read from their main branches (all three pushed 2026-12-25). These are descriptions of what each tool tells an agent to do, not evidence that any step helps.",
+    "BMAD STEPS AND COMMANDS: four activities, stated not to be a fixed pipeline: Clarify (bmad-agent-analyst, bmad-brainstorming, bmad-deep-recon, bmad-distill, bmad-forge-idea); Plan (bmad-agent-pm, bmad-agent-po, bmad-agent-ux-designer, bmad-agent-architect); Build and verify (bmad-agent-dev, bmad-code-review, bmad-walkthrough); Learn and adjust (bmad-retrospective). Small changes go straight to build. A build session aims at one goal of about 500 changed lines, in a fresh chat.",
+    "BMAD FILES AND BUILD RULES: _bmad/, _bmad/custom/, _bmad-output/, a ticket tree (initiative, epic, story files) as source of truth, a <slug>-result.md per story, and rules written to AGENTS.md by Learn and adjust. Auto mode builds 'using behavior tests' (test-first order not stated on the pages read), runs verify commands, and reviews at none/low/medium/high: low is inline, medium uses fresh reviewers, high is four focused reviews plus a fresh sweep. review_model picks an independent reviewer; confirmed findings get one fix pass. It stops at ready-for-dev, built or blocked and never marks work done. BMad Loop is a separate external orchestrator. v7.3 deprecates bmad-build and bmad-build-auto.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (governance)]",
+    "OPENSPEC NAME CHANGE: the releases page says v2.0.0 removed the /opsx:* commands in favour of /openspec-*, and v2.2.0 added a /openspec router. docs/commands.md and docs/supported-tools.md on main still showed /opsx: names, so those two pages look stale [uncertain].",
+    "KSTACK STEPS (README heading 'Harnessify'; CLI harnessify or osa; package @kaide-labs/harnessify): intake (plain summary, short PRD with assumptions tagged risky/defaulted/safe; up to 3 questions, only for a broad request); lock (PRD hashed and committed); research checked by a second model; spec (context.md, PHASE_1_SPEC.md); alternative-architecture and implication agents; one approve-or-cancel; per-phase build (two executor turns and a reviewer turn across two seats, verified through git, pre-mortem on by default); application check against each acceptance criterion; summary and memory.",
+    "KSTACK LEVELS, SWITCHES, FILES: full is the standard. light only on positive evidence of small, reversible, no risky area: research capped at 3/3/3, at most 2 phases, one executor turn and one reviewer turn. Override with --level light|full; level.lightRisk warn|refuse; secrets, destructive git or data migrations, and CI/release configuration always refuse light. Switches include trim.enabled (off), build.parallel.enabled (off), build.testScope touched|full, agents.reviewer.style adversarial|standard, agents.redTeam (off), premortem.mode (on; off at light), spec.discussion.enabled (off). Owns runs/<run-id>/ (committed), .osa/ (local), harnessify.config.json or osa.config.json, ~/.osa/config.json. MCP tools include osa_plan, osa_spec, osa_status, osa_build; `harnessify setup` registers the server with Claude Code at user scope. The README mentions no Claude Code hooks or skills.",
+    "LOOPR: KStack's NOTICE says the project 'started as LOOPR (first commit 2026-07-02)', then multi-loopr, OSA, Harnessify. I opened no document listing LOOPR's own steps. A toy example folder named loopr/ holds baby_prd.md, context.md and PHASE_1_SPEC.md, with a reviewer turn that commits BUILD_COMPLETE.md; that these represent LOOPR's original loop is an inference [uncertain]. Unrelated repositories also called Loopr exist (e.g. a dashboard, a TODO plugin, a bounded-loop CLI with licence 'TBD').",
+    "PLAIN RALPH (article dated 2025-07-14, older than most sources here): `while :; do cat PROMPT.md | claude-code ; done`. Each fresh context studies specs/ and fix_plan.md, searches the code, does ONE item, runs tests for it, updates the plan, commits and pushes. Files: PROMPT.md, specs/, fix_plan.md, AGENT.md. The author would not use it on an existing codebase. No interactive per-item approval or independent review step is described.",
+    "RALPH AS A CLAUDE CODE PLUGIN (a variant, not the plain loop): anthropics/claude-plugins-official ralph-loop has /ralph-loop \"<prompt>\" --max-iterations n --completion-promise text, and /cancel-ralph. A Stop hook re-feeds the same prompt in the SAME session, unlike the fresh process of the bash loop. Default iterations are unlimited. It is advised against for unclear success criteria, one-shot operations, design decisions and production debugging.",
+    "ADDITION 1, GSD CORE (open-gsd/gsd-core, 12,599 stars): Discuss, Plan, Execute, Verify, Ship via /gsd-discuss-phase, /gsd-plan-phase (research plus a plan-checker loop on by default; --tdd), /gsd-execute-phase (waves of sub-agents), /gsd-verify-work, /gsd-ship; also /gsd-fast (trivial, no sub-agents), /gsd-quick, /gsd-code-review (--fix --auto up to 3 iterations), /gsd-review (other AI CLIs review the plan). Owns .planning/ (CONTEXT, RESEARCH, PLAN, SUMMARY, VERIFICATION, UAT, REVIEW files, STATE.md, config.json) and ~/.gsd/defaults.json. The older gsd-build/get-shit-done is archived (last push 2026-05-31).",
+    "ADDITION 2, GSTACK (name-removed/gstack, 145,789 stars): /office-hours (design doc), /autoplan, optional /plan-ceo-review and /plan-eng-review (test plan), build, /review (fixes provable bugs), test, /gstack-ship; opt-in /build-check runs typecheck, lint, build and tests until green. A model from another family reads an autoplan once; in /review it is used only for hard-to-undo changes or on request. Owns ~/.claude/skills/gstack, ~/.gstack/projects/, and hooks in ~/.claude/settings.json (PreToolUse destructive-command guard and a Stop timeline hook by default); the browser pack asks for a CLAUDE.md block. /qa and /investigate were removed.",
+    "ADDITION 3, COMPOUND ENGINEERING (EveryInc, 26,560 stars): /ce-brainstorm, /ce-plan, /ce-work, /ce-compound; /lfg runs hands-off; also /ce-code-review, /ce-doc-review, /ce-debug, /ce-ideate. Owns docs/plans/, docs/solutions/ (learnings), .compound-engineering/config.yaml. ce-work asks decision questions, requires recorded verification evidence, may use worker sub-agents or another model for execution, and needs a code-review receipt or an authorised skip before shipping. These three were picked on popularity and relevance; I did not rank all candidates.",
+    "SPEC KIT (for the table): /speckit-constitution, specify, clarify (up to 5 questions, optional), plan, checklist (optional), tasks, analyze (read-only, optional), implement, converge (appends missing work to tasks.md). Owns .specify/, specs/<branch>/{spec.md, plan.md, research.md, data-model.md, contracts/, quickstart.md, tasks.md, checklists/}, .claude/skills/speckit-*/. The task template makes tests OPTIONAL unless requested, although spec-driven.md states a test-first article; implement has no separate review step. The agent-context extension, not installed by default, edits a marked block in CLAUDE.md. Core skills are model-invocable unless set up with --no-model-invocation.",
+    "SUPERPOWERS (for the table): brainstorming, using-git-worktrees, writing-plans, subagent-driven-development or executing-plans, test-driven-development, requesting-code-review, finishing-a-development-branch. Owns docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md (committed), docs/superpowers/plans/, .superpowers/sdd/ ledger. Three sizes: change shown whole (no doc), short doc, full doc with a fresh-sub-agent check. TDD is an 'Iron Law' with exceptions only by permission. Fix loop: 5 rounds maximum per task, a stronger model in rounds 4-5. A session-start hook injects the whole using-superpowers skill.",
+    "SAME STEP, OTHER NAME (1-3). Clarifying: Spec Kit clarify; Superpowers brainstorming; OpenSpec explore; BMAD Clarify/Elicitation; KStack intake questions; GSD discuss-phase; gstack office-hours; Compound ce-brainstorm; Ralph: up-front conversation that produces specs. Written spec: Spec Kit spec.md; Superpowers design doc; OpenSpec proposal plus delta specs; BMAD initiative/epic/story tickets; KStack locked baby PRD plus context.md; GSD CONTEXT.md; gstack design doc; Compound requirements-only plan; Ralph specs/. Plan: Spec Kit plan+tasks; Superpowers writing-plans; OpenSpec design+tasks; BMAD epics and story slicing; KStack PHASE_N_SPEC; GSD PLAN.md; gstack autoplan; Compound ce-plan; Ralph fix_plan.md.",
+    "SAME STEP, OTHER NAME (4-6). Test first: mandatory in Superpowers; a flag in GSD (--tdd); conditional in Spec Kit; not required by OpenSpec apply; not stated for BMAD, KStack, gstack, Compound or Ralph in the pages read. Several agents: Superpowers subagent-driven-development and dispatching-parallel-agents; GSD waves; KStack lateral/implication agents and optional parallel build; BMAD ORCHESTRATE, party-mode and review fan-out; Compound workers; Ralph sub-agents for search and writing. Fresh-context review: Superpowers task and whole-branch reviewers; BMAD code-review at medium/high; KStack reviewer seat; GSD code-reviewer and plan checker; Compound ce-code-review [uncertain: its freshness was not checked]; gstack review [uncertain: freshness not checked]; none required by Spec Kit implement, OpenSpec apply or plain Ralph.",
+    "SAME STEP, OTHER NAME (7-9). Other-model review: GSD gsd-review and --codex lanes; gstack outside voice; BMAD review_model (independent reviewer; cross-family not stated); KStack second-model research check and second seat; Compound optional cross-model execution (execution, not review); Superpowers only escalates model capability; none found in Spec Kit, OpenSpec, Ralph. Rounds: Superpowers up to 5; GSD --auto up to 3; BMAD one fix pass; Spec Kit repeats implement/converge until Converged (no cap seen). Loop until tests pass: Ralph; ralph-loop plugin (promise or iteration cap, not itself a test check); gstack build-check; Superpowers red/green per task; Spec Kit converge is a spec-versus-code loop, not a test loop.",
+    "LICENCES (LICENSE file, NOTICE or official repository metadata): Spec Kit MIT; Superpowers MIT; OpenSpec MIT; BMAD MIT, with BMad names and marks reserved as trademarks; KStack Apache-2.0 (versions before 2026-12-07, which would include LOOPR, were MIT [uncertain for LOOPR itself]; names Harnessify/OSA and logos excluded; a ported pre-mortem part comes from an MIT project); GSD Core MIT; gstack MIT; Compound Engineering MIT; ralph-loop plugin Apache-2.0; community ralph-playbook MIT; name-removed/how-to-ralph-wiggum fork: no licence listed; the Ralph article: no licence seen."
+  ],
+  "recommendations": [
+    "Use one row per framework, with each step cell marked mandatory / default / optional / absent / not stated, plus the framework's own name for it. A plain yes/no would overstate Spec Kit (tests conditional) and OpenSpec (review only suggested).",
+    "Loopr row: write 'predecessor of KStack; no separate step list found', reuse no KStack step as fact for it, and mark any inferred cell. Do not substitute a look-alike repository of the same name.",
+    "Use GSD Core, gstack and Compound Engineering as the three optional rows.",
+    "Licence entries: MIT = may copy and adapt, keeping the copyright and permission notice. Apache-2.0 = may copy and adapt, keeping licence and NOTICE and stating changes. No licence or not confirmed = idea only. Never reuse product names or logos as Adapt's own. These conditions are the standard licence terms; I did not re-read every clause.",
+    "The spec forbids personal names, so cite licences by project and licence type. If any MIT text is ever copied, its notice (which may name a person) must travel with the copy; the simplest choice for this build is to take ideas only and offer frameworks as they are.",
+    "Conflict list to cover: plan files (specs/…/plan.md and tasks.md, openspec/changes/…/tasks.md, docs/superpowers/plans/, .planning/, docs/plans/, fix_plan.md); truth files (spec.md, openspec/specs/, BMAD tickets, locked baby PRD); loops (Ralph or ralph-loop Stop hook against Superpowers' continuous execution, BMad Loop, KStack's build); reviewers (several frameworks each bring one); hooks in shared settings (gstack, ralph-loop, Spec Kit, Superpowers).",
+    "Join rule to propose: one named owner each for plan, truth file, loop and review per job; a second framework may only supply a step that hands text to that owner. Treat this as a design proposal, since I found no test of joined frameworks in this item.",
+    "Adapt must not run any framework installer or setup. Several write where Adapt may not: CLAUDE.md (Spec Kit agent-context, gstack browser pack), AGENTS.md (BMAD), committed files (Superpowers design docs, KStack runs/), user settings and MCP registration (gstack, KStack). The person installs and starts these; Adapt's one-command undo cannot be promised to revert what they write.",
+    "When offering an existing skill, check its invocation flag and size: Spec Kit core skills are model-invocable by default, and Superpowers' session-start injection is standing text that should not be counted inside Adapt's 200 tokens without measuring it (size not measured here).",
+    "Version-pin every framework claim and re-check at build time: within weeks OpenSpec removed /opsx:*, BMAD deprecated bmad-build, gstack removed /qa, and GSD moved repository.",
+    "Take quoted wording in this answer as a fetch-tool extraction: re-check against the page before printing any of it as a verbatim quotation."
+  ],
+  "as_of": "2026-12-25 (repository main branches and latest releases as listed in the first finding; the Ralph article is dated 2025-07-14)",
+  "sources": [
+    {
+      "title": "BMAD-METHOD README",
+      "url": "https://github.com/bmad-code-org/BMAD-METHOD",
+      "type": "repo",
+      "quote": "Small changes go straight to Amelia; MIT License; BMad and BMAD-METHOD are trademarks"
+    },
+    {
+      "title": "BMAD-METHOD latest release (v7.3.0)",
+      "url": "https://api.github.com/repos/bmad-code-org/BMAD-METHOD/releases/latest",
+      "type": "repo",
+      "quote": "bmad-build and bmad-build-auto are deprecated but still run by name"
+    },
+    {
+      "title": "How BMad Works",
+      "url": "https://docs.bmad-method.org/start/how-bmad-works/",
+      "type": "official-docs",
+      "quote": "Clarify, Plan, Build and verify, Learn and adjust; roughly 500 changed lines per session"
+    },
+    {
+      "title": "BMad: Plan the Work",
+      "url": "https://docs.bmad-method.org/plan/plan-the-work/",
+      "type": "official-docs",
+      "quote": "bmad-agent-po writes and slices the initiative, plans epics and stories"
+    },
+    {
+      "title": "BMad: Autonomous Development Loops",
+      "url": "https://docs.bmad-method.org/build/autonomous-development-loops/",
+      "type": "official-docs",
+      "quote": "medium: fresh reviewers; high: four focused reviews plus a fresh final sweep; never marks work done"
+    },
+    {
+      "title": "BMAD LICENSE",
+      "url": "https://raw.githubusercontent.com/bmad-code-org/BMAD-METHOD/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License ... Copyright (c) 2025 BMad Code, LLC"
+    },
+    {
+      "title": "BMAD TRADEMARK.md",
+      "url": "https://raw.githubusercontent.com/bmad-code-org/BMAD-METHOD/main/TRADEMARK.md",
+      "type": "repo",
+      "quote": "Forking the software and distributing it under a different name is permitted"
+    },
+    {
+      "title": "OpenSpec README",
+      "url": "https://github.com/Fission-AI/OpenSpec",
+      "type": "repo",
+      "quote": "/openspec-explore, /openspec-propose, /openspec-apply-change, /openspec-archive-change; MIT"
+    },
+    {
+      "title": "OpenSpec releases",
+      "url": "https://github.com/Fission-AI/OpenSpec/releases",
+      "type": "repo",
+      "quote": "/opsx:propose becomes /openspec-propose"
+    },
+    {
+      "title": "OpenSpec latest release",
+      "url": "https://api.github.com/repos/Fission-AI/OpenSpec/releases/latest",
+      "type": "repo",
+      "quote": "v2.4.2, 2026-12-21"
+    },
+    {
+      "title": "OpenSpec commands doc",
+      "url": "https://raw.githubusercontent.com/Fission-AI/OpenSpec/main/docs/commands.md",
+      "type": "official-docs",
+      "quote": "verify reports findings and does not block archiving"
+    },
+    {
+      "title": "OpenSpec supported tools",
+      "url": "https://raw.githubusercontent.com/Fission-AI/OpenSpec/main/docs/supported-tools.md",
+      "type": "official-docs",
+      "quote": ".claude/skills/openspec-*/SKILL.md"
+    },
+    {
+      "title": "OpenSpec apply-change skill",
+      "url": "https://raw.githubusercontent.com/Fission-AI/OpenSpec/main/skills/openspec-apply-change/SKILL.md",
+      "type": "repo",
+      "quote": "If task is ambiguous, pause and ask before implementing"
+    },
+    {
+      "title": "OpenSpec LICENSE",
+      "url": "https://raw.githubusercontent.com/Fission-AI/OpenSpec/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, Copyright (c) 2025 FISSION AI INC"
+    },
+    {
+      "title": "KStack README",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/README.md",
+      "type": "repo",
+      "quote": "Lineage: LOOPR (July 2026) → multi-loopr (August 2026) → OSA (October 2026) → Harnessify"
+    },
+    {
+      "title": "KStack repository page",
+      "url": "https://github.com/Kaide-LABS/kstack",
+      "type": "repo",
+      "quote": "harnessify is the preferred command name and osa the original one"
+    },
+    {
+      "title": "KStack NOTICE",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/NOTICE",
+      "type": "repo",
+      "quote": "started as LOOPR (first commit 2026-07-02); versions before 2026-12-07 use the MIT License"
+    },
+    {
+      "title": "KStack package.json",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/package.json",
+      "type": "repo",
+      "quote": "@kaide-labs/harnessify 0.5.0, Apache-2.0"
+    },
+    {
+      "title": "KStack LICENSE",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/LICENSE",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0"
+    },
+    {
+      "title": "KStack toy example, loopr/PHASE_1_SPEC.md",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/examples/toy-build/loopr/PHASE_1_SPEC.md",
+      "type": "repo",
+      "quote": "reviewer must verify and commit a BUILD_COMPLETE.md"
+    },
+    {
+      "title": "Ralph Wiggum as a software engineer (article)",
+      "url": "https://name-removed.com/ralph/",
+      "type": "article",
+      "quote": "while :; do cat PROMPT.md | claude-code ; done; one item per loop"
+    },
+    {
+      "title": "ralph-loop plugin README",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/plugins/ralph-loop/README.md",
+      "type": "repo",
+      "quote": "/ralph-loop \"<prompt>\" --max-iterations <n> --completion-promise \"<text>\""
+    },
+    {
+      "title": "ralph-loop plugin LICENSE",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/plugins/ralph-loop/LICENSE",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0"
+    },
+    {
+      "title": "how-to-ralph-wiggum repository metadata",
+      "url": "https://api.github.com/repos/name-removed/how-to-ralph-wiggum",
+      "type": "repo",
+      "quote": "license: null; parent ClaytonFarr/ralph-playbook is MIT"
+    },
+    {
+      "title": "GSD Core README",
+      "url": "https://github.com/open-gsd/get-shit-done-redux",
+      "type": "repo",
+      "quote": "Discuss, Plan, Execute, Verify, Ship; MIT"
+    },
+    {
+      "title": "GSD Core commands",
+      "url": "https://raw.githubusercontent.com/open-gsd/gsd-core/main/docs/COMMANDS.md",
+      "type": "official-docs",
+      "quote": "--tdd: each begins with a failing test"
+    },
+    {
+      "title": "GSD Core LICENSE",
+      "url": "https://raw.githubusercontent.com/open-gsd/gsd-core/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, Copyright (c) 2026 Open GSD"
+    },
+    {
+      "title": "GSD Core repository metadata",
+      "url": "https://api.github.com/repos/open-gsd/gsd-core",
+      "type": "repo",
+      "quote": "12,599 stars, MIT"
+    },
+    {
+      "title": "gsd-build/get-shit-done metadata",
+      "url": "https://api.github.com/repos/gsd-build/get-shit-done",
+      "type": "repo",
+      "quote": "archived: true; last pushed 2026-05-31"
+    },
+    {
+      "title": "gstack README",
+      "url": "https://raw.githubusercontent.com/name-removed/gstack/main/README.md",
+      "type": "repo",
+      "quote": "/build-check: typecheck, lint, build and tests until green"
+    },
+    {
+      "title": "gstack skills doc",
+      "url": "https://raw.githubusercontent.com/name-removed/gstack/main/docs/skills.md",
+      "type": "official-docs",
+      "quote": "design doc in ~/.gstack/projects/"
+    },
+    {
+      "title": "gstack repository metadata",
+      "url": "https://api.github.com/repos/name-removed/gstack",
+      "type": "repo",
+      "quote": "145,789 stars, MIT"
+    },
+    {
+      "title": "gstack LICENSE",
+      "url": "https://raw.githubusercontent.com/name-removed/gstack/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, 2026"
+    },
+    {
+      "title": "Compound Engineering README",
+      "url": "https://github.com/EveryInc/compound-engineering-plugin",
+      "type": "repo",
+      "quote": "brainstorm the requirements, plan the implementation, work through the plan, compound the learning"
+    },
+    {
+      "title": "Compound ce-work skill",
+      "url": "https://raw.githubusercontent.com/EveryInc/compound-engineering-plugin/main/skills/ce-work/SKILL.md",
+      "type": "repo",
+      "quote": "a completed ce-code-review receipt (or an authorized skip) is required before shipping"
+    },
+    {
+      "title": "Compound Engineering LICENSE",
+      "url": "https://raw.githubusercontent.com/EveryInc/compound-engineering-plugin/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, Copyright (c) 2025 Every"
+    },
+    {
+      "title": "Compound Engineering repository metadata",
+      "url": "https://api.github.com/repos/EveryInc/compound-engineering-plugin",
+      "type": "repo",
+      "quote": "26,560 stars, MIT"
+    },
+    {
+      "title": "Spec Kit README",
+      "url": "https://github.com/github/spec-kit",
+      "type": "repo",
+      "quote": "Repeat implement and converge until it reports Converged; MIT"
+    },
+    {
+      "title": "Spec Kit latest release",
+      "url": "https://api.github.com/repos/github/spec-kit/releases/latest",
+      "type": "repo",
+      "quote": "v1.5.1, 2026-12-15"
+    },
+    {
+      "title": "Spec Kit agentic SDD reference",
+      "url": "https://github.github.io/spec-kit/reference/agentic-sdd.html",
+      "type": "official-docs",
+      "quote": "clarify asks up to five questions; analyze never edits files"
+    },
+    {
+      "title": "Spec Kit spec-driven.md",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/main/spec-driven.md",
+      "type": "repo",
+      "quote": "No implementation code shall be written before"
+    },
+    {
+      "title": "Spec Kit tasks command",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/main/templates/commands/tasks.md",
+      "type": "repo",
+      "quote": "Tests are OPTIONAL: Only generate test tasks if explicitly requested in the feature specification"
+    },
+    {
+      "title": "Spec Kit implement command",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/main/templates/commands/implement.md",
+      "type": "repo",
+      "quote": "checklist gate; no separate code-review step"
+    },
+    {
+      "title": "Spec Kit Claude integration source",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/main/src/specify_cli/integrations/claude/__init__.py",
+      "type": "repo",
+      "quote": "disable-model-invocation only with --no-model-invocation"
+    },
+    {
+      "title": "Spec Kit agent-context extension",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/main/extensions/agent-context/README.md",
+      "type": "repo",
+      "quote": "not installed by default; edits between SPECKIT START and END markers"
+    },
+    {
+      "title": "Spec Kit LICENSE",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, Copyright GitHub, Inc."
+    },
+    {
+      "title": "Superpowers README",
+      "url": "https://github.com/obra/superpowers",
+      "type": "repo",
+      "quote": "brainstorming, writing-plans, subagent-driven-development, test-driven-development, requesting-code-review"
+    },
+    {
+      "title": "Superpowers latest release",
+      "url": "https://api.github.com/repos/obra/superpowers/releases/latest",
+      "type": "repo",
+      "quote": "v7.1.0, 2026-12-12"
+    },
+    {
+      "title": "Superpowers brainstorming skill",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/brainstorming/SKILL.md",
+      "type": "repo",
+      "quote": "docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md"
+    },
+    {
+      "title": "Superpowers writing-plans skill",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/writing-plans/SKILL.md",
+      "type": "repo",
+      "quote": "docs/superpowers/plans/; write the failing test, confirm it fails"
+    },
+    {
+      "title": "Superpowers fix-loop reference",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/subagent-driven-development/references/fix-loop.md",
+      "type": "repo",
+      "quote": "Five rounds maximum per task"
+    },
+    {
+      "title": "Superpowers TDD skill",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/test-driven-development/SKILL.md",
+      "type": "repo",
+      "quote": "NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST"
+    },
+    {
+      "title": "Superpowers session-start hook",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/hooks/session-start",
+      "type": "repo",
+      "quote": "injects the full using-superpowers skill text"
+    },
+    {
+      "title": "Superpowers LICENSE",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings"
+  ]
+}

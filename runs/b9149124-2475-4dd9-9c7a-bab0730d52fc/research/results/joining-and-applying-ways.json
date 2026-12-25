@@ -1,0 +1,216 @@
+{
+  "summary": "Frameworks clash mainly because each brings its own plan and spec location, execution loop, reviewer and trigger rules. The working fixes I found give each of these one owner and pass work between steps as files, but apart from deny hooks, routing is mostly prompt-level and not guaranteed. For Adapt, the dependable forms in Claude Code are a person-typed command and a narrow or deny hook; plan mode, workflow scripts and KStack levels are best left for the person to start. I found no measurement of joining these frameworks together, only measurements of same-job skill collisions and handoffs.",
+  "key_findings": [
+    "PLANS AND SPECS: Superpowers' writing-plans saves to docs/superpowers/plans/YYYY-MM-DD-<feature>.md unless the user prefers another location. Each plan carries a Spec pointer to a design doc and names superpowers:subagent-driven-development or executing-plans as the required executor. A second spec framework therefore brings a second plan, spec and executor.",
+    "OPENSPEC + SUPERPOWERS: a community bridge (name-removed/openspec-schemas PR 17, open and unmerged, last activity 2026-12-18) captures Superpowers' design doc into the OpenSpec change folder and locks execution to subagent-driven-development. Its routing is 'prompt-layer only': a model can still follow Superpowers' default paths. These are the author's statements, not measurements.",
+    "SPEC KIT + SUPERPOWERS: the community bridge speckit-superpowers-bridge v1.4.0 (catalog submission, 2026-12-02) makes Spec Kit own constitution, spec, plan and tasks, and Superpowers own TDD, debugging, review and verification. tasks.md is the sole requirements source, and a guard denies speckit.implement while a handoff is ready or executing. Claimed by the extension author. The Superpowers maintainer closed issue 163 (2025-12-23, older than 12 months) saying the two work together: brainstorm first, then Spec Kit.",
+    "PLAN MODE vs SKILLS: using-superpowers says to brainstorm before entering plan mode. Issue 1667 (Superpowers 5.1.0, Claude Opus 4.8) reports that with plan mode already active the skills were not invoked. It was closed as not planned on 2026-06-04, with the maintainer calling it a Claude Code design decision.",
+    "PLAN MODE CHANGED: from Claude Code v2.1.346, /plan in a fullscreen terminal at least 110 columns wide opens a sidebar and stays in the current permission mode, so edits can happen while planning. Real plan mode then needs --permission-mode plan or disabling the built-in cc-plugin-plan mod. Even in plan mode, shell commands can change files. I found no documented way for a hook or skill to put a session into plan mode.",
+    "REVIEWERS AND LOOPS: Superpowers SDD already owns one reviewer per task, a fix loop (rounds 1-3 same implementer, 4-5 escalated model), a final whole-branch review and a progress ledger. It forbids parallel implementers, and implementers may not spawn reviewers. The ralph-loop plugin adds a second loop through a Stop hook that re-sends the prompt; its iteration limit is unlimited by default and it is cancelled with /cancel-ralph.",
+    "STOP-HOOK CAP: Claude Code ends a turn after 8 consecutive Stop-hook continuations, but the count resets on every tool call. By inference, the cap does not bound a loop that keeps working.",
+    "HOOK JOINING: matching hooks run in parallel. PreToolUse decisions resolve as deny > defer > ask > allow. All additionalContext values reach Claude. Competing updatedInput rewrites are not merged and the winner is not guaranteed. Each hook output string is capped at 10,000 characters, beyond which Claude gets a file path and a preview of up to 2,000.",
+    "HOOK LIMITS: command hooks cannot trigger / commands or tool calls. A timed-out PreToolUse hook does not block unless onFailure is 'block'. PreModelSwitch can only allow, deny or ask about a requested switch. An individual hook cannot be disabled while staying configured; disableAllHooks turns off all non-managed ones. Without managed settings or a Team/Enterprise login, a Claude Code 'mod' can approve a call a PreToolUse hook blocked.",
+    "HOOK BUGS REPORTED: disabled plugins' hooks still ran (issue 39307, closed as duplicate 2026-03-30). ralph-loop's Stop hook captured unrelated sessions in the same directory (issue 39530, v2.1.86, closed for inactivity). Whether either is fixed in current versions was not found [uncertain].",
+    "COMMAND FORM (skill with disable-model-invocation: true): nothing loads until invoked, the skill is not preloaded into sub-agents, and a model call is blocked unless the user's message contains /name as a separate word. Early-2026 issues (24042, 26251) report that users could not invoke such skills; both were closed without a documented fix, and the current behaviour needs a live test [uncertain].",
+    "SKILL FORM: each description is truncated at 1,536 characters. The listing budget is 1% of the context window, and the least-used descriptions are dropped first. After compaction, each invoked skill keeps its first 5,000 tokens within a shared 25,000. allowed-tools grants tools without asking. skillOverrides does not affect marketplace plugin skills. Personal skills beat project skills of the same name; plugin skills are namespaced, so both load.",
+    "MEASURED SKILL COLLISIONS (arXiv 2610.11647, Oct 2026, full HTML, first 100k characters read; Claude Code 2.1.283 with Sonnet 4.6, Haiku 4.5, Opus 5): with a same-job skill co-installed, use of the intended skill fell 19.9 points against 5.9 for an unrelated one. Task completion did not drop, but fidelity to exclusive core functions fell 5.6 points. A pre-tool hook denying the first read of the competitor switched the model in 96% of 179 denials.",
+    "MEASURED TAKEOVER (arXiv 2610.25064, Oct 2026; 16 synthetic pairs, no agent harness, open models and GPT-4.1): rules followed fell from 93-99% to 61-62% with a same-job skill loaded. A priority instruction left takeover at 36-82%. One merged skill written by Claude Opus 5.5 reached 96-99% of achievable rules with no takeover. Transfer to real skills is untested.",
+    "MEASURED TRIGGERING (Vercel, 2026-01-27, vendor eval of Next.js docs, models not named): a skill was never invoked in 56% of cases. Pass rate was 53% by default, 79% with an explicit instruction and 100% with an AGENTS.md index, and small wording changes altered results.",
+    "SUB-AGENT LIMITS: a non-fork sub-agent gets no conversation history and no output style. Plugin sub-agents ignore hooks, mcpServers and permissionMode. A parent in auto, acceptEdits or bypass mode overrides the child's permissionMode. Default nesting depth is 3, and concurrency is 64 (32 on machines with 4 GB or less).",
+    "OUTPUT STYLE LIMITS: one active at a time, with nothing enforcing it. A custom style drops the software-engineering instructions from the full system prompt unless keep-coding-instructions: true. It does not reach non-fork sub-agents. A plugin's force-for-plugin overrides the user's choice. Switching saves to .claude/settings.local.json and applies from the next message.",
+    "WORKFLOW SCRIPT LIMITS: Claude writes the script; there is no mid-run user input; defaults are up to 16 concurrent agents and 1,000 agent() calls per run. Saved workflows live in .claude/workflows/ (shared with the repo) or ~/.claude/workflows/ (all projects). claude -p and the Agent SDK show no approval prompt, though permission rules still apply.",
+    "HAND-OVER CONTRACT IN SUPERPOWERS: the implementer gets a task brief file plus earlier interfaces and decisions, not accumulated history. Each task states Consumes and Produces. The implementer returns DONE, DONE_WITH_CONCERNS, NEEDS_CONTEXT or BLOCKED plus commits and a one-line test summary, with the full report in a file. The reviewer gets the brief, report, review package and global constraints.",
+    "MEASURED HANDOFF (arXiv 2606.02875, open models, SWE-bench Verified; takeover of interrupted work, not planner to implementer): context-bearing handoffs cut median agent events 20-59% and prompt tokens 42-63% against repository-only takeover. Raw traces gave the largest solve-rate gains; bounded structured notes are what the authors favour in practice.",
+    "SPEC KIT APPLY/UNDO: hooks in .specify/extensions.yml run in YAML order, as optional (prompted) or mandatory (automatic). Command-name collisions are rejected at install. 'extension disable' is not guaranteed to block execution or remove files, and some integrations leave invocable files behind.",
+    "KSTACK LEVELS (public README, formerly Harnessify/OSA): full = configured research, spec, two executor turns and one reviewer turn per phase. light = research capped at 3 free items, 3 docs targets and 3 sources each, at most 2 phases, one executor and one reviewer turn, no pre-mortem. The classifier chooses; the person overrides with --level light|full or level on osa_build, and can switch to full at approval. A light run that touches a risky area or an undeclared file stops with exit 28.",
+    "KSTACK SWITCHES: level.lightRisk warn|refuse (default warn); accept_light_risk for hard-list refusals; premortem.mode on|off; research.enabled/academic/githubLookup/crossProviderCheck/semanticScholar; memory.enabled; index.enabled; trim.enabled; spec.discussion.enabled; build.parallel.enabled; build.reviewDuringSuite. Project config is harnessify.config.json, else osa.config.json; user defaults are in ~/.osa/config.json. The README documents no classifier off switch, uninstall, undo, or interface for hooks or skills."
+  ],
+  "recommendations": [
+    "Give each project exactly one owner for each of: plan, file of truth, loop, reviewer and command set. Adapt should detect an existing owner (.specify/, openspec/, docs/superpowers/, _bmad/, a ralph state file) and never add a second one. It should name the conflict and let the person choose.",
+    "Resolutions for the five conflicts. Two plans: the owner's plan file is authoritative and others only point to it. Two files of truth: one spec path, with other artifacts marked derived. Two loops: never add a Stop loop where SDD, KStack or ralph already loops. Two reviewers: the loop owner's reviewer is the gate and any other review is person-started and advisory. Two command sets: keep both namespaced, prefix Adapt's own, and offer to hide the unused same-job one.",
+    "Define one file-based step contract. In: goal, spec path, constraints, Consumes. Out: status (DONE, DONE_WITH_CONCERNS, NEEDS_CONTEXT, BLOCKED), files changed, Produces, validation command and result after the last change, remaining uncertainty, next action. Header: owner of plan, truth, loop and review. Fill deterministic fields by code, not by a model. Label this as a design choice informed by SDD and Handoff Debt, not a tested contract.",
+    "Do not merge frameworks by loading two same-job skills and adding a priority sentence; measurements on synthetic pairs show takeover persists. Pick one skill per job. Where the person insists on both, offer a PreToolUse deny on the unchosen Skill or file read, and state that its success figure comes from one Oct 2026 study.",
+    "Claude Code verdicts for the SPEC. Command: usable, the default form. Model-invocable skill: only a skill the person already has, after check-skills. Sub-agent: usable only inside a person-called command. Hook: usable to check, deny, narrow or add short text. Plan mode: person-started only. Output style: usable for response style only, with keep-coding-instructions: true. Workflow script: person-started only.",
+    "Apply: show the exact words, scope and form, take a yes, verify the target is untracked (git), record the prior value and a content hash in the ledger, write only Adapt's own entry, then verify it took effect (/hooks, /skills, /context). Put project hooks and settings in .claude/settings.local.json only if untracked. If no untracked project location exists, refuse or offer a clearly labelled all-projects command in ~/.claude/skills.",
+    "Undo: one command removes only ledger-listed entries and restores a prior value only if the current value still equals what Adapt wrote; otherwise report the drift. Tell the person when a new session or /clear is needed, since invoked skill hooks stay until then.",
+    "Use a single Adapt hook dispatcher reading data. Never return updatedInput or 'allow', never set allowed-tools or a model by hook, keep output far below 10,000 characters, and do not treat a hook deny as absolute on a personal setup with mods.",
+    "Never set defaultMode in the shared .claude/settings.json, and do not describe /plan as blocking edits. Tell the person to start with --permission-mode plan when they want the real gate.",
+    "Offer 'taking an unused thing away' through skillOverrides only for non-plugin skills. A plugin skill can only be removed by disabling the whole plugin, so say that and check afterwards that its hooks no longer fire.",
+    "For KStack, apply a way only by showing the person the flag or argument (--level light|full, or level on osa_build). Do not edit harnessify.config.json or osa.config.json if tracked, and do not use ~/.osa/config.json for a per-project way. Undo for a flag is not passing it again. Say that no hook or skill application path was found for KStack.",
+    "Write tests for each limit: a second-owner project leads to no apply; a tracked target is refused; a same-name skill is detected; undo restores byte-identical prior state; a typed /adapt-* command with disable-model-invocation actually runs on the installed Claude Code version; a disabled plugin's hooks are verified silent. Record the host version in the ledger, because plan mode and skill behaviour changed during 2026."
+  ],
+  "as_of": "2026-12-25 (Claude Code docs as served that day, referring to up to v2.1.346; Superpowers latest release v7.1.0, 2026-12-11; speckit-superpowers-bridge 1.4.0; KStack public README)",
+  "sources": [
+    {
+      "title": "Claude Code docs: Skills",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "The budget scales at 1% of the model's context window."
+    },
+    {
+      "title": "Claude Code docs: Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "precedence is `deny` > `defer` > `ask` > `allow`."
+    },
+    {
+      "title": "Claude Code docs: Hooks guide",
+      "url": "https://code.claude.com/docs/en/hooks-guide",
+      "type": "official-docs",
+      "quote": "Claude Code doesn't merge the rewrites or guarantee which rewrite the tool runs with."
+    },
+    {
+      "title": "Claude Code docs: Output styles",
+      "url": "https://code.claude.com/docs/en/output-styles",
+      "type": "official-docs",
+      "quote": "It's an instruction Claude follows, so nothing enforces it."
+    },
+    {
+      "title": "Claude Code docs: Subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "plugin subagents ignore these frontmatter fields: `hooks`, `mcpServers`, and `permissionMode`."
+    },
+    {
+      "title": "Claude Code docs: Dynamic workflows",
+      "url": "https://code.claude.com/docs/en/workflows",
+      "type": "official-docs",
+      "quote": "No mid-run user input"
+    },
+    {
+      "title": "Claude Code docs: Permission modes",
+      "url": "https://code.claude.com/docs/en/permission-modes",
+      "type": "official-docs",
+      "quote": "you stay in your current permission mode when you run `/plan`"
+    },
+    {
+      "title": "Claude Code docs: Extend Claude Code",
+      "url": "https://code.claude.com/docs/en/features-overview",
+      "type": "official-docs",
+      "quote": "User-only skills have zero cost until invoked."
+    },
+    {
+      "title": "Superpowers writing-plans SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/writing-plans/SKILL.md",
+      "type": "repo",
+      "quote": "(User preferences for plan location override this default)"
+    },
+    {
+      "title": "Superpowers subagent-driven-development SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/subagent-driven-development/SKILL.md",
+      "type": "repo",
+      "quote": "Never dispatch multiple implementation subagents in parallel (conflicts)."
+    },
+    {
+      "title": "Superpowers using-superpowers SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/using-superpowers/SKILL.md",
+      "type": "repo",
+      "quote": "Before entering plan mode: if you haven't already brainstormed, invoke the brainstorming skill first."
+    },
+    {
+      "title": "Superpowers release notes",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/RELEASE-NOTES.md",
+      "type": "repo",
+      "quote": "The SessionStart hook starts no child processes."
+    },
+    {
+      "title": "obra/superpowers issue 1667: Skills not triggered when Plan Mode is active",
+      "url": "https://github.com/obra/superpowers/issues/1667",
+      "type": "repo",
+      "quote": "This is a Claude Code design decision."
+    },
+    {
+      "title": "obra/superpowers issue 163: Superpowers + GitHub spec-kit?",
+      "url": "https://github.com/obra/superpowers/issues/163",
+      "type": "repo",
+      "quote": "Brainstorming for ideation, then spec-kit for formalizing requirements."
+    },
+    {
+      "title": "github/spec-kit issue 5664: speckit-superpowers-bridge v1.4.0",
+      "url": "https://github.com/github/spec-kit/issues/5664",
+      "type": "repo",
+      "quote": "so the two systems do not duplicate planning or execution ownership."
+    },
+    {
+      "title": "Spec Kit docs: Extensions overview",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/main/docs/extensions/overview.md",
+      "type": "official-docs",
+      "quote": "Disabling is not a guaranteed way to block execution or remove files."
+    },
+    {
+      "title": "name-removed/openspec-schemas PR 17: superpowers-bridge retarget",
+      "url": "https://github.com/name-removed/openspec-schemas/pull/17",
+      "type": "repo",
+      "quote": "A model can still follow Superpowers' default paths."
+    },
+    {
+      "title": "ralph-loop plugin README",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/plugins/ralph-loop/README.md",
+      "type": "repo",
+      "quote": "blocking normal session exit"
+    },
+    {
+      "title": "claude-code issue 39307: disabled plugins' hooks still executed",
+      "url": "https://github.com/anthropics/claude-code/issues/39307",
+      "type": "repo",
+      "quote": "Plugins set to false in enabledPlugins still have their hooks executed (paraphrase of the report)."
+    },
+    {
+      "title": "claude-code issue 39530: ralph-loop Stop hook blocks unrelated sessions",
+      "url": "https://github.com/anthropics/claude-code/issues/39530",
+      "type": "repo",
+      "quote": "Stop hook fires in every Claude Code session in the same project directory"
+    },
+    {
+      "title": "claude-code issue 24042: disable-model-invocation skill cannot be invoked",
+      "url": "https://github.com/anthropics/claude-code/issues/24042",
+      "type": "repo",
+      "quote": "Skill X cannot be used with Skill tool due to disable-model-invocation."
+    },
+    {
+      "title": "claude-code issue 26251: user cannot invoke disable-model-invocation skill",
+      "url": "https://github.com/anthropics/claude-code/issues/26251",
+      "type": "repo",
+      "quote": "Closed as a duplicate of #24042 (paraphrase of the thread status)."
+    },
+    {
+      "title": "One Skill Too Many: How Co-Installed Skills Conflict in Coding Agents (abstract)",
+      "url": "https://arxiv.org/abs/2610.11647",
+      "type": "paper",
+      "quote": "The task still passes, so benchmarks that check only task completion miss such cases."
+    },
+    {
+      "title": "One Skill Too Many (HTML, v1)",
+      "url": "https://arxiv.org/html/2610.11647v1",
+      "type": "paper",
+      "quote": "almost always before the agent changes any file."
+    },
+    {
+      "title": "One Skill Takes Over: Clashing Agent Skills and a One-File Fix",
+      "url": "https://arxiv.org/html/2610.25064v1",
+      "type": "paper",
+      "quote": "constructed the skills for this benchmark rather than collecting them from public repositories."
+    },
+    {
+      "title": "Handoff Debt: The Rediscovery Cost When Coding Agents Take Over",
+      "url": "https://arxiv.org/html/2606.02875",
+      "type": "paper",
+      "quote": "Context-bearing handoffs reduce rediscovery cost across all three successors."
+    },
+    {
+      "title": "Vercel: AGENTS.md outperforms skills in our agent evals",
+      "url": "https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals",
+      "type": "article",
+      "quote": "Same skill. Same docs. Different outcomes based on subtle wording changes."
+    },
+    {
+      "title": "KStack README (Kaide-LABS/kstack)",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/README.md",
+      "type": "repo",
+      "quote": "Light is used only when the classifier finds positive evidence that the work is small, easy to reverse"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

@@ -1,0 +1,195 @@
+{
+  "summary": "Measured costs against plain work exist for specification, test-first, several agents and review, but they are mostly small samples on different setups, so give ranges and never one multiplier per step. Roughly: spec tooling 1.4-1.9x tokens on one small ticket (one other single run: about 9x cost), test-first 3-8.5x raw tokens, several agents about 2.6-5x money, and one review round about 1.6-2.3x on small code puzzles. No controlled figure was found for Claude Code plan mode or for a Ralph loop against one session, and nothing found supports a general rule for how overhead changes with job size.",
+  "key_findings": [
+    "SPECIFICATION, measured (blog, Dec 2026; Sonnet 5.6 and Haiku 5.5; 32 runs on one billing ticket, about a 50-line change; harness token totals): plain about 68k tokens, BMAD 95k (+40%), OpenSpec 111k (+63%), Spec Kit 129k (+89%). On Haiku the extras were +37%, +70% and +86%. All 24 detailed-ticket runs passed all 36 hidden tests. The author says fixed session overhead in the totals makes the real differences larger.",
+    "SPECIFICATION, other figures: Spec Kit 1.3.0 against a plain prompt, one run each on a 119-line CLI: about $1.10 vs $0.12 (about 9x), 4m22s vs 20s, 15 vs 8 passing tests (Nov 2026, news summary of a Reddit post; original not opened). A spec-driven test-generation agent used 1.38x tokens (1.16x per unique bug found; Gemini 3 Flash; paper 2608.17177). A practitioner study reports one team's anecdote of 2-3x tokens and about 2x time (paper 2608.25202, claim).",
+    "WHOLE FRAMEWORK, measured (Superpowers on Codex, 42 issues, Dec 2026): median estimated cost on the Sol model rose from $0.75 to $2.19 per issue (about 2.9x), and pooled solve rate fell from 65.5% to 54.8% on Sol, 56.0% to 53.6% on Terra, and rose from 27.4% to 34.5% on Luna. No per-step split. A 500-task run reportedly showed 1.56M to 2.18M tokens per task (about 1.4x) with no significant resolve-rate change [uncertain: seen only in a search summary; the primary page returned 403].",
+    "PLAN: no controlled plan-mode-on vs plan-mode-off token figure was found. Nearest proxies: (a) a long human-written six-step plan in the prompt vs a goal-only prompt cost $29.63 vs $22.52 median on Claude Code (Opus 5.5 and Sonnet 5.5) and $0.73 vs $0.38 on OpenCode, 5 sittings per cell (Oct 2026); this is not the agent's own plan step. (b) Anthropic's planner agent cost $0.46 of a $124.70 long build (about 0.4%). (c) FlowPlan, a graph-based plan-and-verify method, used 0.72-0.76x the tokens of plain Claude Code with Sonnet 5 on SWE-bench Pro (paper 2611.13241, known from abstract only); it is not plan mode.",
+    "TEST FIRST, measured (Böckeler, Sonnet 4.6; total tokens including cache reads; 2 non-test-first runs per task, 2-6 test-first): small task 120k vs 1,018k (8.5x), medium 736k vs 2,181k (2.96x), large 254k vs 1,239k (4.89x). No clear quality gain. The author calls the multipliers directional. The article's date was not shown.",
+    "TEST FIRST, replication (independent blog, Aug 2026, Sonnet 5, 18 runs): raw-token multipliers of 10x, 71.5x and 101.8x for small, medium and large fall to 6x, 24.6x and 23.6x in cache-adjusted money, so raw tokens overstate money by 1.65-4.3x. The article does not clearly name the baseline of that table [uncertain].",
+    "WRITING TESTS (not test-first order), measured (paper 2602.07900, 500 SWE-bench Verified tasks): prompting for tests raised GPT-5.2 input tokens 9.0% and output 19.8%; suppressing tests cut input tokens 49.0% (Kimi K2 Thinking) and 32.9% (DeepSeek v3.2). Resolution changes were not statistically significant.",
+    "SEVERAL AGENTS, measured (paper 2611.33893, Nov 2026): parallel subagents on Claude Code with Opus 5.5 cost 3.1x a single agent on ProgramBench random tasks, 2.6-5.2x on three tasks and 0.9-1.4x on NL2Repo. GPT runs were about 2.6-3.9x with same-model subagents and about 1.1-1.7x with a weaker subagent model. The weaker-subagent setup scored below single on the GPT-5.6 Sol random tasks. The paper reports that at equalised cost multi-agent did not lead (this last point from a search summary) [uncertain].",
+    "SEVERAL AGENTS, vendor claims: Claude Code docs say agent teams use about 7x the tokens of standard sessions when teammates run in plan mode. Dynamic workflows show a 'Large workflow' warning above 25 scheduled agents or 1.5 million projected tokens; it is advisory only. The docs give no multiple for ordinary subagents.",
+    "REVIEW, one round, measured (paper 2607.21656, Opus 4.7 and GPT-5.5, 116 LiveCodeBench tasks, not repository work): same-model review cost 1.6-1.7x solo ($0.389 vs $0.226; $0.312 vs $0.190). Cross-model review cost 1.7x ($0.382 vs $0.226) and 2.3x ($0.443 vs $0.190); the ratios are computed here. Harm case: pass rate fell from 91.4% to 82.8% when GPT-5.5 reviewed Opus, and self-review gave Opus no gain.",
+    "ROUNDS OF REVIEW, measured (paper 2610.34577, open-weight models, Terminal-Bench subset): one critic round $0.47 per trial at 62.7%, two rounds $0.61 at 65.6% (1.30x), four rounds $0.77 at 66.1% (1.64x). Independent-review designs cost 1.13-1.25x no-review on Terminal-Bench and 1.00-1.04x on SWE. A second round lowered one model's score (60.7% to 58.3%). A separate study found multi-turn review lowered precision; it reports no token cost (paper 2603.16244, abstract only).",
+    "ROUNDS, field and author data: in a gated spec workflow (Opus 5) 111 reviewer calls used about 11.74M tokens (about 106k per call, lower bound), re-reviews took 75.3% of reviewer tokens in three projects, and there was no control arm (paper 2611.05094). Superpowers 5.0.6 (2026-03-24) reports its spec and plan subagent review loop added about 25 minutes, doubling execution time, without measurably better plans (author's own measurement). Superpowers 6.0.0 claims about 2x speed and almost 50% fewer tokens after cutting reviews, with no sample size or models named.",
+    "REVIEW prices (Claude Code docs, read 2026-12-25): ultrareview is typically $5-$25 per review by size of change, 5-15 minutes. Managed Code Review has no flat price; cost scales with level, change size, code complexity and findings to verify, and 'After every push' multiplies it by the number of pushes. No token figure is published for local /code-review.",
+    "LOOPS: no controlled multiple for a Ralph loop or loop-until-tests-pass against one session was found. Proxies: in function-level self-repair, round 1 produced 50-94% of all repairs (paper 2604.10508, small older-model tasks). On a small Qwen model, an enforced budget cap cut tokens per resolved task from 13,720 to 1,179 (about 12x) but resolution fell from 73.5% to 53.5% (paper 2611.21614). In a large app build, review-driven rounds 2 and 3 were about 40% of $124.70 (computed here).",
+    "LARGE JOB, one vendor demonstration (Anthropic, 2026-03-24, Opus 4.5): solo run 20 min and $9 vs full planner-generator-evaluator harness 6 h and $200 (about 22x), and the solo result's central feature did not work. In a later run, review (QA) was about $10 of $124.70. Anthropic states the evaluator became needless overhead for tasks Opus 4.6 could already do alone.",
+    "SIZE: difficulty predicts token use only weakly (Kendall tau-b 0.36), and the same task's costliest successful run typically costs about 2x its cheapest (paper 2604.22750; 12 models). The test-first multipliers do not move one way with size. Neither the multi-agent paper nor the spec-driven or agent-test papers report cost by job size. No study found measures process-step overhead by repository size.",
+    "ACCOUNTING: in agentic coding, cache reads were 95% of tokens but 52% of cost, and output 0.8% of tokens but 22% of cost (paper 2604.22750, Sonnet 4.5 phase analysis). Claude Code's /usage shows the session's tokens by model and, on subscription plans, shares by skill, subagent, plugin and loop, computed from local history.",
+    "Reading note: paper and blog figures were read through the fetch tool's extraction, several long papers only in part, so the source excerpts for them are figures rather than guaranteed verbatim sentences."
+  ],
+  "recommendations": [
+    "In the SPEC, give each step a cost as a range with four labels beside it: measured or claimed, unit (raw tokens or money), job it was measured on, and model. Never multiply step costs together as if independent; no source measured that.",
+    "Suggested entries: specification 1.4-1.9x tokens (measured, one small ticket), up to about 9x cost (single run); plan: 'not found' for plan mode; test first 3-8.5x raw tokens (measured, tiny samples, money multiple lower); several agents about 2.6-5x money (measured), 7x for agent teams (vendor claim); one review round 1.6-2.3x (measured on puzzles only); second review round about 1.3x over one round (measured, open models); cross-model review about the same order as same-model review; loop until tests pass 'not found'.",
+    "For size, write 'how overhead changes with job size is not known'. If the starting table needs small, medium and large cost figures, mark every one as a guess. Do not state that process overhead becomes relatively cheap on large jobs.",
+    "Count cost in money at the provider's price, or keep cache reads, cache writes, fresh input and output separate. Do not compare raw token totals across cache states, hosts or models. Where the provider gives no price, show tokens and say so.",
+    "Have the ledger record local before and after usage per chosen way, read from the host's own local records, and present it as rough. With about 2x run-to-run spread on the same task, one before/after pair says nothing.",
+    "Make the dearest steps (several agents, test-first as enforced red-green, repeated review rounds, open loops) never automatic. Offer each only with its price range in the words the person says yes to.",
+    "Default to at most one review pass and no re-review unless the person asks or a blocking finding remains. Give any loop a hard cap on rounds or spend and a no-progress stop, and label the cap value as a guess.",
+    "Do not quote the 7x agent-team figure as the cost of sub-agents in general, and do not present FlowPlan or the hand-written-plan experiment as the cost of plan mode."
+  ],
+  "as_of": "2026-12-25 (web pages read that day; studies dated 2025-2026, mostly 2026)",
+  "sources": [
+    {
+      "title": "Claude Code docs: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs.md",
+      "type": "official-docs",
+      "quote": "Agent teams use approximately 7x more tokens than standard sessions when teammates run in plan mode"
+    },
+    {
+      "title": "Claude Code docs: Code Review costs and usage",
+      "url": "https://code.claude.com/docs/en/code-review-costs.md",
+      "type": "official-docs",
+      "quote": "Code Review has no flat per-review price."
+    },
+    {
+      "title": "Claude Code docs: ultrareview",
+      "url": "https://code.claude.com/docs/en/ultrareview.md",
+      "type": "official-docs",
+      "quote": "typically $5 to $25 depending on the size of the change"
+    },
+    {
+      "title": "Claude Code docs: dynamic workflows",
+      "url": "https://code.claude.com/docs/en/workflows.md",
+      "type": "official-docs",
+      "quote": "When a workflow schedules more than 25 agents, or its projected token total passes 1.5 million"
+    },
+    {
+      "title": "Claude Code docs: best practices",
+      "url": "https://code.claude.com/docs/en/best-practices.md",
+      "type": "official-docs",
+      "quote": "A reviewer that's asked to find problems will always find something."
+    },
+    {
+      "title": "Spec Kit vs OpenSpec vs BMAD: I Ran the Same Ticket 32 Times",
+      "url": "https://dev.to/name-removed/spec-kit-vs-openspec-vs-bmad-i-ran-the-same-ticket-32-times-2lad",
+      "type": "article",
+      "quote": "Plain ~68,000; BMAD ~95,000 (+40%); OpenSpec ~111,000 (+63%); Spec Kit ~129,000 (+89%)"
+    },
+    {
+      "title": "Tested GitHub Spec Kit 1.3.0 in Claude Code vs plain prompting (KBlip summary)",
+      "url": "https://kblip.com/releases/tested-github-spec-kit-1-3-0-in-claude-code-vs-plain-Y8leHh6",
+      "type": "article",
+      "quote": "~$1.10 vs ~$0.12; 4m 22s vs 20s; 15 vs 8 passing tests"
+    },
+    {
+      "title": "Spec-kit commands consume significant portion of context window (issue #1401)",
+      "url": "https://github.com/github/spec-kit/issues/1401",
+      "type": "forum",
+      "quote": "Total ~18.6k tokens of command context; closing comment: no longer applies to skills-based integrations"
+    },
+    {
+      "title": "Superpowers release notes",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/RELEASE-NOTES.md",
+      "type": "repo",
+      "quote": "doubled execution time (~25 min overhead) ... without measurably improving plan quality"
+    },
+    {
+      "title": "The Superpowers plugin is probably making your AI coding agent worse",
+      "url": "https://www.name-removed.com/2026/12/12/superpowers-plugin-coding-agent/",
+      "type": "article",
+      "quote": "Sol median estimated token cost per issue $0.75 to $2.19; solve rate 65.5% to 54.8%"
+    },
+    {
+      "title": "Plan mode is dead? (freshworktree)",
+      "url": "https://freshworktree.com/plan-mode-is-dead/",
+      "type": "article",
+      "quote": "Claude Code median $29.63 (plan) vs $22.52 (goal); 4 cells x 5 sittings"
+    },
+    {
+      "title": "TDD inside the agent loop - theater or actual value? (Böckeler)",
+      "url": "https://name-removed.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html",
+      "type": "article",
+      "quote": "T/NT token ratio: small 8.50x, medium 2.96x, large 4.89x"
+    },
+    {
+      "title": "Does TDD Survive Inside an AI Agent's Loop?",
+      "url": "https://name-removed.com/writing/tdd-inside-ai-agent-loop.html",
+      "type": "article",
+      "quote": "Raw 10.0x / 71.5x / 101.8x vs cost 6.0x / 24.6x / 23.6x"
+    },
+    {
+      "title": "Rethinking the Value of Agent-Generated Tests for LLM-Based SE Agents (arXiv 2602.07900)",
+      "url": "https://arxiv.org/html/2602.07900",
+      "type": "paper",
+      "quote": "GPT-5.2 input +9.0%, output +19.8%; Kimi K2 Thinking input -49.0% when tests suppressed"
+    },
+    {
+      "title": "When Are Parallel Subagents Effective for Coding? (arXiv 2611.33893)",
+      "url": "https://arxiv.org/html/2611.33893v1",
+      "type": "paper",
+      "quote": "Multi (Same Subagent) costs 2.6 to 3.2 times Single on ProgramBench"
+    },
+    {
+      "title": "How Do AI Agents Spend Your Money? (arXiv 2604.22750)",
+      "url": "https://arxiv.org/html/2604.22750",
+      "type": "paper",
+      "quote": "the most expensive successful run typically doubles the token cost of the least expensive one"
+    },
+    {
+      "title": "Cross-model LLM code review (arXiv 2607.21656)",
+      "url": "https://arxiv.org/html/2607.21656",
+      "type": "paper",
+      "quote": "Cost/task: solo $0.226 / $0.190; same-model review $0.389 / $0.312; cross-model $0.382 / $0.443"
+    },
+    {
+      "title": "Rethinking Verification in Agent Harnesses (arXiv 2610.34577)",
+      "url": "https://arxiv.org/html/2610.34577",
+      "type": "paper",
+      "quote": "Cost, including critic review and agent revision, is 1.13–1.25× baseline on TB and 1.00–1.04× on SWE."
+    },
+    {
+      "title": "More rounds, more noise: multi-turn review (arXiv 2603.16244, abstract only)",
+      "url": "https://arxiv.org/abs/2603.16244",
+      "type": "paper",
+      "quote": "Single-pass F1 0.376 vs 0.303; precision 0.30 to 0.20"
+    },
+    {
+      "title": "A Gated Spec-Driven Workflow: An Audit-Trail Study (arXiv 2611.05094)",
+      "url": "https://arxiv.org/html/2611.05094",
+      "type": "paper",
+      "quote": "About 11.74 million subagent tokens across 111 reviewer calls; no control condition"
+    },
+    {
+      "title": "Spec-driven test generation evaluation (arXiv 2608.17177)",
+      "url": "https://arxiv.org/html/2608.17177",
+      "type": "paper",
+      "quote": "Total tokens 243.9M baseline vs 336.7M spec-driven (1.38x)"
+    },
+    {
+      "title": "Spec-Driven Development as Prescribed and as Practiced (arXiv 2608.25202)",
+      "url": "https://arxiv.org/html/2608.25202",
+      "type": "paper",
+      "quote": "spec-driven runs typically consume two to three times as many tokens and take about twice as long (quoted Reddit team)"
+    },
+    {
+      "title": "FlowPlan: reducing token cost with abstraction-guided planning (arXiv 2611.13241, abstract only)",
+      "url": "https://arxiv.org/abs/2611.13241",
+      "type": "paper",
+      "quote": "Keeps resolution roughly unchanged while lowering token use in every setting, significantly in five of six"
+    },
+    {
+      "title": "How Many Tries Does It Take? Iterative self-repair (arXiv 2604.10508)",
+      "url": "https://arxiv.org/html/2604.10508",
+      "type": "paper",
+      "quote": "Most gains came in the first two rounds"
+    },
+    {
+      "title": "[removed by OSA: this line looked like an instruction aimed at an AI (agent-lure)]",
+      "url": "https://arxiv.org/html/2611.21614",
+      "type": "paper",
+      "quote": "Tokens per resolved task: 13,720 uncapped vs 1,179 enforced cap; resolution 73.5% vs 53.5%"
+    },
+    {
+      "title": "Anthropic: Harness design for long-running application development",
+      "url": "https://www.anthropic.com/engineering/harness-design-long-running-apps",
+      "type": "article",
+      "quote": "Solo 20 min $9; full harness 6 hr $200; 'the evaluator is not a fixed yes-or-no decision'"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

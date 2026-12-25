@@ -1,0 +1,95 @@
+# OSA research outline -- generated from the locked baby PRD. Do not hand-edit mid-run.
+topic: "Which steps of coding-agent frameworks help for which kind and size of job, what they cost, and how a local layer can choose, join, apply, undo and honestly measure them for one person"
+items:
+  - slug: "docs-claude-code"
+    title: "Official documentation: Claude Code"
+    question: "Find the OFFICIAL documentation for \"Claude Code\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 24 months, with preference for results measured with models of 2026."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "docs-github-spec-kit"
+    title: "Official documentation: GitHub Spec Kit"
+    question: "Find the OFFICIAL documentation for \"GitHub Spec Kit\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 24 months, with preference for results measured with models of 2026."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "docs-superpowers-obra-superpowers"
+    title: "Official documentation: Superpowers (obra/superpowers)"
+    question: "Find the OFFICIAL documentation for \"Superpowers (obra/superpowers)\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 24 months, with preference for results measured with models of 2026."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "other-frameworks-steps-and-licences"
+    title: "The other frameworks together: steps and licences"
+    question: "Step by step, what do BMAD, OpenSpec, Loopr, KStack (Kaide-LABS/kstack), a plain Ralph loop and at most three other widely used frameworks make an agent do, which files and commands does each own, which steps are the same under other names, and under which licence is each published (also Spec Kit and Superpowers)?"
+    kind: "research"
+    modules:
+      - "general-web"
+      - "github-debug"
+  - slug: "evidence-steps-before-building"
+    title: "Evidence for clarifying questions, written specification and plan"
+    question: "What measured results show that clarifying questions, a written specification or a plan before coding help or harm coding agents, for which size and kind of job and with which models, and which statements are only claims of authors?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+  - slug: "evidence-steps-while-and-after-building"
+    title: "Evidence for test first, several agents, review and loops"
+    question: "What measured results show that test first, several agents, review by a fresh context, review by another model, rounds of review and looping until tests pass help or harm, for which size and kind of job and with which models, including gaming of tests and damage by needless review rounds?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+  - slug: "cost-per-step"
+    title: "Cost of each step against plain work"
+    question: "What are the measured tokens, money or multiples of plain work for specification, plan, test first, several agents, review, rounds of review and loops, and how do these change with the size of the job?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+  - slug: "telling-kind-and-size-of-job"
+    title: "Telling kind and size of a job before it starts"
+    question: "How well do words of the request, files named, repository size and project history predict kind, size or difficulty of a coding job, by plain code or by a cheap model, how often is that wrong, what does a wrong guess cost in each direction, and how do existing systems escalate or step down during the work?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+  - slug: "joining-and-applying-ways"
+    title: "Joining steps of several frameworks and applying them in a host"
+    question: "Where do frameworks clash when used together in one project (plans, files of truth, loops, reviewers, commands, hooks), what small hand-over contracts between steps exist, and what practical limits are reported for applying a way by command, skill, sub-agent, hook, plan mode, output style, workflow script or KStack's levels and switches?"
+    kind: "research"
+    modules:
+      - "github-debug"
+      - "general-web"
+      - "stackoverflow"
+  - slug: "measuring-help-for-one-person"
+    title: "Seeing that a way helped, for one person with few jobs"
+    question: "Which designs (paired runs of the same task, single-person trials, replay of past jobs) can show an effect of a way of working with few jobs of different size, how many tasks and runs are needed given the spread between runs of coding agents, and what would the cheapest honest test cost?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+execution:
+  timeRange: "last 24 months, with preference for results measured with models of 2026"
+  batchSize: 4
+  resume: true
+  docsRequired: true
+  academic:
+    enabled: true
+    queries:
+      - "specification-driven development coding agents empirical evaluation 2026"
+      - "planning before coding LLM agents ablation software engineering tasks"
+      - "clarifying questions underspecified issues coding agents"
+      - "test-driven development LLM code generation agents evaluation"
+      - "multi-agent versus single-agent software engineering token cost"
+      - "LLM code review self-review versus cross-model review iterative refinement degradation"
+      - "predicting task difficulty or effort for coding agents before execution"
+      - "adaptive workflow selection or routing for software engineering agents"
+      - "variance across repeated runs of coding agents statistical power"
+  githubLookup:
+    enabled: true
+    queries:
+      - "adaptive workflow selection coding agent task size"
+      - "spec-driven development framework claude code"
+      - "ralph loop coding agent"
+      - "claude code workflow router skill"

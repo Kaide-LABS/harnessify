@@ -1,0 +1,223 @@
+{
+  "summary": "Superpowers 7.1.0 (MIT, release notes dated 2026-12-11) is a plugin of auto-triggering skills plus one SessionStart hook. It covers questions, spec, plan, test-first, sub-agents, fresh-context review, capped fix rounds and verification. For this build it should be offered as a whole plugin that the person installs and enables at local scope, because Claude Code's skillOverrides setting cannot switch off single plugin skills. The independent results opened here show higher cost and no consistent gain in outcomes; their clearest Claude gain was test-first behaviour on tiny bug-fix and new-function tasks.",
+  "key_findings": [
+    "Version: plugin.json on main says 7.1.0, and the release notes date it 2026-12-11 (the releases and plugin pages show 12 Dec). Earlier releases: 7.0.2 (2026-11-03), 7.0.0 (2026-10-09), 6.4.2 (2026-09-25), 6.0.0 (2026-06-16), 5.0.0 (2026-03-09).",
+    "Marketplace pin: the claude-plugins-official marketplace.json entry pins commit 22f0b463e7a5e579904dd6211a520321035526f7, which is the 'Release v7.0.2' commit, while claude.com/plugins/superpowers shows v7.1.0. An install may therefore get 7.0.2 [uncertain].",
+    "Licence: MIT. The copyright and permission notice must accompany copies or substantial portions. Copying and adapting are allowed on that condition.",
+    "Step mapping, questions and spec: `brainstorming` asks only when the answer would change what gets built, one question at a time. It blocks building until approval. A quick clear request is just done, a one-message change needs only a yes, a small change gets a short design doc, and a project gets a full one. A project's draft is also checked by a fresh sub-agent.",
+    "Step mapping, plan: `writing-plans` saves docs/superpowers/plans/YYYY-MM-DD-<feature>.md with files, interfaces, tests, constraints and five review-focus cases. It is self-reviewed, then the person picks `subagent-driven-development` or native `executing-plans`.",
+    "Step mapping, test first: `test-driven-development` requires a failing test before production code and says to delete code written before its test. Exceptions (prototypes, generated code, config) need the person's permission.",
+    "Step mapping, agents, review and rounds: sub-agent mode uses a fresh implementer and task reviewer per task plus a whole-branch review. Each task gets at most 5 fix rounds (rounds 4-5 on a more capable model), then the controller rules on what is left. Native mode has one final fresh-context review and one fix pass with no re-review.",
+    "Step mapping, loops and other model: `systematic-debugging` stops after 3 failed fixes to question the architecture. No Ralph-style outer loop and no dedicated other-provider review step was found in the files opened. Model use is tiering, with the final review on the most capable model.",
+    "Author-measured, March 2026 (v5.0.6): replacing the sub-agent review loop for specs and plans with self-review gave identical quality scores over 5 versions with 5 trials each. The loop added about 25 minutes, and self-review about 30 seconds. Models were not stated in the text read.",
+    "Author-measured and claimed, June 2026: v6.0.0 notes say 'roughly twice as fast' with 'almost 50% fewer tokens' than earlier Superpowers. The project blog says 'up to 50% faster and up to 60% cheaper'. Both compare Superpowers with its older self, not with plain work.",
+    "Author-measured (v6.2.0, 2026-07): removing a TDD rationale section dropped test-first behaviour from 8/10 to 5/10. v6.4.2 reports plans taking about a quarter of the time and a third of the tokens, with Sonnet 5 passing 9/9 planted-defect probes.",
+    "Author-measured (v7.1.0, 2026-12): Sonnet 5.5 asked why the change was wanted in 6 of 35 opening replies, down from 15 of 35.",
+    "Independent, measured, 2026-09-29 (v6.4.2, claude-sonnet-5-5, 12 tiny Node tasks, 8 runs per arm, 192 runs): mean cost 1.33x per task (range 1.08x-1.63x), and output was better on 1 of 7 positive tasks. Test-first: 8/8 vs 0/8 on a bug fix and 8/8 vs 1/8 on a new function. Regression test added: 8/8 vs 4/8. Debugging, verification and review cases showed no real difference.",
+    "Same eval, vague build request: with the plugin Claude asked questions and wrote no code (8/8); without it, Claude built a working tool (8/8). Multi-step features, sub-agents and worktrees were not tested.",
+    "Independent, measured, 2026-12-12 (Codex, not Claude; 42 issues; version not stated): solve rate with Superpowers went 65.5% to 54.8% (Sol), 56.0% to 53.6% (Terra) and 27.4% to 34.5% (Luna). Sol's median estimated cost rose from $0.75 to $2.19 (about 2.9x). No significance tests are reported, and steps were not tested singly.",
+    "The same page reports that someone else's rerun in Claude Code with Fable 5.2 more than doubled runtime and estimated cost with no gain in solve rate. This is secondhand; the rerun itself was not opened [uncertain].",
+    "No academic paper evaluating Superpowers turned up in the searches run."
+  ],
+  "recommendations": [
+    "Offer Superpowers as it is, as something only the person installs and enables. Adapt should show the exact command and run nothing: `claude plugin install superpowers@claude-plugins-official --scope local`.",
+    "Do not show the bare in-session `/plugin install superpowers@claude-plugins-official` form. On Claude Code v2.1.339+ it installs at user scope (every project) without a confirmation step, which breaks per-project off-by-default.",
+    "Avoid project scope. It writes .claude/settings.json, which is committed. Local scope writes .claude/settings.local.json.",
+    "Undo with one command: `claude plugin disable superpowers@claude-plugins-official --scope local`, then /clear or a new session. Test that the enabled state and the injected bootstrap are both gone.",
+    "Treat the whole plugin as one unit of application. To join a single step (for example test-first) with another framework, take it as an idea or an MIT-attributed adaptation in a person-called skill (disable-model-invocation: true). Enabling the plugin brings the auto-trigger bootstrap with it.",
+    "When Superpowers is the chosen way, let it own the plan, the file of truth (spec), the fix loop and the review. Do not stack a second planner or reviewer on top. Its bootstrap says brainstorming comes before plan mode.",
+    "Before the yes, state that the way writes and commits spec files, may edit and commit .gitignore, creates branches or worktrees, and may run dependency installs (npm install, pip install and similar). Test that Adapt itself does none of these.",
+    "Record the installed version in the ledger and re-check the starting table when it changes. The official marketplace auto-updates by default, and brainstorming's size handling changed between 6.3.0 and 7.x.",
+    "Read the installed cost with `claude plugin details superpowers`, and measure the SessionStart text separately. Do not assume it falls under the 'Always-on' figure.",
+    "In the spec, label release-note and blog numbers as author claims or author measurements and the two evals as independent. Enter 1.33x (tiny Claude tasks) and about 2.9x (one Codex model) as context-specific whole-plugin costs. Per-step cost: not found.",
+    "Do not put personal names from these sources in the spec; cite by project or URL.",
+    "For KStack: the README's host list does not include it, so mark Superpowers as not documented for KStack."
+  ],
+  "as_of": "2026-12-25; Superpowers 7.1.0 (release notes dated 2026-12-11)",
+  "sources": [
+    {
+      "title": "Superpowers README (official)",
+      "url": "https://github.com/obra/superpowers",
+      "type": "official-docs",
+      "quote": "/plugin install superpowers@claude-plugins-official"
+    },
+    {
+      "title": "Superpowers README, raw",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/README.md",
+      "type": "official-docs",
+      "quote": "because the skills trigger automatically, you don't need to do anything special"
+    },
+    {
+      "title": "Superpowers RELEASE-NOTES.md (official)",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/RELEASE-NOTES.md",
+      "type": "official-docs",
+      "quote": "showed identical quality scores regardless of whether the review loop ran"
+    },
+    {
+      "title": "Superpowers releases page",
+      "url": "https://github.com/obra/superpowers/releases",
+      "type": "official-docs",
+      "quote": "v7.1.0 (latest, 12 Dec)"
+    },
+    {
+      "title": "Superpowers plugin.json",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/.claude-plugin/plugin.json",
+      "type": "repo",
+      "quote": "\"version\": \"7.1.0\""
+    },
+    {
+      "title": "Superpowers LICENSE",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/LICENSE",
+      "type": "repo",
+      "quote": "Permission is hereby granted, free of charge"
+    },
+    {
+      "title": "Superpowers hooks.json",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/hooks/hooks.json",
+      "type": "repo",
+      "quote": "\"matcher\": \"startup|clear|compact\""
+    },
+    {
+      "title": "Superpowers session-start hook script",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/hooks/session-start",
+      "type": "repo",
+      "quote": "You have superpowers."
+    },
+    {
+      "title": "using-superpowers SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/using-superpowers/SKILL.md",
+      "type": "official-docs",
+      "quote": "Invoke relevant or requested skills BEFORE any response or action"
+    },
+    {
+      "title": "brainstorming SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/brainstorming/SKILL.md",
+      "type": "official-docs",
+      "quote": "docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md"
+    },
+    {
+      "title": "writing-plans SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/writing-plans/SKILL.md",
+      "type": "official-docs",
+      "quote": "docs/superpowers/plans/YYYY-MM-DD-<feature-name>.md"
+    },
+    {
+      "title": "subagent-driven-development SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/subagent-driven-development/SKILL.md",
+      "type": "official-docs",
+      "quote": "<repo-root>/.superpowers/sdd/"
+    },
+    {
+      "title": "subagent-driven-development fix-loop reference",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/subagent-driven-development/references/fix-loop.md",
+      "type": "official-docs",
+      "quote": "at most five fix rounds"
+    },
+    {
+      "title": "executing-plans SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/executing-plans/SKILL.md",
+      "type": "official-docs",
+      "quote": "when executing an implementation plan in the current session as the implementer yourself"
+    },
+    {
+      "title": "test-driven-development SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/test-driven-development/SKILL.md",
+      "type": "official-docs",
+      "quote": "Delete means delete."
+    },
+    {
+      "title": "systematic-debugging SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/systematic-debugging/SKILL.md",
+      "type": "official-docs",
+      "quote": "3 failed fix attempts"
+    },
+    {
+      "title": "using-git-worktrees SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/using-git-worktrees/SKILL.md",
+      "type": "official-docs",
+      "quote": "npm install"
+    },
+    {
+      "title": "Claude plugins official marketplace.json",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/.claude-plugin/marketplace.json",
+      "type": "repo",
+      "quote": "\"sha\": \"22f0b463e7a5e579904dd6211a520321035526f7\""
+    },
+    {
+      "title": "Superpowers commit 22f0b46",
+      "url": "https://github.com/obra/superpowers/commit/22f0b463e7a5e579904dd6211a520321035526f7",
+      "type": "repo",
+      "quote": "Release v7.0.2: brainstorming tuning, harness bootstrap fixes, SDD helper fixes"
+    },
+    {
+      "title": "Claude plugin page: Superpowers",
+      "url": "https://claude.com/plugins/superpowers",
+      "type": "official-docs",
+      "quote": "v7.1.0 (Dec 12, 2026)"
+    },
+    {
+      "title": "Claude Code docs: Install and manage plugins",
+      "url": "https://code.claude.com/docs/en/discover-plugins",
+      "type": "official-docs",
+      "quote": "**Local scope**: the plugin is enabled for you in this repository only."
+    },
+    {
+      "title": "Claude Code docs: Skills",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "Skills from plugins installed from a marketplace aren't affected by `skillOverrides`."
+    },
+    {
+      "title": "Superpowers 6 (project author's blog, 2026-06-15)",
+      "url": "https://blog.fsck.com/2026/06/15/Superpowers-6/",
+      "type": "article",
+      "quote": "up to 50% faster and up to 60% cheaper"
+    },
+    {
+      "title": "Superpowers vs no plugin: 192 runs, one better deliverable (independent eval)",
+      "url": "https://name-removed.dev/articles/does-superpowers-beat-no-plugin/",
+      "type": "article",
+      "quote": "superpowers made Claude's output better on 1 of 7 tasks, and cost 1.33x per task."
+    },
+    {
+      "title": "The Superpowers plugin is probably making your AI coding agent worse (independent Codex benchmark)",
+      "url": "https://www.name-removed.com/2026/12/12/superpowers-plugin-coding-agent/",
+      "type": "article",
+      "quote": "Sol went from 65.5% to 54.8%, Terra from 56.0% to 53.6%, and Luna from 27.4% to 34.5%."
+    }
+  ],
+  "current_version": "7.1.0",
+  "api_surface": [
+    "Install, run by the person: `claude plugin install superpowers@claude-plugins-official --scope local`.",
+    "Alternative marketplace: `/plugin marketplace add obra/superpowers-marketplace`, then install `superpowers@superpowers-marketplace`.",
+    "Turn off, on or remove: `claude plugin disable|enable|uninstall superpowers@claude-plugins-official --scope local`.",
+    "Inspect: `claude plugin list` (version, scope, status) and `claude plugin details superpowers` (always-on tokens).",
+    "Enabled state: `enabledPlugins` in ~/.claude/settings.json (user), .claude/settings.json (project, committed) or .claude/settings.local.json (local). Local overrides project, which overrides user.",
+    "Skills, called as /superpowers:<name>: brainstorming, writing-plans, using-git-worktrees, subagent-driven-development, executing-plans, dispatching-parallel-agents, test-driven-development, systematic-debugging, verification-before-completion, requesting-code-review, receiving-code-review, finishing-a-development-branch, diagnosing-superpowers, writing-skills, using-superpowers.",
+    "Hook: one SessionStart hook (matcher startup|clear|compact) that injects the full using-superpowers skill as additional context.",
+    "Files it produces: docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md, docs/superpowers/plans/YYYY-MM-DD-<feature>.md, git-ignored .superpowers/sdd/<plan>/progress.md, and .worktrees/ when a native worktree tool is not used.",
+    "Telemetry opt-out for the optional visual companion: SUPERPOWERS_DISABLE_TELEMETRY (Claude Code's DISABLE_TELEMETRY or CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC also work).",
+    "Possible per-skill narrowing: a permission deny rule such as Skill(superpowers:brainstorming). Its effect on plugin skills and on person-typed calls was not confirmed [uncertain]."
+  ],
+  "pitfalls": [
+    "5.0.0 (2026-03): specs and plans moved to docs/superpowers/, sub-agent development became mandatory on capable hosts, and slash commands were deprecated.",
+    "5.1.0 (2026-04): /brainstorm, /execute-plan and /write-plan and the superpowers:code-reviewer agent were removed.",
+    "6.0.0 (2026-06): the two task reviewer prompts were merged into one and the global worktree directory was dropped.",
+    "6.2.0 (2026-07): review-package takes the plan file as its first argument, and workspaces became per plan and are deleted after a clean final review.",
+    "6.4.1 (2026-09): executing-plans was rebuilt to run the whole plan with one final review. 6.4.0 never shipped.",
+    "7.0.0 (2026-10): brainstorming was rebuilt from scratch. Results measured on 6.x do not carry over unchecked.",
+    "7.0.2 (2026-11): helper scripts exit 2 outside a git repository, and a project with no commits needs git init and a first commit.",
+    "7.1.0 (2026-12): executors start a new branch when run on main or master. The notes report that on 7.0.2, in Cursor CLI, uncommitted files were deleted in 24 of 24 runs and main was committed to without permission in 21 of 21. If the official pin is still 7.0.2, users may still have that version's behaviour [uncertain].",
+    "The release notes read do not label changes as breaking and state no minimum Claude Code version for 7.x.",
+    "skillOverrides does not affect marketplace plugin skills, so they are managed through /plugin.",
+    "The worktree skill asks before creating a worktree unless a preference is already stated. It then runs installs and baseline tests, and may add the worktree directory to .gitignore and commit it.",
+    "Because the bootstrap is injected only at startup, clear or compact, enabling mid-session may not load it until one of these, and disabling may leave the injected text in context until /clear [uncertain].",
+    "Enabling or disabling a plugin mid-session can invalidate the prompt cache; /reload-plugins then needs --force and costs one uncached request.",
+    "User instructions (CLAUDE.md, AGENTS.md or direct requests) override the skills, so the same way can behave differently between projects."
+  ],
+  "uncertain": [
+    "key_findings",
+    "api_surface",
+    "pitfalls"
+  ]
+}

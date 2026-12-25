@@ -1,0 +1,164 @@
+{
+  "summary": "Measured results show that missing information hurts coding agents a lot and that answers from a simulated user win much of it back, but agents are often poor at judging when to ask, and no study opened here tested real people. A correct specification helped strongly in one study, but it was derived from the known fix; the agent's own specification gained nothing there, and other spec results are small, about other jobs, or correlational. A plan's effect depends on its quality and on the model: it helped a small open model, barely moved success for stronger ones, and a poor plan did worse than none. Nothing found tells you by job size when to use any of the three, so that part of the table has to be a fixed table marked as a guess, plus the person's own choice.",
+  "key_findings": [
+    "Tags used below: MEASURED or CLAIM. M12 = model released in the last 12 months (since late December 2025); OLD = older or borderline. The M12/OLD split rests on my background knowledge of release dates, not on an opened source [uncertain]. Every paper listed was opened beyond its abstract, except 2610.18090 and 2604.14624 (read in part) and 2608.25202, 2502.13069v3 abstract-level checks as noted. 2608.25202 is known only from its abstract.",
+    "QUESTIONS, MEASURED (M12 Kimi K2.6; OLD Claude Sonnet 4.5; simulated user GPT-5.1): arXiv 2603.26233 (v3, Sep 2026), 500 SWE-bench Verified issues made vague by summarising them. Sonnet 4.5 resolve rate: full issue 70.8%, vague with no asking 54.8%, one-question interactive baseline 70.4%, single agent allowed to ask 61.2%, separate agent that detects gaps 69.4%. It asked on 344 of 500 tasks, 3.06 questions per task on average.",
+    "QUESTIONS, HARM (same paper): with Kimi K2.6 the interactive baseline scored 47.2% against 61.6% for the single asking agent. The authors put this largely down to the model using the task-completion tool to ask. The same setup therefore helped one model and failed with another.",
+    "QUESTIONS, COST (computed from the same paper's API dollars per task, against vague with no asking): Sonnet 4.5: one-question baseline 0.78x, single asking agent 1.13x, two-agent detector 1.94x. Kimi: 0.64x, 0.77x, 1.19x. These are dollar ratios, not token counts.",
+    "QUESTIONS, MEASURED (OLD: agent Seed OSS 36B, GPT-5 as user and judge): arXiv 2604.14624 (Apr 2026). Success: no clarification 22.4%, GPT-5 asking 5.1 questions 35.6%, trained 8B asker with 3.0 questions 36.8%, fully specified 41.6%. Success levelled off as question count rose, and questions the user could not answer added noise.",
+    "QUESTIONS, MEASURED (OLD models): Ambig-SWE (arXiv 2502.13069v3, Feb 2026, ICLR 2026). Interaction improved results on vague issues by up to 74% relative to not interacting. Models struggle to tell well-specified from vague requests: detection accuracy ran from 0.47 to 0.89 by model and prompt, and the older study reports gains varying by model.",
+    "QUESTIONS, MEASURED (M12: Claude Opus 4.6, GPT-5.3-Codex, GPT-5.4, Gemini 3.1 Pro): HiL-Bench (arXiv 2604.09408v4, May 2026), 300 SWE and SQL tasks with deliberately hidden blockers. On SWE, pass@3 with full information was 67.3-84.7%, and 1.3-9.4% when the agent had to decide what to ask; Ask-F1 was 30-41%. The paper's abstract gives ranges that do not match its own Table 1.",
+    "QUESTIONS BY KIND OF GAP, MEASURED with 2026 models (arXiv 2610.18090, Oct 2026; 48 terminal and harness tasks, 20,160 runs): a vague or missing goal cut completion by 57.2 points. Missing context cost about 66.6k extra tokens without improving success. Missing constraints cut compliance by 73 points while completion barely moved, and agents rarely asked about constraints. Its clarification gains (+15.3 goal, +8.1 context, about +3 constraint points) are estimates, not runs.",
+    "SPEC, MEASURED (M12 Claude Opus 4.8): SWE-Proof (arXiv 2609.21190v3, Nov 2026), 500 SWE-bench Verified. Unaided 85.0%. Agent-written specification 83.8-85.6% (57.2% in the one case that forced a natural-language EARS spec to verify and match). Supplied specification 94.0-97.8%. The supplied one was built from the gold patch and tests, so it is an upper bound no user can reach. Most of these specs are formal (Nagini, Velvet, Lean). The paper's prose says the natural-language control gives none of the formal benefit, but the table as extracted shows supplied EARS at 97.8%; check that before quoting either [uncertain].",
+    "SPEC, MEASURED (OLD/borderline Gemini 3 Flash): arXiv 2608.17177 (Aug 2026). Writing pre- and post-conditions before generating tests, on 90 Google bug fixes: fault detection over 5 runs 53.4% to 63.2% (p=0.035), not significant at 1 to 3 runs; pass rate 98.9% in both; tokens 1.38x. This is test writing, not feature coding.",
+    "SPEC+PLAN+TASKS, MEASURED (M12 MiniMax-M2.5 in Claude Code; LLM judge): arXiv 2604.05278 (Apr 2026), 32 feature tasks in 5 repositories. The Spec Kit artefact chain scored 3.51 of 5 against 3.46 for going straight to code, with no significance test on that pair. Wall time was 24.0 against 14.4 minutes (about 1.67x), under different time budgets. Tokens were not reported.",
+    "SPEC, MEASURED, CORRELATIONAL (not an agent experiment): Hill, ESEM 2026, 88,052 pull requests in 119 repositories. Specification artefacts did not reduce defects, and spec quality predicted neither defects (p=0.164) nor rework (p=0.860). The artefacts were mostly ticket references, so spec-driven tools remain untested by it.",
+    "NEARBY, MEASURED (OLD: Sonnet 4.5, GPT-5.2, GPT-5.1 mini, Qwen3-30B): arXiv 2602.11988v3. Standing context files (not task specs): generated ones changed success by -0.5% and -2% (not significant), developer-written ones +2.4% (p=0.21), with over 20% extra cost for generated files and up to 19% for developer ones. Extra written requirements are not free.",
+    "PLAN, MEASURED (arXiv 2609.20804v1, Sep 2026; Nemotron-3 30B/120B/550B and Mistral-Medium-3.5). 'Plan' here is a running plan the agent updates by tool, not an approved plan before code. SWE-bench success without and with: 30B 13.6 to 25.2; 120B 46.6 to 44.0; 550B 67.8 to 65.8; Mistral 69.0 to 68.6. Terminal-Bench: 9.0 to 13.5; 28.1 to 28.1; 46.1 to 44.9; 39.3 to 37.1.",
+    "PLAN, COST (computed from the same paper's dollars per task): SWE-bench 4.5x (30B), 1.36x (120B), 0.70x (550B), 0.68x (Mistral). Terminal-Bench 1.75x, 0.74x, 0.96x, 0.60x. So a plan cost more for the weakest model and often saved money for stronger ones.",
+    "PLAN, MEASURED (OLD: GPT-5 mini, DeepSeek-V3/R1, Devstral-small): arXiv 2604.12147v3 (Aug 2026), SWE-agent on SWE-bench Verified and Pro. A standard phase plan improved resolution and periodic reminders helped. 'A subpar plan hurts performance even more than no plan at all.' Added early phases could add overhead or distract. The plan is a fixed phase recipe, not one written for the task.",
+    "PLAN, MEASURED, WEAK (M12 Gemini 3.5 Flash; judge Gemini 3.1 Pro): RigorBench (arXiv 2606.22678v2), 100 tasks. A planning-enforced harness scored 0.83 against 0.64 for a plain loop, at about 37.4k against 42.5k tokens (0.88x). The authors built that harness, it changes more than planning, and on at least one task the plain loop did much better.",
+    "CLAIM (Claude Code costs documentation, read 2026-12-25): use plan mode for complex tasks, 'preventing expensive re-work when the initial direction is wrong'; vague requests trigger broad scanning. No measurement is given.",
+    "CLAIM (Spec Kit clarify.md and Superpowers brainstorming SKILL.md, main branch, read 2026-12-25): Spec Kit asks up to 5 questions before planning and says skipping raises rework risk, with no figure. Superpowers says to ask only when the answer would change what is built, and scales the design document down to nothing for quick clear requests. Neither file offers evidence.",
+    "CLAIM or SELF-REPORT (abstract only): arXiv 2608.25202 (21 interviews, 266 repositories) says spec-driven development is used mostly for new features, and teams report more reliable agents but higher planning and review cost.",
+    "NOT FOUND: a controlled measurement of Claude Code plan mode; a token-cost comparison of Spec Kit, OpenSpec or BMAD against plain work on code; any result splitting the benefit of questions, spec or plan by job size in files or lines; any study with real users answering the questions; any error rate for a plain-code (non-model) detector of vague requests."
+  ],
+  "recommendations": [
+    "Clarifying questions: make this conditional, never a standing step. Ask only when the goal or a constraint is missing and the repository cannot answer it, and only questions the person can answer. Any question cap (for example 3) must be marked as a guess; the sources give averages of about 1 to 5 and Spec Kit's cap of 5.",
+    "Show constraints as their own check ('anything it must not change?'). Agents rarely ask about them and compliance drops sharply without them, although the gain from asking about constraints was only estimated and small.",
+    "Do not promise that the job's vagueness can be detected. For plain code, write 'error rate not known'. For a cheap model, write that model-based detection ranged from about chance to 0.89 on older and larger models, and that the rate for the build's cheap class is not known.",
+    "Cost of a wrong guess, both ways. Needless questions: the person's time, plus extra spend (up to about 1.9x with a second detector agent, marked as computed from one paper). Missed questions: large losses on vague jobs (for example 70.8% down to 54.8% resolve rate, older model, artificially vague issues).",
+    "Written specification: its evidence entry should read 'a correct specification helps; a model writing its own has not been shown to'. Offer it as a command the person starts, mainly for new features or for behaviour the person has to decide. The person checks it before it becomes the file of truth. Its success gain for ordinary code jobs is not found. Cost: 1.38x tokens measured for test writing only; about 1.67x wall time for spec+plan+tasks; otherwise a guess.",
+    "Plan: default to no plan step for a small, clear, one-place change (mark as guess, supported only by vendor advice). Offer a plan for multi-step or multi-file work, show it to the person before it is followed, and make it easy to drop or rewrite, because a bad plan can be worse than none.",
+    "Keep two things apart in the table: an approved plan before code (Claude Code plan mode, unmeasured) and a running to-do plan during work (measured in 2609.20804). Do not cite evidence for one as evidence for the other.",
+    "State that the effect of a plan depends on model strength, without putting a model name in any rule. Where strength is unknown, say 'fixed table and your own choice'.",
+    "Mark evidence strength low in every cell: the studies are mostly Python bug fixing with simulated users, single benchmarks, LLM judges or one model family.",
+    "Avoid: presenting spec-derived-from-the-answer results as achievable; quoting author or vendor claims in the measured column; adding standing requirement text on the assumption that it is free; choosing a question tool or harness effect that was seen with one model and assuming it carries to another."
+  ],
+  "as_of": "2026-12-25 (papers dated February 2025 to December 2026, latest versions as noted; documentation and repository files as read on this date)",
+  "sources": [
+    {
+      "title": "Ask or Assume? Uncertainty-Aware Clarification-Seeking in Coding Agents (arXiv 2603.26233, v3)",
+      "url": "https://arxiv.org/html/2603.26233",
+      "type": "paper",
+      "quote": "Claude Sonnet 4.5: Full 70.80, Hidden 54.80, Interactive Baseline 70.40, UA-Single 61.20, UA-Multi 69.40"
+    },
+    {
+      "title": "Asking What Matters: Reward-Driven Clarification for Software Engineering Tasks (arXiv 2604.14624v1)",
+      "url": "https://arxiv.org/html/2604.14624",
+      "type": "paper",
+      "quote": "No clarification 22.4%; GPT-5 35.6% (5.1 questions); CLARITI 36.8% (3.0 questions); fully specified 41.6%"
+    },
+    {
+      "title": "Ambig-SWE: Interactive Agents to Overcome Underspecificity in Software Engineering (arXiv 2502.13069, v3)",
+      "url": "https://arxiv.org/abs/2502.13069",
+      "type": "paper",
+      "quote": "struggle to distinguish between well-specified and underspecified instructions"
+    },
+    {
+      "title": "Ambig-SWE, full text v3 (detection accuracy table)",
+      "url": "https://arxiv.org/html/2502.13069v3",
+      "type": "paper",
+      "quote": "Claude Sonnet 3.5: Neutral 0.60, Moderate 0.84, Strong 0.76"
+    },
+    {
+      "title": "HiL-Bench: Do Agents Know When to Ask for Help? (arXiv 2604.09408v4)",
+      "url": "https://arxiv.org/html/2604.09408",
+      "type": "paper",
+      "quote": "Claude Opus 4.6, SWE: Full Info 69.1%, with ask_human() 9.4%, Ask-F1 29.9%"
+    },
+    {
+      "title": "AM-Bench: Understanding Agents under Task Underspecification across Models and Harnesses (arXiv 2610.18090v1)",
+      "url": "https://arxiv.org/html/2610.18090",
+      "type": "paper",
+      "quote": "Missingness lowers success more than ambiguity in all three domains."
+    },
+    {
+      "title": "SWE-Proof: Can Language Models Resolve Real-World Issues with Machine-Checked Proofs? (arXiv 2609.21190v3)",
+      "url": "https://arxiv.org/html/2609.21190",
+      "type": "paper",
+      "quote": "Self-constructed specifications do not help."
+    },
+    {
+      "title": "Grounding AI Agents in Contracts: An Empirical Evaluation of Spec-Driven Test Generation (arXiv 2608.17177v2)",
+      "url": "https://arxiv.org/html/2608.17177",
+      "type": "paper",
+      "quote": "detect@5: baseline 53.4%, spec-driven 63.2%, p 0.0352; total tokens 243.9M vs 336.7M (1.38x)"
+    },
+    {
+      "title": "Spec Kit Agents: Context-Grounded Agentic Workflows (arXiv 2604.05278)",
+      "url": "https://arxiv.org/html/2604.05278",
+      "type": "paper",
+      "quote": "skips all intermediate artifacts and proceeds directly to implementation"
+    },
+    {
+      "title": "Specification Artifacts in Open-Source Pull Request Workflows Do Not Reduce Defects (Hill, ESEM 2026)",
+      "url": "https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ESEM.2026.84",
+      "type": "paper",
+      "quote": "Spec quality vs. defects: p = 0.164; spec quality vs. rework: p = 0.860"
+    },
+    {
+      "title": "Spec-Driven Development as Prescribed and as Practiced (arXiv 2608.25202v5, abstract only)",
+      "url": "https://arxiv.org/abs/2608.25202",
+      "type": "paper",
+      "quote": "21 practitioner interviews; 266 active and popular repositories analyzed"
+    },
+    {
+      "title": "Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents? (arXiv 2602.11988v3)",
+      "url": "https://arxiv.org/html/2602.11988",
+      "type": "paper",
+      "quote": "increasing inference cost by over 20% on average"
+    },
+    {
+      "title": "An Empirical Study of Harness Design for Coding Agents (arXiv 2609.20804v1), abstract",
+      "url": "https://arxiv.org/abs/2609.20804",
+      "type": "paper",
+      "quote": "Planning shifts from an accuracy scaffold for weaker models to a cost saver for stronger models"
+    },
+    {
+      "title": "An Empirical Study of Harness Design for Coding Agents, full text",
+      "url": "https://arxiv.org/html/2609.20804v1",
+      "type": "paper",
+      "quote": "Nemotron-3 30B SWE-Bench: 13.60% without plan, 25.20% with plan; cost $0.02 to $0.09"
+    },
+    {
+      "title": "From Plan to Action: How Well Do Agents Follow the Plan? (arXiv 2604.12147v3)",
+      "url": "https://arxiv.org/abs/2604.12147",
+      "type": "paper",
+      "quote": "A subpar plan hurts performance even more than no plan at all."
+    },
+    {
+      "title": "From Plan to Action, full text (models and plan variations)",
+      "url": "https://arxiv.org/html/2604.12147",
+      "type": "paper",
+      "quote": "Adding early phases can introduce unnecessary overhead or distract the model."
+    },
+    {
+      "title": "RigorBench: Benchmarking Engineering Process Discipline in Autonomous AI Coding Agents (arXiv 2606.22678v2)",
+      "url": "https://arxiv.org/html/2606.22678",
+      "type": "paper",
+      "quote": "Mean total tokens per task: about 42,500 baseline, about 37,400 planning-enforced"
+    },
+    {
+      "title": "Claude Code docs: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "preventing expensive re-work when the initial direction is wrong"
+    },
+    {
+      "title": "GitHub Spec Kit: templates/commands/clarify.md",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/main/templates/commands/clarify.md",
+      "type": "repo",
+      "quote": "asking up to 5 highly targeted clarification questions"
+    },
+    {
+      "title": "Superpowers: skills/brainstorming/SKILL.md",
+      "url": "https://raw.githubusercontent.com/obra/superpowers/main/skills/brainstorming/SKILL.md",
+      "type": "repo",
+      "quote": "Ask Socratically, the way a sharp colleague would."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}
