@@ -1,0 +1,29 @@
+# adapt, phase 0 "Mirror". The tests on Linux run in the job `test` of test.yml as well.
+name: mirror
+on:
+  push:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  mirror:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings --test src/adapt/layer/mirror.test.ts
+  mirror-types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock typescript@6.0.3 @types/node@22
+      - run: npx tsc -p src/adapt/layer
