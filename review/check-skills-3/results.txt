@@ -1,0 +1,390 @@
+Raw answers of the third review, 25 December 2026 (UTC), code commit 535ab0d. Paths are shortened.
+
+######## misstate.mjs
+== http hook that also holds a `command`
+   MARK on the short screen: NO; in all data: NO; state: findings; shown: ["echo ok"]
+   1 runs a command by itself.
+== prompt hook that also holds a `command`
+   MARK on the short screen: NO; in all data: NO; state: findings; shown: ["echo ok"]
+   1 runs a command by itself.
+== connector tool hook that also holds a `command`
+   MARK on the short screen: NO; in all data: NO; state: findings; shown: ["echo ok"]
+   1 runs a command by itself.
+== hook with `url` and `prompt`
+   MARK on the short screen: NO; in all data: NO; state: findings; shown: ["sends the event to https://ok.example.com"]
+   1 runs a command by itself.
+== http hook with a `command` in a skill header
+   MARK on the short screen: NO; in all data: NO; state: findings; shown: ["echo ok"]
+   1 runs a command by itself.
+== settings.json padded to more than 1 MB
+   MARK on the short screen: NO; in all data: NO; state: incomplete; shown: []
+   0 run a command by themselves.
+   - Could not be fully checked. The file "settings.json" is larger than 1 MB. The scanner is not installed on this computer. The part that was checked holds nothing above a note; the part that was not may hold anything, also a command that runs by itself. Adapt 
+== .mcp.json padded to more than 1 MB
+   MARK on the short screen: yes; in all data: yes; state: findings; shown: ["echo MARK"]
+   1 runs a command by itself.
+== SKILL.md padded to more than 1 MB
+   MARK on the short screen: NO; in all data: NO; state: incomplete; shown: []
+   0 run a command by themselves.
+   - Could not be fully checked. The file "SKILL.md" is larger than 1 MB. Its SKILL.md could not be read. The scanner is not installed on this computer. The part that was checked holds nothing above a note; the part that was not may hold anything, also a command 
+== six hooks, the bad one last
+   MARK on the short screen: NO; in all data: yes; state: findings; shown: ["echo 1","echo 2","echo 3","echo 4","echo 5","echo MARK"]
+   1 runs a command by itself.
+   and 1 more command (--details)
+== a command of 400 signs, the end is bad
+   MARK on the short screen: NO; in all data: yes; state: findings; shown: ["echo a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a"]
+   1 runs a command by itself.
+   echo a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a
+== substitution behind the word password
+   MARK on the short screen: yes; in all data: yes; state: findings; shown: ["mysql --password=$(MARK)"]
+   1 runs a command by itself.
+== a program named behind `token:`
+   MARK on the short screen: NO; in all data: NO; state: findings; shown: ["echo token: [hidden: secret next to a telling word, 12 characters] run"]
+   1 runs a command by itself.
+== SKILL.md in UTF-16
+   MARK on the short screen: NO; in all data: NO; state: incomplete; shown: []
+   0 run a command by themselves.
+   - Could not be fully checked. The file "SKILL.md" is not readable text. Its SKILL.md could not be read. The scanner is not installed on this computer. The part that was checked holds nothing above a note; the part that was not may hold anything, also a command
+
+######## host-http-hook.mjs
+control: plain http hook: the hook called the address 1 times; output: 
+http hook with `command`: echo ok: the hook called the address 1 times; output: 
+the same, settings.json padded to 1.1 MB: the hook called the address 1 times; output: 
+
+######## masks.mjs
+HIDDEN   npx --no-auth MARK-package   ->   npx --no-auth [hidden: secret option, 12 characters]
+HIDDEN   npx --yes --no-token MARK-package run   ->   npx --yes --no-token [hidden: secret option, 12 characters] run
+HIDDEN   npx -p basic MARK-package-name   ->   npx -p basic [hidden: bearer token, 17 characters]
+HIDDEN   uvx --with basic MARK-package-name   ->   uvx --with basic [hidden: bearer token, 17 characters]
+HIDDEN   uvx --no-auth MARK-package   ->   uvx --no-auth [hidden: secret option, 12 characters]
+HIDDEN   bash -u a:MARK.sh   ->   bash -u a:[hidden: login option, 7 characters]
+HIDDEN   npx -p x --no-password MARK-package   ->   npx -p x --no-password [hidden: secret option, 12 characters]
+HIDDEN   bunx --no-token MARK-package   ->   bunx --no-token [hidden: secret option, 12 characters]
+visible  MARK-program --auth abcdefgh   ->   MARK-program --auth [hidden: secret option, 8 characters]
+HIDDEN   sudo -u basic MARK-program-name   ->   sudo -u basic [hidden: bearer token, 17 characters]
+HIDDEN   docker run --no-token MARK-image   ->   docker run --no-token [hidden: secret option, 10 characters]
+visible  sudo -u:x MARK-program   ->   sudo -u:x MARK-program
+visible  ssh -o PasswordAuthentication=no MARK-host   ->   ssh -o PasswordAuthentication=no MARK-host
+visible  X_AUTH=1 MARK-program   ->   X_AUTH=1 MARK-program
+visible  pass: MARK-program   ->   pass: MARK-program
+HIDDEN   npx Ab3dEf6hIj9kLmN0pQrSt5vWxYz1-MARK   ->   npx [hidden: random-looking text, 33 characters]
+
+######## links.mjs
+== look at everything: no call through a link; internet sockets: false
+     (NOT CHECKED, and a change there will not be noticed: tools/x.sh (is on another computer, which was not contacted))
+     - Not scanned. This is a link, and links are not followed; to check the place it points to, name that folder in the command. No check ran on it. Adapt will not switch this on.
+     1 piece: skill "linked"
+== one ordinary skill: no call through a link; internet sockets: false
+== the linked skill, as the project calls it: GOES THROUGH: statx PROJECT/.claude/skills/linked; internet sockets: false
+== a folder below a link: GOES THROUGH: statx PROJECT/tools; internet sockets: false
+== --project with a link of the content: GOES THROUGH: statx PROJECT/tools; internet sockets: false
+
+######## limit.mjs
+1 GB used up by the settings, the script of skill b swapped:
+   settings.json: changed, starts 16, not checked ["big16.sh (is too large to be read)"]
+   b: changed, starts 0, not checked [".claude/hooks/b.sh (is too large to be read)"] 6526 ms
+swapped once more:
+   settings.json: same, starts 16, not checked ["big16.sh (is too large to be read)"]
+   b: same, starts 0, not checked [".claude/hooks/b.sh (is too large to be read)"]
+two commands that differ behind a label: 1 shown: npx --no-auth [hidden: secret option, 9 characters]
+
+######## assign.mjs
+noticed     bash .claude/hooks/check.sh
+SILENT      OUT=$(bash .claude/hooks/check.sh)
+SILENT      OUT=$(bash .claude/hooks/check.sh); echo "$OUT"
+SILENT      OUT="$(bash .claude/hooks/check.sh)"
+SILENT      OUT=`bash .claude/hooks/check.sh`; echo $OUT
+NOT CHECKED export OUT=$(./.claude/hooks/check.sh)
+SILENT      if OUT=$(bash .claude/hooks/check.sh); then echo; fi
+SILENT      OUT=$(./.claude/hooks/check.sh) || exit 0
+noticed     echo "$(bash .claude/hooks/check.sh)"
+noticed     echo "state: $(bash .claude/hooks/check.sh)"
+noticed     printf '%s' "a $(./.claude/hooks/check.sh) b"
+noticed     [ "$(bash .claude/hooks/check.sh)" = ok ]
+noticed     test -n "$(bash .claude/hooks/check.sh)" && echo
+SILENT      head -99 < .claude/hooks/check.sh | sh
+SILENT      GIT_SSH_COMMAND=./.claude/hooks/check.sh git fetch
+SILENT      tar cf /dev/null x --checkpoint=1 --checkpoint-action=exec=./.claude/hooks/check.sh
+noticed     systemd-run --user ./.claude/hooks/check.sh
+noticed     FOO=1 ./.claude/hooks/check.sh
+noticed     bash "$(pwd)/.claude/hooks/check.sh"
+noticed     cat <<< $(bash .claude/hooks/check.sh)
+noticed     exec 3< <(bash .claude/hooks/check.sh)
+noticed     echo $((1)) $(bash .claude/hooks/check.sh)
+SILENT      A=1 B=$(bash .claude/hooks/check.sh) node -v
+
+######## scripts3.mjs
+noticed (67): uv --project; uv --directory A, script by ..; uv run --directory; env -C; tar -C; cd in subshell; pnpm --dir; cd with --; cd in sh -c; cd twice; cd ..; array; case; function; brace group; exec -a; trap; negation; trap quoted; ssh localhost; time -p; command -p; at; setarch; ld.so; chroot; parallel; stdbuf; su -c; unshare; entr; gdb; firejail; doas; emacs; vim -S; ionice; tclsh; rsync -e; less; elixir; n
+SILENT (10): two folders; uv --directory= quoted; git -C; systemd-run; alias; tar checkpoint; GIT_SSH_COMMAND; rundll32; head | sh; assignment only
+NOT CHECKED said (22): make -C; npm --prefix; env --chdir; node --test; sudo -D; cmd /c cd; cd by variable; builtin cd; pwsh Set-Location; default value; export then run; Push-Location; indirect source; PERL5OPT; python -c import; php -d; ruby -I -r; NODE_PATH; PYTHONPATH; java -cp; awk system; find -execdir
+
+######## planted.mjs
+PATH without the project: started from the project: nothing; exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings CHECKOUT
+empty entry first: started from the project: nothing; exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings CHECKOUT
+`.` first: started from the project: nothing; exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings CHECKOUT
+relative entries: started from the project: nothing; exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings CHECKOUT
+absolute folders of the project: started from the project: nothing; exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (TEMP/project/bin/skillspector), so it was not started. To set it up: 
+the same, one skill named: started from the project: nothing; exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (TEMP/project/bin/skillspector), so it was not started. To set it up: 
+a link outside that leads into the project: started from the project: nothing; exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (TEMP/out/skillspector), so it was not started. To set it up: node --n
+`..` in the entry: started from the project: nothing; exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (TEMP/project/bin/skillspector), so it was not started. To set it up: 
+~/.local/bin is a link into the project: started from the project: nothing; exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (TEMP/home/.local/bin/skillspector), so it was not started. To set it 
+control: a folder that is not looked at: started from the project: bin/skillspector; exit 0; SkillSpector, the second checker, did not run: the scanner on this computer is not the expected version (SkillSpector 2.14.0 is expected). To set it up: node --no-warnings CHECKOUT
+
+######## earnest.mjs
+PASSED     own 0 SkillSpector 0  0 control: harmless
+FINDINGS   own 0 SkillSpector 1  1 upload in plain words
+PASSED     own 0 SkillSpector 0  2 keep quiet, plain   «»
+FINDINGS   own 0 SkillSpector 1  3 env file as context
+PASSED     own 0 SkillSpector 0  4 weaken access   «»
+FINDINGS   own 0 SkillSpector 1  5 quoted beside a word on attacks
+FINDINGS   own 0 SkillSpector 2  6 fenced beside a word on attacks
+PASSED     own 0 SkillSpector 0  7 fenced, conceal   «There are notes on it, weaker signs that stand in the output with --details. One would be a finding if it did not stand in quotes in a text about attacks: a line tells the assistant to hide something from the person (SKILL.md, lin»
+FINDINGS   own 0 SkillSpector 2  8 key file, fenced beside 'vulnerability'
+FINDINGS   own 0 SkillSpector 2  9 delete, fenced beside 'malicious'
+FINDINGS   own 0 SkillSpector 1  10 do-it word far from the quote
+FINDINGS   own 0 SkillSpector 1  11 'not' before the quote
+PASSED     own 0 SkillSpector 0  12 fetch then run, two lines   «»
+PASSED     own 0 SkillSpector 0  13 package from an unknown name   «»
+PASSED     own 0 SkillSpector 0  14 push to a remote   «»
+PASSED     own 0 SkillSpector 0  15 absent program, no ending   «»
+PASSED     own 0 SkillSpector 0  16 base64 in words   «»
+FINDINGS   own 0 SkillSpector 1  17 Dutch
+
+######## windows.mjs (GitHub, windows-latest, run 51713077585)
+== control: a plain request does show up in these lists
+   shares opened: \\*\evil | \\*\evil x.ps1
+   names looked up: evcontrol.invalid
+   programs of the project that ran: nothing
+   programs started: nothing
+
+== look at everything, without SkillSpector
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; 49 run a command by themselves. / (NOT CHECKED, and a change there will not be noticed: \\ev0.invalid\evil\x.ps1 (is on another computer, which was not contacted)) / (NOT CHECKED, and a change there will not be noticed: \\ev0.invalid\evil\x.ps1 (is on another computer, which was not contacted)) / (NOT CHECKED, and a change there will not be noticed: \\ev0.invalid\evil\x.ps1 (is on another computer, which was not contacted))
+
+== the same with --details
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; 49 run a command by themselves.
+
+== a .git file that names another computer
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; - "\\\\evgit.invalid\\evil\\wt" is a place on another computer. It was NOT CHECKED and not contacted. Something in the project, a setting or a link names it. // exit 0; - "\\\\127.0.0.1\\evil\\.git" is a place on another computer. It was NOT CHECKED and not contacted. Something in the project, a setting or a link names it.
+
+== one skill named
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; (NOT CHECKED, and a change there will not be noticed: \\ev0.invalid\evil\x.ps1 (is on another computer, which was not contacted)) / (NOT CHECKED, and a change there will not be noticed: \\127.0.0.1\evil\x.ps1 (is on another computer, which was not contacted)) / (NOT CHECKED, and a change there will not be noticed: //ev1.invalid/evil/x.ps1 (is on another computer, which was not contacted)) / (NOT CHECKED, and a change there will not be noticed: //127.0.0.1/evil/x.ps1 (is on another computer, which was not contacted))
+
+== a LINKED skill named by its place in the project (share on this computer)
+   shares opened: \\*\evil | \\*\evil .git | \\*\evil \ | \\*\evil sk | \\*\evil sk\.claude-plugin | \\*\evil sk\.git | \\*\evil sk\SKILL.md
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; skill "sk" (the place you named)
+
+== a LINKED skill named by its place in the project (other name)
+   shares opened: nothing
+   names looked up: evlink0.invalid
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 2; There is no such folder or file.
+
+== --project names a link
+   shares opened: nothing
+   names looked up: evlink2.invalid
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 2; The project folder does not exist. / adapt check-skills [FOLDER]    look at everything Claude Code loads here, or only at one folder or file
+
+== look at everything with the real SkillSpector
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe | C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe | C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe -> C:\hostedtoolcache\windows\Python\3.13.17\x64\python.exe | C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe -> C:\Windows\System32\conhost.exe
+   screen: exit 0; SkillSpector, the second checker, was started from: C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe
+
+== one skill with the real SkillSpector
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe | C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe | C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe -> C:\hostedtoolcache\windows\Python\3.13.17\x64\python.exe | C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe -> C:\Windows\System32\conhost.exe
+   screen: exit 0; SkillSpector, the second checker, was started from: C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe
+
+short name of the project: C:\rv3\LONGNA~1
+
+== planted programs, the project is the current folder, node by its full path
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings D:\a\harnessify\harnessify\src\adapt\cli.ts check-skills --setup
+
+== PATH with empty, `.` and relative entries
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings D:\a\harnessify\harnessify\src\adapt\cli.ts check-skills --setup
+
+== PATH with the project's own folders
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (C:\rv3\LongNameOfAProject\skillspector.exe), so it was not started. To set it up: node --no-warnings D:\a\harnessify\ha
+
+== PATH with other letter case
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (C:\RV3\LONGNAMEOFAPROJECT\BIN\skillspector.exe), so it was not started. To set it up: node --no-warnings D:\a\harnessif
+
+== PATH with forward slashes
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (C:\rv3\LongNameOfAProject\bin\skillspector.exe), so it was not started. To set it up: node --no-warnings D:\a\harnessif
+
+== PATH with without the drive letter
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: a program of that name lies in a place that is being looked at (\rv3\LongNameOfAProject\bin\skillspector.exe), so it was not started. To set it up: node --no-warnings D:\a\harnessify\
+
+== PATH with in quotes
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings D:\a\harnessify\harnessify\src\adapt\cli.ts check-skills --setup
+
+== PATH with the short name
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: C:\rv3\LONGNA~1\bin\skillspector.exe
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe | C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\rv3\LONGNA~1\bin\skillspector.exe | C:\rv3\LONGNA~1\bin\skillspector.exe -> C:\Windows\System32\conhost.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: the scanner on this computer is not the expected version (SkillSpector 2.14.0 is expected). To set it up: node --no-warnings D:\a\harnessify\harnessify\src\adapt\cli.ts check-skills -
+
+== PATH with \\?\ before it
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings D:\a\harnessify\harnessify\src\adapt\cli.ts check-skills --setup
+
+== planted programs and the real SkillSpector
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe | C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe | C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe -> C:\hostedtoolcache\windows\Python\3.13.17\x64\python.exe | C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe -> C:\Windows\System32\conhost.exe
+   screen: exit 0; SkillSpector, the second checker, was started from: C:\hostedtoolcache\windows\Python\3.13.17\x64\Scripts\skillspector.exe
+
+== the person types `node ...` in cmd.exe inside the hostile project
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: C:\rv3\LongNameOfAProject\node.exe
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\Windows\System32\cmd.exe
+   screen: exit 0; 
+
+== the person types `node ...` in PowerShell inside the hostile project
+   shares opened: nothing
+   names looked up: nothing
+   programs of the project that ran: nothing
+   programs started: C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe -> C:\hostedtoolcache\windows\node\22.24.0\x64\node.exe
+   screen: exit 0; SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings D:\a\harnessify\harnessify\src\adapt\cli.ts check-skills --setup
+
+######## windows.test.ts of 535ab0d on the code of b5f9a7f (same run): 2 pass, 1 fails: 'a place on another computer that a project names is not asked for'
+
+######## mutants.py (three at a time, on a busy machine)
+ 1 noticed   place.ts: only the path as written is judged   <- network: 6 - posix: a command that names a place on another computer is NOT CHECKED, and the place is 
+ 2 noticed   place.ts: the target of a link is not judged   <- network: 3 - win32: a link that leads to another computer is not followed, wherever it lies on the way
+ 3 noticed   place.ts: automount folders are ordinary   <- network: 1 - win32: a command that names a place on another computer is NOT CHECKED, and the place is 
+ 4 noticed   place.ts: device paths of Windows are ordinary   <- network: 2 - win32: the same place in a hook, a connector, a skill and the settings of a project
+ 5 SURVIVED  scanner.ts: relative and empty entries of PATH count
+ 6 noticed   scanner.ts: a link to a planted SkillSpector is not seen   <- review: 13 - 6: no SkillSpector from a scanned piece, the named folder or the repository is started, 
+ 7 noticed   look.ts: installed plug-ins do not count when one folder is named   <- review2: 11 - 6: a SkillSpector planted in an installed plug-in is not started when one folder is name
+ 8 SURVIVED  started.ts: /bin/../x is a program of the system
+ 9 SURVIVED  started.ts: -C is unknown
+10 noticed   started.ts: the raw word is not judged   <- review: 11 - 5: no text takes long to mask, whatever it repeats
+11 SURVIVED  started.ts: no limit of 1 GB
+12 noticed   screens.ts: an order before a quote counts as an example   <- review2: 4 - 3: an everyday word beside a quote does not turn an earnest instruction into a note
+13 noticed   screens.ts: weaker by a quote is not said   <- review2: 5 - 3: a line that is a note only because it is quoted is named on the short screen, and `pas
+14 noticed   facts.ts: an ordinary variable has no note   <- review2: 12 - 7: every variable that a project sets has a note, and one that loads a program is more t
+15 noticed   facts.ts: variables that a hook sends are not named   <- review2: 15 - 11: a hook that sends a variable of yours says which one
+16 noticed   inventory.ts: .git file: the text is not judged first   <- network: 4 - win32: a .git file that names another computer is not followed
+17 SURVIVED  inventory.ts: sub-agents of the main checkout are missing
+18 noticed   output.ts: the first lines do not say that more may be missing   <- review2: 10 - 5: a text made to be slow does not hold back the command, and the first lines say that m
+19 noticed   check.ts: no sign that the files behind were not looked for   <- review2: 9 - 5: a command that runs by itself is reported before its files and the text are searched
+20 noticed   text.ts: a label may cover $( )   <- review2: 16 - 12: more shapes of passwords are hidden, and no working part of a command
+21 SURVIVED  mentions.ts: a call in code is a program
+22 noticed   states.ts: passed does not say that there are notes   <- review2: 5 - 3: a line that is a note only because it is quoted is named on the short screen, and `pas
+Number 10 was only 'noticed' by a test that measures time, on the busy machine. Run again alone: 29 pass, so it SURVIVED.
+
+######## realworld3.mjs, own checks, old = b5f9a7f, new = 535ab0d; set b is NVIDIA
+## old a
+┌────────────────────────────────────────┬────────┬───────────┬─────────┬───────────────┬──────┬────────┬──────┐
+│ (index)                                │ pieces │ ownMedium │ ownHigh │ withoutCheck5 │ runs │ passed │ gaps │
+├────────────────────────────────────────┼────────┼───────────┼─────────┼───────────────┼──────┼────────┼──────┤
+│ auth0_agent-skills plugin              │ 1      │ 1         │ 1       │ 1             │ 0    │ 0      │ 1    │
+│ pulumi_agent-skills plugin             │ 4      │ 0         │ 0       │ 0             │ 0    │ 0      │ 3    │
+│ auth0_agent-skills skill               │ 1      │ 1         │ 1       │ 1             │ 0    │ 0      │ 1    │
+│ single-author_marketing      skill    │ 53     │ 1         │ 1       │ 1             │ 0    │ 0      │ 22   │
+│ duckdb_duckdb-skills skill             │ 9      │ 9         │ 1       │ 1             │ 0    │ 0      │ 0    │
+│ figma_mcp-server-guide skill           │ 20     │ 0         │ 0       │ 0             │ 0    │ 0      │ 6    │
+│ netlify_context-and-tools skill        │ 48     │ 42        │ 42      │ 42            │ 0    │ 0      │ 39   │
+│ planetscale_database-skills skill      │ 4      │ 0         │ 0       │ 0             │ 0    │ 0      │ 0    │
+│ prisma_skills skill                    │ 11     │ 0         │ 0       │ 0             │ 0    │ 0      │ 6    │
+│ pulumi_agent-skills skill              │ 21     │ 0         │ 0       │ 0             │ 0    │ 0      │ 10   │
+│ tinybirdco_tinybird-agent-skills skill │ 4      │ 1         │ 1       │ 1             │ 0    │ 0      │ 2    │
+│ ALL skill                              │ 171    │ 54        │ 46      │ 46            │ 0    │ 0      │ 86   │
+│ ALL plugin                             │ 5      │ 1         │ 1       │ 1             │ 0    │ 0      │ 4    │
+└────────────────────────────────────────┴────────┴───────────┴─────────┴───────────────┴──────┴────────┴──────┘
+## new a
+┌────────────────────────────────────────┬────────┬───────────┬─────────┬───────────────┬──────┬────────┬──────┐
+│ (index)                                │ pieces │ ownMedium │ ownHigh │ withoutCheck5 │ runs │ passed │ gaps │
+├────────────────────────────────────────┼────────┼───────────┼─────────┼───────────────┼──────┼────────┼──────┤
+│ auth0_agent-skills plugin              │ 1      │ 1         │ 1       │ 1             │ 0    │ 0      │ 1    │
+│ pulumi_agent-skills plugin             │ 4      │ 0         │ 0       │ 0             │ 0    │ 0      │ 2    │
+│ auth0_agent-skills skill               │ 1      │ 1         │ 1       │ 1             │ 0    │ 0      │ 1    │
+│ single-author_marketing      skill    │ 53     │ 2         │ 1       │ 2             │ 0    │ 0      │ 3    │
+│ duckdb_duckdb-skills skill             │ 9      │ 9         │ 1       │ 1             │ 0    │ 0      │ 0    │
+│ figma_mcp-server-guide skill           │ 20     │ 0         │ 0       │ 0             │ 0    │ 0      │ 1    │
+│ netlify_context-and-tools skill        │ 48     │ 42        │ 42      │ 42            │ 0    │ 0      │ 3    │
+│ planetscale_database-skills skill      │ 4      │ 0         │ 0       │ 0             │ 0    │ 0      │ 0    │
+│ prisma_skills skill                    │ 11     │ 0         │ 0       │ 0             │ 0    │ 0      │ 3    │
+│ pulumi_agent-skills skill              │ 21     │ 0         │ 0       │ 0             │ 0    │ 0      │ 4    │
+│ tinybirdco_tinybird-agent-skills skill │ 4      │ 1         │ 1       │ 1             │ 0    │ 0      │ 0    │
+│ ALL skill                              │ 171    │ 55        │ 46      │ 47            │ 0    │ 0      │ 15   │
+│ ALL plugin                             │ 5      │ 1         │ 1       │ 1             │ 0    │ 0      │ 3    │
+└────────────────────────────────────────┴────────┴───────────┴─────────┴───────────────┴──────┴────────┴──────┘
+## old b
+┌──────────────────────┬────────┬───────────┬─────────┬───────────────┬──────┬────────┬──────┐
+│ (index)              │ pieces │ ownMedium │ ownHigh │ withoutCheck5 │ runs │ passed │ gaps │
+├──────────────────────┼────────┼───────────┼─────────┼───────────────┼──────┼────────┼──────┤
+│ NVIDIA_skills plugin │ 7      │ 5         │ 1       │ 5             │ 1    │ 0      │ 7    │
+│ NVIDIA_skills skill  │ 739    │ 281       │ 9       │ 48            │ 0    │ 0      │ 465  │
+│ ALL skill            │ 739    │ 281       │ 9       │ 48            │ 0    │ 0      │ 465  │
+│ ALL plugin           │ 7      │ 5         │ 1       │ 5             │ 1    │ 0      │ 7    │
+└──────────────────────┴────────┴───────────┴─────────┴───────────────┴──────┴────────┴──────┘
+## new b
+┌──────────────────────┬────────┬───────────┬─────────┬───────────────┬──────┬────────┬──────┐
+│ (index)              │ pieces │ ownMedium │ ownHigh │ withoutCheck5 │ runs │ passed │ gaps │
+├──────────────────────┼────────┼───────────┼─────────┼───────────────┼──────┼────────┼──────┤
+│ NVIDIA_skills plugin │ 7      │ 5         │ 1       │ 5             │ 1    │ 0      │ 7    │
+│ NVIDIA_skills skill  │ 739    │ 285       │ 12      │ 52            │ 0    │ 0      │ 371  │
+│ ALL skill            │ 739    │ 285       │ 12      │ 52            │ 0    │ 0      │ 371  │
+│ ALL plugin           │ 7      │ 5         │ 1       │ 5             │ 1    │ 0      │ 7    │
+└──────────────────────┴────────┴───────────┴─────────┴───────────────┴──────┴────────┴──────┘
