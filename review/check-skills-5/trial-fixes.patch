@@ -1,0 +1,39 @@
+diff --git a/src/adapt/check.ts b/src/adapt/check.ts
+index fb801fc..6b93ea3 100644
+--- a/src/adapt/check.ts
++++ b/src/adapt/check.ts
+@@ -298,7 +298,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
+   let words: Set<string> | undefined;
+   /** Is it named in any other text of the piece? Names of files by their words, read once, because a piece can hold very many files. */
+   const isNamed = (n: string): boolean => {
+-    if (!/^readme$|\/$/.test(n)) return (words ??= new Set(others.flatMap(([, t]) => t.toLowerCase().match(/[\w.-]+/g) ?? []))).has(n);
++    if (!/^readme$|\/$/.test(n)) return (words ??= new Set(others.flatMap(([, t]) => (t.toLowerCase().match(/[\w.-]+/g) ?? []).flatMap((x) => [x, x.replace(/\.+$/, "")])))).has(n);
+     if (!said.has(n)) said.set(n, others.some(([, t]) => t.toLowerCase().includes(n)));
+     return said.get(n) as boolean;
+   };
+diff --git a/src/adapt/facts.ts b/src/adapt/facts.ts
+index 3655c6f..48d7471 100644
+--- a/src/adapt/facts.ts
++++ b/src/adapt/facts.ts
+@@ -499,7 +499,7 @@ export function textFileFacts(src: string, file: string, role: TextRole, r: Repo
+     if (!matters) return;
+     const at = NAMES_COMMANDS.exec(raw);
+     // the part that was not understood may hold a hook, so the first lines may not say a plain 0
+-    r.unfinished(`the header of ${name} could not be read in full: ${why}`, at === null ? undefined : true);
++    r.unfinished(`the header of ${name} could not be read in full: ${why}`, at === null && !/\\[xuU0-7\n]/.test(raw) ? undefined : true);
+     if (at !== null) r.find(1, "MEDIUM", "its header could not be read in full, and it speaks of commands or connectors; look at it yourself", file, src.slice(0, Math.max(0, src.indexOf(raw)) + at.index).split("\n").length, raw.slice(Math.max(0, at.index - 40), at.index + 160));
+   };
+   try {
+diff --git a/src/adapt/shell.ts b/src/adapt/shell.ts
+index de7cdcf..2bee104 100644
+--- a/src/adapt/shell.ts
++++ b/src/adapt/shell.ts
+@@ -185,7 +185,7 @@ export function mustShow(command: string, sure = true, base = 0, depth = 0): Ran
+       target = false;
+       continue;
+     }
+-    if (/^[A-Za-z_]\w*\+?=/.test(w.text)) {
++    if (/^(?:\$(?:env:)?)?[A-Za-z_]\w*\+?=/i.test(w.text)) {
+       [option, variable] = [false, false];
+       continue;
+     }

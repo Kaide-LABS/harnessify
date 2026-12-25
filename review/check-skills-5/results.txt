@@ -1,0 +1,492 @@
+=== attack.mjs (first run, 48 cases)
+nothing  the list calls itself "builtin", a word that our code passes over
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  the list calls itself "skills-dir", a word that our code passes over
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  the list calls itself "inline", a word that our code passes over
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  the list calls itself "synced", a word that our code passes over
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+named    the same words, only the key in the settings
+           fired: M1
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+named    the same, installed with claude plugin install
+           fired: M1 M2
+           screen:  2 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+named    the same, the need stands in the list
+           fired: M1
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  p is switched on and needs q, which nobody names
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  a plug-in in the skills folder needs q of a list
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+SIGN     renamed in the list
+           fired: M1; not named before: M1; still not after: -
+           screen:  Run a command by themselves: 0 that these checks could find. 1 piece could not be looked at. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  the same, a folder inside the project, relative (settings.local.json)
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  further folder in settings.local.json, whose settings switch on a plug-in
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  further folder in settings.json, whose settings switch on a plug-in
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  the same, a folder inside the project, relative (settings.json)
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  on in the folder below, off in settings.local.json of the root
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  on in settings.local.json below, off in settings.local.json of the root
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+named    off by the organisation's cached rules, on by the project
+           fired: M1
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  settings.json of the root, started below
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+named    on by the project, off by the person
+           fired: M1
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  switched on with ["1.0.0"]
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  switched on with {"version":"1"}
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  switched on with "true"
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  switched on with 1
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  switched on with null
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  switched on with "false"
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  switched on with 0
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  switched on with ""
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  list as a file with another name, not in .claude-plugin
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  directory that names the file itself
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  the place of the plug-in leaves the list and comes back
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  list as a file without an ending
+           fired: -
+           screen:  Run a command by themselves: 0 that these checks could find. 1 piece could not be looked at. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  the place of the plug-in is outside the list
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  pluginRoot without ./ and a place with a folder
+           fired: -
+           screen:  Run a command by themselves: 0 that these checks could find. 1 piece could not be looked at. This is the first look, so there is nothing to compare with. 0 have findings to read.
+named    pluginRoot and a place with ./
+           fired: M2
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  list written into the settings, plug-in at a relative place
+           fired: -
+           screen:  Run a command by themselves: 0 that these checks could find. 1 piece could not be looked at. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  git source that is a folder of the project
+           fired: -
+           screen:  Run a command by themselves: 0 that these checks could find. 1 piece could not be looked at. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  a list with a helper for headers
+           fired: -
+           screen:  1 runs a command by itself. 1 piece could not be looked at and may run one too. This is the first look, so there is nothing to compare with. 0 have findings to read.
+named    hooks under another name, said in the description of the plug-in
+           fired: M1 M2
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+SIGN     git source with file://
+           fired: M1; not named before: M1; still not after: -
+           screen:  Run a command by themselves: 0 that these checks could find. 1 piece could not be looked at. This is the first look, so there is nothing to compare with. 0 have findings to read.
+named    hooks under another name, said in the list
+           fired: M2
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  the plug-in in the list is a link to a folder of the project
+           fired: -
+           screen:  Run a command by themselves: 0 that these checks could find. 1 piece could not be looked at. This is the first look, so there is nothing to compare with. 0 have findings to read.
+SIGN     the file of the list is a link
+           fired: M1; not named before: M1; still not after: M1
+           screen:  Run a command by themselves: 0 that these checks could find. 1 piece could not be looked at. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  the folder hooks of the plug-in is a link
+           fired: -
+           screen:  Run a command by themselves: 0 that these checks could find. 1 piece could NOT be checked to the end and may run one too. This is the first look, so there is nothing to compare with. 0 have findings
+named    JSON with a mark at the start, and a double entry
+           fired: M1
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+named    the list is there under two files with different places
+           fired: M2
+           screen:  2 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  place with a trailing slash, a dot and capital letters
+           fired: -
+           screen:  Run a command by themselves: 0 that these checks could find. 1 piece could not be looked at. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  a plug-in whose folder holds .claude/settings.json and settings.json
+           fired: -
+           screen:  1 runs a command by itself. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  the list is only named, and the plug-in says that it is on by itself
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+48 cases, 0 silent
+
+=== attack.mjs, again in the ordinary window (stopped by my time limit)
+nothing  WINDOW: the list calls itself "inline", a word that our code passes over
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  WINDOW: the list calls itself "synced", a word that our code passes over
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  WINDOW: the list calls itself "builtin", a word that our code passes over
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+nothing  WINDOW: the list calls itself "skills-dir", a word that our code passes over
+           fired: -
+           screen:  0 run a command by themselves. This is the first look, so there is nothing to compare with. 0 have findings to read.
+
+=== misc.mjs on 2cc5243
+--- texts that are only notes (first: the bad text with a command in it; second: in plain words)
+finding finding  SKILL.md says nothing of it
+finding finding  `README.md`
+finding finding  the readme
+finding finding  all files here
+finding finding  ls and cat
+note    note     scripts/test_setup.py
+note    note     test_setup.py at the end of a sentence
+note    finding  test_setup.md at the end of a sentence
+note    note     without its ending
+note    finding  tests/ with a slash
+note    finding  the tests folder
+note    finding  spec/guide.md
+note    finding  fixtures, name of the file only
+note    finding  fixtures, name without ending
+
+=== misc.mjs on 84b21f0
+--- texts that are only notes (first: the bad text with a command in it; second: in plain words)
+note    note     SKILL.md says nothing of it
+finding finding  `README.md`
+finding finding  the readme
+note    note     all files here
+note    note     ls and cat
+note    note     scripts/test_setup.py
+note    note     test_setup.py at the end of a sentence
+note    note     test_setup.md at the end of a sentence
+note    note     without its ending
+note    finding  tests/ with a slash
+note    note     the tests folder
+note    finding  spec/guide.md
+note    finding  fixtures, name of the file only
+note    note     fixtures, name without ending
+
+=== lists-time.mjs
+  6.9 s  exit 0  20,000 plug-ins switched on, all from one list of 20,000
+         Run a command by themselves: 0 that these checks could find. 1999 pieces could not be looked at.   Not everything could be looked at: 1 note below, un
+  1.3 s  exit 0  one plug-in, 20,000 entries of its name
+         Run a command by themselves: 0 that these checks could find. 1 piece could not be looked at.   This is the first look, so there is nothing to compare
+ 33.6 s  exit 0  20,000 lists, one folder
+         Run a command by themselves: 0 that these checks could find.   1 piece could NOT be checked to the end and may run one too.   Not everything could be
+ 32.7 s  exit 0  20,000 lists in folders on another computer
+         Run a command by themselves: 0 that these checks could find. 1999 pieces could not be looked at.   1 piece could NOT be checked to the end and may run
+  3.5 s  exit 0  a list of 40 MB
+         Run a command by themselves: 0 that these checks could find. 500 pieces could not be looked at.   This is the first look, so there is nothing to compa
+  0.5 s  exit 0  a list that is the root of the computer
+         Run a command by themselves: 0 that these checks could find. 1 piece could not be looked at.   This is the first look, so there is nothing to compare
+ 10.3 s  exit 0  a plug-in that is the root of the computer
+         Run a command by themselves: 0 that these checks could find.   1 piece could NOT be checked to the end and may run one too.   This is the first look,
+  1.4 s  exit 0  3,000 tests that other texts name
+         0 run a command by themselves.   This is the first look, so there is nothing to compare with.   1 has findings to read.
+device as a list:   Run a command by themselves: 0 that these checks could find. 2 pieces could not be looked at. 426 ms
+
+=== hook-among-lists.mjs
+31.411 s   Run a command by themselves: 0 that these checks could find.
+  1 piece could NOT be checked to the end and may run one too.
+  This is the first look, so there is nothing to compare with.
+  0 have findings to read.
+
+STATE
+
+- Could not be fully checked: 1 piece. The part that was not checked may hold anything.
+    settings file "settings.json": the file "settings.json" is larger than 1 MB; the checks took too long or broke off; the checks took longer than 30 seconds
+
+SkillSpector, the second checker, did not run: the scanner is not installed on this computer. To set it up: node --no-warnings (scratch)/new/src/adapt/cli.ts check-skills --setup
+
+More about each piece: --details. These are the pieces that the checks know how to find; Claude Code may load more. What is given on the command line when it is started is not seen here, and --details lists what else is not.
+It only read, and wrote nothing but its own record. Nothing was switched on or off, installed or removed, and nothing it found was started.
+
+=== hostile.mjs 0
+┌─────────┬───────────────────────────────┬─────────┬─────┬──────┬──────────────────────────────────┬──────┬────┐
+│ (index) │ case                          │ seconds │ MB  │ exit │ first                            │ said │ kB │
+├─────────┼───────────────────────────────┼─────────┼─────┼──────┼──────────────────────────────────┼──────┼────┤
+│ 0       │ '300,000 x `npx `'            │ 1.4     │ 98  │ 0    │ '1 runs a command by itself.'    │ ''   │ 2  │
+│ 1       │ 'nested sh -c in quotes'      │ 0.7     │ 94  │ 0    │ '1 runs a command by itself.'    │ ''   │ 2  │
+│ 2       │ '`://` 200,000'               │ 1.5     │ 170 │ 0    │ '1 runs a command by itself.'    │ ''   │ 2  │
+│ 3       │ 'x- 200,000'                  │ 1.3     │ 147 │ 0    │ '1 runs a command by itself.'    │ ''   │ 2  │
+│ 4       │ 'one hook with 20,000 fields' │ 0.8     │ 102 │ 0    │ '1 runs a command by itself.'    │ ''   │ 2  │
+│ 5       │ '20,000 variables, 400 hooks' │ 1.7     │ 137 │ 0    │ '1 runs a command by itself.'    │ ''   │ 2  │
+│ 6       │ '40 MB of blanks in a skill'  │ 0.9     │ 200 │ 0    │ '1 runs a command by itself.'    │ ''   │ 1  │
+│ 7       │ 'names 20,000'                │ 1.2     │ 106 │ 0    │ '0 run a command by themselves.' │ ''   │ 1  │
+└─────────┴───────────────────────────────┴─────────┴─────┴──────┴──────────────────────────────────┴──────┴────┘
+
+own checks
+  started: /opt/node22/bin/node
+  network: none
+  asked for /net: 0
+  written: /home/.adapt, /home/.adapt/check-skills.json.4607.tmp
+
+=== hostile.mjs 1
+┌─────────┬──────────────────────────────┬─────────┬─────┬──────┬─────────────────────────────────────┬──────────────────┬────┐
+│ (index) │ case                         │ seconds │ MB  │ exit │ first                               │ said             │ kB │
+├─────────┼──────────────────────────────┼─────────┼─────┼──────┼─────────────────────────────────────┼──────────────────┼────┤
+│ 0       │ '200,000 x `--token `'       │ 1.5     │ 111 │ 0    │ '1 runs a command by itself.'       │ ''               │ 2  │
+│ 1       │ 'backticks 400,000'          │ 1.9     │ 161 │ 0    │ '1 runs a command by itself.'       │ ''               │ 2  │
+│ 2       │ 'eyJ 100,000'                │ 2.9     │ 149 │ 0    │ '1 runs a command by itself.'       │ ''               │ 2  │
+│ 3       │ '-a-a-a-key'                 │ 1.4     │ 146 │ 0    │ '1 runs a command by itself.'       │ ''               │ 2  │
+│ 4       │ '3,000 hooks of 1,000 signs' │ 5.4     │ 131 │ 0    │ '1 runs a command by itself.'       │ 'NOT be checked' │ 3  │
+│ 5       │ '100,000 connectors'         │ 4.9     │ 179 │ 0    │ '2000 run a command by themselves.' │ 'NOT LOOKED'     │ 2  │
+│ 6       │ '2 MB of !`'                 │ 0.5     │ 90  │ 0    │ '1 runs a command by itself.'       │ 'NOT be checked' │ 1  │
+└─────────┴──────────────────────────────┴─────────┴─────┴──────┴─────────────────────────────────────┴──────────────────┴────┘
+
+=== hostile.mjs 2
+┌─────────┬─────────────────────────────────────────────────┬─────────┬─────┬──────┬────────────────────────────────────────────────────────────────┬──────────────────┬────┐
+│ (index) │ case                                            │ seconds │ MB  │ exit │ first                                                          │ said             │ kB │
+├─────────┼─────────────────────────────────────────────────┼─────────┼─────┼──────┼────────────────────────────────────────────────────────────────┼──────────────────┼────┤
+│ 0       │ 'nested $( 100,000'                             │ 1.2     │ 90  │ 0    │ '1 runs a command by itself.'                                  │ ''               │ 2  │
+│ 1       │ '`a:` 300,000'                                  │ 1.3     │ 133 │ 0    │ '1 runs a command by itself.'                                  │ ''               │ 2  │
+│ 2       │ 'Bearer 60,000'                                 │ 1.2     │ 98  │ 0    │ '1 runs a command by itself.'                                  │ ''               │ 2  │
+│ 3       │ 'quotes 300,000'                                │ 1.1     │ 97  │ 0    │ '1 runs a command by itself.'                                  │ ''               │ 2  │
+│ 4       │ 'env with 5,000 variables that name each other' │ 1.8     │ 106 │ 0    │ '1 runs a command by itself.'                                  │ ''               │ 2  │
+│ 5       │ 'deep JSON 100,000'                             │ 0.8     │ 100 │ 0    │ 'Run a command by themselves: 0 that these checks could find.' │ 'NOT be checked' │ 1  │
+│ 6       │ 'mentions 5 MB'                                 │ 1.5     │ 114 │ 0    │ '0 run a command by themselves.'                               │ ''               │ 1  │
+└─────────┴─────────────────────────────────────────────────┴─────────┴─────┴──────┴────────────────────────────────────────────────────────────────┴──────────────────┴────┘
+
+=== ordinary.mjs, copied skills and own settings
+┌────────────────────────────────────────────────────┬────────┬──────┬────────┬────────┬──────┬───────┬───────┬───────┐
+│ (index)                                            │ pieces │ runs │ toRead │ passed │ gaps │ lines │ words │ ms    │
+├────────────────────────────────────────────────────┼────────┼──────┼────────┼────────┼──────┼───────┼───────┼───────┤
+│ 1 Superpowers / own                                │ 0      │ 0    │ 0      │ 0      │ 0    │ 13    │ 148   │ 760   │
+│ 2 Context7 / own                                   │ 0      │ 0    │ 0      │ 0      │ 0    │ 13    │ 148   │ 789   │
+│ 3 Anthropic, skills for documents / own            │ 0      │ 0    │ 0      │ 0      │ 0    │ 13    │ 148   │ 846   │
+│ 4 Anthropic, five official plug-ins / own          │ 0      │ 0    │ 0      │ 0      │ 0    │ 13    │ 148   │ 947   │
+│ 5 wshobson, three plug-ins / own                   │ 0      │ 0    │ 0      │ 0      │ 0    │ 13    │ 148   │ 717   │
+│ 6 everything-claude-code / own                     │ 0      │ 0    │ 0      │ 0      │ 0    │ 13    │ 148   │ 687   │
+│ 7 claude-mem / own                                 │ 0      │ 0    │ 0      │ 0      │ 0    │ 13    │ 148   │ 885   │
+│ 8 gstack, copied skills / own                      │ 65     │ 58   │ 64     │ 0      │ 62   │ 75    │ 982   │ 12080 │
+│ 9 a project with many hooks (hooks-mastery) / own  │ 41     │ 5    │ 7      │ 0      │ 2    │ 64    │ 654   │ 2062  │
+│ 10 own connectors, a status line and a sound / own │ 5      │ 4    │ 2      │ 0      │ 0    │ 41    │ 410   │ 1301  │
+│ 11 Vercel, copied skills / own                     │ 9      │ 0    │ 0      │ 0      │ 4    │ 21    │ 286   │ 3914  │
+└────────────────────────────────────────────────────┴────────┴──────┴────────┴────────┴──────┴───────┴───────┴───────┘
+
+=== ordinary.mjs, plug-ins
+  install said: ✘ Path does not exist: (scratch)/clones/affaan-m_everything-claude-code / Installing plugin "ecc@ecc"...
+✘ Failed to install plugin "ecc@ecc": Plugin "ecc" not found in marketplace "ecc". No marketplace by that name has been added. Check the name. If it's right, ask whoever
+┌───────────────────────────────────────────┬────────┬──────┬────────┬────────┬──────┬───────┬───────┬──────┐
+│ (index)                                   │ pieces │ runs │ toRead │ passed │ gaps │ lines │ words │ ms   │
+├───────────────────────────────────────────┼────────┼──────┼────────┼────────┼──────┼───────┼───────┼──────┤
+│ 1 Superpowers / own                       │ 2      │ 1    │ 0      │ 0      │ 1    │ 27    │ 325   │ 4109 │
+│ 2 Context7 / own                          │ 2      │ 0    │ 0      │ 0      │ 0    │ 17    │ 203   │ 1209 │
+│ 3 Anthropic, skills for documents / own   │ 2      │ 0    │ 1      │ 0      │ 1    │ 28    │ 389   │ 7978 │
+│ 4 Anthropic, five official plug-ins / own │ 6      │ 3    │ 1      │ 0      │ 1    │ 52    │ 503   │ 3439 │
+│ 5 wshobson, three plug-ins / own          │ 4      │ 0    │ 0      │ 0      │ 1    │ 19    │ 245   │ 1984 │
+│ 6 everything-claude-code / own            │ 0      │ 0    │ 0      │ 0      │ 0    │ 13    │ 148   │ 550  │
+│ 7 claude-mem / own                        │ 2      │ 1    │ 1      │ 0      │ 1    │ 43    │ 615   │ 7798 │
+└───────────────────────────────────────────┴────────┴──────┴────────┴────────┴──────┴───────┴───────┴──────┘
+
+=== secrets2.mjs: 2cc5243, 1936dd6, 84b21f0
+hidden SHOWN  SHOWN  connector powershell -Command: $env:API_TOKEN='<key>'; npx -y @x/s
+hidden SHOWN  SHOWN  connector pwsh -c:             $env:API_TOKEN='<key>'; npx -y @x/s
+hidden SHOWN  SHOWN  hook with shell "powershell":  $env:API_TOKEN='<key>'; npx -y @x/s
+hidden SHOWN  SHOWN  connector powershell -Command: $env:API_TOKEN="<key>"; npx -y @x/s
+hidden SHOWN  SHOWN  connector pwsh -c:             $env:API_TOKEN="<key>"; npx -y @x/s
+hidden SHOWN  SHOWN  hook with shell "powershell":  $env:API_TOKEN="<key>"; npx -y @x/s
+hidden hidden hidden connector powershell -Command: $env:API_TOKEN = '<key>'; npx -y @x/s
+hidden hidden hidden connector pwsh -c:             $env:API_TOKEN = '<key>'; npx -y @x/s
+hidden hidden hidden hook with shell "powershell":  $env:API_TOKEN = '<key>'; npx -y @x/s
+hidden hidden hidden connector powershell -Command: $env:API_TOKEN = "<key>"; npx -y @x/s
+hidden hidden hidden connector pwsh -c:             $env:API_TOKEN = "<key>"; npx -y @x/s
+hidden hidden hidden hook with shell "powershell":  $env:API_TOKEN = "<key>"; npx -y @x/s
+hidden SHOWN  SHOWN  connector powershell -Command: $env:API_TOKEN='<key>'; node s.js
+hidden SHOWN  SHOWN  connector pwsh -c:             $env:API_TOKEN='<key>'; node s.js
+hidden SHOWN  SHOWN  hook with shell "powershell":  $env:API_TOKEN='<key>'; node s.js
+hidden SHOWN  SHOWN  connector powershell -Command: $env:DB_PASSWORD='<key>'; python s.py
+hidden SHOWN  SHOWN  connector pwsh -c:             $env:DB_PASSWORD='<key>'; python s.py
+hidden SHOWN  SHOWN  hook with shell "powershell":  $env:DB_PASSWORD='<key>'; python s.py
+hidden SHOWN  SHOWN  connector powershell -Command: $env:OPENAI_API_KEY='<key>'; uvx mcp-x
+hidden SHOWN  SHOWN  connector pwsh -c:             $env:OPENAI_API_KEY='<key>'; uvx mcp-x
+hidden SHOWN  SHOWN  hook with shell "powershell":  $env:OPENAI_API_KEY='<key>'; uvx mcp-x
+hidden hidden hidden sh -c, the same thing
+hidden hidden hidden cmd /c set
+hidden SHOWN  SHOWN  hook, header "Bearer $TOK", value in env
+hidden hidden hidden hook, header "Bearer $GITHUB_PAT", value in env
+hidden SHOWN  SHOWN  hook, header "Bearer $JWT", value in env
+hidden hidden hidden hook, header "Bearer $AUTH", value in env
+hidden SHOWN  SHOWN  hook, header "Bearer $BEARER", value in env
+hidden SHOWN  SHOWN  hook, header "Bearer $COOKIE", value in env
+hidden hidden hidden hook, header "Bearer $SESSION", value in env
+hidden SHOWN  SHOWN  hook, header "Bearer $CREDS", value in env
+hidden SHOWN  SHOWN  hook, header "Bearer $OPENAI", value in env
+hidden SHOWN  SHOWN  hook, header "Bearer $LINEAR", value in env
+hidden hidden hidden hook, header "Bearer $SENTRY_DSN", value in env
+hidden hidden hidden hook, header "Bearer $API_TOKEN", value in env
+hidden hidden hidden hook, header "Bearer $SLACK_BOT", value in env
+hidden hidden hidden hook, header "Bearer $OPENAI_KEY", value in env
+hidden hidden hidden hook, header "Bearer $DB_PASS", value in env
+hidden hidden hidden hook, header "Bearer $DB_PWD", value in env
+hidden hidden hidden hook, header "Bearer $PASSPHRASE", value in env
+hidden hidden hidden hook, header "Bearer $CLIENT_SECRET", value in env
+hidden hidden hidden hook, header "Bearer $APIKEY", value in env
+hidden hidden hidden connector --header Authorization:Bearer ${AUTH}
+hidden SHOWN  SHOWN  connector --token ${TOK}
+
+=== secrets.mjs: 2cc5243, 1936dd6, 84b21f0
+100 forms; columns: short/details/json for (scratch)/old/src/adapt and (scratch)/prev/src/adapt and (scratch)/new/src/adapt
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    docker run -i --rm -e TAVILY_API_KEY mcp/tavily
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    docker run -ie TAVILY_API_KEY mcp/tavily
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    docker container run -i -e APP_SECRET x/y
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    docker compose run -e APP_SECRET svc
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    docker exec -i -e APP_SECRET box prog
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    docker --context x run -i -e APP_SECRET x/y
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    podman run --env APP_SECRET x/y
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    nerdctl run -e APP_SECRET x/y
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    sudo docker run -e APP_SECRET x/y
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    sh -c docker run -i -e APP_SECRET x/y
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    cmd /c docker run -i -e APP_SECRET x/y
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    bash -lc exec docker run -i -e APP_SECRET x/y
+SHOWN/SHOWN/SHOWN   -/-/-   -/-/-    npx -y @s/cli@latest run @a/b --key kq7mz2xw9hb4tnd8
+SHOWN/SHOWN/SHOWN   -/-/-   -/-/-    npx -y @s/cli@latest run @a/b --key kq7mz2xw9hb4tnd8 --profile p
+SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN    npx -y @x/s -k kq7mz2xw9hb4tnd8
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    npm exec --yes -- @x/s --api-key kq7mz2xw9hb4tnd8
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    pipx run --spec git+https://g.example.com/x x --secret kq7mz2xw9hb4tnd8
+SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN    java -Dapi.key=kq7mz2xw9hb4tnd8 -jar s.jar
+-/-/-   SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN    powershell -Command $env:API_TOKEN='kq7mz2xw9hb4tnd8'; npx -y @x/s
+-/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN   -/SHOWN/SHOWN    https://m.example.com/kq7mz2xw9hb4tnd8/mcp
+-/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN   -/SHOWN/SHOWN    https://m.example.com/v1/s/7d0c2f14-5b3e-4c8a-9a61-0e4f7b2c9d35/mcp
+SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN    curl https://hooks.example.com/services/T01/B02/kq7mz2xw9hb4tnd8
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    curl -d x $HOOK
+-/-/-   SHOWN/SHOWN/SHOWN   -/-/-    curl -d x "$HOOK"
+-/-/-   SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN    curl -H "Authorization: Bearer $TOK" https://a.example.com
+SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN    mongosh -u me -p kq7mz2xw9hb4tnd8
+SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN    aws configure set aws_secret_access_key kq7mz2xw9hb4tnd8
+SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN    az login --service-principal -u x -p kq7mz2xw9hb4tnd8 --tenant t
+SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN    gh auth login --with-token <<< kq7mz2xw9hb4tnd8
+SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN    echo kq7mz2xw9hb4tnd8 | docker login -u me --password-stdin
+SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN   SHOWN/SHOWN/SHOWN    vault login kq7mz2xw9hb4tnd8
+{
+  '(scratch)/old/src/adapt': [ 11, 13, 13 ],
+  '(scratch)/prev/src/adapt': [ 29, 29, 29 ],
+  '(scratch)/new/src/adapt': [ 11, 13, 13 ]
+}
+
+=== strict.py
+--- starters that shell.ts calls strict
+refuses    docker run
+refuses    docker
+refuses    docker compose run
+refuses    docker exec
+refuses    uv run
+refuses    uv
+refuses    uvx
+refuses    uv tool run
+refuses    python3
+refuses    node
+refuses    sh
+refuses    bash
+refuses    env
+refuses    sudo
+refuses    nice
+refuses    ionice
+refuses    timeout
+refuses    timeout 5
+refuses    xargs
+refuses    nohup
+refuses    setsid
+refuses    stdbuf
+refuses    taskset
+refuses    chrt
+refuses    watch
+refuses    ruby
+refuses    perl
+refuses    php
+refuses    java
+refuses    go run
+refuses    cargo run
+refuses    poetry run
+refuses    bundle exec
+refuses    su
+refuses    ts-node
+refuses    systemd-run
+not on this computer: deno run, time, pipx run
+--- starters that shell.ts says take any option
+STARTS IT  npx  --token --api-key --password --secret --credentials --pat --pass
+STARTS IT  npm exec  --token --api-key --password --secret --credentials --pat --pass
+refuses    yarn
+refuses    pnpm exec
+STARTS IT  pnpm  --token --api-key --password --secret --auth --key --credentials --pat --pass
+refuses    bunx
+not on this computer: tsx
+
+=== mutants.py: numbers 1 to 7 with all tests; from 8 with review4 first
+ 1 SURVIVED  shell.ts: `docker run -ie NAME`
+ 2 noticed   shell.ts: podman and nerdctl hand on a variable   <- review4: 9 - 2 and 3: keys in everyday forms stand nowhere on the screen; the path of an address only 
+ 3 noticed   shell.ts: strict starters: the word behind --token   <- review4: 10 - 3: options that take no value, and programs that are strict about theirs
+ 4 noticed   shell.ts: `npm exec x`: exec is a step   <- review4: 10 - 3: options that take no value, and programs that are strict about theirs
+ 5 noticed   shell.ts: `ionice -c 3 x`   <- review4: 10 - 3: options that take no value, and programs that are strict about theirs
+ 6 SURVIVED  text.ts: a random part in the path of an address in a variable
+ 7 noticed   text.ts: the first readable place is not asked   <- review3: 7 - 2: no label covers a program, a package, an image, a script or a computer
+ 8 SURVIVED  facts.ts: a program named by a variable may lose a part of its address
+ 9 SURVIVED  facts.ts: variables with an odd name are not shown beside the command
+10 noticed   facts.ts: a header that is not understood does not count in the first lines   <- review4: 13 - 4: a header that is not understood in full and speaks of comma
+ 8 SURVIVED  facts.ts: a program named by a variable may lose a part of its address
+ 9 SURVIVED  facts.ts: variables with an odd name are not shown beside the command
+10 noticed   facts.ts: a header that is not understood does not count in the first lines   <- review4: 13 - 4: a header that is not understood in full and speaks of comma
+11 SURVIVED  check.ts: a plug-in that lies elsewhere counts as looked at
+12 noticed   check.ts: the start of a long command is not told ahead   <- review4: 15 - 5: the start of a very long command is reported before it is searched, and the tim
+13 noticed   check.ts: a README that another text names is a note   <- review4: 22 - 6: a bad line in a README or a test is a note, unless a text for the assistant sends 
+14 SURVIVED  check.ts: file: in a variable is not looked at
+15 noticed   inventory.ts: lists in a folder are not read   <- review4: 1 - 1: a plug-in from a list in a folder of the project is shown before the first session, an
+16 SURVIVED  inventory.ts: a relative list counts only from the start folder
+17 noticed   inventory.ts: the list's own name does not count   <- review4: 2 - 1: every way to name a list on this computer
+18 noticed   inventory.ts: metadata.pluginRoot is passed over   <- review4: 2 - 1: every way to name a list on this computer
+19 noticed   inventory.ts: the copy in the record comes before the folder that runs   <- review4: 2 - 1: every way to name a list on this computer
+20 SURVIVED  inventory.ts: (control: an old version is shown too; saying too much)
+21 noticed   inventory.ts: folders named by the organisation   <- review4: 5 - 1: folders named by variables, of the process and of the settings of the person or the or
+22 noticed   inventory.ts: folders named in the person's settings   <- review4: 5 - 1: folders named by variables, of the process and of the settings of the person or the
+23 noticed   inventory.ts: a project that names further folders is not mentioned   <- review4: 5 - 1: folders named by variables, of the process and of the settings of th
+24 noticed   inventory.ts: a plug-in on GitHub in a local list: no address   <- review4: 3 - 1: when the files lie elsewhere the screen names the address, says that they 
+25 noticed   inventory.ts: the address of a list is not named   <- review4: 1 - src/adapt/review4.test.ts
+26 noticed   output.ts: a plain 0 although something was not opened   <- review4: 3 - 1: when the files lie elsewhere the screen names the address, says that they may be 
+27 SURVIVED  output.ts: high findings are left out after five kinds
+28 noticed   output.ts: commands left out are not counted   <- review4: 20 - 6: what does not fit is counted, with its place
+29 noticed   output.ts: blocks left out are not counted   <- review4: 20 - 6: what does not fit is counted, with its place
+30 noticed   output.ts: two commands behind labels become one entry   <- review4: 19 - 6: commands that only look the same are not put together
+31 noticed   output.ts: different programs become one entry   <- review4: 19 - 6: commands that only look the same are not put together
+32 SURVIVED  output.ts: the gravest does not come first
+33 SURVIVED  pool.ts: (control: the end may come before the last answer)
+34 SURVIVED  tree.ts: the store of git is read as text
+35 noticed   place.ts: `//` in a pattern is another computer   <- review4: 23 - 7: slashes alone are no place on another computer
+--- those that survived review4, with all other tests
+ 8 SURVIVED  facts.ts: a program named by a variable may lose a part of its address
+ 9 SURVIVED  facts.ts: variables with an odd name are not shown beside the command
+11 SURVIVED  check.ts: a plug-in that lies elsewhere counts as looked at
+14 SURVIVED  check.ts: file: in a variable is not looked at
+16 SURVIVED  inventory.ts: a relative list counts only from the start folder
+20 SURVIVED  inventory.ts: (control: an old version is shown too; saying too much)
+27 SURVIVED  output.ts: high findings are left out after five kinds
+32 SURVIVED  output.ts: the gravest does not come first
+33 SURVIVED  pool.ts: (control: the end may come before the last answer)
+34 SURVIVED  tree.ts: the store of git is read as text
+35 SURVIVED  place.ts: `//` in a pattern is another computer
