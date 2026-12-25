@@ -165,14 +165,14 @@ test("safe git: git is stopped after a time, not waited for again, and never tak
   const [path, ms] = [process.env.PATH, GIT_TIME.ms];
   try {
     process.env.PATH = bin + delimiter + path;
-    GIT_TIME.ms = 300;
+    GIT_TIME.ms = 500;
     const start = performance.now();
     assert.equal(program(d), join(bin, windows ? "git.exe" : "git"));
     assert.equal(gitIgnores(d), null);
     assert.match(listFiles(d).warning, /git gives no answer/);
     assert.ok(!listFiles(d).files.includes(".env"));
     assert.deepEqual([gitVerdict(d, ".env").ignored, askGit(d, ["check-ignore", "-q", "b.py"]).status], [true, null]);
-    assert.ok(performance.now() - start < 5000);
+    assert.ok(performance.now() - start < 2000, "it is waited for once, though it is asked many times");
   } finally {
     process.env.PATH = path;
     GIT_TIME.ms = ms;
