@@ -182,7 +182,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       try {
         json.set(f.path, { value: roleOf(f.path) === "launch" || isLaunch ? parseLoose(t) : JSON.parse(t.replace(/^\uFEFF/, "")), src: t });
       } catch {
-        if (roleOf(f.path) !== null || piece.kind === "settings" || piece.kind === "connector") report.unfinished(`the file ${JSON.stringify(f.path)} is not valid JSON`);
+        if (roleOf(f.path) !== null || piece.kind === "settings" || piece.kind === "connector") report.unfinished(`the file ${JSON.stringify(f.path)} is not valid JSON`, true);
       }
     }
   }
@@ -192,7 +192,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       fn();
     } catch {
       // the error's own words could quote the file
-      report.unfinished(`${JSON.stringify(what)} could not be examined in full`);
+      report.unfinished(`${JSON.stringify(what)} could not be examined in full`, true);
     }
   };
 

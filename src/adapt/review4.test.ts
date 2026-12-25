@@ -256,6 +256,10 @@ test("4: a header that is not understood in full and speaks of commands counts a
   assert.match(await screenOf(fill(world(), { "project/.claude/skills/a/SKILL.md": head("hooks: *h") })), /^ {2}Run a command by themselves: 0 that these checks could find\.\n {2}1 piece could NOT be checked to the end and may run one too\.$/m);
 });
 
+test("4: a file of settings that these checks cannot take apart does not give a plain 0", async () => {
+  for (const text of ["{broken", `{"hooks":${'{"a":'.repeat(50_000)}1${"}".repeat(50_001)}`]) assert.match(await screenOf(fill(world(), { [SETTINGS]: text })), /^ {2}Run a command by themselves: 0 that these checks could find\.\n {2}1 piece could NOT be checked to the end and may run one too\.$/m, text.slice(0, 20));
+});
+
 // ---- 5: long commands ------------------------------------------------------------------------------------------------------------------------------------------
 
 test("5: the start of a very long command is reported before it is searched, and the time grows with the length only", () => {
