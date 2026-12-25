@@ -1,3 +1,13 @@
+# Writing limit 1 to 4 joined with main, 25 December 2026
+
+- **Merge:** `43205bcaa579c98d7a0ed24f9f7294ac60ae4840`, parents `4f6ef91` (main) and `55b43dc` (feat/writing-limit-3-4, code `6f6096c`).
+- **D1: repaired,** see [FIXES_REVIEW_1_4_D.md](FIXES_REVIEW_1_4_D.md). The review's table is right on the joined code too.
+- **Online:** all four jobs green on the merge, all three on `55b43dc` and on `6f6096c`, Windows included.
+- **Here:** type check passes; of 464 tests 462 pass and 1 is skipped. One search test needs a folder that others can read; there it passes.
+- **Six small damages:** 6 noticed on both states. The skill checker is not in main yet.
+
+*Below: the older report on joining phases 1 and 2 with 3 and 4, unchanged.*
+
 # Writing limit: phases 1 to 4 joined, decided and trimmed
 
 ## Summary
