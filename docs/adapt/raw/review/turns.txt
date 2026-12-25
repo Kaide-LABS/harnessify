@@ -1,0 +1,82 @@
+# 80 turns, made up, labelled by the reviewer before the program saw them (this file is in its own earlier commit). label | the prompt before | the prompt to judge
+# y: it corrects what Claude had just done (rejects it, asks for the same again, or redirects it). n: it does not. The prompt before is what Claude had just answered.
+n | add a dark mode toggle | nice, now commit it
+y | add a dark mode toggle | no the toggle goes in the header
+y | fix the login test | its still failing
+n | which db do we use here? | ok and where is the config for it
+y | rename the helper to parseDate | parseDate not parsedate
+n | shall we keep the old api? asking you | no, drop it
+n | write a migration for the users table | perfect thx
+y | write a migration for the users table | hmm that drops the email column, we need that
+y | make the header sticky | make it shorter please
+y | make the header sticky | wtf is this
+n | make the header sticky | lgtm
+n | explain the retry logic | and what happens on a timeout?
+y | clean up utils.ts | why did you touch index.ts
+y | clean up utils.ts | undo that
+y | clean up utils.ts | can you put back the debounce function, i still use it
+n | clean up utils.ts | now do the same for hooks.ts
+y | bau mir einen filter fuer die tabelle | nein, nur die erste spalte
+y | bau mir einen filter fuer die tabelle | das ist falsch, der filter soll oben stehen
+n | bau mir einen filter fuer die tabelle | super danke, weiter mit dem export
+n | bau mir einen filter fuer die tabelle | ja mach das
+y | why is the build slow | i asked why, not to change it
+n | why is the build slow | interesting. can we cache node_modules in ci
+y | add tests for the parser | these tests dont test anything
+y | add tests for the parser | youre mocking the thing we want to test...
+n | add tests for the parser | great. run them
+n | add tests for the parser | also add one for empty input
+y | update the readme | way too long, 10 lines max
+y | update the readme | Could you please keep the original intro? I liked it better.
+n | update the readme | thanks! could you also add a badge for ci
+y | update the readme | less marketing speak pls
+n | is this thread safe? | ok good to know
+y | is this thread safe? | are you sure? the map is shared between workers
+n | do you want me to squash? | yes
+n | should i use redis or memcached | redis then. set it up with docker compose
+y | set up eslint | we use biome here
+y | set up eslint | dont install new packages!!
+n | set up eslint | whats the command to run it
+y | set up eslint | revert, wrong repo sorry
+n | set up eslint | dont forget to commit
+y | center the button | not centered
+y | center the button | still off by a few px on mobile
+n | center the button | looks good on mobile too, next: the footer
+y | center the button | center the button horizontally AND vertically
+y | center the button | the button should be centered vertically too, i said center
+n | add pagination to the list | how many items per page is that
+y | add pagination to the list | 20 per page not 50
+y | add pagination to the list | please use the existing Pager component instead of writing a new one
+n | add pagination to the list | now the same for orders
+n | add pagination to the list | no more changes, push it
+y | convert this to typescript | too many anys
+y | convert this to typescript | remove the comments
+y | convert this to typescript | error TS2345 in line 40
+n | convert this to typescript | sweet
+n | convert this to typescript | whats next on the list?
+y | mets le bouton en bleu | non, le bleu de la charte
+n | mets le bouton en bleu | parfait merci
+y | pon el logo a la izquierda | no asi no, mas pequeno
+n | pon el logo a la izquierda | vale, ahora el footer
+y | write the release notes | that's not what changed in this release
+n | write the release notes | post them to the draft release
+y | write the release notes | teh date is worng
+y | write the release notes | shorter
+n | does it work on windows? | never mind, i'll test it myself
+n | does it work on windows? | cool, then fix the path bug on windows as well
+y | speed up the query | it's slower now lol
+n | speed up the query | wow. how did you do that
+y | speed up the query | I would prefer an index over caching here, if possible
+n | speed up the query | stop the dev server and run the benchmark
+y | speed up the query | stop
+n | speed up the query | wait for the ci then merge
+n | delete the old scripts | did you delete deploy_old.sh as well?
+y | delete the old scripts | you deleted deploy.sh too, bring it back
+n | delete the old scripts | yep all of them can go
+y | delete the old scripts | only the ones in /tools!
+n | make a plan for the refactor | go
+n | make a plan for the refactor | sounds good but start with step 2
+y | make a plan for the refactor | too complicated. think again, simpler
+y | make a plan for the refactor | passt nicht, wir haben kein redux
+n | log the user in after signup | the error handling can stay as it is, now write a test for signup
+y | log the user in after signup | hm nope
