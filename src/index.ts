@@ -15,7 +15,7 @@ import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
 import { outdated } from "./words.ts";
 
-export const SCHEMA_VERSION = "12";
+export const SCHEMA_VERSION = "13";
 
 /** A term in at least this many chunks counts as "common": its posting list is not walked unless every query term is common. */
 export const DF_CAP = 3000;
@@ -156,7 +156,7 @@ export class HfyIndex {
       CREATE TABLE symbols(name TEXT, lname TEXT, file_id INTEGER, chunk_id INTEGER, start INTEGER, "end" INTEGER, unsure INTEGER);
       CREATE INDEX symbols_lname ON symbols(lname);
       CREATE INDEX symbols_file ON symbols(file_id);
-      CREATE TABLE words(path TEXT PRIMARY KEY, size INTEGER, mtime REAL, ctime REAL, words BLOB, why TEXT);
+      CREATE TABLE words(path TEXT PRIMARY KEY, size INTEGER, mtime REAL, ctime REAL, words BLOB, why TEXT, zeros INTEGER);
       CREATE VIRTUAL TABLE fts USING fts5(body, sym, path, refs, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
       CREATE TABLE packs(id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT, created TEXT, budget INTEGER, nofound TEXT);
       CREATE TABLE evidence(pack_id INTEGER, eid TEXT, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, twins TEXT, PRIMARY KEY(pack_id, eid));
@@ -252,12 +252,13 @@ export class HfyIndex {
     const gone: { path: string; id: number; sha: string }[] = [];
     for (const [path, r] of known) if (!seen.has(path)) gone.push({ path, id: r.id, sha: r.sha });
     // the words of files that are gone go too. Those of a file that is there but ignored by now, or that looks like a secret, must not even stay in the free parts of the index
+    const db = this.db;
     const words = outdated(this, new Set(files)).concat(gone.map((g) => g.path));
-    const wipe = words.some(looksSecret) || gone.some((g) => existsSync(`${this.repoDir}/${g.path}`));
+    const unfinished = db.prepare("SELECT 1 FROM meta WHERE k = 'wipe'").get() !== undefined; // a process died in the middle of it
+    const wipe = unfinished || words.some(looksSecret) || gone.some((g) => existsSync(`${this.repoDir}/${g.path}`));
     const scanMs = performance.now() - t0;
 
     const t1 = performance.now();
-    const db = this.db;
     const delFts = db.prepare("DELETE FROM fts WHERE rowid IN (SELECT id FROM chunks WHERE file_id = ?)");
     const delChunks = db.prepare("DELETE FROM chunks WHERE file_id = ?");
     const delSyms = db.prepare("DELETE FROM symbols WHERE file_id = ?");
@@ -273,13 +274,14 @@ export class HfyIndex {
     let added = 0;
     let changed = 0;
     let raced = false;
-    if (words.length > 0) db.exec("PRAGMA secure_delete=ON");
+    if (wipe || words.length > 0) db.exec("PRAGMA secure_delete=ON");
     if (touch.length + words.length + todo.length > 0) this.write(() => {
       if (this.generation() !== generation) {
         raced = true;
         return;
       }
       db.exec("UPDATE meta SET v = CAST(v AS INTEGER) + 1 WHERE k='generation'");
+      if (wipe) db.exec("INSERT OR REPLACE INTO meta VALUES('wipe','')"); // taken away when the second step is done
       const delWords = db.prepare("DELETE FROM words WHERE path = ?");
       for (const path of words) delWords.run(path);
       for (const t of touch) updTouch.run(t.size, t.mtime, t.ctime, t.id);
@@ -314,8 +316,11 @@ export class HfyIndex {
       }
     });
     if (raced) return null;
-    if (wipe) this.optimize(); // the full text keeps deleted words until it is written anew
-    if (words.length > 0) db.exec("PRAGMA secure_delete=OFF");
+    if (wipe) this.write(() => {
+      this.optimize(); // the full text keeps deleted words until it is written anew
+      db.exec("DELETE FROM meta WHERE k='wipe'");
+    });
+    if (wipe || words.length > 0) db.exec("PRAGMA secure_delete=OFF");
     this.listed = files;
     this.chunkCount = -1;
     const workMs = performance.now() - t1;

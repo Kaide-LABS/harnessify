@@ -588,7 +588,7 @@ class Scanner {
   }
 }
 
-const blank = (s: string): string => s.replace(/[^\r\n]/g, " ");
+const blank = (s: string): string => (/[\r\n]/.test(s) ? s.replace(/[^\r\n]+/g, (line) => " ".repeat(line.length)) : " ".repeat(s.length));
 
 /** Comments and strings blanked out, by the rules of the file's language. Text in a language that is not known is returned as it is. */
 export function lex(path: string, text: string): Lexed {

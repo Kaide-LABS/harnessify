@@ -105,7 +105,7 @@ const NONE: [string, string, string, string?][] = [
 test("blocker 2: 'none found' is still said where the name is only defined; an import is a place that is listed (rule of the third review)", () => {
   for (const [name, ext, use, def] of NONE) {
     if (def !== undefined) assert.match(ask(ext, use, def), /^calls of target_fn: none found outside \S+:\d+, the only place of the name in the 2 files of this folder$/m, name);
-    else assert.match(ask(ext, use), new RegExp(`^calls of target_fn: no certain call; .*use\\.${ext}:\\d.*some of the places named here may be calls|^calls of target_fn: no certain call; .*\\d found, (?:all )?shown; some of the places named here may be calls`, "m"), name);
+    else assert.match(ask(ext, use), new RegExp(`^calls of target_fn: no certain call; .*use\\.${ext}:\\d.*some of the places named here may be calls|^calls of target_fn: no certain call; .*\\d found, (?:all )?shown; .*some of the places named here may be calls`, "m"), name);
   }
 });
 

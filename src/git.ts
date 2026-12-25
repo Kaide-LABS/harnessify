@@ -7,6 +7,8 @@ import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 export const within = (dir: string, path: string): boolean => path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 
+/** One form for a path of Windows, where the same folder can also be written "\\host\C$\..." or "\\?\C:\...". Another host's drive is taken for the own one: then a program is refused, not started. */
+const plain = (path: string): string => (process.platform !== "win32" ? path : path.replace(/^\\\\[?.]\\(UNC\\)?/i, (_, unc) => (unc === undefined ? "" : "\\\\")).replace(/^\\\\[^\\]+\\([a-z])\$(?=\\|$)/i, "$1:").toLowerCase());
 const programs = new Map<string, string>();
 /** Where git is. A program that lies in the project around `dir` is never taken. Throws if there is no other. */
 export function program(dir: string): string {
@@ -16,18 +18,19 @@ export function program(dir: string): string {
   let top = own;
   while (!existsSync(join(top, ".git")) && dirname(top) !== top) top = dirname(top);
   if (dirname(top) === top) top = own; // no repository: the folder itself
+  const inProject = (path: string): boolean => within(plain(top), plain(realpathSync.native(path)));
   for (const entry of (process.env.PATH ?? "").replaceAll('"', "").split(delimiter)) {
     const folder = resolve(dir, entry);
     const file = join(folder, process.platform === "win32" ? "git.exe" : "git");
     if (!isAbsolute(entry) || lstatSync(file, { throwIfNoEntry: false })?.isDirectory() !== false) continue;
     try {
-      if (within(top, realpathSync.native(folder)) || within(top, realpathSync.native(file))) continue;
+      if (inProject(folder) || inProject(file)) continue;
     } catch {
       continue; // a link to nothing
     }
     // Git for Windows puts a small starter on the PATH. Stopping that would leave the git it started running, so the real one is started.
     const starter = process.platform === "win32" && /[\\/](cmd|bin)$/i.test(folder);
-    const real = (starter ? readdirSync(dirname(folder)) : []).filter((d) => /(64|32)$/.test(d)).map((d) => join(dirname(folder), d, "bin", "git.exe")).find((f) => !within(top, f) && existsSync(f));
+    const real = (starter ? readdirSync(dirname(folder)) : []).filter((d) => /(64|32)$/.test(d)).map((d) => join(dirname(folder), d, "bin", "git.exe")).find((f) => existsSync(f) && !inProject(f));
     programs.set(dir, real ?? file);
     return real ?? file;
   }
@@ -49,8 +52,8 @@ export function askGit(dir: string, args: readonly string[], cwd = dir): { statu
   } catch {
     return none;
   }
-  // a monitor that the project names in its settings would be started too
-  const r = spawnSync(file, ["-c", "core.fsmonitor=false", ...args], { cwd, maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "pipe"], timeout: GIT_TIME.ms, killSignal: "SIGKILL", env: { ...process.env, LC_ALL: "C" } });
+  // A monitor that the project names in its settings would be started too, and so would a program that fetches an object that is missing.
+  const r = spawnSync(file, ["-c", "core.fsmonitor=false", ...args], { cwd, maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "pipe"], timeout: GIT_TIME.ms, killSignal: "SIGKILL", env: { ...process.env, LC_ALL: "C", GIT_ALLOW_PROTOCOL: "none" } });
   if ((r.error as { code?: string } | undefined)?.code === "ETIMEDOUT") stuck.add(dir);
   if (r.error !== undefined || r.status === null) return none;
   return { status: r.status, out: r.stdout.toString("utf8"), warned: /^(?:warning|error|fatal):/m.test(r.stderr.toString("utf8")) };

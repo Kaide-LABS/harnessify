@@ -197,14 +197,14 @@ test("fourth review, gaps in the tests: words of a file that changed, a file tha
   rmSync(join(e, "b.py")); // after the update: the search ends before it has seen everything
   const c = searchIndex(ix, "what calls target_fn()?", {}).callers[0]!;
   ix.close();
-  assert.deepEqual([c.only, c.more], [null, true]);
+  assert.deepEqual([c.only, c.unseen], [null, ["b.py (missing or not readable)"]]);
 });
 
 test("decision 1: a submodule that is not checked out is named", () => {
   const d = repo({ "a.py": PY });
   git(d, "update-index", "--add", "--cacheinfo", "160000,1234567890123456789012345678901234567890,lib/sub");
   mkdirSync(join(d, "lib/sub"), { recursive: true });
-  assert.equal(says(d), "calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; submodules that are not checked out: lib/sub");
+  assert.equal(says(d), "calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; submodules that are not checked out, or files replaced by an empty folder: lib/sub");
 });
 
 test("decision 2: a name that stands everywhere gets a short answer, in which every certain call is counted", () => {

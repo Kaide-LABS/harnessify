@@ -161,10 +161,10 @@ test("finding 3: when not everything was searched, the answer says so and does n
   const live = new LiveFiles(ix);
   const part = describeCallers(findCallers(ix, (p) => live.get(p), "save_item", "saveitem", () => false, 4), 0);
   // every file has "save_item(" in a comment: that is said, and "none found" is not (second review, blocker 2)
-  assert.match(part, /no certain call in what was searched, but .*in a comment.*; searched 4 of 10 code files that hold the name, so there may be more/);
+  assert.match(part, /no certain call in what was searched, but .*in a comment.*; searched 4 of 10 code files that the name leads to, so there may be more/);
   assert.doesNotMatch(part, /none found|every indexed code file/);
   const all = describeCallers(findCallers(ix, (p) => live.get(p), "save_item", "saveitem", () => false), 0);
-  assert.match(all, /no certain call, but 9 other places with "save_item\(" not counted as calls, .*: 9 in a comment \(m0\.py:1, .*and 4 more\); every indexed code file that holds the name was read \(10\)/);
+  assert.match(all, /no certain call, but 9 other places with "save_item\(" not counted as calls, .*: 9 in a comment \(m0\.py:1, .*and 4 more\); every indexed code file that the name leads to was read \(10\)/);
   assert.doesNotMatch(all, /none found/);
 });
 
