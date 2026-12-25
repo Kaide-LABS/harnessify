@@ -7,6 +7,7 @@ import * as budget from "./budget.ts";
 import type { Count, Verdict } from "./budget.ts";
 import { classOf } from "./classify.ts";
 import { measure, weigh } from "./measure.ts";
+import { isOpen, stranded } from "./stranded.ts";
 import { STOPS } from "./findings.ts";
 import type { Finding } from "./findings.ts";
 import type { Measure } from "./measure.ts";
@@ -25,6 +26,8 @@ const FORGOTTEN_MS = 14 * 86_400_000;
 export interface At { readonly place: Place; readonly settings: Settings; readonly dir: string; readonly id: string | undefined }
 /** With `closing` a task must be found and closed even where git or the settings are out of order. Null when the feature is off: that needs no git. */
 export function at(repo: string, id?: string, closing = false): At | null {
+  const left = closing ? stranded(repo, id) : null;
+  if (left !== null) return { place: { root: left, git: null }, settings: DEFAULTS, dir: folderOf(left), id };
   const here = realpathSync.native(repo);
   let around = enclosing(here) ?? here;
   // Where git is gone nothing says how far up the folder of the task begins, but its records do.
@@ -36,7 +39,8 @@ export function at(repo: string, id?: string, closing = false): At | null {
   } catch (e) {
     if (!closing || !known) throw e;
   }
-  if (!settings.enabled) return null;
+  // What was started is closed, also when the feature was switched off since.
+  if (!settings.enabled && !(closing && isOpen(around, id))) return null;
   let place: Place = { root: around, git: null };
   try {
     place = placeOf(repo);

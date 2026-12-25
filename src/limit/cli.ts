@@ -44,8 +44,18 @@ try {
 }
 const one = flags as Record<string, string | undefined>;
 
-const repo = one.repo ?? process.cwd();
+/** A folder that was deleted under the shell has no name any more but the one the shell remembers. A task in it can still be closed. */
+function here(): string {
+  try {
+    return process.cwd();
+  } catch (e) {
+    if (process.env.PWD === undefined) throw e;
+    return process.env.PWD;
+  }
+}
+
 try {
+  const repo = one.repo ?? here();
   let out: string | object;
   if (name === "measure") {
     const max = one["max-units"] === undefined ? Infinity : whole("max-units");

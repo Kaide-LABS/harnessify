@@ -445,7 +445,7 @@ Inside a git work tree:
 
 1. `head` = `git rev-parse HEAD` (or none before the first commit).
 2. `git --no-optional-locks status --porcelain=v2 -z --untracked-files=all` lists every tracked file that differs from `HEAD` and every untracked file that is not ignored.
-3. Each listed file that exists is copied into the task's state folder (9.4), which lies outside the working tree and is readable by its owner only. Files larger than 5,000,000 bytes, and files whose name matches `/(^|\/)(\.env[^\/]*|[^\/]*\.(pem|key|p12|pfx)|id_(rsa|ed25519)[^\/]*)$/`, are not copied: they are recorded by size and SHA-256 only, count 0 units and add the note `skipped:<path>`.
+3. Each listed file that exists is copied into the task's state folder (9.4), which lies outside the working tree and is readable by its owner only. Files larger than 5,000,000 bytes, and files whose name matches `/(^|\/)(\.env[^\/]*|[^\/]*\.(pem|key|p12|pfx)|id_(rsa|ed25519)[^\/]*)$/`, are not copied: they are recorded by size and SHA-256 only, count 0 units and add the note `skipped:<path>`. The list of such names has grown since; `SECRET` in `tree.ts` holds it.
 4. If more than 2,000 files or more than 50,000,000 bytes would be copied, nothing is copied and the task is `unmeasured` (9.6).
 
 The old content of a path is its copy if one exists, else the blob `head:path`, else nothing (the file is new).
@@ -473,7 +473,7 @@ Outside git: every regular file under the root is copied, skipping `.git`, `node
 | Generated files in paths known beforehand | Own tally. Never limited. | Nobody wrote them. |
 | New files in generated-looking paths | Code. | The agent could have chosen the path. |
 | Lock files | Not counted. | Tool output. |
-| New runtime dependency | 500 units each. | 5.4. |
+| New runtime dependency | 500 units each. After a merge only a package that no merged version of the list names. | 5.4. |
 | Vendored folders | Own tally. Never limited. Always flagged. | The person should see pasted libraries. |
 | Ignored paths, paths outside the root | Not seen by the file comparison. Charged when the agent's own write is seen (5.4). | 5.8. |
 | Binary files | 0 units. Number and bytes reported. | No meaningful size. |
@@ -593,7 +593,7 @@ JavaScript regular expressions, tested against one line.
 
 ```
 STUB        /\b(TODO|FIXME|XXX|HACK)\b|\bnot[ _-]?implemented\b|\bNotImplemented(Error|Exception)?\b|\bunimplemented!|\btodo!\(/i
-CASE        /\b(it|test|describe)(\.(each|only|skip|todo))?\s*\(|^\s*(async\s+)?def test_\w+|^func Test\w+|#\[(tokio::)?test\]|@Test\b|^\s*(it|specify|scenario)\s+['"]/
+CASE        /(?<![.\w$])((Deno|QUnit|t|test)\.)?(it|test|describe)(\.(each|only|skip|todo))?\s*\(|^\s*(async\s+)?def test_\w+|^func Test\w+|#\[(tokio::)?test\]|@Test\b|^\s*(it|specify|scenario)\s+['"]/
 SKIP        /\b(it|test|describe)\.(skip|todo)\s*\(|\bx(it|describe|test)\s*\(|@(pytest\.mark\.)?skip\b|@unittest\.skip|\bt\.Skip\(|@Disabled\b|#\[ignore\]/
 errors      /\b(try|catch|except|finally|throw|throws|raise|rescue|panic|recover|reject)\b|\bErr\(|\.catch\(|\berr != nil\b/
 checks      /\b(assert\w*|validat\w*|invariant|precondition|isNaN|isFinite|isinstance|typeof|instanceof)\b|\bis (not )?None\b|[!=]==? ?(null|undefined)\b|\.length ?[<>=!]=?=? ?\d/
@@ -664,7 +664,7 @@ All new code lives in `src/limit/`. It imports only Node built-ins and other fil
 
 **Person-only commands** (`raise`, `forgive`, `trust`, `install --write`) run only when standard input and output are a terminal, or the environment variable `HFY_LIMIT_HOST_KEY` equals the setting `host_key`. Otherwise they print `This command is for the person or the host.` and exit 2. The connector also refuses shell commands that name them (9.5). An agent with a shell can fake a terminal or read the key; section 7, row 13.
 
-**Off by default.** The feature is on only if the environment has `HFY_LIMIT=1` or the settings have `"enabled": true`. `HFY_LIMIT=0` forces it off. When off: `hook` prints nothing and writes nothing; every command except `measure`, `calibrate` and `install` prints `{"v":1,"enabled":false}` and exits 0.
+**Off by default.** The feature is on only if the environment has `HFY_LIMIT=1` or the settings have `"enabled": true`. `HFY_LIMIT=0` forces it off. When off: `hook` prints nothing and writes nothing; every command except `measure`, `calibrate` and `install` prints `{"v":1,"enabled":false}` and exits 0. One exception: `close` still closes a task that is open.
 
 **The verdict of `check`,** in this order:
 
