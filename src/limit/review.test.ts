@@ -88,7 +88,7 @@ test("product code that imports from any test folder is charged for what it impo
 /** Runs the command with another time limit for git. */
 const hurried = (dir: string, ms: number, ...revisions: string[]) => {
   const at = (f: string): string => JSON.stringify(pathToFileURL(join(ROOT, "src/limit", f)).href);
-  return spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", `import { GIT_TIME } from ${at("tree.ts")}; GIT_TIME.ms = ${ms}; await import(${at("cli.ts")});`, "cli", "measure", "--repo", dir, ...(revisions.length === 0 ? ["--base", "HEAD"] : revisions)], { encoding: "utf8", timeout: 30_000 });
+  return spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", `import { DEADLINE } from ${at("tree.ts")}; DEADLINE.ms = ${ms}; DEADLINE.at = Date.now() + ${ms}; await import(${at("cli.ts")});`, "cli", "measure", "--repo", dir, ...(revisions.length === 0 ? ["--base", "HEAD"] : revisions)], { encoding: "utf8", timeout: 30_000 });
 };
 
 test("git is stopped when it takes too long: exit code 2 and one clear sentence, wherever the pipe lies", { skip: windows }, () => {
@@ -102,7 +102,7 @@ test("git is stopped when it takes too long: exit code 2 and one clear sentence,
     if (at === ".git/inc") writeFileSync(join(dir, ".git/config"), "[include]\n path = inc\n", { flag: "a" });
     for (const r of [hurried(dir, 700), ...(at === ".git/inc" ? [hurried(dir, 700, "--base", "main", "--head", "main")] : [])]) {
       assert.deepEqual([r.status, r.stdout, r.stderr.trim().split("\n").length], [2, "", 1], `${at}: ${r.stderr}`);
-      assert.match(r.stderr, /^hfy-limit: git [a-z-]+ did not finish within 0\.7 seconds and was stopped/, at);
+      assert.match(r.stderr, /^hfy-limit: git [a-z-]+ did not finish within the 0\.7 seconds that all calls of git have together and was stopped/, at);
     }
   }
 });

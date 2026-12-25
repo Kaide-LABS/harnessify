@@ -1,9 +1,10 @@
 // `hfy-limit on` and `off`: what they leave in the folder of Claude Code, whatever else is there and whenever they are stopped.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { desk, later, print, put, repo } from "./testkit.ts";
+import { ROOT, desk, later, print, put, repo, tmp } from "./testkit.ts";
 import type { Desk, Files, Ran } from "./testkit.ts";
 
 const KEY = "the-key-of-the-host";
@@ -38,7 +39,7 @@ function sound(d: Home): boolean {
   if (!existsSync(join(d.plugin, ".claude-plugin/plugin.json"))) return false;
   JSON.parse(readFileSync(join(d.plugin, ".claude-plugin/plugin.json"), "utf8"));
   assert.ok(JSON.parse(readFileSync(join(d.plugin, "hooks/hooks.json"), "utf8")).hooks.Stop);
-  assert.match(readFileSync(join(d.plugin, "bin/hfy-limit"), "utf8"), /cli\.ts' "\$@"\n$/);
+  assert.match(readFileSync(join(d.plugin, "bin/hfy-limit"), "utf8"), /cli\.mjs' "\$@"\n$/);
   return true;
 }
 
@@ -51,7 +52,7 @@ test("on and off touch no file of the person, and off leaves nothing", () => {
     assert.ok(sound(d));
     ok(d.run("on")); // again: the same
     assert.deepEqual([others(d), config(d).repos], [before, { [d.dir]: { enabled: true } }]);
-    assert.match(ok(d.run("off")), /Nothing of it is left in Claude Code\.\n$/);
+    assert.match(ok(d.run("off")), /Nothing of it is left in Claude Code\. Sessions that are still open are not limited any more either, but may report a failed hook until you start them anew\.\n$/);
     ok(d.run("off"));
     assert.deepEqual([print(d.claude), print(d.dir), existsSync(d.plugin), config(d)], [before, project, false, { host_key: KEY, repos: { [d.dir]: { enabled: false } } }]);
   }
@@ -89,17 +90,145 @@ test("off is for the person, closes what is open, and works with a mistake in th
   assert.deepEqual([r.status, /not readable JSON/.test(r.stderr), existsSync(d.plugin)], [2, true, false]);
 });
 
-test("a folder of that name that holds something else is left alone", () => {
-  const d = home({ ...THEIRS, "skills/hfy-limit/SKILL.md": "mine\n" });
-  const before = print(d.claude);
-  assert.match(d.run("on").stderr, /holds something else \(SKILL\.md\); nothing was changed/);
-  assert.deepEqual([print(d.claude), config(d)], [before, { host_key: KEY }]);
+test("what is not ours in a folder of that name is never removed, and off says so", () => {
+  // Also under the very names our own files have.
+  for (const name of ["SKILL.md", "bin/hfy-limit", "hooks/hooks.json", ".claude-plugin/plugin.json", "lib/hook.mjs", "notes.1.tmp", "sub/deep/x.txt"]) {
+    const d = home({ ...THEIRS, [`skills/hfy-limit/${name}`]: "mine\n" });
+    const before = print(d.claude);
+    assert.match(d.run("on").stderr, /did not come from this tool, but lies where its files go; nothing was changed/, name);
+    assert.deepEqual([print(d.claude), config(d)], [before, { host_key: KEY }]);
+    const said = ok(d.run("off"));
+    assert.deepEqual(print(d.claude), before, name);
+    assert.ok(said.includes(join(d.plugin, name.split("/sub")[0]?.replace(/^sub.*/, "sub") as string)), said);
+    assert.match(said, /did not come from this tool and was left alone\./);
+    assert.doesNotMatch(said, /Nothing of it is left/);
+  }
+  // Laid beside our files later: ours go, so that the limit ends, and theirs stay.
+  const d = home();
+  ok(d.run("on"));
+  put(d.plugin, { "notes.md": "mine\n", "lib/own.mjs": "mine\n" });
+  assert.match(ok(d.run("off")), /and 1 more in its folder did not come from this tool and was left alone/);
+  assert.deepEqual(Object.keys(print(d.plugin)).length, 2);
 });
 
-/** Runs a switch with a fault at each step in turn until it gets through; `check` looks at what is left. */
+test("a link in place of the folder, or in it, is not followed", { skip: process.platform === "win32" }, () => {
+  const mine = tmp();
+  put(mine, { "lib/a.mjs": "mine\n" });
+  for (const at of [".", "lib"]) {
+    const d = home();
+    if (at === "lib") mkdirSync(d.plugin);
+    symlinkSync(at === "lib" ? join(mine, "lib") : mine, join(d.plugin, at === "lib" ? "lib" : "").replace(/\/$/, ""));
+    assert.equal(d.run("on").status, 2);
+    assert.match(ok(d.run("off")), /was left alone/);
+    assert.deepEqual([existsSync(join(d.plugin, at === "lib" ? "lib/a.mjs" : "lib/a.mjs")), readFileSync(join(mine, "lib/a.mjs"), "utf8")], [true, "mine\n"]);
+  }
+});
+
+test("what Claude Code is told to start, when, how long it waits, and that a failure holds nothing up", () => {
+  const d = home();
+  ok(d.run("on"));
+  const { hooks } = JSON.parse(readFileSync(join(d.plugin, "hooks/hooks.json"), "utf8"));
+  const run = { type: "command", command: process.execPath, args: ["--no-warnings", join(d.plugin, "lib/hook.mjs")], timeout: 10, onFailure: "continue" };
+  const quick = { ...run, timeout: 6 };
+  assert.deepEqual(hooks, {
+    UserPromptSubmit: [{ hooks: [run] }],
+    SessionStart: [{ matcher: "compact", hooks: [run] }],
+    PreToolUse: [{ matcher: "Write|Edit", hooks: [quick] }, { matcher: "Bash", hooks: [{ ...quick, if: "Bash(hfy-limit *)" }] }],
+    Stop: [{ hooks: [run] }],
+    SessionEnd: [{ hooks: [run] }],
+  });
+});
+
+test("on for every folder, for a folder below, and for one reached by a link", () => {
+  const d = home();
+  put(d.home, { "config/hfy-limit/config.json": JSON.stringify({ host_key: KEY, enabled: true }) });
+  ok(d.run("on"));
+  assert.match(ok(d.run("off")), /It stays on for other folders/);
+  assert.ok(sound(d));
+  const e = home();
+  mkdirSync(join(e.dir, "below"));
+  const link = join(e.home, "link");
+  symlinkSync(e.dir, link, "junction");
+  const at = (dir: string, name: string): string => ok(spawnSync(process.execPath, ["--no-warnings", join(ROOT, "src/limit/cli.ts"), name], { cwd: dir, env: e.env, encoding: "utf8" }));
+  at(join(e.dir, "below"), "on");
+  assert.deepEqual(config(e).repos, { [e.dir]: { enabled: true } });
+  put(e.home, { "config/hfy-limit/config.json": JSON.stringify({ host_key: KEY, repos: { [link]: { enabled: true, factor: 1.1 } } }) });
+  at(e.dir, "off");
+  assert.deepEqual(config(e).repos, { [link]: { enabled: false, factor: 1.1 } });
+  if (process.platform !== "win32") assert.equal(statSync(join(e.home, "config/hfy-limit/config.json")).mode & 0o777, 0o600);
+});
+
+test("two switches at once take turns", async () => {
+  const d = home();
+  const lock = join(d.home, "config/hfy-limit/lock");
+  put(d.home, { "config/hfy-limit/lock": "another" });
+  const waiting = later(d, ["on"]);
+  await new Promise((done) => setTimeout(done, 1500));
+  assert.deepEqual([config(d), existsSync(d.plugin)], [{ host_key: KEY }, false]);
+  rmSync(lock);
+  ok(await waiting);
+  assert.deepEqual([sound(d), existsSync(lock)], [true, false]);
+});
+
+/** A copy of our program in a folder with a difficult name, and a person whose folder is as difficult. */
+function moved(): Home & { readonly source: string; at(name: string): Ran; prompt(session: string): any } {
+  const d = home({});
+  const source = join(tmp(), process.platform === "win32" ? "it's a $b `c`" : `it's a "b" $c \`d\``);
+  cpSync(join(ROOT, "src/limit"), join(source, "src/limit"), { recursive: true });
+  put(source, { "package.json": '{"type":"module"}' });
+  const claude = join(d.home, "it's $mine");
+  Object.assign(d.env, { CLAUDE_CONFIG_DIR: claude });
+  const plugin = join(claude, "skills/hfy-limit");
+  const at = (name: string): Ran => spawnSync(process.execPath, ["--no-warnings", join(source, "src/limit/cli.ts"), name, "--repo", d.dir], { env: d.env, encoding: "utf8" });
+  const prompt = (session_id: string): any => {
+    const { args } = JSON.parse(readFileSync(join(plugin, "hooks/hooks.json"), "utf8")).hooks.Stop[0].hooks[0];
+    return JSON.parse(ok(spawnSync(process.execPath, args, { env: d.env, encoding: "utf8", input: JSON.stringify({ session_id, cwd: d.dir, hook_event_name: "UserPromptSubmit" }) })));
+  };
+  return { ...d, claude, plugin, source, at, prompt };
+}
+
+test("spaces, quotes and signs of the shell in a path change nothing: the plugin's command starts our program", { skip: spawnSync("bash", ["-c", "true"]).status !== 0 }, () => {
+  const d = moved();
+  ok(d.at("on"));
+  const { args } = JSON.parse(readFileSync(join(d.plugin, "hooks/hooks.json"), "utf8")).hooks.Stop[0].hooks[0];
+  const said = ok(spawnSync(process.execPath, args, { env: d.env, encoding: "utf8", input: JSON.stringify({ session_id: "s", cwd: d.dir, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "hfy-limit status --json", timeout: 9 } }) }));
+  const { permissionDecision, updatedInput } = JSON.parse(said).hookSpecificOutput;
+  assert.deepEqual([permissionDecision, updatedInput.timeout], ["allow", 9]);
+  assert.match(updatedInput.command, /^'.*\/skills\/hfy-limit\/bin\/hfy-limit' status --json$/);
+  d.prompt("s");
+  const r = spawnSync("bash", ["-c", updatedInput.command], { cwd: d.dir, env: { ...d.env, CLAUDE_CODE_SESSION_ID: "s" }, encoding: "utf8" });
+  assert.equal(JSON.parse(ok(r)).task, "s.1");
+});
+
+test("a copy that no longer matches the repository says so once in a session, until on is typed again", () => {
+  const d = moved();
+  ok(d.at("on"));
+  assert.equal(d.prompt("a").systemMessage, undefined);
+  const file = join(d.source, "src/limit/units.ts");
+  const was = readFileSync(file, "utf8");
+  put(d.source, { "src/limit/units.ts": `${was}// newer\n` });
+  const said = d.prompt("b");
+  assert.match(said.systemMessage, /was changed or moved since the limit was switched on, and this session still uses the older copy\. To renew it, type the `on` command again\./);
+  assert.match(said.hookSpecificOutput.additionalContext, /^The person you work for measures/);
+  ok(d.at("on"));
+  assert.equal(d.prompt("c").systemMessage, undefined);
+  assert.match(readFileSync(join(d.plugin, "lib/units.mjs"), "utf8"), /newer/);
+  rmSync(join(d.source, "src"), { recursive: true });
+  assert.match(d.prompt("d").systemMessage, /changed or moved/);
+  // The copy can switch off, but not on.
+  const own = (name: string): Ran => spawnSync(process.execPath, ["--no-warnings", join(d.plugin, "lib/cli.mjs"), name, "--repo", d.dir], { env: d.env, encoding: "utf8" });
+  assert.match(own("on").stderr, /switch on with src\/limit\/cli\.ts of the repository/);
+  assert.ok(sound(d));
+  ok(own("off"));
+  assert.deepEqual([existsSync(d.plugin), readdirSync(join(d.claude, "skills"))], [false, []]);
+});
+
+/** Runs a switch with a fault at one step after the other until it gets through; `check` looks at what is left. The files of the copy are written and removed all alike,
+ * three steps each, so of those every fourth step is taken; the first steps and the last are all taken. */
 async function faults(name: "on" | "off", fault: string, check: (d: Home, r: Ran) => void): Promise<number> {
-  for (let at = 1; at < 60; at += 3) {
-    const ends = await Promise.all([at, at + 1, at + 2].map(async (step) => {
+  const AHEAD = "60000"; // a killed command keeps its lock for half a minute
+  const run = (steps: readonly number[]): Promise<boolean[]> =>
+    Promise.all(steps.map(async (step) => {
       const d = home();
       if (name === "off") ok(await later(d, ["on"]));
       const before = others(d);
@@ -109,13 +238,19 @@ async function faults(name: "on" | "off", fault: string, check: (d: Home, r: Ran
       const through = r.status === 0;
       check(d, r);
       // Whatever was left behind, the next call puts it right.
-      ok(await later(d, [name]));
+      ok(await later(d, [name], { AHEAD }));
       assert.equal(sound(d), name === "on");
-      if (name === "on") ok(await later(d, ["off"]));
+      if (name === "on") ok(await later(d, ["off"], { AHEAD }));
       assert.deepEqual([others(d), existsSync(d.plugin)], [before, false]);
       return through;
     }));
-    if (ends.some((e) => e)) return at;
+  for (let at = 1; at < 200; at += at < 13 ? 4 : 16) {
+    const steps = [0, 1, 2, 3].map((i) => at + i * (at < 13 ? 1 : 4));
+    const through = (await run(steps)).indexOf(true);
+    if (through < 0) continue;
+    const end = steps[through] as number;
+    await run([end - 3, end - 2, end - 1].filter((s) => s > 0));
+    return end;
   }
   return assert.fail("never through");
 }

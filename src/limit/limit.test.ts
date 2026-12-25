@@ -27,7 +27,7 @@ test("a task from start to end: plan, too large, sent back once, accepted as it 
   const d = await open();
   assert.match(d.json("start", "--task", "t").message, /The reply states the budget/);
   assert.equal(d.run("status").stdout, "Size so far: 0 units of code. No size plan yet.\n");
-  assert.match(d.run("plan", "--units", "4000", "--kind", "feature").stdout, /^Budget: 2,000 units of non-test code \(estimate 4,000\)/);
+  assert.match(d.run("plan", "--units", "4000", "--kind", "feature").stdout, /^Budget: 2,000 units of non-test code, about 200 lines \(estimate 4,000\)/);
   assert.match(d.json("start", "--task", "t").message, /^Size plan of the current task: budget 2,000/);
   put(d.dir, { "b.ts": units(2400) });
   assert.equal(d.run("status").stdout, "Size so far: 2,400 units of code. Budget 2,000; refused above 2,600.\n");
@@ -41,7 +41,7 @@ test("a task from start to end: plan, too large, sent back once, accepted as it 
   assert.deepEqual([second.status, JSON.parse(second.stdout).verdict], [0, "accept"]);
   assert.match(d.json("close").summary, /over its own estimate by 300\. Refusals 0\. Sent back once\. Replanned from 4,000 to 6,000\./);
   const line = JSON.parse(readFileSync(join(d.records(), "ledger.jsonl"), "utf8"));
-  assert.deepEqual([line.first_cap, line.send_backs_used, line.replan.reason, line.plan_chained, line.writes], [4000, 1, why[1], null, { tool: 0, shell: 0 }]);
+  assert.deepEqual([line.first_cap, line.send_backs_used, line.replan.reason, line.plan_refused], [4000, 1, why[1], false]);
   for (const args of [["plan", "--units", "9"], ["replan", "--units", "9", ...why], ["except", ...why]]) assert.deepEqual([d.run(...args, "--task", "t").status, /is closed/.test(d.run(...args, "--task", "t").stderr)], [2, true]);
   assert.equal(d.json("check", "--task", "t").verdict, "accept");
 });

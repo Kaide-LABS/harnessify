@@ -11,10 +11,10 @@ import { isOpen, stranded } from "./stranded.ts";
 import { STOPS } from "./findings.ts";
 import type { Finding } from "./findings.ts";
 import type { Measure } from "./measure.ts";
-import { DEFAULTS, allTasks, dropCopies, folderOf, hash, ledgerHolds, loadTask, locked, logError, newTask, readSettings, saveTask, stateHome, storeOf, tidy, toLedger } from "./state.ts";
+import { DEFAULTS, allTasks, dropCopies, folderOf, hash, ledger, ledgerHolds, loadTask, locked, logError, newTask, readSettings, saveTask, stateHome, storeOf, tidy, toLedger } from "./state.ts";
 import type { Box, Kind, Settings, Task } from "./state.ts";
 import { excepted, replanned, status as statusText, w1, w1c, w7 } from "./text.ts";
-import { causeOf, changesSince, enclosing, isIgnored, placeOf, takeBaseline } from "./tree.ts";
+import { causeOf, changesSince, enclosing, isIgnored, mainOf, placeOf, takeBaseline } from "./tree.ts";
 import type { Baseline, Change, Place } from "./tree.ts";
 
 export const COUNTER = "1.1.0";
@@ -94,7 +94,7 @@ function mustBeOpen(t: Task): void {
   if (t.closed) throw new Error(`task ${t.task} is closed`);
 }
 
-export function start(a: At, estimate?: { units: number; kind: Kind }, agent: string | null = null) {
+export function start(a: At, estimate?: { units: number; kind: Kind }, agent: string | null = null, agent_version: string | null = null) {
   const { dir, place } = a;
   const id = a.id as string;
   const token = randomUUID();
@@ -121,7 +121,7 @@ export function start(a: At, estimate?: { units: number; kind: Kind }, agent: st
       add(o, "shared-tree");
       saveTask(box, o);
     }
-    const fresh = { ...newTask(id, a.settings, token), agent };
+    const fresh = { ...newTask(id, a.settings, token), agent, agent_version };
     if (mine !== null) add(fresh, "start-interrupted");
     if (others.length > 0) add(fresh, "shared-tree");
     if (!ledgerHolds(box)) add(fresh, "ledger-changed");
@@ -154,19 +154,29 @@ export function start(a: At, estimate?: { units: number; kind: Kind }, agent: st
   });
 }
 
+/** Notes once in the ledger of the main folder that a session worked in a worktree of it, where nothing is limited. True the first time. */
+export const unlimited = (main: string, session: string, agent_version: string | null): boolean =>
+  locked(folderOf(main), (box) => {
+    if (ledger(box).some((l) => l.task === session)) return false;
+    toLedger(box, { v: 1, task: session, verdict: null, notes: ["worktree"], closed_at: new Date().toISOString(), agent: "claude-code", agent_version });
+    return true;
+  });
+
 /** What an agent must be told again when its conversation was cut down. */
 export const again = (s: Settings, t: Task | null): string => (s.mode === "show" || (t !== null && !budget.isLimited(t)) ? "" : [...(t?.plan ? [w1c(t)] : []), w1(s)].join("\n"));
 
 /** A file as a write would leave it. */
 interface Pending { readonly path: string; readonly old: string | null; readonly now: string }
 const sideOf = (text: string | null) => (text === null ? null : { text, bytes: text.length });
-/** The path of a file below the root, or null when it lies outside or in a repository of its own. */
-function inside({ root, git }: Place, file: string): string | null {
+/** The path of a file below the root; null when it lies outside or in a repository of its own, false when that is a worktree of this one. */
+function inside({ root, git }: Place, file: string): string | null | false {
   let folder = dirname(file);
   while (!existsSync(folder)) folder = dirname(folder);
   const real = realpathSync.native(folder);
   const path = relative(root, join(real, relative(folder, file)));
-  return isAbsolute(path) || path.split(sep)[0] === ".." || (git !== null && enclosing(real) !== root) ? null : path.split(sep).join("/");
+  const own = git === null ? root : enclosing(real);
+  if (own !== root && own !== null && mainOf(own) === root) return false;
+  return isAbsolute(path) || path.split(sep)[0] === ".." || own !== root ? null : path.split(sep).join("/");
 }
 
 /**
@@ -177,7 +187,14 @@ export function write(a: At, file: string, next: (now: string) => string | null)
   const allow = { decision: "allow", text: "" } as const;
   const path = inside(a.place, file);
   const there = lstatSync(file, { throwIfNoEntry: false });
-  if (path === null || (there !== undefined && (!there.isFile() || there.size > MAX_TEXT_BYTES))) return allow;
+  if (path === false)
+    locked(a.dir, (box) => {
+      const t = find(box, a.id);
+      if (t.notes.includes("worktree")) return;
+      add(t, "worktree");
+      saveTask(box, t);
+    });
+  if (path === null || path === false || (there !== undefined && (!there.isFile() || there.size > MAX_TEXT_BYTES))) return allow;
   const old = there === undefined ? null : readFileSync(file, "utf8");
   const now = next(old ?? "");
   if (now === null) return allow;
@@ -185,7 +202,7 @@ export function write(a: At, file: string, next: (now: string) => string | null)
   const settled = locked(a.dir, (box) => {
     const t = find(box, a.id);
     if (t.closed || !budget.isLimited(t)) return true;
-    const adds = weighing(t)([{ path, old: sideOf(old), now: sideOf(now) }], []).measure.counted;
+    const adds = weighing(t, true)([{ path, old: sideOf(old), now: sideOf(now) }], []).measure.counted;
     if (adds === 0) return true;
     if (t.most + adds > (t.refuse_above ?? t.settings.plan_above)) return false;
     t.most += adds;
@@ -206,11 +223,10 @@ export function write(a: At, file: string, next: (now: string) => string | null)
 const unknown = (...notes: readonly string[]): Count & { adds: number } => ({ adds: 0, measure: { ...measure({ changes: [], notes: [] }), counted: null, code_nc: null, comments: null }, evidence: null, notes, at: new Date().toISOString(), fetched: 0 });
 
 /** Weighs changes by the settings of a task, without the paths that are forgiven. */
-function weighing(t: Task) {
+function weighing(t: Task, brief = false) {
   const s = t.settings;
-  const line = t.refuse_above ?? budget.rule(budget.capOf(s.default_estimate, "feature", s), s).refuse_above;
   return (all: readonly Change[], notes: string[]) =>
-    weigh({ changes: all.filter((c) => !t.forgiven.some((p) => c.path === p || c.path.startsWith(`${p}/`))), notes }, { facts: facts(s), allowance: s.comment_allowance, charge: s.dependency_charge, max: budget.isLimited(t) ? line : Infinity });
+    weigh({ changes: all.filter((c) => !t.forgiven.some((p) => c.path === p || c.path.startsWith(`${p}/`))), notes }, { facts: facts(s), allowance: s.comment_allowance, charge: s.dependency_charge, brief, max: budget.isLimited(t) ? budget.lineOf(t) : Infinity });
 }
 /** `adds` is what a pending write would add to what the agent is judged by. */
 function count({ place, dir }: At, t: Task, closing: boolean, pending?: Pending): Count & { readonly adds: number } {
@@ -219,7 +235,7 @@ function count({ place, dir }: At, t: Task, closing: boolean, pending?: Pending)
   try {
     const { changes, notes, own } = changesSince(place, t.baseline, storeOf(dir, t.task), stateHome());
     const s = t.settings;
-    const weighed = weighing(t);
+    const weighed = weighing(t, pending !== undefined); // a write is judged by its size alone
     const whole = weighed(changes, notes);
     const m = whole.measure;
     // What others wrote cannot be told apart for certain. It is in the size, but the agent is asked only about the rest.
@@ -363,7 +379,7 @@ function shut(box: Box, t: Task, c: Count): void {
   const { files: _f, summary: _s, message: _m, ...line } = v;
   t.pending = {
     ...line, closed_at: t.closed_at, agent: t.agent, agent_version: t.agent_version, counter: COUNTER,
-    plan_chained: t.plan?.chained ?? null, plan_refused: t.plan_refused, writes: t.writes, shown: t.shown, duration_s: Math.round(since(t.created) / 1000),
+    duration_s: Math.round(since(t.created) / 1000),
   };
   saveTask(box, t);
   finish(box, t);

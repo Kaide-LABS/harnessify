@@ -1,24 +1,24 @@
 // Switches the limit on and off for a folder (SPEC.md 9.5). Claude Code loads every plugin folder below its own `skills` folder, so no settings file of Claude Code
 // is opened, let alone changed. Which folders are on stands in the settings of this feature. The plugin lies outside every project and names its programs by their full path.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { readSettings, settingsFile } from "./state.ts";
+import { MARK, plain } from "./copy.ts";
+import { alone, readSettings, settingsFile } from "./state.ts";
 import type { Settings } from "./state.ts";
 import { at, closeAll, permit } from "./task.ts";
 import { enclosing } from "./tree.ts";
 
 const NAME = "hfy-limit";
 const plugin = (): string => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "skills", NAME);
-const path = (file: string): string => fileURLToPath(new URL(file, import.meta.url));
 
 /** Without its manifest Claude Code does not take a folder for a plugin. So that is written last and removed first, and a kill in between leaves nothing that runs. */
 const MANIFEST = join(".claude-plugin", "plugin.json");
 function files(): [string, string][] {
-  const run = { type: "command", command: process.execPath, args: ["--no-warnings", path("./hook.ts")], timeout: 30, onFailure: "continue" };
-  const quick = { ...run, timeout: 10 };
+  // The hook itself stops waiting after 3 or 5 seconds. These limits are for the case that it hangs.
+  const run = { type: "command", command: process.execPath, args: ["--no-warnings", join(plugin(), "lib", "hook.mjs")], timeout: 10, onFailure: "continue" };
+  const quick = { ...run, timeout: 6 };
   const hooks = {
     UserPromptSubmit: [{ hooks: [run] }],
     SessionStart: [{ matcher: "compact", hooks: [run] }],
@@ -27,17 +27,42 @@ function files(): [string, string][] {
     SessionEnd: [{ hooks: [run] }],
   };
   // Claude Code puts this folder on the path of the Bash tool.
-  const program = [process.execPath, "--no-warnings", path("./cli.ts")].map((p) => `'${p.replaceAll("\\", "/").replaceAll("'", "'\\''")}'`).join(" ");
+  const program = [process.execPath, "--no-warnings", join(plugin(), "lib", "cli.mjs")].map((p) => `'${p.replaceAll("\\", "/").replaceAll("'", "'\\''")}'`).join(" ");
   return [
-    [join("bin", NAME), `#!/bin/sh\nexec ${program} "$@"\n`],
-    [join("hooks", "hooks.json"), `${JSON.stringify({ hooks }, null, 2)}\n`],
-    [MANIFEST, `${JSON.stringify({ name: NAME, description: "Harnessify: the writing limit. Made by `hfy-limit on`, removed by `hfy-limit off`." })}\n`],
+    ...plain().map(([name, text]): [string, string] => [join("lib", name), text]),
+    [join("bin", NAME), `#!/bin/sh\n# ${MARK}\nexec ${program} "$@"\n`],
+    [join("hooks", "hooks.json"), `${JSON.stringify({ description: MARK, hooks }, null, 2)}\n`],
+    [MANIFEST, `${JSON.stringify({ name: NAME, description: `Harnessify: the writing limit. ${MARK}` })}\n`],
   ];
 }
 
-function remove(): void {
-  rmSync(join(plugin(), MANIFEST), { force: true });
-  rmSync(plugin(), { recursive: true, force: true });
+const FOLDERS = ["lib", "bin", "hooks", ".claude-plugin", "."];
+/** What lies in the folder of the plugin, by who made it. A file of ours says so, or is the empty beginning of one; everything else is the person's, also a link or another folder. */
+function contents(): { ours: string[]; theirs: string[] } {
+  const found = { ours: [] as string[], theirs: [] as string[] };
+  const look = (path: string): void => {
+    const st = lstatSync(path, { throwIfNoEntry: false });
+    if (st?.isDirectory() && FOLDERS.some((f) => join(plugin(), f) === path)) readdirSync(path).forEach((f) => look(join(path, f)));
+    else if (st !== undefined) found[st.isFile() && isOurs(path, st.size) ? "ours" : "theirs"].push(path);
+  };
+  look(join(plugin(), "."));
+  return found;
+}
+function isOurs(path: string, size: number): boolean {
+  try {
+    return size === 0 ? /\.\d+\.tmp$/.test(path) : size < 1_000_000 && readFileSync(path, "utf8").includes(MARK);
+  } catch {
+    return false;
+  }
+}
+
+/** Takes away what is ours, the manifest first, and says what is left. */
+function remove(): string {
+  const { ours, theirs } = contents();
+  for (const f of ours.sort((a, b) => Number(b.endsWith(MANIFEST)) - Number(a.endsWith(MANIFEST)))) rmSync(f, { force: true });
+  for (const f of FOLDERS.map((f) => join(plugin(), f))) if (lstatSync(f, { throwIfNoEntry: false })?.isDirectory() && readdirSync(f).length === 0) rmdirSync(f);
+  const left = theirs.length === 0 ? "Nothing of it is left in Claude Code." : `${theirs[0]}${theirs.length === 1 ? "" : ` and ${theirs.length - 1} more`} in its folder did not come from this tool and was left alone.`;
+  return `${left} Sessions that are still open are not limited any more either, but may report a failed hook until you start them anew.`;
 }
 
 /** Replaces a file whole, so that a kill or a full disk leaves the old one. */
@@ -74,18 +99,21 @@ const rootOf = (repo: string): string => {
 
 export function on(repo: string): string {
   const root = rootOf(repo);
-  readSettings(root); // a mistake in the file is an error before anything is changed
-  const others = anyOn(read());
-  const strange = (existsSync(plugin()) ? readdirSync(plugin()) : []).filter((f) => !["bin", "hooks", ".claude-plugin"].includes(f));
-  if (strange.length > 0) throw new Error(`${plugin()} holds something else (${strange[0]}); nothing was changed`);
-  try {
-    record(root, true);
-    for (const [name, text] of files()) replace(join(plugin(), name), text, 0o755);
-  } catch (e) {
-    if (!others) remove();
-    throw e;
-  }
-  return `The writing limit is on for ${root}. It works in every session of Claude Code that starts there from now on. To switch it off: the same command with "off".`;
+  return alone(dirname(settingsFile()), () => {
+    readSettings(root); // a mistake in the file is an error before anything is changed
+    const others = anyOn(read());
+    const [strange] = contents().theirs;
+    if (strange !== undefined) throw new Error(`${strange} did not come from this tool, but lies where its files go; nothing was changed`);
+    const all = files();
+    try {
+      record(root, true);
+      for (const [name, text] of all) replace(join(plugin(), name), text, 0o755);
+    } catch (e) {
+      if (!others) remove();
+      throw e;
+    }
+    return `The writing limit is on for ${root}. It works in every session of Claude Code that starts there from now on. To switch it off: the same command with "off".`;
+  });
 }
 
 export function off(repo: string): string {
@@ -105,12 +133,12 @@ export function off(repo: string): string {
     // What is left open is closed by a later start. It must not keep the limit on.
   }
   try {
-    if (anyOn(record(root, false))) return `The writing limit is off for ${root}. It stays on for other folders.`;
+    return alone(dirname(settingsFile()), () => {
+      const more = anyOn(record(root, false));
+      return `The writing limit is off for ${root}. ${more ? "It stays on for other folders." : remove()}`;
+    });
   } catch (e) {
     // Off must work, also with a mistake in the settings or no room on the disk.
-    remove();
-    return `The writing limit is off, for every folder: ${(e as Error).message.split("\n")[0]}. Nothing of it is left in Claude Code.`;
+    return `The writing limit is off, for every folder: ${(e as Error).message.split("\n")[0]}. ${remove()}`;
   }
-  remove();
-  return `The writing limit is off for ${root}. Nothing of it is left in Claude Code.`;
 }

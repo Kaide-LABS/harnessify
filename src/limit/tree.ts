@@ -46,6 +46,14 @@ export function enclosing(dir: string): string | null {
   }
 }
 
+/** The main folder of the repository, if this is the top folder of a separate worktree of it. */
+export function mainOf(root: string): string | null {
+  const file = join(root, ".git");
+  if (lstatSync(file, { throwIfNoEntry: false })?.isFile() !== true) return null;
+  const at = /^gitdir: (.+)[\\/]\.git[\\/]worktrees[\\/][^\\/]+\s*$/.exec(readFileSync(file, "utf8"))?.[1];
+  return at !== undefined && existsSync(resolve(root, at)) ? realpathSync.native(resolve(root, at)) : null;
+}
+
 const programs = new Map<string, string>();
 /** Where git is. Left to itself the system may look in the measured folder first (Windows) or in one the project put on the PATH; a program that lies in the project must never be started. */
 function program(dir: string): string {
@@ -72,7 +80,9 @@ function program(dir: string): string {
 }
 
 /** The longest one call of git may take. A pipe or an endless file in place of one of git's own files would hold it for ever. */
-export const GIT_TIME = { ms: 60_000 };
+const GIT_MS = 60_000;
+/** Set by a hook: everything it does ends by then, all calls of git together. `ms` is what it was given. */
+export const DEADLINE = { at: Infinity, ms: 0 };
 /** An error with its reason as the cause: the exit code of git, `stopped`, or `full` when git gave more than there was room for; `baseline-…` when the files at the start can no longer be read. */
 export const failed = (why: number | "stopped" | "full" | "baseline-lost" | "baseline-damaged", message: string): Error => new Error(message, { cause: why });
 export const causeOf = (e: unknown): unknown => (e as Error).cause;
@@ -85,13 +95,16 @@ function git(dir: string, args: readonly string[], input = "", settings: Setting
   all.forEach(([k, v], i) => Object.assign(env, { [`GIT_CONFIG_KEY_${i}`]: k, [`GIT_CONFIG_VALUE_${i}`]: v }));
   // No protocol is allowed, so a partial clone cannot fetch: a missing object is an error, not a connection.
   Object.assign(env, { GIT_CONFIG_COUNT: String(all.length), GIT_ALLOW_PROTOCOL: "none", GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" });
+  const left = DEADLINE.at - Date.now();
+  const late = (): Error => failed("stopped", `git ${args[0]} did not finish within ${left < GIT_MS ? `the ${DEADLINE.ms / 1000} seconds that all calls of git have together` : `${GIT_MS / 1000} seconds`} and was stopped (is there a pipe where git expects a file?)`);
+  if (left <= 0) throw late();
   try {
-    return execFileSync(program(dir), ["--no-pager", "--no-replace-objects", ...args], { cwd: dir, env, input, maxBuffer, timeout: GIT_TIME.ms, stdio: ["pipe", "pipe", "pipe"] });
+    return execFileSync(program(dir), ["--no-pager", "--no-replace-objects", ...args], { cwd: dir, env, input, maxBuffer, timeout: Math.min(GIT_MS, left), stdio: ["pipe", "pipe", "pipe"] });
   } catch (e) {
     const { code, status, stderr } = e as { code?: string; status?: number | null; stderr?: Buffer };
     if (stderr === undefined) throw e; // git was not found
     if (code === "ENOBUFS") throw failed("full", TOO_LARGE);
-    if (code === "ETIMEDOUT") throw failed("stopped", `git ${args[0]} did not finish within ${GIT_TIME.ms / 1000} seconds and was stopped (is there a pipe where git expects a file?)`);
+    if (code === "ETIMEDOUT") throw late();
     throw failed(status ?? "stopped", `git ${args[0]} failed: ${stderr.toString().trim().split("\n")[0] || (code ?? "no message")}`);
   }
 }

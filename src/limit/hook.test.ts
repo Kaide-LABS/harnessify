@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { capOf, rule } from "./budget.ts";
 import { DEFAULTS } from "./state.ts";
@@ -62,7 +62,7 @@ test("only our own commands, alone in the line, need no question to the person",
 
 test("R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with finished work or the session", () => {
   const d = desk(undefined, usual);
-  assert.match(prompt(d)?.hookSpecificOutput?.additionalContext as string, /^This project measures the code each request adds/);
+  assert.match(prompt(d)?.hookSpecificOutput?.additionalContext as string, /^The person you work for measures the code each request adds/);
   assert.equal(prompt(d), null); // interrupted: the same task
   assert.equal(tasks(d).length, 1);
   assert.match(plan(d, 3000), /^Budget: 1,500 units/);
@@ -86,9 +86,9 @@ test("after compaction the texts come again, with the budget if there is one, an
   const d = desk(undefined, usual);
   const compact = (): string => send(d, "SessionStart", { source: "compact" })?.hookSpecificOutput?.additionalContext ?? "";
   prompt(d);
-  assert.match(compact(), /^This project measures/);
+  assert.match(compact(), /^The person you work for measures/);
   plan(d, 3000);
-  assert.match(compact(), /^Size plan of the current task: budget 1,500 .* above 3,000 is refused\.\nThis project measures/);
+  assert.match(compact(), /^Size plan of the current task: budget 1,500 .* above 3,000 is refused\.\nThe person you work for measures/);
   send(d, "UserPromptSubmit", {}, "another-session");
   assert.equal(compact(), "");
   const shown = desk(undefined, { mode: "show" });
@@ -124,8 +124,8 @@ test("R-E7: what a write is thought to add is what the files show after it", () 
   const a = { ...(at(d.dir) as NonNullable<ReturnType<typeof at>>), id: `${SESSION}.1` };
   start(a, { units: 1, kind: "feature" }, "claude-code");
   // Above the line from the first write on, so every later one is counted in full.
-  write(a, join(d.dir, "big.ts"), () => units(1000, "big"));
-  put(d.dir, { "big.ts": units(1000, "big") });
+  write(a, join(d.dir, "big.ts"), () => units(2000, "big"));
+  put(d.dir, { "big.ts": units(2000, "big") });
   const rnd = random(5);
   let compared = 0;
   for (let i = 0; i < 150; i++) {
@@ -153,7 +153,7 @@ test("R-E3, R-B4 with hooks: a write that only takes away passes far above the l
   plan(d, 299);
   const line = rule(capOf(299, "feature", DEFAULTS), DEFAULTS).refuse_above;
   assert.equal(writes(d, "b.ts", units(line)), "");
-  assert.match(writes(d, "c.ts", units(5, "c")), /refused above 450/);
+  assert.match(writes(d, "c.ts", units(5, "c")), /Budget 300; refused above 1,500/);
   put(d.dir, { "b.ts": units(4500) });
   assert.equal(writes(d, "b.ts", units(2000)), "");
   const edit = tool(d, "Edit", { file_path: join(d.dir, "b.ts"), old_string: "let v0 = 0;\n", new_string: "let $& = 0;\nlet w = 1;\n", replace_all: false });
@@ -232,7 +232,7 @@ test("a git that hangs costs its wait once", { skip: process.platform === "win32
   const slow = { ...d.env, PATH: `${bin}${delimiter}${d.env.PATH}` };
   const input = { tool_name: "Write", tool_input: { file_path: join(d.dir, "b.ts"), content: units(9000) } };
   const from = Date.now();
-  assert.match(send(d, "PreToolUse", input, SESSION, slow)?.systemMessage ?? "", /did not finish within 3 seconds/);
+  assert.match(send(d, "PreToolUse", input, SESSION, slow)?.systemMessage ?? "", /did not finish within the 3 seconds that all calls of git have together/);
   assert.ok(Date.now() - from < 6000);
   const then = Date.now();
   assert.equal(send(d, "PreToolUse", input, SESSION, slow), null);
@@ -253,9 +253,9 @@ test("nothing in a project takes the place of the hook program or of git", () =>
   assert.equal(spawnSync(process.execPath, ["--no-warnings", join(ROOT, "src/limit/cli.ts"), "on", "--repo", dir], { env: d.env }).status, 0);
   const { hooks } = JSON.parse(readFileSync(join(d.home, "claude/skills/hfy-limit/hooks/hooks.json"), "utf8"));
   const { command, args } = hooks.UserPromptSubmit[0].hooks[0];
-  assert.deepEqual([command, args.at(-1)], [process.execPath, HOOK]);
+  assert.deepEqual([command, args.at(-1)], [process.execPath, join(d.home, "claude/skills/hfy-limit/lib/hook.mjs")]);
   const run = (event: string, more = {}): string => spawnSync(command, args, { cwd: dir, env: d.env, encoding: "utf8", input: JSON.stringify({ session_id: SESSION, cwd: dir, hook_event_name: event, ...more }) }).stdout;
-  assert.match(run("UserPromptSubmit"), /This project measures/);
+  assert.match(run("UserPromptSubmit"), /The person you work for measures/);
   put(dir, { "b.ts": units(1000) });
   assert.match(run("Stop"), /1,000 units of code/);
   assert.deepEqual([existsSync(join(dir, "ran")), existsSync(join(dir, "bin/ran"))], [false, false]);
@@ -274,35 +274,202 @@ test("R-S2, R-S3: hooks write nothing into the project, and no record keeps a pr
   for (const f of Object.keys(print(join(d.home, "state")))) assert.doesNotMatch(readFileSync(f, "utf8"), /MARKER/);
 });
 
-/** What a hook adds to a tool call. The marks are for a machine that does nothing else, so this runs on its own; a slow turn is taken again, and the best of three counts. */
-test("the time of each hook", { skip: process.env.HFY_QUIET === undefined }, (t) => {
-  const mark = process.platform === "win32" ? 400 : 150;
-  const d = desk(Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`d${i % 20}/f${i}.ts`, `let a${i} = ${i};\n`])), usual);
-  const time = (name: string, limit: number, run: () => void): void => {
-    let best = Infinity;
-    for (let round = 0; round < 3 && best > limit; round++) {
-      const all = Array.from({ length: 11 }, () => {
-        const from = performance.now();
-        run();
-        return performance.now() - from;
-      }).sort((a, b) => a - b);
-      best = Math.min(best, all[5] as number);
-      t.diagnostic(`${name}: ${all[5]?.toFixed(0)} ms (slowest of 11: ${all[10]?.toFixed(0)})`);
+test("the command that needs no question is started by the full path of ours, whatever the PATH holds, and nothing else in it is changed", () => {
+  const d = desk();
+  const said = tool(d, "Bash", { command: " hfy-limit plan --lines 40 --kind fix", description: "hfy-limit", timeout: 5 })?.hookSpecificOutput as any;
+  const program = join(ROOT, "src/bin/hfy-limit").replaceAll("\\", "/"); // beside the folder of the hook, as in the plugin
+  assert.deepEqual(said.updatedInput, { command: ` '${program}' plan --lines 40 --kind fix`, description: "hfy-limit", timeout: 5 });
+  for (const command of ["hfy-limit plan --units 1 \\\\server", "hfy-limit plan --units (1)", "hfy-limit plan --units {1}", "./hfy-limit status", "hfy-limit off --repo x"]) assert.equal(tool(d, "Bash", { command }), null, command);
+});
+
+test("inside a session the commands without a question reach no other folder and no other task", () => {
+  const [d, other] = [desk(undefined, usual), desk(undefined, usual)];
+  other.json("start", "--task", "theirs");
+  const run = (session: string | undefined, ...args: string[]) => spawnSync(process.execPath, ["--no-warnings", join(ROOT, "src/limit/cli.ts"), ...args], { cwd: d.dir, encoding: "utf8", env: { ...other.env, CLAUDE_CODE_SESSION_ID: session } });
+  for (const to of [["--repo", other.dir], [`--repo=${other.dir}`], ["--task", "theirs"], ["--repo", "//server/share"]])
+    for (const args of [["plan", "--units", "300"], ["status"], ["replan", "--lines", "9", "--reason", "x"], ["except", "--reason", "x"]]) {
+      const r = run(SESSION, ...args, ...to);
+      assert.deepEqual([r.status, r.stdout, /--repo and --task are not for a session/.test(r.stderr)], [2, "", true], args.concat(to).join(" "));
     }
-    assert.ok(best < limit, `${name}: ${best}`);
-  };
-  let n = 0;
+  assert.equal(tasks(other)[0].plan, null);
+  // From a terminal of the person as before.
+  assert.match(run(undefined, "plan", "--units", "300", "--repo", other.dir, "--task", "theirs").stdout, /^Budget: 300/);
+});
+
+test("an estimate in lines is ten units a line, in a plan and in a replan; one of the two is given", () => {
+  const d = desk();
+  d.json("start", "--task", "t");
+  assert.match(d.run("plan", "--lines", "300", "--units", "3000").stderr, /give --lines or --units, not both/);
+  for (const bad of ["0", "1000001", "3.5", "-3"]) assert.equal(d.run("plan", "--lines", bad).status, 2, bad);
+  assert.match(d.run("plan", "--lines", "300").stdout, /^Budget: 1,500 units of non-test code, about 150 lines \(estimate 3,000\)/);
+  put(d.dir, { "b.ts": units(1000) });
+  assert.match(d.run("replan", "--lines", "400", "--reason", "the old form must be read too").stdout, /^Replan granted\. Budget 2,000/);
+});
+
+test("code written after the last line is a task of its own: limited, counted, and told", () => {
+  const d = desk(undefined, usual);
   prompt(d);
-  plan(d, 6000);
-  time("nothing but Node", mark, () => spawnSync(process.execPath, ["-e", "0"]));
-  time("write, far from the line", mark, () => tool(d, "Write", { file_path: join(d.dir, "b.ts"), content: units(20, `b${n++}_`) }));
-  put(d.dir, { "big.ts": units(6000) });
-  tool(d, "Write", { file_path: join(d.dir, "b.ts"), content: units(6000, "b") });
-  const t0 = tasks(d)[0];
-  assert.equal(t0.refusals, 1);
-  time("write, counted in full", mark * 2, () => tool(d, "Write", { file_path: join(d.dir, "b.ts"), content: units(20, "b") }));
-  time("own command", mark, () => tool(d, "Bash", { command: "hfy-limit status" }));
-  time("prompt and end of a turn", mark * 6, () => (stop(d), prompt(d)));
+  plan(d, 2000);
+  assert.equal(writes(d, "b.ts", units(1000)), "");
+  assert.match(stop(d)?.systemMessage ?? "", /1,000 units/);
+  // Someone else's hook sends Claude back; no prompt comes.
+  assert.equal(writes(d, "c.ts", units(1000, "c")), "");
+  assert.match(writes(d, "e.ts", units(6000, "e")), /^Write refused, this once/);
+  assert.match(stop(d)?.systemMessage ?? "", /^hfy-limit: 1,000 units of code \(no plan needed up to 1,500\)\. Refusals 0\. Asked once for a plan\./);
+  assert.deepEqual(ledger(d).map((l) => [l.task, l.counted, l.plan_refused]), [[`${SESSION}.1`, 1000, false], [`${SESSION}.2`, 1000, true]]);
+  // A tool that reads or a shell command opens none.
+  tool(d, "Bash", { command: "hfy-limit status" });
+  assert.equal(tasks(d).length, 2);
+});
+
+test("replace_all is weighed as often as it replaces; a link is let through", () => {
+  const d = desk({ "a.ts": "x;\n".repeat(400) }, usual);
+  prompt(d);
+  const edit = (replace_all: boolean): Said => tool(d, "Edit", { file_path: join(d.dir, "a.ts"), old_string: "x;", new_string: "x; y(1); z(2);", replace_all });
+  assert.equal(edit(false), null);
+  assert.match(edit(true)?.hookSpecificOutput?.permissionDecisionReason ?? "", /^Write refused, this once/);
+  if (process.platform === "win32") return;
+  symlinkSync(join(d.dir, "a.ts"), join(d.dir, "l.ts"));
+  assert.equal(writes(d, "l.ts", units(9000)), "");
+});
+
+test("a prompt whose count fails is reported, once, and written down", () => {
+  const d = desk(undefined, usual);
+  put(d.dir, { ".git/config": "[" });
+  assert.match(prompt(d)?.systemMessage ?? "", /^hfy-limit: the size count did not run \(/);
+  assert.equal(prompt(d), null);
+  assert.match(readFileSync(join(d.home, "state/hfy-limit/errors.log"), "utf8"), /^\S+ UserPromptSubmit: git /);
+});
+
+test("after a failure the end of the session closes what is open, as not measured, and forgets the failure", () => {
+  const d = desk(undefined, usual);
+  prompt(d);
+  put(d.home, { "config/hfy-limit/config.json": "{ no" });
+  assert.match(tool(d, "Write", { file_path: join(d.dir, "b.ts"), content: "x" })?.systemMessage ?? "", /did not run/);
+  d.settings(usual);
+  assert.equal(tool(d, "Write", { file_path: join(d.dir, "b.ts"), content: units(9000) }), null);
+  assert.equal(send(d, "SessionEnd", { reason: "other" }), null);
+  assert.deepEqual(ledger(d).map((l) => [l.counted, l.notes.includes("unmeasured")]), [[null, true]]);
+  assert.equal(prompt(d), null);
+  assert.match(tool(d, "Write", { file_path: join(d.dir, "b.ts"), content: units(9000) })?.hookSpecificOutput?.permissionDecisionReason ?? "", /^Write refused/);
+});
+
+test("a wait for team mates and workflows keeps the task open as well", () => {
+  const d = desk(undefined, usual);
+  prompt(d);
+  put(d.dir, { "b.ts": units(1000) });
+  for (const type of ["teammate", "workflow"]) assert.equal(stop(d, { background_tasks: [{ id: "1", type, status: "running" }] }), null);
+  assert.equal(tasks(d)[0].closed, false);
+});
+
+test("without git, a session that ends in a folder below closes the task of the folder above", () => {
+  const d = desk(null, usual);
+  prompt(d);
+  mkdirSync(join(d.dir, "below"));
+  send({ ...d, dir: join(d.dir, "below") }, "SessionEnd", { reason: "other" });
+  assert.equal(tasks(d)[0].closed, true);
+});
+
+test("the version of Claude Code is kept if it says it, else the field is empty", () => {
+  for (const [says, want] of [["claude-code_2-1-358_harness", "2.1.358"], ["something else", null], [undefined, null]] as const) {
+    const d = desk(undefined, usual);
+    d.env.AI_AGENT = says;
+    prompt(d);
+    put(d.dir, { "b.ts": units(100) });
+    stop(d);
+    assert.equal(ledger(d)[0].agent_version, want);
+  }
+});
+
+test("worktrees are not limited, and the record says so: a session in one, and a write into one", () => {
+  const d = desk(undefined, usual);
   d.env.HFY_LIMIT = "";
-  time("write in a folder that is off", mark, () => tool(d, "Write", { file_path: join(d.dir, "b.ts"), content: units(20) }));
+  put(d.home, { "config/hfy-limit/config.json": JSON.stringify({ repos: { [d.dir]: { enabled: true } } }) });
+  const [away, below] = [join(d.home, "tree"), join(d.dir, ".claude/worktrees/x")];
+  for (const [i, at] of [away, below].entries()) git(d.dir, "worktree", "add", "-q", "-b", `b${i}`, at);
+  const there = { ...d, dir: away };
+  const said = send(there, "UserPromptSubmit", {}, "in-tree");
+  assert.equal(said?.systemMessage, `hfy-limit: this session works in a separate worktree of ${d.dir}. Nothing is counted or limited here.`);
+  assert.equal(send(there, "UserPromptSubmit", {}, "in-tree"), null); // once
+  assert.equal(tool(there, "Write", { file_path: join(away, "b.ts"), content: units(9000) }, "in-tree"), null);
+  assert.deepEqual(ledger(d).map((l) => [l.task, l.verdict, l.notes, l.agent]), [["in-tree", null, ["worktree"], "claude-code"]]);
+  // A session of the main folder, or an agent of it, writes into a worktree.
+  prompt(d);
+  for (const at of [away, below]) assert.equal(tool(d, "Write", { file_path: join(at, "c.ts"), content: units(9000) }), null);
+  put(d.dir, { "b.ts": units(100) });
+  assert.match(stop(d)?.systemMessage ?? "", /^hfy-limit: 100 units of code .* Work in a separate worktree is not in this size and was not limited\./);
+  // A repository of its own is no worktree.
+  const other = repo();
+  assert.equal(send({ ...d, dir: other }, "UserPromptSubmit", {}, "other"), null);
+});
+
+test("a slow git: all calls of one hook share one wait, and then the limit rests", { skip: process.platform === "win32" }, () => {
+  const d = desk(undefined, usual);
+  prompt(d);
+  const bin = tmp();
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nsleep 1\nexec ${real} "$@"\n`);
+  chmodSync(join(bin, "git"), 0o755);
+  const slow = { ...d.env, PATH: `${bin}${delimiter}${d.env.PATH}` };
+  const timed = (event: string, more: object = {}): [Said, number] => {
+    const from = Date.now();
+    return [send(d, event, more, SESSION, slow), Date.now() - from];
+  };
+  const write = { tool_name: "Write", tool_input: { file_path: join(d.dir, "b.ts"), content: units(9000) } };
+  const [said, took] = timed("PreToolUse", write);
+  assert.match(said?.systemMessage ?? "", /within the 3 seconds that all calls of git have together/);
+  assert.ok(took > 2500 && took < 4500, String(took));
+  for (const [event, more] of [["PreToolUse", write], ["Stop", { background_tasks: [] }], ["UserPromptSubmit", {}], ["SessionEnd", {}]] as const) {
+    const [nothing, ms] = timed(event, more);
+    assert.equal(nothing, null, event);
+    assert.ok(ms < 1500, `${event} ${ms}`);
+  }
+  // The end of a turn has five seconds for its two counts.
+  const e = desk(undefined, usual);
+  prompt(e);
+  put(e.dir, { "b.ts": units(100) });
+  const from = Date.now();
+  assert.match(send(e, "Stop", { background_tasks: [] }, SESSION, { ...e.env, PATH: slow.PATH })?.systemMessage ?? "", /within the 5 seconds/);
+  assert.ok(Date.now() - from < 6500);
+  assert.equal(send(e, "Stop", { background_tasks: [] }, SESSION, { ...e.env, PATH: slow.PATH }), null);
+});
+
+/**
+ * What a hook adds to a tool call, in the form that Claude Code runs: the plain copy that `on` makes. The goals are those of SPEC.md: a person should not feel a write,
+ * so 150 ms where starting a program is quick, and 400 on Windows, where starting git alone takes several times as long. The middle of 15 calls counts: one pause of the
+ * machine does not move it, and a slowdown of the program does. It runs on its own.
+ */
+test("the time of each hook", { skip: process.env.HFY_QUIET === undefined }, (t) => {
+  const goal = process.platform === "win32" ? 400 : 150;
+  const d = desk(Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`d${i % 20}/f${i}.ts`, `let a${i} = ${i};\n`])), usual);
+  d.env.CLAUDE_CONFIG_DIR = join(d.home, "claude");
+  assert.equal(d.run("on").status, 0);
+  const copy = join(d.home, "claude/skills/hfy-limit/lib/hook.mjs");
+  const hook = (hook_event_name: string, more: object, env = d.env): string => {
+    const r = spawnSync(process.execPath, ["--no-warnings", copy], { input: JSON.stringify({ session_id: SESSION, cwd: d.dir, hook_event_name, ...more }), encoding: "utf8", env, cwd: d.dir });
+    assert.deepEqual([r.status, r.stderr, /did not run/.test(r.stdout)], [0, "", false]);
+    return r.stdout;
+  };
+  const write = (n: number, tag: string, env?: NodeJS.ProcessEnv): string => hook("PreToolUse", { tool_name: "Write", tool_input: { file_path: join(d.dir, "b.ts"), content: units(n, tag) } }, env);
+  hook("UserPromptSubmit", {});
+  plan(d, 6000);
+  const took: Record<string, number[]> = {};
+  const time = (name: string, run: () => void): void => {
+    const from = performance.now();
+    run();
+    (took[name] ??= []).push(performance.now() - from);
+  };
+  for (let i = 0; i < 15; i++) {
+    time("nothing but Node", () => spawnSync(process.execPath, ["-e", "0"]));
+    time("write, far from the line", () => assert.equal(write(20, `b${i}_`), ""));
+    time("own command", () => assert.match(hook("PreToolUse", { tool_name: "Bash", tool_input: { command: "hfy-limit status" } }), /allow/));
+    time("write in a folder that is off", () => write(20, "b", { ...d.env, HFY_LIMIT: "0" }));
+  }
+  put(d.dir, { "big.ts": units(6000) });
+  assert.match(write(6000, "b"), /Write refused/);
+  for (let i = 0; i < 15; i++) time("write, counted in full", () => write(20, "b"));
+  for (let i = 0; i < 15; i++) time("end of a turn and next prompt", () => (hook("Stop", {}), hook("UserPromptSubmit", {})));
+  for (const [name, all] of Object.entries(took)) t.diagnostic(`${name}: ${all.sort((a, b) => a - b)[7]?.toFixed(0)} ms (slowest of 15: ${all[14]?.toFixed(0)})`);
+  // A turn has no goal of its own; it comes once, holds two hooks and counts twice: three times that of a write.
+  for (const [name, all] of Object.entries(took)) assert.ok((all[7] as number) < goal * (name.startsWith("end of") ? 3 : 1), `${name}: ${all[7]}`);
 });

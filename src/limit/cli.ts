@@ -7,6 +7,7 @@ import type { Kind } from "./state.ts";
 import type * as Switch from "./switch.ts";
 import type * as Tasks from "./task.ts";
 import { readChanges } from "./tree.ts";
+import { UNITS_PER_LINE } from "./units.ts";
 
 function usage(problem: string): never {
   console.error(`${problem.split("\n")[0]} (usage: hfy-limit ${Object.hasOwn(COMMANDS, name) ? `${name} ${takes}` : Object.keys(COMMANDS).join("|")})`);
@@ -15,14 +16,18 @@ function usage(problem: string): never {
 
 const need = (option: string): string => one[option] ?? usage(`--${option} is needed`);
 const whole = (option: string): number => (/^\d{1,9}$/.test(need(option)) ? Number(need(option)) : usage(`--${option} must be a whole number`));
-const units = (): number => (whole("units") >= 1 && whole("units") <= 10_000_000 ? whole("units") : usage("--units must be from 1 to 10,000,000"));
+const units = (): number => {
+  if (one.units !== undefined && one.lines !== undefined) usage("give --lines or --units, not both");
+  const n = one.lines === undefined ? whole("units") : whole("lines") * UNITS_PER_LINE;
+  return n >= 1 && n <= 10_000_000 ? n : usage("the size must be from 1 to 10,000,000 units");
+};
 const kind = (): Kind | undefined => (/^(fix|feature|refactor|new)?$/.test(one.kind ?? "") ? (one.kind as Kind | undefined) : usage("--kind must be one of fix, feature, refactor, new"));
 
 /** What each command takes and does. Every option is in its usage line: `--name WORD` takes a value, `WORD...` several, `--name` alone none. All but `measure` also take --repo, and all but the switches --task. */
 const COMMANDS: Record<string, readonly [string, (a: Tasks.At, t: typeof Tasks) => string | object]> = {
   measure: ["--base REV [--head REV] [--repo DIR] [--max-units N]", () => ""],
-  plan: ["--units N [--kind K] [--json]", (a, t) => t.plan(a, units(), kind() ?? "feature", flags.json === true)],
-  replan: ['--units N --reason "WHY" [--kind K]', (a, t) => t.replan(a, units(), kind(), need("reason"))],
+  plan: ["--lines N | --units N [--kind K] [--json]", (a, t) => t.plan(a, units(), kind() ?? "feature", flags.json === true)],
+  replan: ['--lines N | --units N --reason "WHY" [--kind K]', (a, t) => t.replan(a, units(), kind(), need("reason"))],
   except: ['--reason "WHY"', (a, t) => t.except(a, need("reason"))],
   status: ["[--json]", (a, t) => t.status(a)[flags.json ? "json" : "text"]],
   start: ["--task T [--units N --kind K]", (a, t) => t.start(a, one.units === undefined ? undefined : { units: units(), kind: kind() ?? "feature" })],
@@ -47,6 +52,9 @@ try {
   usage((e as Error).message);
 }
 const one = flags as Record<string, string | undefined>;
+
+// These run in Claude Code without a question to the person. So there they reach no other folder and no other task.
+if ((one.repo ?? one.task) !== undefined && process.env.CLAUDE_CODE_SESSION_ID !== undefined && ["plan", "replan", "except", "status"].includes(name)) usage("--repo and --task are not for a session of Claude Code");
 
 /** A folder that was deleted under the shell has no name any more but the one the shell remembers. A task in it can still be closed. */
 function here(): string {

@@ -1,0 +1,39 @@
+// The program as Claude Code runs it: the same files as plain JavaScript, beside the plugin. Node takes the types out once, when the limit is switched on, and not at every
+// hook: that is about half of a hook's time. A copy can grow old, so it knows what it was made from.
+
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { hash } from "./state.ts";
+
+/** Every file we make says so. `on` and `off` touch no other. */
+export const MARK = "Made by `hfy-limit on`, removed by `hfy-limit off`.";
+const HERE = fileURLToPath(new URL(".", import.meta.url));
+const ORIGIN = "origin.json";
+
+const sources = (dir: string): [string, string][] =>
+  readdirSync(dir).filter((f) => /^[a-z]+\.ts$/.test(f) && f !== "testkit.ts").sort().map((f) => [f, readFileSync(join(dir, f), "utf8")]);
+const printOf = (all: readonly [string, string][]): string => hash(JSON.stringify(all));
+
+/** Name and text of each file of the copy. */
+export function plain(): [string, string][] {
+  const all = sources(HERE);
+  process.removeAllListeners("warning"); // Node calls this way of taking types out "experimental"; that is not for the person
+  if (all.length === 0) throw new Error("this is the copy that Claude Code runs; switch on with src/limit/cli.ts of the repository");
+  return [
+    ...all.map(([name, text]): [string, string] => [name.replace(/ts$/, "mjs"), `// ${MARK}\n${stripTypeScriptTypes(text.replace(/^#!.*/, "")).replace(/(["'])(\.\/[a-z]+)\.ts\1/g, "$1$2.mjs$1")}`]),
+    [ORIGIN, JSON.stringify({ made: MARK, from: HERE, print: printOf(all) })],
+  ];
+}
+
+/** Where this copy was made, if what is there now is something else. Reads some 15 small files, so it is asked once in a session. */
+export function outdated(): string | null {
+  if (!existsSync(join(HERE, ORIGIN))) return null;
+  const { from, print } = JSON.parse(readFileSync(join(HERE, ORIGIN), "utf8")) as { from: string; print: string };
+  try {
+    return printOf(sources(from)) === print ? null : from;
+  } catch {
+    return from;
+  }
+}

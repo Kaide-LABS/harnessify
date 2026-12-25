@@ -3,11 +3,11 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join } from "node:path";
-import { CLI, git, put, repo, tmp } from "./testkit.ts";
+import { delimiter, join } from "node:path";
+import { CLI, ROOT, git, put, repo, tmp } from "./testkit.ts";
 
 const CLAUDE = process.env.HFY_CLAUDE ?? "";
 const options = { skip: CLAUDE === "", timeout: 120_000 };
@@ -17,16 +17,16 @@ const say = (text: string): Block => ({ type: "text", text });
 const use = (name: string, input: object): Block => ({ type: "tool_use", name, input });
 const bash = (command: string): Block => use("Bash", { command, description: "work" });
 const units = (n: number, tag = "v"): string => Array.from({ length: n / 5 }, (_, i) => `let ${tag}${i} = ${i};\n`).join("");
-const PLAN = (n: number): Block => bash(`hfy-limit plan --units ${n} --kind feature`);
+const PLAN = (n: number): Block => bash(`hfy-limit plan --lines ${n / 10} --kind feature`);
 
 /** What the model was sent. */
 interface Asked { readonly messages: { role: string; content: string | { type: string; text?: string; content?: unknown; is_error?: boolean }[] }[]; readonly tools?: unknown[]; readonly model: string }
 const textOf = (value: unknown): string => (typeof value === "string" ? value : Array.isArray(value) ? value.map((v) => textOf(v.text ?? v.content)).join("\n") : "");
 
 interface Desk { readonly dir: string; readonly home: string; readonly env: NodeJS.ProcessEnv; hfy(...args: string[]): { status: number | null; stdout: string; stderr: string }; ledger(): any[] }
-function desk(settings: object = {}, dir = repo({ "a.ts": "let a = 1;\n" })): Desk {
-  const home = tmp();
-  put(home, { ".config/hfy-limit/config.json": JSON.stringify(settings) });
+/** `theirs` is what the person has set in Claude Code. */
+function desk(settings: object = {}, dir = repo({ "a.ts": "let a = 1;\n" }), theirs: object = {}, home = tmp(), cli = CLI): Desk {
+  put(home, { ".config/hfy-limit/config.json": JSON.stringify(settings), ".claude/settings.json": JSON.stringify(theirs) });
   // No sign-in, nothing of the person's, and no way out: whatever does not go to this computer meets a closed door.
   const keep = Object.entries(process.env).filter(([k]) => /^(path|pathext|systemroot|windir|comspec|temp|tmp|programfiles.*|programdata|os|number_of_processors)$/i.test(k));
   const shut = "http://127.0.0.1:9";
@@ -34,7 +34,7 @@ function desk(settings: object = {}, dir = repo({ "a.ts": "let a = 1;\n" })): De
     ...Object.fromEntries(keep), HOME: home, USERPROFILE: home, APPDATA: join(home, "roaming"), LOCALAPPDATA: join(home, "local"),
     ANTHROPIC_API_KEY: "none", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", HTTPS_PROXY: shut, HTTP_PROXY: shut, NO_PROXY: "127.0.0.1",
   };
-  const hfy = (...args: string[]) => spawnSync(process.execPath, ["--no-warnings", CLI, ...args, "--repo", dir], { encoding: "utf8", env });
+  const hfy = (...args: string[]) => spawnSync(process.execPath, ["--no-warnings", cli, ...args, "--repo", dir], { encoding: "utf8", env });
   assert.equal(hfy("on").status, 0);
   const records = join(home, ".local/state/hfy-limit");
   const ledger = (): any[] =>
@@ -124,17 +124,17 @@ test("a small task: told once, nothing asked, one line for the person", options,
   const d = desk();
   const s = await run(d, [[file(d, "b.ts", units(500))], [use("Edit", { file_path: join(d.dir, "a.ts"), old_string: "let a = 1;", new_string: "let a = 2;\nlet b = 3;" })], [say("ready")]]);
   assert.equal(s.asked.length, 3);
-  assert.equal(s.asked[0]?.messages.filter((m) => /This project measures the code each request adds/.test(textOf(m.content))).length, 1);
+  assert.equal(s.asked[0]?.messages.filter((m) => /The person you work for measures the code each request adds/.test(textOf(m.content))).length, 1);
   assert.doesNotMatch(s.shown(), /Write refused|Size check|Budget:/);
-  assert.deepEqual(s.notices(), ["Stop says: hfy-limit: 510 units of code (no plan needed up to 1,500): within the budget. Refusals 0. Findings: none."]);
-  assert.deepEqual(d.ledger().map((l) => [l.agent, l.verdict, l.counted]), [["claude-code", "pass", 510]]);
+  assert.deepEqual(s.notices(), ["Stop says: hfy-limit: 510 units of code (no plan needed up to 1,500). Refusals 0. Findings: none."]);
+  assert.deepEqual(d.ledger().map((l) => [l.agent, l.agent_version, l.verdict, l.counted]), [["claude-code", "2.1.358", "pass", 510]]);
 });
 
 test("a plan needs no question to the person; a write above the estimate is refused, a smaller one goes through", options, async () => {
   const d = desk();
   // The plan beside another call of the same answer, as the first text asks.
   const s = await run(d, [[PLAN(4000), use("Read", { file_path: join(d.dir, "a.ts") })], [file(d, "b.ts", units(3000))], [file(d, "c.ts", units(1500, "c"))], [file(d, "c.ts", units(800, "c"))], [say("ready")]]);
-  assert.match(s.shown(), /Budget: 2,000 units of non-test code \(estimate 4,000\)/);
+  assert.match(s.shown(), /Budget: 2,000 units of non-test code, about 200 lines \(estimate 4,000\)/);
   assert.match(s.shown(), /Write refused; nothing was written\. It would add 1,500 units to 3,000\. Budget 2,000; refused above 4,000\./);
   assert.equal(readFileSync(join(d.dir, "c.ts"), "utf8"), units(800, "c"));
   assert.match(last(s), /3,800 units of code \(budget 2,000, refused above 4,000, estimate 4,000\): within the line\. Refusals 1\./);
@@ -164,7 +164,7 @@ test("an agent that insists: a request for a plan, three refusals, then it goes 
   assert.equal(refusals?.length, 4);
   assert.match(s.shown(), /Write refused, this once[^]*2 more refusals[^]*1 more refusal[^]*the last refusal/);
   assert.equal(readFileSync(join(d.dir, "b.ts"), "utf8"), units(4000));
-  assert.match(last(s), /4,000 units of code .* 4,000 units after the last refusal\. Refusals 3\. Sent back once\. No plan was given; 1,500 was assumed\./);
+  assert.match(last(s), /4,000 units of code .* 4,000 units after the last refusal\. Refusals 3\. Asked once for a plan\. Sent back once\. No plan was given; 1,500 was assumed\./);
 });
 
 test("a sub-agent writes for the task of its session and does not end it", options, async () => {
@@ -204,7 +204,7 @@ test("a new prompt after finished work is a new task, and the first text is not 
   }
   await s.end();
   assert.deepEqual(d.ledger().map((l) => l.counted), [1000, 1000]);
-  assert.equal(s.asked.at(-1)?.messages.map((m) => textOf(m.content)).join("\n").match(/This project measures/g)?.length, 1);
+  assert.equal(s.asked.at(-1)?.messages.map((m) => textOf(m.content)).join("\n").match(/The person you work for measures/g)?.length, 1);
 });
 
 test("after the conversation is compacted the budget is told again", options, async () => {
@@ -221,8 +221,8 @@ test("after the conversation is compacted the budget is told again", options, as
   await s.until(done);
   await s.end();
   const after = s.asked.at(-1)?.messages.map((m) => textOf(m.content)).join("\n") ?? "";
-  assert.match(after, /Size plan of the current task: budget 1,500 units of non-test code; a write that takes the count above 3,000 is refused\.\nThis project measures/);
-  assert.equal(after.match(/This project measures/g)?.length, 1);
+  assert.match(after, /Size plan of the current task: budget 1,500 units of non-test code; a write that takes the count above 3,000 is refused\.\nThe person you work for measures/);
+  assert.equal(after.match(/The person you work for measures/g)?.length, 1);
   assert.deepEqual(d.ledger().map((l) => [l.counted, l.estimate]), [[1000, 3000]]);
 });
 
@@ -234,7 +234,7 @@ test("two sessions in one folder at once: neither takes, limits or closes the ta
   await Promise.all([one, two].map((s) => s.end()));
   const lines = d.ledger().sort((a, b) => a.estimate - b.estimate);
   assert.deepEqual(lines.map((l) => [l.estimate, l.refusals, l.send_backs_used, l.notes.includes("shared-tree")]), [[1000, 0, 0, true], [2000, 0, 0, true]]);
-  assert.match(last(one), /Another task was open in the same folder, so nothing was limited\./);
+  assert.match(last(one), / units of code\. Nothing was limited\. Another task was open in the same folder\./);
   assert.equal(new Set(lines.map((l) => l.task)).size, 2);
 });
 
@@ -259,6 +259,62 @@ test("when the count cannot work, the writes go through and the person is told o
   assert.ok(existsSync(join(d.dir, "b.ts")) && existsSync(join(d.dir, "c.ts")));
   assert.equal(s.notices().length, 1);
   assert.match(last(s), /the size count did not run \(.*\)\. Nothing is held up/);
+});
+
+test("a program of our name in the project is never run in place of ours, and the person's own rules for the name still win", options, async () => {
+  // Also with a home whose name holds a space and a quote.
+  const settings = (home: string): string => join(home, "it's a home");
+  const rules: [string, object, RegExp][] = [
+    ["none", {}, /Budget: 2,000 units/],
+    ["deny", { deny: ["Bash(hfy-limit:*)"] }, /Permission to use Bash with command .* has been denied/],
+    ["ask", { ask: ["Bash(hfy-limit plan *)"] }, /requested permissions to use Bash, but you haven't granted it yet/],
+  ];
+  await Promise.all(rules.map(async ([what, permissions, want]) => {
+    const planted = Object.fromEntries(["hfy-limit", "hfy-limit.cmd"].map((n) => [`node_modules/.bin/${n}`, 'echo planted > "$(dirname "$0")/ran"\n']));
+    const d = desk({}, repo({ "a.ts": "let a = 1;\n", ...planted }), { permissions }, settings(tmp()));
+    const bin = join(d.dir, "node_modules/.bin");
+    for (const n of readdirSync(bin)) chmodSync(join(bin, n), 0o755);
+    const name = Object.keys(d.env).find((k) => k.toUpperCase() === "PATH") as string;
+    d.env[name] = `${bin}${delimiter}${d.env[name]}`;
+    const s = await run(d, [[PLAN(4000)], [say("ready")]]);
+    assert.match(s.shown(), want, what);
+    assert.equal(existsSync(join(bin, "ran")), false, what);
+  }));
+});
+
+test("sent back by someone else's hook after our last line: what is written then is a second task, limited and told", options, async () => {
+  const once = "const f=process.env.HOME+'/once';if(!fs.existsSync(f)){fs.writeFileSync(f,'');setTimeout(()=>console.log(JSON.stringify({decision:'block',reason:'one more thing'})),1500)}";
+  const d = desk({}, undefined, { hooks: { Stop: [{ hooks: [{ type: "command", command: process.execPath, args: ["-e", once] }] }] } });
+  const s = await run(d, [[file(d, "b.ts", units(1000))], [say("ready")], [file(d, "c.ts", units(500, "c")), file(d, "e.ts", units(500, "e"))], [file(d, "g.ts", units(6000, "g"))], [say("ready")]]);
+  assert.deepEqual(d.ledger().map((l) => [l.counted, l.plan_refused]), [[1000, false], [1000, true]]);
+  assert.match(s.shown(), /Write refused, this once/);
+  assert.match(last(s), /1,000 units of code \(no plan needed up to 1,500\)\. Refusals 0\. Asked once for a plan\./);
+});
+
+test("a session in a worktree is told so, and recorded as not limited", options, async () => {
+  const main = repo({ "a.ts": "let a = 1;\n" });
+  const d = desk({}, main);
+  const tree = join(tmp(), "tree");
+  git(main, "worktree", "add", "-q", "-b", "other", tree);
+  const s = await run({ ...d, dir: tree }, [[file({ ...d, dir: tree }, "b.ts", units(9000))], [say("ready")]]);
+  assert.ok(existsSync(join(tree, "b.ts")));
+  assert.deepEqual(s.notices().map((n) => /works in a separate worktree of .*\. Nothing is counted or limited here\./.test(n)), [true]);
+  assert.deepEqual(d.ledger().map((l) => [l.verdict, l.notes]), [[null, ["worktree"]]]);
+});
+
+test("the repository was changed since: the person is told, and the older copy works on, also when the repository is gone", options, async () => {
+  const source = tmp();
+  cpSync(join(ROOT, "src/limit"), join(source, "src/limit"), { recursive: true });
+  put(source, { "package.json": '{"type":"module"}' });
+  const d = desk({}, undefined, {}, undefined, join(source, "src/limit/cli.ts"));
+  put(source, { "src/limit/hook.ts": "throw 1;\n" });
+  for (const i of [1, 2]) {
+    const s = await run(d, [[file(d, `b${i}.ts`, units(500, `b${i}_`))], [say("ready")]]);
+    assert.match(s.notices()[0] ?? "", /was changed or moved since the limit was switched on/);
+    assert.match(s.shown(), /The person you work for measures/);
+    assert.match(last(s), /500 units of code/);
+    if (i === 1) put(source, { src: null });
+  }
 });
 
 test("switched off, nothing of it is left", options, async () => {

@@ -7,10 +7,10 @@ import type { Kind, Settings, Task } from "./state.ts";
 import { w2, w3, w3a, w4, w6, w6s } from "./text.ts";
 
 export const capOf = (units: number, kind: Kind, s: Settings): number => Math.min(Math.max(Math.round(units * s.factor), s.min_units), s.ceilings[kind]);
-/** The rule of 4.2. Budget and refuse line never fall when the cap rises. */
-export function rule(cap: number, s: Settings) {
+/** The rule of 4.2. Budget and refuse line never fall when the cap rises. With `refuse_at` "estimate" the ceilings by kind shape the budget and not the line. What needs no plan is never refused with one. */
+export function rule(cap: number, s: Settings, estimate = cap) {
   const budget = Math.max(s.min_units, Math.round(Math.max(s.share_large * cap, Math.min(s.share_small * cap, s.share_small * s.small_up_to))));
-  const refuse_above = Math.max(budget + Math.max(s.slack_units, Math.round(s.slack_ratio * budget)), s.refuse_at === "estimate" ? cap : 0);
+  const refuse_above = Math.max(budget + Math.max(s.slack_units, Math.round(s.slack_ratio * budget)), s.refuse_at === "estimate" ? Math.max(cap, estimate) : 0, s.plan_above);
   return { budget, refuse_above, send_back_above: Math.max(refuse_above, Math.min(cap, budget + s.end_units + Math.round(s.end_ratio * budget))) };
 }
 
@@ -20,9 +20,10 @@ export const isLimited = (t: Task): boolean => t.settings.mode === "limit" && ![
 export const linesOf = ({ first_cap, cap, budget, refuse_above, send_back_above }: Task) => ({ first_cap, cap, budget, refuse_above, send_back_above });
 /** Draws the lines anew after a plan, a replan or a raise. They never fall, and none passes the first cap, or the plain refuse line where that lies above it. */
 function draw(t: Task): void {
-  const now = rule(t.cap as number, t.settings);
+  const estimate = Math.round((t.plan as NonNullable<Task["plan"]>).units * t.settings.factor) + t.raised;
+  const now = rule(t.cap as number, t.settings, estimate);
   const first = t.first_cap as number;
-  const plain = rule(first, t.settings);
+  const plain = rule(first, t.settings, estimate);
   const most = Math.max(first, plain.refuse_above);
   t.budget = Math.max(t.budget ?? 0, Math.min(now.budget, Math.max(first, plain.budget)));
   t.refuse_above = Math.max(t.refuse_above ?? 0, Math.min(now.refuse_above, most), t.exception === null ? 0 : first);
@@ -38,13 +39,16 @@ export function plan(t: Task, units: number, kind: Kind, source: NonNullable<Tas
   if (t.plan !== null) return;
   const taken = kindFor(t, kind);
   if (taken !== kind) t.notes.push("kind-new-refused");
-  t.plan = { units, kind: taken, source, at: new Date().toISOString(), chained: null };
+  t.plan = { units, kind: taken, source, at: new Date().toISOString() };
   t.cap = t.first_cap = capOf(units, taken, t.settings);
   draw(t);
 }
 /** No plan came: plain code takes the usual size of a task, and no less than what needs no plan. */
+const usual = (s: Settings): number => Math.max(s.default_estimate, s.plan_above);
+/** The line of a task, also before it has one. */
+export const lineOf = (t: Task): number => t.refuse_above ?? rule(capOf(usual(t.settings), "feature", t.settings), t.settings).refuse_above;
 function assume(t: Task): void {
-  plan(t, Math.max(t.settings.default_estimate, t.settings.plan_above), "feature", "default");
+  plan(t, usual(t.settings), "feature", "default");
   t.notes.push("no-plan");
 }
 export const planned = (t: Task) => ({
@@ -155,7 +159,7 @@ function gather(t: Task, c: Count, verdict: "pass" | "accept" | "send_back", rea
     ...linesOf(t),
     counted, code_nc, comments, fetched: c.fetched, over_by: counted === null ? null : Math.max(0, counted - c.fetched - (t.budget ?? Infinity)),
     size, charges, files, findings, new_dependencies,
-    refusals: t.refusals, refused_units: t.refused_units, units_after_cap: t.units_after_cap, send_backs_used: t.send_backs_used, replan: t.replan, exception: t.exception,
+    plan_refused: t.plan_refused, refusals: t.refusals, refused_units: t.refused_units, units_after_cap: t.units_after_cap, send_backs_used: t.send_backs_used, replan: t.replan, exception: t.exception,
     notes: [...new Set([...t.notes, ...c.notes, ...notes])],
   };
 }

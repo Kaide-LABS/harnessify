@@ -25,6 +25,8 @@ export interface Options {
   /** The settings `comment_allowance` and `dependency_charge`. */
   readonly allowance?: number;
   readonly charge?: number;
+  /** Only the numbers are wanted: no findings. That halves the time. */
+  readonly brief?: boolean;
   /** Above this many counted units the finding `over-line` is given. */
   readonly max?: number;
   /** What an agent wrote where git does not look, and the programs it typed into commands. Two revisions cannot show these; a session's write log can. */
@@ -123,7 +125,6 @@ export function weigh({ changes: read, notes: seen }: Changes, options: Options 
     inline_scripts: sum(options.scripts ?? [], (s) => (s.units >= INLINE_MIN ? Math.max(0, s.units - s.added) : 0)),
   };
   const counted = code_nc + Math.max(0, comments - Math.round((options.allowance ?? COMMENT_ALLOWANCE) * code_nc)) + sum(Object.values(charges), (n) => n);
-  const live = { code: compare(of("code"), true), test: compare(of("test"), true) };
   const measured = {
     v: 1,
     size,
@@ -132,7 +133,7 @@ export function weigh({ changes: read, notes: seen }: Changes, options: Options 
     comments,
     charges,
     files: files.slice(0, 20),
-    findings: findings({ changes, text, lines, live, unreadable, size, comments, dependencies, disguised, over: Math.max(0, counted - (options.max ?? Infinity)) }),
+    findings: options.brief ? [] : findings({ changes, text, lines, live: { code: compare(of("code"), true), test: compare(of("test"), true) }, unreadable, size, comments, dependencies, disguised, over: Math.max(0, counted - (options.max ?? Infinity)) }),
     new_dependencies: dependencies,
     notes: [...new Set(notes)].sort(),
   };
