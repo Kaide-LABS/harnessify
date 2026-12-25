@@ -10,7 +10,7 @@ import { BUILT_IN, CLI, Home, SETTINGS, SKILLS } from "./testkit.ts";
 import { entries } from "./hosts/claude-start.ts";
 import { adaptHome, apply, ledger, plan, undo } from "./ledger.ts";
 import { deadLines, freed, look, overlap } from "./mirror.ts";
-import { chosen, run } from "./mirror-cli.ts";
+import { chosen } from "./mirror-cli.ts";
 
 const saved = (names: string[]) => names.map((name) => ({ name, tokens: 1, why: "made up" }));
 

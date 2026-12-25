@@ -3,8 +3,8 @@
 
 import { closeSync, fstatSync, lstatSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
-import { full, same } from "../../collect/store.ts";
+import { dirname, join, resolve } from "node:path";
+import { full } from "../../collect/store.ts";
 import { inside, readSmall } from "../read.ts";
 
 export interface Places { readonly project: string; readonly claude: string }
