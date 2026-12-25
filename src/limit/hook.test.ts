@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { capOf, rule } from "./budget.ts";
 import { DEFAULTS } from "./state.ts";
@@ -408,17 +408,20 @@ test("a slow git: all calls of one hook share one wait, and then the limit rests
   prompt(d);
   const bin = tmp();
   const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-  writeFileSync(join(bin, "git"), `#!/bin/sh\nsleep 2\nexec ${real} "$@"\n`);
+  // The first call of a hook takes 2 seconds, the next one hangs. With one deadline that ends after 3 or 5 seconds; if each call had the whole time, after 5 or 7.
+  const seen = join(bin, "seen");
+  writeFileSync(join(bin, "git"), `#!/bin/sh\n[ -e "${seen}" ] && exec sleep 60\n: > "${seen}"\nsleep 2\nexec ${real} "$@"\n`);
   chmodSync(join(bin, "git"), 0o755);
   const slow = { ...d.env, PATH: `${bin}${delimiter}${d.env.PATH}` };
   const timed = (event: string, more: object = {}): [Said, number] => {
+    rmSync(seen, { force: true });
     const from = Date.now();
     return [send(d, event, more, SESSION, slow), Date.now() - from];
   };
   const write = { tool_name: "Write", tool_input: { file_path: join(d.dir, "b.ts"), content: units(9000) } };
   const [said, took] = timed("PreToolUse", write);
   assert.match(said?.systemMessage ?? "", /within the 3 seconds that all calls of git have together/);
-  assert.ok(took > 2500 && took < 3950, String(took)); // the second call is cut short
+  assert.ok(took > 2500 && took < 4900, String(took));
   for (const [event, more] of [["PreToolUse", write], ["Stop", { background_tasks: [] }], ["UserPromptSubmit", {}], ["SessionEnd", {}]] as const) {
     const [nothing, ms] = timed(event, more);
     assert.equal(nothing, null, event);
@@ -428,9 +431,10 @@ test("a slow git: all calls of one hook share one wait, and then the limit rests
   const e = desk(undefined, usual);
   prompt(e);
   put(e.dir, { "b.ts": units(100) });
+  rmSync(seen);
   const from = Date.now();
   assert.match(send(e, "Stop", { background_tasks: [] }, SESSION, { ...e.env, PATH: slow.PATH })?.systemMessage ?? "", /within the 5 seconds/);
-  assert.ok(Date.now() - from < 6500);
+  assert.ok(Date.now() - from < 6900);
   assert.equal(send(e, "Stop", { background_tasks: [] }, SESSION, { ...e.env, PATH: slow.PATH }), null);
 });
 
