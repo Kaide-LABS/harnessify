@@ -8,7 +8,7 @@ It fits work that has tests or that somebody checks. It counts code; it cannot t
 
 - Claude Code 2.1.358. Other versions may work, but were not tried.
 - Node 22.18 or newer, and git; on Windows that is Git for Windows, with its Bash. The folder itself need not use git.
-- A copy of this repository that stays where it is.
+- A copy of this repository.
 
 ## Switch on
 
@@ -20,11 +20,13 @@ node /path/to/harnessify/src/limit/cli.ts on
 
 It works in every Claude Code session you start there **from then on**. Sessions that are already open do not notice.
 
+`on` puts a copy of the tool into your Claude Code folder. **After you update or move this repository, type `on` again.** Until then the older copy goes on working, and each new session tells you so.
+
 ## What you will see
 
-- **Nothing, most of the time.** Small jobs, up to about 150 lines of code, are only counted. Reading, questions and tests are never limited.
-- **For a larger job,** Claude first runs `hfy-limit plan` with its own estimate and is told a budget.
-- **Now and then "Write refused".** Claude wanted to write more than its own estimate. It is asked to write less. This happens at most three times for one job (and once more if it gave no estimate); then Claude may go on and you are told.
+- **Only the line at the end, most of the time.** Small jobs, up to about 150 lines of code, are never refused, whatever Claude estimated. Reading, questions and tests are never limited.
+- **For a larger job,** Claude first runs `hfy-limit plan` with its own estimate and is told a budget. This needs no question to you. If you have a rule of your own that denies `hfy-limit` or asks about it, your rule counts.
+- **Now and then "Write refused".** Claude wanted to write more than its own estimate; no other limit refuses. (A large estimate gets a smaller budget by the kind of job, but the budget refuses nothing.) It is asked to write less. This happens at most three times for one job (and once more if it gave no estimate); then Claude may go on and you are told.
 - **Now and then Claude goes on when it seemed done.** Its work was too large, or it left something unfinished. It is asked once to look again.
 - **One line at the end:**
 
@@ -32,7 +34,17 @@ It works in every Claude Code session you start there **from then on**. Sessions
 
   A unit is a word, a number or a symbol. Ten units are about one line.
 
-If something in the tool breaks, you see "the size count did not run" once, and Claude works on without a limit.
+  Where nothing was limited, the line says that instead.
+
+## When something in the tool fails
+
+Your work goes on in every case, without a limit. What you see depends on what failed:
+
+| What failed | What you see |
+|---|---|
+| The count: git fails or takes longer than 3 to 5 seconds in all, or a record is damaged | "the size count did not run", once. The limit then rests for the whole session. |
+| The tool itself cannot start, for example after Node was removed | In a terminal, "hook failed" each time. In `-p` runs nothing, or once "gave no usable answer". |
+| The tool hangs | Claude waits up to 10 seconds at a prompt and at the end, and 6 at a write, **each time**. In `-p` runs you see "didn't answer in time". Switch it off. |
 
 ## If a job really needs more
 
@@ -42,13 +54,15 @@ In a terminal of your own, in the same folder, while Claude is at work:
 node /path/to/harnessify/src/limit/cli.ts raise --units 1000 --reason "more was asked for"
 ```
 
+It is raised by units: 1,000 are about 100 lines.
+
 ## Switch off
 
 ```
 node /path/to/harnessify/src/limit/cli.ts off
 ```
 
-Type it yourself, in a terminal; Claude cannot do it for you. After the last folder is switched off, nothing of the tool is left in Claude Code. Your settings of Claude Code are never opened or changed, neither by `on` nor by `off`.
+Type it yourself, in a terminal; Claude cannot do it for you. After the last folder is switched off, nothing of the tool is left in Claude Code. If you keep something of your own in its folder, `skills/hfy-limit`, that stays, and `off` names it. Sessions that are still open are no longer limited, but may report a failed hook until you start them anew. Your settings of Claude Code are never opened or changed, neither by `on` nor by `off`.
 
 ## Compare two ways of refusing
 
@@ -65,9 +79,12 @@ The usual way refuses only what goes above Claude's own estimate. To refuse earl
 - **Two sessions at once in one folder** are both counted, but neither is limited: the tool cannot tell who wrote what. After a crash of Claude Code this can last up to two hours.
 - **A Claude that wants to get around it can.** It is made against habit, not against ill will.
 - **Your own changes count too,** if you edit files while Claude works.
-- **Work in a separate worktree** is counted only once it is merged into the folder.
+- **Worktrees are not limited.** A session in one tells you so. Work that Claude or its agents do in one is not in the size; the last line says so if they used `Write` or `Edit` there.
+- **Notebooks** (`.ipynb`) are neither limited nor counted.
+- **If you interrupt Claude and then ask for something else,** it is still the same job for the tool, with the old estimate. Type `/clear` first, or use `raise`.
+- **If something makes Claude go on after the last line,** such as a hook of your own, its next `Write` or `Edit` starts a new job with a line of its own. What a command wrote before that is not counted.
 - **While it is on for one folder,** each file Claude writes in your other folders takes about a tenth of a second longer.
-- **After you move this repository or update Node,** type the `on` command again.
+- **After you move or update Node,** type the `on` command again.
 - **If your company manages Claude Code** and forbids your own plugins or hooks, it does nothing, and does not say so.
 
 What it records (sizes, file names and reasons, no code after a job is done) is in `~/.local/state/hfy-limit`. You may delete that folder when no session is open.

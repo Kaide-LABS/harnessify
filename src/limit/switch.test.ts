@@ -113,14 +113,16 @@ test("what is not ours in a folder of that name is never removed, and off says s
 
 test("a link in place of the folder, or in it, is not followed", { skip: process.platform === "win32" }, () => {
   const mine = tmp();
-  put(mine, { "lib/a.mjs": "mine\n" });
+  // It even says that it is ours: a copy the person keeps elsewhere.
+  const text = "// Made by `hfy-limit on`, removed by `hfy-limit off`.\n";
+  put(mine, { "lib/a.mjs": text });
   for (const at of [".", "lib"]) {
     const d = home();
     if (at === "lib") mkdirSync(d.plugin);
     symlinkSync(at === "lib" ? join(mine, "lib") : mine, join(d.plugin, at === "lib" ? "lib" : "").replace(/\/$/, ""));
     assert.equal(d.run("on").status, 2);
     assert.match(ok(d.run("off")), /was left alone/);
-    assert.deepEqual([existsSync(join(d.plugin, at === "lib" ? "lib/a.mjs" : "lib/a.mjs")), readFileSync(join(mine, "lib/a.mjs"), "utf8")], [true, "mine\n"]);
+    assert.deepEqual([existsSync(join(d.plugin, "lib/a.mjs")), readFileSync(join(mine, "lib/a.mjs"), "utf8")], [true, text]);
   }
 });
 
@@ -219,6 +221,10 @@ test("a copy that no longer matches the repository says so once in a session, un
   const own = (name: string): Ran => spawnSync(process.execPath, ["--no-warnings", join(d.plugin, "lib/cli.mjs"), name, "--repo", d.dir], { env: d.env, encoding: "utf8" });
   assert.match(own("on").stderr, /switch on with src\/limit\/cli\.ts of the repository/);
   assert.ok(sound(d));
+  // A program that cannot even start must not end with code 2: by that Claude Code would block the prompt.
+  put(d.plugin, { "lib/tree.mjs": `${readFileSync(join(d.plugin, "lib/tree.mjs"), "utf8")}broken(` });
+  assert.throws(() => d.prompt("e"), /1 !== 0|1,/);
+  put(d.plugin, { "lib/tree.mjs": readFileSync(join(d.plugin, "lib/tree.mjs"), "utf8").replace(/broken\($/, "") });
   ok(own("off"));
   assert.deepEqual([existsSync(d.plugin), readdirSync(join(d.claude, "skills"))], [false, []]);
 });

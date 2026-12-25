@@ -28,7 +28,7 @@ The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was chec
 
 ## The writing limit in Claude Code
 
-`hfy-limit on` switches it on for a folder, `hfy-limit off` off again: Claude states how large a larger job will be, is told a budget, and is refused what goes above its own estimate. It is off by default, and it has not been shown yet that it saves anything. The guide is `docs/writing-limit/USE.md`; how it was built and tried is in `docs/writing-limit/BUILD_5.md`.
+`hfy-limit on` switches it on for a folder, `hfy-limit off` off again: Claude states how large a larger job will be, is told a budget, and is refused what goes above its own estimate, but never below about 150 lines. After an update of this repository `on` is typed again. It is off by default, and it has not been shown yet that it saves anything. The guide is `docs/writing-limit/USE.md`; how it was built and tried is in `docs/writing-limit/BUILD_5.md` and `docs/writing-limit/FIXES_REVIEW_5.md`.
 
 ## The retrieval core (branch `feat/index-v2-quality`)
 

@@ -518,7 +518,7 @@ function credited(old: Side | null, was: Side | null, theirs: Side | null, now: 
 export function changesSince(place: Place, base: Baseline, store: Store, own: string): Changes & { readonly own: Changes | null } {
   const { root, git: repository } = place;
   if (!existsSync(root)) throw new Error("the folder of this task is gone");
-  if (base.tree !== null && repository === null) throw new Error("git no longer works in this folder");
+  if (base.tree !== null && repository === null) throw new Error(DEADLINE.at < Date.now() ? "an earlier count had failed" : "git no longer works in this folder");
   const refs = base.refs === null ? "" : store.get(base.refs).toString("utf8").trim();
   const heads = base.tree === null ? [] : [repository?.head ?? null, repository?.merging ?? null].filter((h) => h !== null);
   const moved = heads.some((h) => h !== base.head);

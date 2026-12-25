@@ -335,10 +335,10 @@ test("replace_all is weighed as often as it replaces; a link is let through", ()
 
 test("a prompt whose count fails is reported, once, and written down", () => {
   const d = desk(undefined, usual);
-  put(d.dir, { ".git/config": "[" });
-  assert.match(prompt(d)?.systemMessage ?? "", /^hfy-limit: the size count did not run \(/);
+  put(d.dir, Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`n/${i}.ts`, ""])));
+  assert.match(prompt(d)?.systemMessage ?? "", /^hfy-limit: the size count did not run \(more than 2000 files /);
   assert.equal(prompt(d), null);
-  assert.match(readFileSync(join(d.home, "state/hfy-limit/errors.log"), "utf8"), /^\S+ UserPromptSubmit: git /);
+  assert.match(readFileSync(join(d.home, "state/hfy-limit/errors.log"), "utf8"), /^\S+ UserPromptSubmit: more than 2000 files /);
 });
 
 test("after a failure the end of the session closes what is open, as not measured, and forgets the failure", () => {
@@ -349,7 +349,7 @@ test("after a failure the end of the session closes what is open, as not measure
   d.settings(usual);
   assert.equal(tool(d, "Write", { file_path: join(d.dir, "b.ts"), content: units(9000) }), null);
   assert.equal(send(d, "SessionEnd", { reason: "other" }), null);
-  assert.deepEqual(ledger(d).map((l) => [l.counted, l.notes.includes("unmeasured")]), [[null, true]]);
+  assert.deepEqual(ledger(d).map((l) => [l.counted, l.notes]), [[null, ["count-failed:an earlier count had failed", "unmeasured"]]]);
   assert.equal(prompt(d), null);
   assert.match(tool(d, "Write", { file_path: join(d.dir, "b.ts"), content: units(9000) })?.hookSpecificOutput?.permissionDecisionReason ?? "", /^Write refused/);
 });
@@ -408,7 +408,7 @@ test("a slow git: all calls of one hook share one wait, and then the limit rests
   prompt(d);
   const bin = tmp();
   const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-  writeFileSync(join(bin, "git"), `#!/bin/sh\nsleep 1\nexec ${real} "$@"\n`);
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nsleep 2\nexec ${real} "$@"\n`);
   chmodSync(join(bin, "git"), 0o755);
   const slow = { ...d.env, PATH: `${bin}${delimiter}${d.env.PATH}` };
   const timed = (event: string, more: object = {}): [Said, number] => {
@@ -418,7 +418,7 @@ test("a slow git: all calls of one hook share one wait, and then the limit rests
   const write = { tool_name: "Write", tool_input: { file_path: join(d.dir, "b.ts"), content: units(9000) } };
   const [said, took] = timed("PreToolUse", write);
   assert.match(said?.systemMessage ?? "", /within the 3 seconds that all calls of git have together/);
-  assert.ok(took > 2500 && took < 4500, String(took));
+  assert.ok(took > 2500 && took < 3950, String(took)); // the second call is cut short
   for (const [event, more] of [["PreToolUse", write], ["Stop", { background_tasks: [] }], ["UserPromptSubmit", {}], ["SessionEnd", {}]] as const) {
     const [nothing, ms] = timed(event, more);
     assert.equal(nothing, null, event);
@@ -432,6 +432,19 @@ test("a slow git: all calls of one hook share one wait, and then the limit rests
   assert.match(send(e, "Stop", { background_tasks: [] }, SESSION, { ...e.env, PATH: slow.PATH })?.systemMessage ?? "", /within the 5 seconds/);
   assert.ok(Date.now() - from < 6500);
   assert.equal(send(e, "Stop", { background_tasks: [] }, SESSION, { ...e.env, PATH: slow.PATH }), null);
+});
+
+test("a count that fails at the very end, after the verdict, is said too, and the limit rests", { skip: process.platform === "win32" }, () => {
+  const d = desk(undefined, usual);
+  prompt(d);
+  put(d.dir, { "b.ts": units(100) });
+  const bin = tmp();
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  // The second comparison of the files fails.
+  writeFileSync(join(bin, "git"), `#!/bin/sh\ncase "$*" in *diff-index*) [ -e "${bin}/seen" ] && exit 9; : > "${bin}/seen";; esac\nexec ${real} "$@"\n`);
+  chmodSync(join(bin, "git"), 0o755);
+  assert.match(send(d, "Stop", { background_tasks: [] }, SESSION, { ...d.env, PATH: `${bin}${delimiter}${d.env.PATH}` })?.systemMessage ?? "", /the size count did not run \(git diff-index failed/);
+  assert.equal(tool(d, "Write", { file_path: join(d.dir, "c.ts"), content: units(9000) }), null);
 });
 
 /**
