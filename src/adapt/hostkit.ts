@@ -137,19 +137,22 @@ export async function visit(way: Way): Promise<Seen> {
       }
     };
     const began = Date.now();
+    const askedBefore = asked;
     let over = false;
     c.on("exit", () => (over = true));
     let typed = 0;
+    let sent = 0;
     let quiet = { length: 0, since: began };
     for (let ready = 0; !over; ) {
       await new Promise((done) => setTimeout(done, 100));
       const now = Date.now();
       if (said.length !== quiet.length) quiet = { length: said.length, since: now };
       // the window is up when it has drawn itself and stands still; then the prompt is typed, and sent a little later
-      if (way.window === true && typed === 0 && now - began > 3000 && now - quiet.since > 1200) c.stdin?.write(way.prompt ?? "hi"), (typed = now);
-      else if (typed > 0 && now - typed > 1000) c.stdin?.write("\r"), (typed = Infinity);
+      if (way.window === true && typed === 0 && now - began > 3000 && (now - quiet.since > 1200 || now - began > 9000)) c.stdin?.write(way.prompt ?? "hi"), (typed = now);
+      // a slow computer can lose the key: it is pressed again until the prompt has arrived
+      else if (typed > 0 && now - Math.max(typed, sent) > (sent === 0 ? 1000 : 3000) && asked === askedBefore) c.stdin?.write("\r"), (sent = now);
       // everything expected has fired: a little longer for what is not expected. The window does not end by itself
-      if (ready === 0 && way.window === true && typed === Infinity && way.fires.length > 0 && way.fires.every((m) => marks().includes(m))) ready = now;
+      if (ready === 0 && way.window === true && sent > 0 && way.fires.length > 0 && way.fires.every((m) => marks().includes(m))) ready = now;
       if ((ready > 0 && now - ready > 2500) || now - began > LIMIT) end();
     }
     end();

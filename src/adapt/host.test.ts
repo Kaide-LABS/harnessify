@@ -39,7 +39,8 @@ describe("Claude Code: what fires stands on the short screen", { skip, concurren
       } else for (const m of s.fired) assert.ok(named(s.before, m, way.shown?.[m]), `${m} FIRED AND THE SCREEN DOES NOT NAME IT${tell}`);
       if (s.fired.length > 0 && way.cannot === undefined) assert.doesNotMatch(s.before, /^ {2}0 run a command by themselves\.$/m, tell);
       // or this test would prove nothing any more
-      assert.ok(s.asked > 0, `Claude Code did not ask the listener that plays the model${tell}`);
+      // (the ordinary window is closed as soon as everything has fired, which can be before the first question)
+      if (way.window !== true) assert.ok(s.asked > 0, `Claude Code did not ask the listener that plays the model${tell}`);
       for (const m of way.fires) assert.ok(s.fired.includes(m), `${m} did not fire: this way works differently now, and has to be looked at again${tell}`);
     });
 });
