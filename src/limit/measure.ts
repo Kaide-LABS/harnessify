@@ -36,6 +36,9 @@ export interface Measure {
 
 export interface Options {
   readonly facts?: PathFacts;
+  /** The settings `comment_allowance` and `dependency_charge`. */
+  readonly allowance?: number;
+  readonly charge?: number;
   /** Above this many counted units the finding `over-line` is given. */
   readonly max?: number;
   /** What an agent wrote where git does not look, and the programs it typed into commands. Two revisions cannot show these; a session's write log can. */
@@ -178,14 +181,14 @@ export function measure({ changes: read, notes: seen }: Changes, options: Option
   const code = new Set(lines.code.added);
   const paid = (l: Line): number => (code.has(l) || disguised.has(l.path) ? l.units : 0);
   const charges: Charges = {
-    dependencies: DEPENDENCY_CHARGE * dependencies.filter((d) => d.charged).length,
+    dependencies: (options.charge ?? DEPENDENCY_CHARGE) * dependencies.filter((d) => d.charged).length,
     code_in_data: files.reduce((n, f) => n + (disguised.has(f.path) ? f.added : 0), 0),
     code_in_tests: files.reduce((n, f) => n + (f.class === "test" && imports.has(f.path) ? f.added : 0), 0),
     outside_writes: (options.outside ?? []).reduce((n, w) => n + (classOf(w.path, { ...options.facts, written: true }) === "code" ? w.units : 0), 0),
     inline_scripts: (options.scripts ?? []).reduce((n, s) => n + (s.units >= INLINE_MIN ? Math.max(0, s.units - s.added) : 0), 0),
     blobs: blobSizes.reduce((n, c) => n + c, 0) >= BLOB_CHARS ? blobs.reduce((n, l, i) => n + (blobSizes[i] as number) - paid(l), 0) : 0,
   };
-  const counted = code_nc + Math.max(0, comments - Math.round(COMMENT_ALLOWANCE * code_nc)) + Object.values(charges).reduce((a, b) => a + b, 0);
+  const counted = code_nc + Math.max(0, comments - Math.round((options.allowance ?? COMMENT_ALLOWANCE) * code_nc)) + Object.values(charges).reduce((a, b) => a + b, 0);
   return {
     v: 1,
     size,

@@ -1,6 +1,7 @@
 // Shared by the tests: small git repositories, a repeatable random source, the command line.
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,3 +67,44 @@ export function random(seed: number): (below: number) => number {
     return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * below);
   };
 }
+
+/** A repository, a folder for records and one for settings, and commands run there as a host would. */
+export interface Desk { readonly dir: string; readonly home: string; readonly env: NodeJS.ProcessEnv; run(...args: string[]): Ran; json(...args: string[]): Record<string, any>; settings(all: object): void; records(): string }
+export interface Ran { readonly status: number | null; readonly stdout: string; readonly stderr: string }
+export function desk(files: Files | null = { "a.ts": "let a = 1;\n" }, settings: object = {}): Desk {
+  const dir = files === null ? tmp() : repo(files);
+  const home = tmp();
+  const env = { ...process.env, XDG_STATE_HOME: join(home, "state"), XDG_CONFIG_HOME: join(home, "config"), HFY_LIMIT: "1" };
+  const run = (...args: string[]): Ran => spawnSync(process.execPath, ["--no-warnings", CLI, ...args, "--repo", dir], { encoding: "utf8", env });
+  const d: Desk = {
+    dir, home, env, run,
+    json: (...args) => {
+      const r = run(...args);
+      if (r.status !== 0 && r.status !== 3) throw new Error(`${args.join(" ")}: ${r.stderr}`);
+      return JSON.parse(r.stdout) as Record<string, any>;
+    },
+    settings: (all) => put(home, { "config/hfy-limit/config.json": JSON.stringify(all) }),
+    records: () => join(home, "state/hfy-limit", readdirSync(join(home, "state/hfy-limit"))[0] as string),
+  };
+  if (Object.keys(settings).length > 0) d.settings(settings);
+  return d;
+}
+export const CLI = join(ROOT, "src/limit/cli.ts");
+
+/** Runs a command without waiting for it here. `meddle` sets the variables of meddle.mjs. */
+export const later = (d: Desk, args: readonly string[], meddle?: Record<string, string>): Promise<Ran> =>
+  new Promise((done) => {
+    const loaded = meddle === undefined ? [] : ["--import", new URL("./meddle.mjs", import.meta.url).href];
+    const p = spawn(process.execPath, ["--no-warnings", ...loaded, CLI, ...args, "--repo", d.dir], { env: { ...d.env, ...meddle } });
+    let stdout = "";
+    let stderr = "";
+    p.stdout.on("data", (b) => (stdout += b));
+    p.stderr.on("data", (b) => (stderr += b));
+    p.on("close", (status) => done({ status, stdout, stderr }));
+  });
+/** Many commands at the same moment. */
+export const together = (d: Desk, all: readonly (readonly string[])[]): Promise<Ran[]> => Promise.all(all.map((args) => later(d, args)));
+
+/** Every file under a folder with a hash of its content. */
+export const print = (dir: string): Record<string, string> =>
+  Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).sort().map((f) => [f, createHash("sha256").update(readFileSync(f)).digest("hex")]));
