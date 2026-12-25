@@ -6,6 +6,7 @@ import { symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { checkPiece } from "./check.ts";
+import { takeInventory } from "./inventory.ts";
 import { renderDetails, renderShort } from "./output.ts";
 import { computerOf } from "./place.ts";
 import { show } from "./text.ts";
@@ -128,6 +129,16 @@ test("1: a list or a plug-in on another computer is not asked for", async () => 
   assert.match(await screenOf(fill(world(), { [SETTINGS]: wants({ source: "directory", path: "./mk" }), ...list("project/mk", [{ name: "p", source: "//files.invalid/p" }]) })), /NOT CHECKED and not contacted/);
 });
 
+test("1: thousands of lists and plug-ins do not hold the look up", () => {
+  const lists = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`mk${i}`, { source: { source: "directory", path: `./l${i % 50}` } }]));
+  const w = fill(world(), { [SETTINGS]: { extraKnownMarketplaces: lists, enabledPlugins: Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`p${i}@mk${i}`, true])) }, ...Object.assign({}, ...Array.from({ length: 50 }, (_, i) => list(`project/l${i}`, Array.from({ length: 200 }, (_, k) => ({ name: `p${k}`, source: "./gone" }))))) });
+  const start = performance.now();
+  const i = takeInventory(w.places);
+  assert.ok(performance.now() - start < 10_000); // more than a minute when every list is read again for every plug-in
+  assert.equal(i.pieces.length, 2000);
+  assert.ok(i.notices.some((n) => /More than 2000 pieces/.test(n)));
+});
+
 // ---- 2 and 3: secrets ---------------------------------------------------------------------------------------------------------------------------------------
 
 const V = "bsa7hq2mzk94wd1x"; // made up, without the form of a known vendor
@@ -238,6 +249,11 @@ test("4: a plain 0 is said only when everything was opened, and no text promises
   assert.match(await screenOf(w), /^ {2}Run a command by themselves: 0 that these checks could find\.$/m);
   const both = await screenOf(fill(world(), { [SETTINGS]: { ...wants({ source: "github", repo: "a/b" }), ...hook("touch x") } }));
   assert.match(both, /1 runs a command by itself\. 1 piece could not be looked at and may run one too\./);
+});
+
+test("4: a header that is not understood in full and speaks of commands counts as not checked", async () => {
+  const head = (last: string): string => skill("x", `name: a\ndescription: d\nx: &h\n  Stop:\n    - hooks:\n        - type: command\n          command: touch /nonexistent/x\n${last}`);
+  assert.match(await screenOf(fill(world(), { "project/.claude/skills/a/SKILL.md": head("hooks: *h") })), /^ {2}Run a command by themselves: 0 that these checks could find\.\n {2}1 piece could NOT be checked to the end and may run one too\.$/m);
 });
 
 // ---- 5: long commands ------------------------------------------------------------------------------------------------------------------------------------------

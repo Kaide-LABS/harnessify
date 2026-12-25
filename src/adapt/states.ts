@@ -4,7 +4,7 @@
 import type { AutoRun, Finding, Mention, OwnResult, ScannerOutcome, Severity, State } from "./types.ts";
 
 export const SCANNER_VERSION = "2.14.0";
-export const RULES_VERSION = 4;
+export const RULES_VERSION = 5;
 export const OWN_CHECKS = 11;
 
 const RANK: Record<Severity, number> = { LOW: 0, MEDIUM: 1, HIGH: 2, CRITICAL: 3 };

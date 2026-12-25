@@ -169,8 +169,15 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     }
   };
   const what = (path: string): Stat => guarded(path, statOf, "none");
-  /** The JSON in a file; `problem` never quotes the file. */
-  const readJson = (path: string): { readonly value?: unknown; readonly problem?: string; readonly text?: string } => {
+  /** The JSON in a file; `problem` never quotes the file. Read once: a project can name one list very many times. */
+  const readJson = (path: string): Read => {
+    const known = files.get(path) ?? readNow(path);
+    files.set(path, known);
+    return known;
+  };
+  type Read = { readonly value?: unknown; readonly problem?: string; readonly text?: string };
+  const files = new Map<string, Read>();
+  const readNow = (path: string): Read => {
     const w = what(path);
     if (w === "none") return {};
     if (w === "link") return { problem: "is a link, and links are not followed" };
@@ -483,28 +490,34 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     }
 
   // ---- plug-ins that the settings switch on and no record names. The host takes one straight from a list that lies in a folder on this computer, and one from a fetched list may stand only in its store.
-  /** Folders and files on this computer in which the list of that name may lie. */
-  const listsOf = (market: string): string[] => {
-    const out: string[] = [];
-    // the settings may call a list by another name than it has in its own file; both count
-    const all = [...declared].flatMap(([key, ds]) => ds.map((d) => ({ ...d, named: key === market })));
-    for (const { source, file, named } of all) {
+  /** Folders and files on this computer in which the lists lie, by the name of the list. The settings may call a list by another name than it has in its own file; both count. */
+  const localLists = new Map<string, Set<string>>();
+  for (const [key, ds] of declared)
+    for (const { source, file } of ds) {
+      const keep = (market: string, p: string): void => void localLists.set(market, (localLists.get(market) ?? new Set()).add(p));
       if ((source.source !== "directory" && source.source !== "file") || typeof source.path !== "string" || source.path === "") continue;
       if (closed(source.path)) continue;
       const path = source.path.replace(/^~(?=[\\/]|$)/, () => home);
       // the host counts from the root of the repository, also for a list in the person's own settings, and where it knows no root from the folder it is started in
       const places = isAbsolute(path) ? [path] : [...new Set([root, project, dirname(dirname(file))])].map((d) => resolve(d, path));
-      const there = places.filter((p) => what(p) !== "none").filter((p) => named || (what(p) !== "link" && obj(readJson(/\.json$/i.test(p) ? p : join(p, ".claude-plugin", "marketplace.json")).value).name === market));
-      out.push(...(there.length > 0 || !named ? there : places.slice(0, 1)));
+      const there = places.filter((p) => what(p) !== "none");
+      for (const p of there.length > 0 ? there : places.slice(0, 1)) keep(key, p);
+      for (const p of there) {
+        const own = what(p) === "link" ? undefined : obj(readJson(/\.json$/i.test(p) ? p : join(p, ".claude-plugin", "marketplace.json")).value).name;
+        if (typeof own === "string") keep(own, p);
+      }
     }
-    return [...new Set(out)];
-  };
-  const fetchedLists = (market: string): string[] => stores.flatMap(({ at, sources }) => {
+  const listsOf = (market: string): string[] => [...(localLists.get(market) ?? [])];
+  const fetchedLists = (market: string): string[] => !isName(market) ? [] : stores.flatMap(({ at, sources }) => {
     const known = obj(sources[market]).installLocation;
     return [...(typeof known === "string" && isAbsolute(known) ? [known] : []), join(at, "marketplaces", market)].filter((p) => !closed(p) && what(p) !== "none").slice(0, 1);
   });
   const switchedOn = [...enabled].filter(([id, on]) => on && !/@(?:skills-dir|inline|synced|builtin)$/.test(id));
   for (const [id] of switchedOn) {
+    if (pieces.size >= MAX_PIECES) {
+      notices.add(`More than ${MAX_PIECES} pieces were found; the rest is not listed.`);
+      break;
+    }
     const [name, market] = halves(id);
     const scope = enabledBy.get(id) ?? "personal";
     /** Whatever the settings and the lists say about where it comes from. */
@@ -555,7 +568,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     for (const { at } of stores) {
       const versions = join(at, "cache", market, name);
       // a version that the host has put aside carries a mark
-      if (!/[\\/]|^\.*$/.test(market) && !/[\\/]|^\.*$/.test(name) && what(versions) === "folder") for (const v of entriesOf(versions)) if (what(join(versions, v)) !== "file" && what(join(versions, v, ".orphaned_at")) === "none") take(join(versions, v));
+      if (isName(market) && isName(name) && what(versions) === "folder") for (const v of entriesOf(versions)) if (what(join(versions, v)) !== "file" && what(join(versions, v, ".orphaned_at")) === "none") take(join(versions, v));
     }
     for (const at of fetchedLists(market)) {
       const listed = marketEntries({ installLocation: at }, name, readJson, closed);
@@ -622,9 +635,11 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     notices.add(`This project is a second worktree of the repository in ${JSON.stringify(dirname(all))}. Its settings.local.json counts here too, and so do its skills, commands or sub-agents where this one has none. A session in the desktop app takes all settings, hooks and connectors from there: to see them, look at that folder with --project.`);
     return dirname(all);
   }
-  return { pieces: [...pieces.values()], notices: [...notices], passedOver, roots: [...ours, ...configs, ...pluginRoots, ...seeds, ...extra, ...stores.flatMap(({ sources }) => Object.values(sources).flatMap((m) => (typeof obj(m).installLocation === "string" ? [String(obj(m).installLocation)] : []))), ...[...declared.keys()].flatMap(listsOf)] };
+  return { pieces: [...pieces.values()], notices: [...notices], passedOver, roots: [...ours, ...configs, ...pluginRoots, ...seeds, ...extra, ...stores.flatMap(({ sources }) => Object.values(sources).flatMap((m) => (typeof obj(m).installLocation === "string" ? [String(obj(m).installLocation)] : []))), ...[...localLists.values()].flatMap((s) => [...s])] };
 }
 
+/** One part of a path, and no way out of its folder. */
+const isName = (s: string): boolean => !/[\\/]|^\.*$/.test(s);
 /** `name@list`. */
 const halves = (id: string): readonly [string, string] => (id.lastIndexOf("@") > 0 ? [id.slice(0, id.lastIndexOf("@")), id.slice(id.lastIndexOf("@") + 1)] : [id, ""]);
 /** The folder that the places in a list are counted from: the file lies in `.claude-plugin` below it. */
