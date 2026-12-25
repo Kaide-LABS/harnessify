@@ -350,7 +350,7 @@ export function findCallers(ix: HfyIndex, codeOf: (path: string) => CodeFile | n
   return { name, calls, values, imports, unclear, own, testCalls, loose, doubts, definitions, plainFiles, notIndexed: words.length === 0 && isKeyword(name), testFilesUnread, filesUnread, filesRead: main.length - filesUnread, oneWord: !compound, onlyCallForm: words.length === 0 && !compound, sites: { calls, values, imports } };
 }
 
-const some = (p: readonly Place[]): string => p.slice(0, 5).map((x) => `${x.path}:${x.line}`).join(", ") + (p.length > 5 ? `, and ${p.length - 5} more` : "");
+const some = (p: readonly Place[], max = 5): string => p.slice(0, max).map((x) => `${x.path}:${x.line}`).join(", ") + (p.length > max ? `, and ${p.length - max} more` : "");
 /** The most likely hidden calls first. */
 const ORDER: readonly Taken[] = ["declaration", "string", "regex", "page", "comment", "builtin"];
 const TAKEN_AS: Readonly<Record<Taken, string>> = { declaration: "looks like a declaration", string: "in a string", regex: "in a regular expression", page: "in page text outside the code tags", comment: "in a comment", builtin: "method of a built-in object, such as JSON" };
@@ -398,13 +398,15 @@ export function describeCallers(c: Callers, shown: number): string {
     if (c.unclear.length > 0) out.push(`the name also stands in code in ${count(c.unclear.length, "other place")}, ${languages === "" ? "" : "perhaps a call without brackets, "}perhaps another thing: ${some(c.unclear)}`);
     for (const [where, text] of [["test", "in tests"], ["own", "inside its own definition"]] as const) {
       const at = c.loose.filter((l) => l.where === where);
-      if (at.length > 0) out.push(`without brackets ${text}: ${some(at)}`);
+      if (at.length > 0) out.push(`without brackets ${text}: ${some(at, 3)}`);
     }
   }
   if (c.filesUnread > 0) out.push(`searched ${c.filesRead} of ${c.filesRead + c.filesUnread} code files that hold the name, so there may be more`);
   if (c.plainFiles.length > 0) out.push(`${count(c.plainFiles.length, "file")} too tangled to tell code from comments and strings, read as plain text, so what is listed there may be no call: ${c.plainFiles.slice(0, 5).join(", ")}${c.plainFiles.length > 5 ? ", ..." : ""}`);
   if (c.onlyCallForm && !c.notIndexed) out.push(`only the form "${c.name}(" was looked up, because the name is a word too common to index`);
-  if (c.calls.length > 0 && c.values.length > 0) out.push(`also used without a call${c.oneWord ? " (some may be another thing of that name)" : ""}, not shown: ${some(c.values)}`);
+  const beside = c.loose.filter((l) => l.where === "");
+  if (c.calls.length > 0 && beside.some((l) => l.open)) out.push(`without brackets in ${count(beside.length, "other place")} (in ${languages} these can be CALLS${other}), not shown: ${some(beside)}`);
+  else if (c.calls.length > 0 && c.values.length > 0) out.push(`also used without a call${c.oneWord ? " (some may be another thing of that name)" : ""}, not shown: ${some(c.values)}`);
   if (c.own.length > 0) out.push(`calls inside a definition of ${c.name} itself, not shown: ${some(c.own)}`);
   if (c.testCalls.length > 0) out.push(`calls in tests, not shown: ${some(c.testCalls)}`);
   if (c.testFilesUnread > 0) out.push(`${count(c.testFilesUnread, "test file")} with the name not read`);

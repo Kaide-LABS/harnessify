@@ -72,6 +72,11 @@ test("blocker 2: a name too common to index is not said to have no calls: only o
   assert.match(t, /no certain call in what was searched; only the form "any\(" was looked up/);
 });
 
+test("blocker 2: beside a certain call, the places without brackets are not said to be no calls", () => {
+  const t = says(repo({ "a.rb": "def render(x)\n  x\nend\n", "b.rb": "def go\n  render(1)\nend\n", "c.rb": "def back\n  render 2\nend\n" }), "render");
+  assert.match(t, /^calls of render: 1 found, shown; without brackets in 1 other place \(in Ruby these can be CALLS; .*\), not shown: c\.rb:2$/m);
+});
+
 /** Calls that were taken for something else. */
 const CERTAIN: [string, string, string][] = [
   ["Go, a pointer as type argument", "go", "package a\n\nfunc b() *B {\n\treturn target_fn[*B](1)\n}\n"], ["Go, pointers inside type arguments", "go", "package a\n\nfunc b() *B {\n\treturn target_fn[map[string]*B](1)\n}\n"], ["Kotlin, stars as type arguments", "kt", "val m = target_fn<List<*>, Map<*, *>>(1)\n"],
@@ -105,7 +110,7 @@ test("blocker 2: the answer stays short when a name stands everywhere", () => {
   const files: Files = { "core.rb": DEF.rb as string };
   for (let i = 0; i < 200; i++) Object.assign(files, { [`n${i}.rb`]: `def go_${i}\n  target_fn\nend\n`, [`test/t${i}.rb`]: "def go\n  target_fn\nend\n" });
   const t = says(repo(files), "target_fn");
-  assert.match(t, /no certain call; .*200 found, .*; without brackets in tests: .*, and 195 more/);
+  assert.match(t, /no certain call; .*200 found, .*; without brackets in tests: .*, and 197 more/);
   assert.ok(t.length < 500, `${t.length}: ${t}`);
 });
 

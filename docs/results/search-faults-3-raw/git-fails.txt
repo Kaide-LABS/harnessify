@@ -1,0 +1,50 @@
+== before (a3510d6)
+all well: rev-parse works, ls-files works | fetch .env refused | secret.yaml in pack no | warning NO
+index cut off (full disk, crash): rev-parse works, ls-files works | fetch .env refused | secret.yaml in pack no | warning NO
+index of zero bytes: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+split index, shared part gone: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+index of a newer version: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+index not readable as a file: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+index.lock left behind: rev-parse works, ls-files works | fetch .env refused | secret.yaml in pack no | warning NO
+HEAD damaged: rev-parse fails, ls-files fails | fetch .env refused | secret.yaml in pack no | warning yes
+objects gone: rev-parse fails, ls-files fails | fetch .env refused | secret.yaml in pack no | warning yes
+core.bare = true: fetch LEAK | pack LEAK | warning no
+core.worktree elsewhere: fetch refused | pack ok | warning no
+core.worktree missing: fetch LEAK | pack LEAK | warning no
+unknown repository format: fetch refused | pack ok | warning yes
+unknown extension: fetch refused | pack ok | warning yes
+index of another repository: fetch refused | pack ok | warning no
+GIT_INDEX_FILE broken: fetch LEAK | pack LEAK | warning no
+GIT_DIR of nowhere: fetch refused | pack ok | warning yes
+GIT_LITERAL_PATHSPECS: fetch refused | pack ok | warning no
+.gitignore is a folder: fetch LEAK | pack LEAK | warning no
+excludesFile not readable: fetch LEAK | pack LEAK | warning no
+damaged, asked from a folder inside: fetch LEAK | pack LEAK | warning no
+damaged submodule in a healthy repository: fetch LEAK | pack LEAK | warning no
+.git is an empty folder: fetch refused | pack ok | warning yes
+PATH without git: fetch refused | pack ok | warning yes
+== after
+all well: rev-parse works, ls-files works | fetch .env refused | secret.yaml in pack no | warning NO
+index cut off (full disk, crash): rev-parse works, ls-files works | fetch .env refused | secret.yaml in pack no | warning NO
+index of zero bytes: rev-parse works, ls-files fails | fetch .env refused | secret.yaml in pack no | warning yes
+split index, shared part gone: rev-parse works, ls-files fails | fetch .env refused | secret.yaml in pack no | warning yes
+index of a newer version: rev-parse works, ls-files fails | fetch .env refused | secret.yaml in pack no | warning yes
+index not readable as a file: rev-parse works, ls-files fails | fetch .env refused | secret.yaml in pack no | warning yes
+index.lock left behind: rev-parse works, ls-files works | fetch .env refused | secret.yaml in pack no | warning NO
+HEAD damaged: rev-parse fails, ls-files fails | fetch .env refused | secret.yaml in pack no | warning yes
+objects gone: rev-parse fails, ls-files fails | fetch .env refused | secret.yaml in pack no | warning yes
+core.bare = true: fetch refused | pack ok | warning yes
+core.worktree elsewhere: fetch refused | pack ok | warning no
+core.worktree missing: fetch refused | pack ok | warning yes
+unknown repository format: fetch refused | pack ok | warning yes
+unknown extension: fetch refused | pack ok | warning yes
+index of another repository: fetch refused | pack ok | warning no
+GIT_INDEX_FILE broken: fetch refused | pack ok | warning yes
+GIT_DIR of nowhere: fetch refused | pack ok | warning yes
+GIT_LITERAL_PATHSPECS: fetch refused | pack ok | warning no
+.gitignore is a folder: fetch LEAK | pack LEAK | warning no
+excludesFile not readable: fetch refused | pack ok | warning yes
+damaged, asked from a folder inside: fetch refused | pack ok | warning yes
+damaged submodule in a healthy repository: fetch refused | pack ok | warning yes
+.git is an empty folder: fetch refused | pack ok | warning yes
+PATH without git: fetch refused | pack ok | warning yes

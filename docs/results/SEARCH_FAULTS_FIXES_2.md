@@ -4,7 +4,9 @@ Branch `fix/search-faults`, from `c04d6dd` to `a3510d6` (last code commit). Answ
 
 ## Summary
 
-- **Both blockers are fixed.** No file I tried can make the tool hang any more, and it no longer says "none found" when a file still holds a possible call.
+- **Both blockers of the first review are fixed for the cases it showed.** *Corrected after the second review; this line claimed too much:*
+  - *A file could still block the tool.* 390 KB of only `$` in C#, or only `#` in Swift, took about 6 minutes.
+  - *"None found" was still said for calls without brackets* (Ruby, Kotlin, Swift, Scala), and for a few rare forms with brackets. See `SEARCH_FAULTS_FIXES_3.md`.
 - **One check is missing: the practice score.** Its questions exist only on the branch `labels/v1`, which I was told not to open. Instead I asked 833 other questions on the same four projects. Every one got the same evidence before and after.
 - **PHP is now read correctly.** The review counted 7,719 hidden names in WordPress and Laravel. Now there are none.
 - **When the tool is unsure, it says so.** It lists places that look like a call but were not counted, and says what each one is, for example "in a comment".
@@ -69,7 +71,7 @@ Of the review's 116 hard samples, 9 are now wrong (before: 33). Seven are JavaSc
 - **Ruby:** 2,848 of 46,250 ended too early, now 62 of 46,501. In 61 of those the checking script paired two definitions of the same name. The last one is a real cut, and it is marked END UNCERTAIN.
 - **Rust** did not change (117): there too the script pairs a type with its `impl`, which has the same name.
 - **C is little tested:** only 398 definitions could be compared, and 8 run into the next one, as before.
-- **END UNCERTAIN is rare:** none in Python or Go, 2 in 50,573 in Ruby on rails, 3 percent on excalidraw. In Scala it is 9 percent, because I chose caution.
+- **END UNCERTAIN is rare:** none in Python or Go, 2 in 50,573 in Ruby on rails, 3 percent on excalidraw. In Scala it is 9 percent, because I chose caution. *Corrected after the second review: C was not checked, and on curl it was 27 percent, nearly all of them right ends.*
 
 ### Scores
 

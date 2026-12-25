@@ -1,0 +1,22 @@
+== before (a3510d6)
+alamofire     names 12: the answer says there is no call 6 (a real call is shown all the same 6); a real call is shown 7   
+jekyll        names 100: the answer says there is no call 69 (a real call is shown all the same 60); a real call is shown 85   incremental? lib/jekyll
+koin          names 78: the answer says there is no call 46 (a real call is shown all the same 39); a real call is shown 52   dependencies examples/jv
+ktor          names 100: the answer says there is no call 66 (a real call is shown all the same 59); a real call is shown 70   uniffi ktor-client/ktor
+nowinandroid  names 90: the answer says there is no call 65 (a real call is shown all the same 59); a real call is shown 69   components core/network/
+okhttp        names 90: the answer says there is no call 60 (a real call is shown all the same 53); a real call is shown 67   dependencies android-tes
+playframework names 41: the answer says there is no call 26 (a real call is shown all the same 19); a real call is shown 23   dependencies dev-mode/gr
+rubocop       names 100: the answer says there is no call 68 (a real call is shown all the same 64); a real call is shown 90   active_support_extensio
+sinatra       names 100: the answer says there is no call 72 (a real call is shown all the same 56); a real call is shown 76   hash sinatra-contrib/li
+vapor         names 20: the answer says there is no call 14 (a real call is shown all the same 14); a real call is shown 17   
+== after
+alamofire     names 12: the answer says there is no call 0 (a real call is shown all the same 0); a real call is shown 7   
+jekyll        names 100: the answer says there is no call 0 (a real call is shown all the same 0); a real call is shown 85   
+koin          names 78: the answer says there is no call 0 (a real call is shown all the same 0); a real call is shown 55   
+ktor          names 100: the answer says there is no call 0 (a real call is shown all the same 0); a real call is shown 83   
+nowinandroid  names 90: the answer says there is no call 0 (a real call is shown all the same 0); a real call is shown 72   
+okhttp        names 90: the answer says there is no call 0 (a real call is shown all the same 0); a real call is shown 71   
+playframework names 41: the answer says there is no call 0 (a real call is shown all the same 0); a real call is shown 23   
+rubocop       names 100: the answer says there is no call 0 (a real call is shown all the same 0); a real call is shown 88   
+sinatra       names 100: the answer says there is no call 0 (a real call is shown all the same 0); a real call is shown 78   
+vapor         names 20: the answer says there is no call 0 (a real call is shown all the same 0); a real call is shown 17   

@@ -1,0 +1,250 @@
+sizes KB 96,384; 116 samples; not finished 0; reached the limit 35; growth is the exponent between the last two sizes
+py: { in f, unclosed line                            271 / 1282 ms, growth 1.12, peak 167 MB, LIMIT
+rb: gsub /                                           176 / 804 ms, growth 1.09, peak 143 MB, LIMIT
+js: 45 deep, never closed, over and over             259 / 694 ms, growth 0.71, peak 172 MB, LIMIT
+swift: soup                                          191 / 639 ms, growth 0.87, peak 112 MB, LIMIT
+py: nested f-strings in three quotes                 124 / 593 ms, growth 1.13, peak 177 MB, LIMIT
+js: object in hole                                   191 / 580 ms, growth 0.80, peak 150 MB, LIMIT
+kt: nested templates                                 161 / 554 ms, growth 0.89, peak 170 MB, LIMIT
+swift: triple, nested                                173 / 525 ms, growth 0.80, peak 162 MB, LIMIT
+cs: soup                                             120 / 482 ms, growth 1.00, peak 109 MB, LIMIT
+cs: $ growing                                        173 / 466 ms, growth 0.71, peak 168 MB, LIMIT
+py: soup without line breaks                         126 / 462 ms, growth 0.94, peak 127 MB, LIMIT
+php: bodies with open holes                          130 / 451 ms, growth 0.90, peak 153 MB, LIMIT
+swift: openers only                                  173 / 438 ms, growth 0.67, peak 133 MB, LIMIT
+rb: openers only                                     103 / 425 ms, growth 1.02, peak 114 MB, LIMIT
+cs: verbatim holes                                   71 / 418 ms, growth 1.28, peak 165 MB, LIMIT
+py: soup                                             93 / 413 ms, growth 1.07, peak 134 MB, LIMIT
+rb: soup                                             117 / 408 ms, growth 0.90, peak 111 MB, LIMIT
+rb: bodies with open holes                           118 / 359 ms, growth 0.80, peak 152 MB, LIMIT
+cs: only quotes                                      69 / 358 ms, growth 1.19, peak 166 MB
+js: soup                                             108 / 341 ms, growth 0.83, peak 115 MB, LIMIT
+tsx: soup                                            71 / 310 ms, growth 1.06, peak 112 MB, LIMIT
+cs: verbatim doubled                                 126 / 261 ms, growth 0.53, peak 163 MB
+js: 39 deep templates, over and over, last one open  88 / 243 ms, growth 0.73, peak 161 MB
+scala: triple                                        106 / 224 ms, growth 0.54, peak 160 MB, LIMIT
+php: soup                                            44 / 223 ms, growth 1.17, peak 108 MB, LIMIT
+ts: soup                                             120 / 199 ms, growth 0.37, peak 109 MB, LIMIT
+js: 45 deep templates, over and over                 74 / 195 ms, growth 0.70, peak 148 MB
+rs: nested comment comb                              74 / 192 ms, growth 0.69, peak 142 MB
+js: quotes, one per line                             48 / 187 ms, growth 0.99, peak 113 MB
+scala: soup                                          47 / 179 ms, growth 0.96, peak 116 MB, LIMIT
+py: dict in f                                        52 / 164 ms, growth 0.83, peak 141 MB
+rb: / at line start                                  69 / 159 ms, growth 0.60, peak 142 MB
+php: comments that look for ?>                       34 / 157 ms, growth 1.10, peak 148 MB
+swift: soup without line breaks                      111 / 150 ms, growth 0.22, peak 122 MB
+cs: odd quotes                                       53 / 141 ms, growth 0.71, peak 162 MB
+php: # and one ?> at the end                         24 / 126 ms, growth 1.20, peak 150 MB
+go: odd back quotes                                  48 / 124 ms, growth 0.69, peak 144 MB
+php: soup without line breaks                        45 / 122 ms, growth 0.71, peak 109 MB, LIMIT
+php: one body, many holes                            34 / 121 ms, growth 0.92, peak 136 MB
+js: if () chains                                     65 / 109 ms, growth 0.38, peak 115 MB
+cpp: soup                                            34 / 107 ms, growth 0.83, peak 120 MB
+php: tags                                            28 / 105 ms, growth 0.94, peak 135 MB
+cs: openers only                                     20 / 99 ms, growth 1.17, peak 93 MB, LIMIT
+rs: r then all hashes                                40 / 98 ms, growth 0.65, peak 109 MB
+php: same tag, thousands                             55 / 95 ms, growth 0.39, peak 136 MB
+go: soup                                             43 / 89 ms, growth 0.53, peak 122 MB
+java: soup                                           48 / 87 ms, growth 0.44, peak 122 MB
+rb: =begin =end                                      24 / 86 ms, growth 0.91, peak 117 MB
+js: openers only                                     33 / 79 ms, growth 0.63, peak 135 MB
+go: runes                                            23 / 77 ms, growth 0.88, peak 72 MB, LIMIT
+cs: soup without line breaks                         26 / 74 ms, growth 0.74, peak 119 MB
+c: soup without line breaks                          13 / 73 ms, growth 1.26, peak 132 MB
+rb: ? marks                                          25 / 70 ms, growth 0.74, peak 143 MB
+rb: %q each kind                                     33 / 70 ms, growth 0.54, peak 110 MB
+scala: soup without line breaks                      28 / 67 ms, growth 0.63, peak 114 MB
+php: < only                                          17 / 66 ms, growth 0.96, peak 76 MB
+php: hole in quotes with body                        15 / 66 ms, growth 1.08, peak 72 MB, LIMIT
+py: alternate triple quotes                          36 / 65 ms, growth 0.42, peak 119 MB
+java: text blocks                                    37 / 64 ms, growth 0.39, peak 125 MB
+cpp: openers only                                    11 / 64 ms, growth 1.28, peak 118 MB
+py: openers only                                     9 / 63 ms, growth 1.38, peak 116 MB
+kt: soup                                             32 / 60 ms, growth 0.45, peak 99 MB, LIMIT
+php: openers only                                    41 / 59 ms, growth 0.27, peak 91 MB, LIMIT
+h: soup                                              62 / 57 ms, growth -0.06, peak 125 MB
+rs: nested, closed in the middle                     21 / 57 ms, growth 0.71, peak 132 MB
+php: heredoc in heredoc                              16 / 56 ms, growth 0.92, peak 73 MB, LIMIT
+c: soup                                              27 / 53 ms, growth 0.47, peak 120 MB
+c: openers only                                      26 / 52 ms, growth 0.51, peak 118 MB
+rs: openers only                                     10 / 52 ms, growth 1.22, peak 114 MB
+js: soup without line breaks                         12 / 51 ms, growth 1.06, peak 127 MB
+go: comment starts in string                         20 / 50 ms, growth 0.65, peak 129 MB
+rb: tag lines indented                               29 / 48 ms, growth 0.38, peak 91 MB, LIMIT
+kt: soup without line breaks                         25 / 45 ms, growth 0.43, peak 115 MB
+js: one long regex set                               14 / 43 ms, growth 0.82, peak 114 MB
+java: soup without line breaks                       7 / 42 ms, growth 1.32, peak 116 MB
+go: soup without line breaks                         4 / 42 ms, growth 1.69, peak 112 MB
+cpp: raw with tags                                   16 / 41 ms, growth 0.69, peak 120 MB
+rs: soup                                             51 / 39 ms, growth -0.20, peak 111 MB
+js: comments then regex                              43 / 39 ms, growth -0.06, peak 110 MB
+swift: hashes and quote                              18 / 38 ms, growth 0.55, peak 102 MB
+tsx: openers only                                    12 / 38 ms, growth 0.85, peak 115 MB
+py: f-string, holes opened and closed                15 / 37 ms, growth 0.67, peak 76 MB
+rs: comb closed                                      22 / 35 ms, growth 0.33, peak 129 MB
+php: <? xml                                          3 / 34 ms, growth 1.72, peak 114 MB
+java: openers only                                   8 / 32 ms, growth 1.05, peak 114 MB
+c: long char                                         19 / 31 ms, growth 0.35, peak 75 MB
+h: soup without line breaks                          5 / 30 ms, growth 1.24, peak 115 MB
+c: // carried on, crlf                               15 / 28 ms, growth 0.47, peak 119 MB
+cs: dollars and quote                                9 / 27 ms, growth 0.76, peak 102 MB
+cpp: soup without line breaks                        10 / 27 ms, growth 0.71, peak 114 MB
+h: openers only                                      9 / 26 ms, growth 0.75, peak 118 MB
+rb: soup without line breaks                         14 / 25 ms, growth 0.41, peak 115 MB
+tsx: soup without line breaks                        8 / 25 ms, growth 0.82, peak 128 MB
+ts: soup without line breaks                         7 / 25 ms, growth 0.89, peak 128 MB
+rs: soup without line breaks                         4 / 25 ms, growth 1.25, peak 116 MB
+js: division or regex                                19 / 25 ms, growth 0.20, peak 75 MB
+go: openers only                                     16 / 24 ms, growth 0.30, peak 112 MB
+js: strings with hole of brackets                    8 / 23 ms, growth 0.73, peak 74 MB
+scala: openers only                                  7 / 23 ms, growth 0.90, peak 114 MB
+rs: lifetimes                                        7 / 21 ms, growth 0.81, peak 93 MB
+ts: openers only                                     3 / 18 ms, growth 1.31, peak 136 MB
+kt: openers only                                     10 / 17 ms, growth 0.39, peak 114 MB
+js: spaces before slash                              9 / 17 ms, growth 0.43, peak 76 MB
+swift: brackets in hole                              5 / 15 ms, growth 0.75, peak 75 MB
+cs: braces in $                                      6 / 14 ms, growth 0.66, peak 74 MB
+rs: raw, growing hashes                              1 / 4 ms, growth 0.90, peak 72 MB, LIMIT
+swift: growing hashes                                1 / 3 ms, growth 0.82, peak 73 MB, LIMIT
+cs: only dollars                                     1 / 3 ms, growth 0.93, peak 71 MB
+swift: only hashes                                   1 / 2 ms, growth 1.00, peak 70 MB
+rb: long gap before A                                0 / 1 ms, growth 1.01, peak 71 MB
+rb: __END__ almost                                   0 / 1 ms, growth 1.11, peak 70 MB
+rb: many tags one line, exact                        0 / 1 ms, growth 0.80, peak 70 MB, LIMIT
+rs: long run of hashes                               0 / 1 ms, growth 0.93, peak 72 MB
+c: continued strings                                 0 / 0 ms, growth 0.58, peak 70 MB
+rb: % w nested                                       0 / 0 ms, growth 0.74, peak 70 MB
+js: crlf escapes                                     0 / 0 ms, growth 0.97, peak 69 MB
+132 samples, not finished or failed 0; times in ms: index, callers, definition, plain question, at 95,380 KB
+js: name and < on one line                       128 584 80 21  |  121 1729 74 48   133 MB
+php: name and < on one line                      122 459 89 26  |  94 1616 65 35   132 MB
+java: name and < on one line                     58 496 47 17  |  144 1577 109 51   133 MB
+rs: name and < on one line                       67 567 56 32  |  101 1533 99 66   136 MB
+kt: name and < on one line                       84 495 77 30  |  104 1459 82 57   139 MB
+cs: name and < on one line                       138 429 120 22  |  83 1451 49 66   126 MB
+c: name and < on one line                        81 360 53 17  |  103 1439 69 33   131 MB
+swift: name and < on one line                    83 512 68 21  |  150 1424 54 51   137 MB
+rb: one definition per line, never closed        312 209 125 276  |  784 283 162 469   166 MB
+rs: one definition per line, never closed        178 152 57 278  |  709 241 181 303   158 MB
+kt: one definition per line, never closed        257 154 69 145  |  585 187 138 287   150 MB
+rb: name in open brackets over lines             99 264 40 25  |  152 580 109 68   137 MB
+js: one definition per line, never closed        245 228 67 171  |  562 138 225 362   150 MB
+js: soup with the name                           231 245 52 32  |  272 543 113 35   122 MB
+kt: name in open brackets over lines             118 423 39 31  |  121 542 48 20   143 MB
+php: name in open brackets over lines            94 454 68 31  |  217 539 85 46   145 MB
+js: name in open brackets over lines             105 527 107 47  |  154 535 76 30   143 MB
+go: one definition per line, never closed        238 229 66 256  |  512 169 165 389   153 MB
+rs: name in open brackets over lines             97 296 28 10  |  202 510 67 51   142 MB
+rb: soup with the name                           253 293 32 21  |  502 488 42 43   130 MB
+c: name in open brackets over lines              98 298 45 13  |  131 496 84 75   134 MB
+cs: name in open brackets over lines             84 233 41 10  |  155 492 58 44   134 MB
+java: name in open brackets over lines           64 401 45 33  |  167 464 147 86   144 MB
+py: soup with the name                           307 168 43 45  |  452 450 121 51   129 MB
+php: one definition per line, never closed       293 260 91 196  |  438 157 118 366   159 MB
+cs: soup with the name                           220 285 76 17  |  430 409 91 31   126 MB
+cs: one name per line                            117 229 42 27  |  164 427 88 66   133 MB
+swift: name in open brackets over lines          94 312 59 27  |  117 418 31 18   144 MB
+py: one definition per line, never closed        320 236 41 208  |  417 201 150 292   169 MB
+php: soup with the name                          268 269 34 18  |  277 409 33 35   134 MB
+kt: soup with the name                           118 244 80 25  |  146 335 53 69   122 MB
+swift: soup with the name                        267 287 69 33  |  313 335 43 13   122 MB
+go: name in open brackets over lines             87 318 44 16  |  156 334 68 32   141 MB
+rb: one name per line                            67 245 90 61  |  220 300 89 67   126 MB
+py: one name per line                            79 216 125 55  |  165 291 91 40   130 MB
+swift: one definition per line, never closed     117 157 42 95  |  290 72 58 110   159 MB
+java: soup with the name                         132 237 45 17  |  174 283 90 27   137 MB
+js: one name per line                            107 209 42 19  |  132 280 48 28   133 MB
+go: soup with the name                           118 93 46 21  |  184 273 71 18   141 MB
+c: @ and spaces before names                     113 111 16 5  |  269 11 1 1   106 MB
+kt: one name per line                            121 230 54 27  |  122 262 59 35   126 MB
+c: one name per line                             65 203 59 21  |  109 257 43 33   134 MB
+c: one definition per line, never closed         70 128 101 54  |  239 250 71 34   130 MB
+rs: soup with the name                           112 183 75 38  |  249 229 94 28   143 MB
+go: one name per line                            90 186 41 38  |  202 243 97 42   134 MB
+rb: name and < on one line                       77 114 74 20  |  118 243 118 33   135 MB
+go: name and < on one line                       74 150 77 17  |  154 239 67 60   126 MB
+rb: @ and spaces before names                    77 133 18 1  |  230 2 1 9   98 MB
+swift: one name per line                         77 247 54 11  |  112 217 42 28   131 MB
+java: @ and spaces before names                  78 85 20 1  |  215 2 9 1   109 MB
+py: name and < on one line                       60 82 87 21  |  113 207 123 58   138 MB
+java: one name per line                          46 140 24 20  |  92 207 44 40   133 MB
+kt: @ and spaces before names                    81 89 25 1  |  207 4 1 7   99 MB
+cs: one definition per line, never closed        126 177 39 35  |  200 205 62 36   119 MB
+c: soup with the name                            113 234 37 25  |  144 198 24 17   150 MB
+cs: @ and spaces before names                    106 110 25 1  |  197 3 9 1   107 MB
+swift: words, dots, name on one line             86 147 120 37  |  164 197 94 91   115 MB
+rs: one name per line                            87 244 55 40  |  163 192 66 63   134 MB
+php: one very long name                          66 111 80 15  |  108 190 93 55   90 MB
+cs: words, dots, name on one line                79 162 115 38  |  184 125 86 68   115 MB
+js: @ and spaces before names                    114 88 15 1  |  182 15 1 1   108 MB
+php: one name per line                           112 244 54 21  |  138 177 24 25   136 MB
+java: words, dots, name on one line              89 88 70 24  |  116 175 148 60   112 MB
+kt: words, dots, name on one line                89 128 55 25  |  122 175 111 75   115 MB
+php: @ and spaces before names                   72 127 26 3  |  173 3 10 1   109 MB
+js: words, dots, name on one line                122 168 92 42  |  147 171 128 78   113 MB
+py: name in open brackets over lines             120 155 31 17  |  100 167 54 39   135 MB
+java: one definition per line, never closed      68 210 103 49  |  108 167 70 37   116 MB
+kt: import line                                  54 79 38 18  |  90 162 150 39   110 MB
+rs: @ and spaces before names                    98 73 28 13  |  159 2 1 5   109 MB
+py: @ and spaces before names                    95 83 17 9  |  155 2 1 1   109 MB
+py: one very long name                           40 88 49 19  |  92 154 111 58   90 MB
+py: words, dots, name on one line                63 175 106 24  |  99 130 145 59   114 MB
+php: words, dots, name on one line               65 132 95 57  |  125 143 132 114   133 MB
+swift: import line                               98 101 78 24  |  129 143 79 31   108 MB
+go: words, dots, name on one line                70 122 74 21  |  103 141 83 71   115 MB
+rs: import line                                  77 120 67 16  |  90 139 90 81   109 MB
+go: @ and spaces before names                    102 129 20 1  |  138 6 1 2   109 MB
+js: import line                                  79 122 64 23  |  69 136 127 48   112 MB
+rs: words, dots, name on one line                52 80 48 19  |  122 116 124 135   115 MB
+py: import line                                  55 117 26 11  |  92 99 133 74   103 MB
+rb: words, dots, name on one line                91 138 38 23  |  131 123 128 87   113 MB
+java: name of many underscores                   37 94 91 15  |  84 128 79 42   96 MB
+java: import line                                53 95 54 7  |  84 123 112 102   109 MB
+rb: import line                                  60 117 84 21  |  54 122 81 34   110 MB
+c: import line                                   55 97 38 12  |  83 121 85 68   108 MB
+cs: import line                                  81 230 121 20  |  74 116 75 84   110 MB
+php: import line                                 74 97 61 10  |  105 113 98 63   124 MB
+c: words, dots, name on one line                 64 83 86 50  |  103 112 45 55   114 MB
+cs: one very long name                           63 83 51 10  |  39 111 63 22   92 MB
+rb: one very long name                           38 82 79 11  |  60 111 51 42   91 MB
+rs: one very long name                           56 86 29 5  |  68 100 42 29   90 MB
+kt: name of many underscores                     64 108 54 9  |  67 100 92 33   99 MB
+rs: name of many underscores                     59 126 71 21  |  81 98 52 49   104 MB
+rb: name of many underscores                     29 56 36 7  |  42 97 80 48   105 MB
+php: name of many underscores                    58 86 53 17  |  61 94 63 26   97 MB
+js: one very long name                           93 118 109 25  |  92 73 47 33   91 MB
+go: one very long name                           28 39 45 12  |  85 92 55 28   91 MB
+rb: closing brackets                             85 55 35 6  |  70 91 7 8   94 MB
+py: name of many underscores                     36 48 41 13  |  59 90 90 38   102 MB
+go: import line                                  65 103 62 15  |  84 66 62 47   107 MB
+go: name of many underscores                     61 44 29 7  |  48 83 33 39   101 MB
+c: one very long name                            36 46 21 7  |  55 82 74 45   91 MB
+swift: one very long name                        49 52 23 7  |  79 48 29 16   90 MB
+cs: closing brackets                             68 44 51 2  |  76 72 22 10   95 MB
+swift: name of many underscores                  56 83 56 8  |  60 74 76 38   97 MB
+cs: name of many underscores                     79 130 94 19  |  52 75 73 42   105 MB
+c: closing brackets                              106 149 39 3  |  52 68 19 10   97 MB
+java: one very long name                         39 40 23 7  |  44 67 44 25   88 MB
+swift: @ and spaces before names                 47 47 8 1  |  66 2 1 1   108 MB
+js: name of many underscores                     50 52 30 8  |  63 65 61 37   106 MB
+js: closing brackets                             86 99 42 7  |  63 32 12 5   95 MB
+c: name of many underscores                      32 54 27 14  |  62 57 35 30   106 MB
+py: spaces                                       42 64 38 10  |  58 33 20 30   90 MB
+java: closing brackets                           81 106 46 7  |  50 56 12 4   94 MB
+py: closing brackets                             36 55 48 4  |  55 47 10 8   96 MB
+rb: spaces                                       49 87 56 4  |  50 18 17 14   90 MB
+kt: closing brackets                             71 102 45 2  |  49 40 13 8   95 MB
+go: closing brackets                             51 87 47 6  |  48 42 9 10   97 MB
+rs: closing brackets                             62 98 48 2  |  43 47 16 4   97 MB
+kt: one very long name                           30 35 23 17  |  45 41 22 14   91 MB
+swift: closing brackets                          54 98 29 3  |  42 37 8 7   94 MB
+php: closing brackets                            46 59 56 3  |  39 38 17 7   97 MB
+cs: spaces                                       50 68 39 5  |  21 37 18 22   90 MB
+rs: spaces                                       36 66 41 7  |  35 19 10 11   89 MB
+go: spaces                                       32 83 52 20  |  32 26 11 8   85 MB
+c: spaces                                        48 42 20 3  |  29 7 5 3   92 MB
+kt: spaces                                       46 71 39 3  |  29 11 17 8   91 MB
+java: spaces                                     51 43 31 3  |  23 8 6 12   90 MB
+js: spaces                                       51 73 48 8  |  20 16 22 5   85 MB
+php: spaces                                      36 57 37 2  |  21 12 12 7   90 MB
+swift: spaces                                    32 33 21 10  |  15 12 9 4   91 MB
