@@ -1,0 +1,30 @@
+true    | merge | first part 5 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1990
+true    | rebase | first part 5 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1990
+true    | merge | first part 5 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | rebase | first part 5 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | merge | first part 5 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120
+true    | rebase | first part 5 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120
+true    | merge | first part 5 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | rebase | first part 5 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | merge | first part 20 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1600
+true    | rebase | first part 20 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1600
+true    | merge | first part 20 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | rebase | first part 20 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | merge | first part 20 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120
+true    | rebase | first part 20 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120
+true    | merge | first part 20 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | rebase | first part 20 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | merge | first part 60 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1080
+true    | rebase | first part 60 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1080
+true    | merge | first part 60 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | rebase | first part 60 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | merge | first part 60 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120
+true    | rebase | first part 60 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120
+true    | merge | first part 60 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | rebase | first part 60 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120
+true    | merge | first part 50 plain lines, squash, the same 50 written once more in the same file | true 400 | now 400 | before 0
+true    | rebase | first part 50 plain lines, squash, the same 50 written once more in the same file | true 400 | now 400 | before 0
+true    | merge | the same, in another file | true 400 | now 400 | before 400
+true    | rebase | the same, in another file | true 400 | now 400 | before 400
+true    | merge | first part 50 plain lines, squash, 20 other plain lines in the same file | true 160 | now 160 | before 160
+true    | rebase | first part 50 plain lines, squash, 20 other plain lines in the same file | true 160 | now 160 | before 160
