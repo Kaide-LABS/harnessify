@@ -1,0 +1,50 @@
+NOT NOTICED | classify | C# tests are code | 
+NOT NOTICED | classify | poetry.lock is code | 
+NOT NOTICED | deps | optional dependencies not seen | 
+NOT NOTICED | deps | vendored manifests are read | 
+NOT NOTICED | findings | code in data: share not looked at | 
+NOT NOTICED | findings | dense lines: old share not doubled | 
+NOT NOTICED | findings | every finding lists all places | 
+NOT NOTICED | findings | low guard density at 0.4 | 
+NOT NOTICED | measure | comment allowance rounded down | 
+NOT NOTICED | measure | file list not cut at 20 | 
+NOT NOTICED | measure | re-wrap: one removed run pays for many | 
+NOT NOTICED | measure | re-wrap: quote style kept | 
+NOT NOTICED | measure | zero bytes: tests not reported | 
+NOT NOTICED | tree | NEW a stopped git reads as: no filter is set | 
+NOT NOTICED | tree | unmerged path forgets its old side | 
+noticed | classify | .mdx is code | R-C1: each rule gives two paths their class and leaves a nea
+noticed | classify | new files in generated-looking places are free | R-C2: unknown files, code under docs/, and files put where t
+noticed | classify | text files up to 6 MB are read | R-C3: a file with a zero byte near its start, or over 5,000,; every code file that is treated as binary has a note; pictur
+noticed | cli | an error exits with 1 | a partial clone, a revision that is an option, and a folder ; a tiny commit that unfolds into billions of files is refused; a program named git that lies in the measured project is nev; git is stopped when it takes too long: exit code 2 and one c
+noticed | cli | limit reached counts as above | the command: one line of JSON, --max-units, and tests apart 
+noticed | deps | NEW packages for the documentation are charged | packages listed for the documentation are not packages of th
+noticed | deps | a new manifest is charged | R-F4: in each kind of manifest a new runtime and a new dev d
+noticed | findings | NEW key blocks of any size | public keys and signatures are not charged as packed data an
+noticed | findings | NEW key blocks with any beginning | R-F2: each finding of 8.2 to 8.4 has a change that gives it ; public keys and signatures are not charged as packed data an
+noticed | findings | NEW named imports only, no folder import | product code that imports from any test folder is charged fo
+noticed | findings | NEW removed tests may not stop work | R-F2: each finding of 8.2 to 8.4 has a change that gives it ; only the findings of one table may stop work, and of these t
+noticed | findings | code in data from 11 lines | R-F2: each finding of 8.2 to 8.4 has a change that gives it ; R-M10: each charge of 5.4 is applied, and each near miss is 
+noticed | findings | removed tests: comments count as tests | 3: code turned into a comment is removed code, however it is
+noticed | measure | NEW binary code files of unknown kind have no note | R-C3: a file with a zero byte near its start, or over 5,000,; every code file that is treated as binary has a note; pictur
+noticed | measure | blob charge does not subtract the units | R-M10: each charge of 5.4 is applied, and each near miss is ; git is stopped when it takes too long: exit code 2 and one c
+noticed | measure | blob charge starts one character later | R-F2: each finding of 8.2 to 8.4 has a change that gives it 
+noticed | measure | no note when a source file is not counted | R-C3: a file with a zero byte near its start, or over 5,000,; 5: what is not text stays at zero; under a source name it is; every code file that is treated as binary has a note; pictur
+noticed | measure | re-wrap: closing comma kept | R-M3: a statement that is only re-wrapped adds nothing; the 
+noticed | tree | GIT_* variables of the caller are kept | GIT_ settings of the caller do not point the command somewhe
+noticed | tree | NEW a stopped git reads as: no such revision | git is stopped when it takes too long: exit code 2 and one c
+noticed | tree | NEW attributes file of the settings is read | an attributes file named in git's settings is not read: an e
+noticed | tree | NEW git is looked for in the project too | a program named git that lies in the measured project is nev
+noticed | tree | NEW git is started by its bare name | a program named git that lies in the measured project is nev
+noticed | tree | NEW links outside are not noted | 
+noticed | tree | NEW no time limit | git is stopped when it takes too long: exit code 2 and one c
+noticed | tree | a folder that links outside is read | nothing is read through a folder that leads outside, and the
+noticed | tree | filters not switched off | nothing the repository configures is run: filters, monitor, 
+noticed | tree | links are read as files | links that lead outside are noted, in the working tree and b
+noticed | tree | monitor program not switched off | nothing the repository configures is run: filters, monitor, 
+noticed | tree | network protocols allowed | a missing object is not fetched, though the repository names
+noticed | tree | no note for a submodule | empty repositories, first commits, merge commits, submodules
+noticed | tree | one object under many names is charged once | a tiny commit that unfolds into billions of files is refused
+noticed | tree | replaced objects are honoured | git replace does not change what is measured
+noticed | tree | skip-worktree files not looked at | files git was told to ignore changes in are still counted, a
+noticed | units | scripts without spaces: three characters a unit | R-U1: units gives the 22 values of the spec; R-U2: for ASCII text the unit is that of the earlier analysi; R-U5: one sentence costs 6 to 10 units in each of six script

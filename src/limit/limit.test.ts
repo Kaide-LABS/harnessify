@@ -64,7 +64,7 @@ test("in a reference run and in mode show nothing is limited, and both say so", 
       assert.equal(d.json("start", "--task", "u").reference, true);
     }
     assert.match(d.run("plan", "--units", "400").stdout, says);
-    put(d.dir, { "b.ts": `${units(5000)}// TODO\n` });
+    put(d.dir, { "b.ts": `${units(5000)}todo!();\n` });
     assert.equal(d.json("check").verdict, "pass");
     assert.match(d.run("except", ...why).stderr, /nothing is limited/);
     assert.match(d.json("close").summary, /othing was limited/);
@@ -188,7 +188,7 @@ test("numbers, kinds and reasons that are not what they should be", async () => 
 
 test("protect and protect_golf decide which findings stop work", async () => {
   const golf = "a;b;c;d;\n".repeat(3);
-  for (const [settings, file, want] of [[{}, "// TODO\n", 3], [{ protect: false }, "// TODO\n", 0], [{}, golf, 0], [{ protect_golf: true }, golf, 3], [{ max_send_backs: 0 }, "// TODO\n", 0]] as const) {
+  for (const [settings, file, want] of [[{}, "todo!();\n", 3], [{ protect: false }, "todo!();\n", 0], [{}, golf, 0], [{ protect_golf: true }, golf, 3], [{ max_send_backs: 0 }, "todo!();\n", 0]] as const) {
     const d = await open(settings);
     put(d.dir, { "b.ts": file });
     assert.equal(d.run("check").status, want, JSON.stringify(settings));

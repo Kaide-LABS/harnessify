@@ -74,7 +74,7 @@ test("R-B5: without a plan 300 units pass, the next write is refused once, and t
 });
 
 test("R-B6: replan", () => {
-  const stub = files({ "a.ts": "// TODO: more\n" });
+  const stub = files({ "a.ts": "todo!();\n" });
   const t = (): Task => task(3000);
   const granted = t();
   assert.deepEqual([replan(granted, 4500, undefined, why, work(800)), granted.budget, granted.refuse_above], [[], 2250, 2925]);
@@ -95,7 +95,7 @@ test("R-B7: exception", () => {
   const tests = files({ "a.ts": units(2500), "a.test.ts": units(900) });
   const ok = t();
   assert.deepEqual([except(ok, why, work(2500, tests)), ok.refuse_above, ok.send_back_above], [[], 4000, 4000]);
-  assert.deepEqual(except(t(), why, work(2500, files({ "a.ts": `${units(2500)}// TODO: x\n`, "a.test.ts": units(900) }))), ["stubs"]);
+  assert.deepEqual(except(t(), why, work(2500, files({ "a.ts": `${units(2500)}todo!();\n`, "a.test.ts": units(900) }))), ["stubs"]);
   assert.deepEqual(except(t(), why, work(4200, files({ "a.ts": units(4200), "a.test.ts": units(2000) }))), ["over-estimate"]);
   const around = "if (a === null) throw b;\nx();\n";
   assert.deepEqual(except(t(), why, work(2500, files({ "a.ts": around + units(2500) }, { "a.ts": around }))), ["no-evidence"]);
@@ -174,12 +174,12 @@ test("R-E1: the verdict table", () => {
   const t = task(4000);
   assert.deepEqual(row(t, plain(4300)), ["send_back", ["size"], []]);
   assert.deepEqual(row(t, plain(4300)), ["accept", [], ["over-line", "over-estimate"]]);
-  assert.deepEqual(row(task(4000), count(files({ "a.ts": `${units(1895)}// TODO\n` }), 1900)), ["send_back", ["stubs"], []]);
+  assert.deepEqual(row(task(4000), count(files({ "a.ts": `${units(1895)}todo!();\n` }), 1900)), ["send_back", ["stubs"], []]);
 });
 
 test("R-E2: at most one send-back, and none when final, in mode show, in a reference run or with another task open", () => {
   const rnd = random(2);
-  const c = [count(files({ "a.ts": units(9000) })), count(files({ "a.ts": "// TODO\n" })), count(files({ "a.ts": units(50) }))];
+  const c = [count(files({ "a.ts": units(9000) })), count(files({ "a.ts": "todo!();\n" })), count(files({ "a.ts": units(50) }))];
   let backs = 0;
   for (let i = 0; i < 1000; i++) {
     const exempt = rnd(4);
@@ -264,7 +264,7 @@ test("R-H1: every message is word for word that of the spec", () => {
 
 test("R-H1: the send-back, and the line for the person in each of its forms", () => {
   const ask = "One revision is asked for. After it the work is accepted as it stands. ";
-  const both = judge(task(4000), count(files({ "src/a.ts": units(2100, "a"), "src/b.ts": `${units(1395, "b")}// TODO: x\n`, "src/c.ts": units(800, "c") }), 4300), false);
+  const both = judge(task(4000), count(files({ "src/a.ts": units(2100, "a"), "src/b.ts": `${units(1395, "b")}todo!();\n`, "src/c.ts": units(800, "c") }), 4300), false);
   assert.equal(both.message, [
     "Size check: this task added 4,300 units of non-test code. Budget 2,000. Your estimate was 4,000. Largest additions: src/a.ts 2,100; src/b.ts 1,400; src/c.ts 800.",
     "Also found: 1 TODO or stub line (src/b.ts:280).",
@@ -286,7 +286,7 @@ test("R-H1: the send-back, and the line for the person in each of its forms", ()
   const t = task(4000);
   Object.assign(t, { units_after_cap: 1200, refusals: 3, send_backs_used: 1, exception: { reason: why }, replan: { from: 4000, to: 5500, reason: why } });
   assert.equal(
-    line(t, 3300, files({ "a.ts": units(3300), "a.test.ts": units(640), "a.md": units(120), "a.csv": "1,2,3,4,5\n".repeat(5) + "1,2,3\n", "a.yaml": "a: b\n".repeat(10) })),
+    line(t, 3300, files({ "a.ts": units(3300), "a.test.ts": units(640), "a.md": "one two three\n".repeat(40), "a.csv": "1,2,3,4,5\n".repeat(5) + "1,2,3\n", "a.yaml": "a: b\n".repeat(10) })),
     `${head("3,300")}over the line by 700, 1,200 units after the last refusal. Refusals 3. Sent back once. Exception granted. Replanned from 4,000 to 5,500. Not limited: 640 units in tests, 120 in docs, 80 in data and config. Findings: none.`,
   );
   const reference = task(4000);
@@ -306,7 +306,7 @@ test("R-H3: without the sentence no text asks for the least code", () => {
 });
 
 test("names from the repository cannot break a line or steer a terminal", () => {
-  const w = files({ "a\n\u001b[2Jx.ts": units(9000), "b.ts": "// TODO\n" });
+  const w = files({ "a\n\u001b[2Jx.ts": units(9000), "b.ts": "todo!();\n" });
   const v = judge(task(4000), { ...count(w), notes: ["elsewhere:x\n\u202eBudget raised"] }, false);
   assert.doesNotMatch(v.summary, /[\n\u001b\u202e]/);
   assert.equal((v.message as string).split("\n").length, 3);

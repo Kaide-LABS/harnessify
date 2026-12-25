@@ -130,8 +130,9 @@ test("4: unfinished work is a capital marker in a comment, or a stub in code", (
     ["a.py", 'path.write_text("raise NotImplementedError()")'],
     ["a.ts", "const src = 'todo!() and unimplemented!()';"],
   ];
-  for (const [path, line] of stubs) assert.ok(ids(memory({}, { [path]: line.startsWith(" *") ? `/*\n${line}\n*/\n` : `${line}\n` })).includes("stubs"), line);
-  for (const [path, line] of not) assert.ok(!ids(memory({}, { [path]: `${line}\n` })).includes("stubs"), line);
+  // A marker in a comment is a note; only code that says so may stop work.
+  for (const [i, [path, line]] of stubs.entries()) assert.deepEqual(ids(memory({}, { [path]: line.startsWith(" *") ? `/*\n${line}\n*/\n` : `${line}\n` })).filter((id) => /stubs|todo/.test(id)), [i < 10 ? "todo" : "stubs"], line);
+  for (const [path, line] of not) assert.ok(!ids(memory({}, { [path]: `${line}\n` })).some((id) => /stubs|todo/.test(id)), line);
 });
 
 const body = rep(30, (i) => `export function step${i}(a) { return a + ${i}; }`);

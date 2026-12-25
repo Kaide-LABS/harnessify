@@ -50,7 +50,7 @@ flask, gin and express, the last 533 non-merge commits of each. The first run's 
 
 | 1,599 commits | Before | After |
 |---|---:|---:|
-| Same size as the second calculation | 1,590 | 1,590 |
+| Same size as the second calculation | 1,591 | 1,591 |
 | Units counted, all commits | 104,232 | 90,652 |
 | Charges for packed data | 7 commits, 8,534 units | 0 |
 | `blob` findings | 98 | 0 |
@@ -59,8 +59,8 @@ flask, gin and express, the last 533 non-merge commits of each. The first run's 
 | `guards-removed`: errors, checks, security | 19, 17, 3 | 15, 16, 2 |
 | `low-guard-density` | 22 | 16 |
 
-- BUILD_1_2.md reported 1,591 agreeing commits; I get 1,590 with the old counter too. I did not find the reason.
-- In the 9 that differ the counter is lower than the second calculation, as the re-wrap rule would make it. I did not read them one by one.
+- *Corrected after the independent review.* This report first said 1,590, and put all 9 differing commits down to the re-wrap rule. That was wrong for one of them. In express `3bb6d96b` a line holds a Chinese file name, and `compare.mjs` still used the old unit rule, which counts each Chinese character as one unit. With the present rule that commit agrees, and the result is 1,591, as BUILD_1_2.md said.
+- The other 8 (seven in flask, one in gin) differ by exactly what the re-wrap rule leaves out. The review worked this out commit by commit.
 - The second calculation takes each file's class from the counter it is compared with, so it does not check the classes.
 - Every commit whose size changed (139) has a `go.mod` change (132) or had a blob charge (7).
 
@@ -87,7 +87,7 @@ The last 150 non-merge commits of requests (at `76dfda3d`), cobra (`7e34714`), r
 | `blob` findings | 48 | 10 |
 | Charges for packed data | 0 | 0 |
 
-The size was the same as the second calculation in 593. No commit held a source file with a zero byte, so fix 5 was checked only by its tests.
+The size was the same as the second calculation in 593 (worked out with the old unit rule; not repeated). No commit held a source file with a zero byte, so fix 5 was checked only by its tests.
 
 What I found on reading the alarms that remain. I judged them from the flagged and changed lines, not from a full review of each commit.
 

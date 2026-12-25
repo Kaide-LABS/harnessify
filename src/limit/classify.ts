@@ -7,7 +7,7 @@ const VENDORED = /(^|\/)(node_modules|vendor|third_party)\//;
 const LOCK = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|Gemfile\.lock|composer\.lock|go\.work\.sum)$/;
 const GENERATED = /\.min\.(js|css)$|\.map$|\.snap$|\.pb\.go$|_pb2(_grpc)?\.py$|\.generated\.[A-Za-z0-9]+$|(^|\/)(generated|__generated__|__snapshots__)\//;
 const BY_NAME: readonly (readonly [Class, RegExp])[] = [
-  ["docs", /\.(md|mdx|rst|txt|adoc)$|(^|\/)(LICENSE|NOTICE|COPYING|CHANGELOG|AUTHORS)[^\/]*$/i],
+  ["docs", /(?<!(^|\/)CMakeLists(?=\.txt$))\.(md|mdx|rst|txt|adoc)$|(^|\/)(LICENSE|NOTICE|COPYING|CHANGELOG|AUTHORS)[^\/.]*$/i],
   ["test", /(^|\/)(tests?|__tests__|specs?|e2e)\/|\.(test|spec)\.[A-Za-z0-9]+$|(^|\/)test_[^\/]+\.py$|_test\.(py|go|rb)$|(^|\/)conftest\.py$|Tests?\.(java|kt|cs)$/],
   ["data", /\.(csv|tsv|jsonl|ndjson|svg|ipynb|xml)$|(^|\/)(fixtures?|testdata)\//],
   ["config", /\.(json|ya?ml|toml|ini|cfg|conf|properties|plist|env)$|(^|\/)(Dockerfile|Makefile|\.[^\/]+rc|\.gitignore|\.gitattributes|\.editorconfig)$|(^|\/)(go\.mod|go\.work|\.gitmodules|Pipfile|requirements[^\/]*\.in)$/],
@@ -37,6 +37,9 @@ export function classOf(path: string, facts: PathFacts = {}): Class {
   return BY_NAME.find(([, re]) => re.test(path))?.[0] ?? "code";
 }
 
+/** Files that hold pictures, fonts, sound or packed archives. Any other binary file of class `code` is worth a note. */
+export const MEDIA = /\.(png|jpe?g|gif|webp|avif|bmp|ico|icns|woff2?|ttf|otf|eot|pdf|mp[34]|webm|ogg|wav|zip|t?gz|bz2|xz)$/i;
+
 /** Larger files are binary, whatever they hold. */
 export const MAX_TEXT_BYTES = 5_000_000;
 export const isBinary = (bytes: Uint8Array): boolean => bytes.length > MAX_TEXT_BYTES || bytes.subarray(0, 8000).includes(0);
@@ -62,7 +65,7 @@ const PYTHON = /\.pyi?$/;
 const FAMILIES: readonly Family[] = [
   { files: C_LIKE, line: "//", blocks: [["/*", "*/"]] },
   { files: PYTHON, line: "#", blocks: [['"""', '"""'], ["'''", "'''"]] },
-  { files: /\.(rb|sh|bash|zsh|pl|r|ex|exs|ya?ml|toml|tf|ps1)$|(^|\/)(Dockerfile|Makefile)$/, line: "#", blocks: [] },
+  { files: /\.(rb|sh|bash|zsh|pl|r|ex|exs|ya?ml|toml|tf|ps1)$|(^|\/)(Dockerfile|Makefile|CMakeLists\.txt)$/, line: "#", blocks: [] },
   { files: /\.(sql|lua|hs|elm)$/, line: "--", blocks: [] },
   { files: /\.(html|htm|vue|svelte|xml)$/, blocks: [["<!--", "-->"]] },
 ];
