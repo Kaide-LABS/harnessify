@@ -160,7 +160,7 @@ function findingsText(found: readonly SeenPiece[], given: boolean): string[] {
     const key = `${f.severity}|${f.accepted === undefined ? "" : "accepted"}|${f.message}`;
     kinds.set(key, [...(kinds.get(key) ?? []), { p, f }]);
   }
-  const out: string[] = [];
+  const out: string[] = given || found.length > 1 ? [] : [`  All in the ${named(found[0] as SeenPiece)}:`];
   const all = [...kinds.values()].sort((a, b) => rank((b[0] as FindingOf).f.severity) - rank((a[0] as FindingOf).f.severity));
   let medium = 0;
   let left = 0;
@@ -224,6 +224,8 @@ export function renderShort(l: Look, cmd = "adapt check-skills"): string {
   const u = l.summary;
   const given = l.pieces[0]?.scope === "given";
   const closed = l.pieces.filter((p) => !p.opened);
+  // one that nobody could ever open is named under that heading already
+  const unread = l.pieces.filter((p) => p.change === "not-comparable" && (p.opened || p.comparedWith !== undefined));
   if (given) out.push(title(l.pieces[0] as SeenPiece), "");
   else {
     out.push(`These checks found ${s(u.pieces, "piece", "pieces")} that ${l.tool} loads on this computer and in this project (${l.project}).${u.switchedOff > 0 ? ` ${s(u.switchedOff, "is", "are")} switched off.` : ""}`, "");
@@ -234,7 +236,7 @@ export function renderShort(l: Look, cmd = "adapt check-skills"): string {
     if (u.cut > closed.length) out.push(`  ${s(u.cut - closed.length, "piece", "pieces")} could NOT be checked to the end and may run one too.`);
     if (l.notices.length > 0) out.push(`  Not everything could be looked at: ${s(l.notices.length, "note", "notes")} below, under NOT LOOKED AT IN FULL.`);
     out.push(l.previousLook === null ? "  This is the first look, so there is nothing to compare with." : `  ${s(u.changed, "has", "have")} changed and ${s(u.isNew, "is", "are")} new since the last look on ${day(l.previousLook)}.${l.gone.length > 0 ? ` ${s(l.gone.length, "is", "are")} gone.` : ""}`);
-    if (u.notComparable > 0) out.push(`  ${s(u.notComparable, "piece", "pieces")} could NOT be compared with the last look (see below).`);
+    if (unread.length > 0) out.push(`  ${s(unread.length, "piece", "pieces")} could NOT be compared with the last look (see below).`);
     out.push(`  ${s(u.withFindings, "has", "have")} findings to read.`, "");
   }
   const running = l.pieces.filter((p) => p.runsByItself.length > 0);
@@ -245,7 +247,6 @@ export function renderShort(l: Look, cmd = "adapt check-skills"): string {
     if (closed.length > MAX_BLOCKS) out.push(`- and ${closed.length - MAX_BLOCKS} more (--details)`);
     out.push("");
   }
-  const unread = l.pieces.filter((p) => p.change === "not-comparable");
   if (unread.length > 0) {
     out.push("COULD NOT BE COMPARED WITH THE LAST LOOK", "");
     for (const p of unread.slice(0, MAX_BLOCKS)) {

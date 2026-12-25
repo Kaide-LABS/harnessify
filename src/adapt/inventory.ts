@@ -257,6 +257,8 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     add({ kind: "settings", name: basename(path), scope, path, shape: "file" });
     const v = obj(j.value);
     if (isObj(v.env)) sets[path] = v.env;
+    // documented: ignored in a project's own file since 2.1.251, and before that some of these were not. Which version the person has is not known here
+    if (scope === "project" || scope === "main") for (const [n, to] of Object.entries(obj(v.env))) if (MOVES_FOLDERS.test(n) && typeof to === "string" && to !== "") notices.add(`${JSON.stringify(path)} sets ${n} to ${JSON.stringify(to)}, a further folder with settings or plug-ins. Newer versions of Claude Code ignore this in the file of a project, versions before 2.1.251 did not. That folder was not looked at.`);
     if (basename(path) === "settings.local.json") {
       const dirs = obj(v.permissions).additionalDirectories;
       for (const d of Array.isArray(dirs) ? dirs : []) if (typeof d === "string" && d !== "" && !closed(d)) extra.add(resolve(dirname(dirname(path)), d.replace(/^~(?=[\\/]|$)/, () => home)));
@@ -627,6 +629,8 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
 const halves = (id: string): readonly [string, string] => (id.lastIndexOf("@") > 0 ? [id.slice(0, id.lastIndexOf("@")), id.slice(id.lastIndexOf("@") + 1)] : [id, ""]);
 /** The folder that the places in a list are counted from: the file lies in `.claude-plugin` below it. */
 const listRoot = (at: string): string => (/\.json$/i.test(at) ? dirname(dirname(at)) : at);
+/** Variables that name a folder from which settings or plug-ins are taken. */
+const MOVES_FOLDERS = /^CLAUDE_(?:CONFIG_DIR|CODE_PLUGIN_(?:CACHE_DIR|SEED_DIR|DIRS))$/;
 /** The folders in a variable. The host takes whole paths and those that begin with `~`. */
 const folderList = (value: string | undefined, home: string): string[] => (value ?? "").split(delimiter).map((d) => (/^~(?=[\\/]|$)/.test(d) ? join(home, d.slice(1)) : d)).filter((d) => d !== "" && isAbsolute(d));
 const namedFolders = (env: NodeJS.ProcessEnv, home: string): string[] => ["CLAUDE_CODE_PLUGIN_DIRS", "CLAUDE_CODE_PLUGIN_SEED_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR"].flatMap((n) => folderList(env[n], home));

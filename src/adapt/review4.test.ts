@@ -111,6 +111,7 @@ test("1: folders named by variables, of the process and of the settings of the p
     const p = fill(world(), files);
     fill(p, { [SETTINGS]: { ...on, env: { [name]: at(rootOf(p)) } } });
     assert.deepEqual(await run(p), [], `${name} in the project's own file`);
+    assert.match(await screenOf(p), new RegExp(`^ {2}Run a command by themselves: 0 that these checks could find\\.[^]*sets ${name} to [^\\n]*That folder was not looked at\\.`, "m"));
   }
   const w = fill(world(), files);
   assert.match(renderShort(await look({ ...w, places: { ...w.places, env: { CLAUDE_CODE_PLUGIN_DIRS: join(rootOf(w), "p.zip") } } })), /0 that these checks could find\. 1 piece could not be looked at\.[^]*an archive, which these checks do not open/);
