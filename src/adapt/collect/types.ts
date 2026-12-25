@@ -35,7 +35,7 @@ export interface Emits {
   readonly text: boolean;
   readonly sensitivity: Sensitivity;
   readonly days: number;
-  readonly may_leave: "never" | "model_provider" | "aggregate";
+  readonly may_leave: "never" | "same_route";
 }
 
 export interface Manifest {

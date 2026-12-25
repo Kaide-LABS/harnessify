@@ -7,8 +7,10 @@ import { closeSync, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 
 export interface Typed { readonly text: string | null; readonly chars: number; readonly pasted: number; readonly pasted_chars: number; readonly quoted_chars: number; readonly left_out: string | null; readonly command: string | null }
 export type Fact = { /** The folder the session was in at that moment. */ readonly cwd: string; readonly at: string; readonly session: string; /** Claude Code's number of the turn. */ readonly turn: string; /** The same in every copy of the entry. */ readonly key: string } & (
-  | { readonly type: "prompt"; readonly author: "person" | "automation"; readonly typed: Typed; /** Sent while the assistant was still at work. */ readonly during: boolean }
+  | { readonly type: "prompt"; readonly author: "person" | "automation"; readonly typed: Typed; /** Sent while the assistant was still at work. */ readonly during: boolean; /** How the entry looks: kind, source of the prompt, origin. */ readonly shape: string }
   | { readonly type: "replied" }
+  /** An answer that did not come straight from Anthropic: its number looks different. */
+  | { readonly type: "foreign" }
   | { readonly type: "interrupted" }
   /** The small facts of a turn that is over. */
   | ({ readonly type: "turn" } & Turn)
@@ -98,13 +100,15 @@ function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator
     if (a.type !== "queued_command" || a.commandMode !== "prompt") return;
     const text = textOf(a.prompt);
     const person = a.origin?.kind === "human" && a.isMeta !== true;
-    if (text !== null) yield { ...base, key: String(a.source_uuid ?? e.uuid), turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typed(text), during: true };
+    if (text !== null) yield { ...base, key: String(a.source_uuid ?? e.uuid), turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typed(text), during: true, shape: `queued/${word(a.origin?.kind) ?? "none"}` };
     return;
   }
   if (e.type === "assistant") {
     if (e.isApiErrorMessage === true || c.turn === "") return;
     c.idle = e.message?.stop_reason === "end_turn";
     note(e, c, print);
+    const m = e.message ?? {};
+    if (typeof m.id === "string" && m.model !== "<synthetic>" && !/^msg_[A-Za-z0-9]+$/.test(m.id)) yield { ...base, key: "", turn: c.turn, type: "foreign" };
     if (c.replied !== c.turn) {
       c.replied = c.turn;
       yield { ...base, key: `${c.turn}:replied`, turn: c.turn, type: "replied" };
@@ -134,7 +138,7 @@ function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator
   // what the program adds beside a prompt: the text of a skill, the output of a command
   if (!person && (e.turnCompanion === true || (e.origin === undefined && e.promptSource === undefined))) return;
   note(e, c, print);
-  yield { ...base, turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typed(text), during: false };
+  yield { ...base, turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typed(text), during: false, shape: `user/${word(e.promptSource) ?? "none"}/${word(e.origin?.kind) ?? "none"}` };
 }
 
 function* result(e: Entry, b: Entry, c: Cursor, base: { cwd: string; at: string; session: string; key: string }): Generator<Fact> {

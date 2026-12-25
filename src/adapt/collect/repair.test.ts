@@ -507,14 +507,14 @@ test("the small facts of a turn, live and by history, and none of the names or w
   const branch = turns[0]?.body.branch;
   assert.match(String(branch), /^x[0-9a-f]{12}$/);
   assert.deepEqual(turns.map((r) => r.body), [
-    { model: "claude-made-up-4-5-20250929", effort: "high", version: "2.1.358", permission_mode: "plan", branch, seconds: 72, input: 122, output: 237, cache_read: 342, cache_write: 452, asked: true },
-    { model: "claude-made-up-4-5-20250929", effort: "high", version: "2.1.358", permission_mode: "default", branch, seconds: 5, input: 1, output: 2, cache_read: 3, cache_write: 4, asked: false },
+    { model: "claude-made-up-4-5-20250929", effort: "high", version: "2.1.358", permission_mode: "plan", branch, input: 122, output: 237, cache_read: 342, cache_write: 452, asked: true },
+    { model: "claude-made-up-4-5-20250929", effort: "high", version: "2.1.358", permission_mode: "default", branch, input: 1, output: 2, cache_read: 3, cache_write: 4, asked: false },
   ]);
   assert.ok(turns.every((r) => r.text === null && r.author === "agent"));
   const setup = d.all().filter((r) => r.kind === "session.setup");
   assert.equal(setup.length, 1);
   assert.equal(setup[0]?.body.branch, branch, "the same name, the same fingerprint");
-  assert.equal(setup[0]?.body.time_zone, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  assert.ok(!("time_zone" in (setup[0]?.body ?? {})) && !("seconds" in (turns[0]?.body ?? {})), "nothing that shows how a person works is stored");
   for (const f of ["commit", "instructions"]) assert.match(String(setup[0]?.body[f]), /^x[0-9a-f]{12}$/);
   // only what changed is stored again
   d.hook("UserPromptSubmit", s);

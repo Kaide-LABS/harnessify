@@ -9,14 +9,14 @@ import type { Desk, Draft, Emits, HookEvent } from "./types.ts";
 
 const base = { version: 1, basis: "observed", text: false, sensitivity: "low", days: 90, may_leave: "never" } as const;
 export const EMITS: readonly Emits[] = [
-  { ...base, kind: "prompt.submitted", basis: "stated", authors: ["person", "automation"], text: true, sensitivity: "high", fields: { chars: "number", pasted_spans: "number", pasted_chars: "number", quoted_chars: "number", text_left_out: "string", command: "string", while_working: "boolean" } },
+  { ...base, kind: "prompt.submitted", basis: "stated", authors: ["person", "automation"], text: true, sensitivity: "high", may_leave: "same_route", fields: { chars: "number", pasted_spans: "number", pasted_chars: "number", quoted_chars: "number", text_left_out: "string", command: "string", while_working: "boolean" } },
   { ...base, kind: "action.replied", authors: ["agent"], fields: {} },
   { ...base, kind: "action.interrupted", authors: ["person", "host"], fields: { reason: "string" } },
   { ...base, kind: "action.tool", authors: ["agent"], fields: { tool: "string", ok: "boolean", refused_by_person: "boolean", skill: "string" } },
-  { ...base, kind: "action.turn", authors: ["agent"], fields: { model: "string", effort: "string", version: "string", permission_mode: "string", branch: "string", seconds: "number", input: "number", output: "number", cache_read: "number", cache_write: "number", asked: "boolean" } },
+  { ...base, kind: "action.turn", authors: ["agent"], fields: { model: "string", effort: "string", version: "string", permission_mode: "string", branch: "string", input: "number", output: "number", cache_read: "number", cache_write: "number", asked: "boolean" } },
 ];
 /** What only the moment itself can tell; `history` finds none of it. */
-export const SETUP: Emits = { ...base, kind: "session.setup", authors: ["host"], fields: { time_zone: "string", branch: "string", commit: "string", instructions: "string" } };
+export const SETUP: Emits = { ...base, kind: "session.setup", authors: ["host"], fields: { branch: "string", commit: "string", instructions: "string" } };
 
 export function draft(f: Fact, origin: string): Draft | null {
   const d = { at: f.at, session: f.session, ref: `turn:${f.turn}`, key: f.key, origin };
@@ -32,8 +32,8 @@ export function draft(f: Fact, origin: string): Draft | null {
     case "interrupted":
       return { ...d, kind: "action.interrupted", author: "person", body: { reason: null } };
     case "turn": {
-      const { model, effort, version, permission_mode, branch, seconds, input, output, cache_read, cache_write, asked } = f;
-      return { ...d, kind: "action.turn", author: "agent", body: { model, effort, version, permission_mode, branch, seconds, input, output, cache_read, cache_write, asked } };
+      const { model, effort, version, permission_mode, branch, input, output, cache_read, cache_write, asked } = f;
+      return { ...d, kind: "action.turn", author: "agent", body: { model, effort, version, permission_mode, branch, input, output, cache_read, cache_write, asked } };
     }
     case "tool":
       return { ...d, kind: "action.tool", author: "agent", body: { tool: f.tool, ok: f.ok, refused_by_person: f.refused, skill: f.skill } };

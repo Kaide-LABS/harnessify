@@ -44,16 +44,16 @@ Each event is deleted after 90 days, your answers about yourself after a year, a
 
 ## Every field that is stored
 
-**Around each event:** `v` (version of the form), `id`, `kind`, `schema` (version of the body), `at` (when), `span` (always empty so far), `recorded_at`, `subject` with `person`, `project`, `session` and `host` (random numbers, Claude Code's number of the session, and the name of the tool), `source` with `adapter`, `adapter_version`, `origin` and `ref` (where it came from, and the turn it belongs to), `basis` (stated or observed), `author` (who wrote it), `confidence`, `body`, `text`, `redactions` (how much the filter replaced), `sensitivity`, `consent` with `grant` and `may_leave` (always "never"), `expires_at`, `derived_from` and `exposure` (always empty so far).
+**Around each event:** `v` (version of the form), `id`, `kind`, `schema` (version of the body), `at` (when), `span` (always empty so far), `recorded_at`, `subject` with `person`, `project`, `session` and `host` (random numbers, Claude Code's number of the session, and the name of the tool), `source` with `adapter`, `adapter_version`, `origin` and `ref` (where it came from, and the turn it belongs to), `basis` (stated or observed), `author` (who wrote it), `confidence`, `body`, `text`, `redactions` (how much the filter replaced), `sensitivity`, `consent` with `grant` and `may_leave` ("same_route" for what you typed to Claude Code, else "never"; nothing is sent but by `adapt read`, after your yes), `expires_at`, `derived_from` and `exposure` (always empty so far).
 
 | Source | Kind | Body |
 |---|---|---|
 | `hooks`, `history` | `prompt.submitted` | `text`: what you typed, through the filter. `chars`, `pasted_spans`, `pasted_chars`, `quoted_chars`, `text_left_out` (why there is no text), `command` (such as `/deploy`), `while_working` |
 | | `action.replied` | nothing: only that Claude answered |
-| | `action.turn` | Small facts of a turn that is over: `model`, `effort`, `version` (of Claude Code), `permission_mode`, `branch` (a fingerprint, not the name), `seconds`, tokens as `input`, `output`, `cache_read`, `cache_write` (without those of sub-agents), and `asked`: whether Claude's last words were a question |
+| | `action.turn` | Small facts of a turn that is over: `model`, `effort`, `version` (of Claude Code), `permission_mode`, `branch` (a fingerprint, not the name), tokens as `input`, `output`, `cache_read`, `cache_write` (without those of sub-agents), and `asked`: whether Claude's last words were a question |
 | | `action.interrupted` | `reason`, as Claude Code names it |
 | | `action.tool` | `tool` (its name), `ok`, `refused_by_person`, `skill` (its name) |
-| `hooks` | `session.setup` | At a prompt, if it has changed: `time_zone` (such as "Europe/Berlin"), and fingerprints of the git `branch`, the `commit` and the `instructions` (your `CLAUDE.md` files and rules; they are read for this, what they import is not) |
+| `hooks` | `session.setup` | At a prompt, if it has changed: fingerprints of the git `branch`, the `commit` and the `instructions` (your `CLAUDE.md` files and rules; they are read for this, what they import is not) |
 | `git` | `outcome.edit_reverted`, `outcome.edit_rewritten` | `lines`, `surviving`, `minutes`, `back_to_commit`, `unsure` |
 | `about` | `identity.role`, `identity.work`, `statement.wish` | your answer, through the filter |
 

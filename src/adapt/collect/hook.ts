@@ -14,6 +14,7 @@ const store = new Store(process.argv[2] ?? "");
 const TIME = { waited: 800, background: 2000, least: 250 };
 
 async function work(): Promise<void> {
+  if (process.env.ADAPT_READER === "1") return; // the reader's own call is not the person at work
   // not in one blocking read: the clock has to be able to end us if the input never does
   const parts: Buffer[] = [];
   for await (const part of process.stdin) parts.push(part as Buffer);
