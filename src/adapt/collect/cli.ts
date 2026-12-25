@@ -579,11 +579,16 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
       const now = settings();
       store.saveConfig({ ...now, projects: Object.fromEntries(Object.entries(now.projects).filter(([k]) => !ids.includes(k))) });
     });
-  say(`All records of ${path} are gone from our files. Claude Code's own session files were not touched.`);
+  const layer = await import("../layer/ledger.ts");
+  const kept = orNull(() => layer.ledger(layer.adaptHome()).changes.some((c) => same(c.project) === same(path))) === true;
+  say(`All records of ${path} are gone from our files${kept ? ", but one" : ""}. Claude Code's own session files were not touched.`);
+  if (kept) say("Stays: what `adapt start` changed here, in ledger.jsonl with a copy of the settings file from before and after, so that `adapt undo` works. `adapt forget everything` removes it.");
   if (why !== "") say("Our settings can not be read and may still name the folder. `adapt forget everything` removes them.");
 }
 async function forgetEverything(): Promise<void> {
-  await sure("All records, for all projects, your list of words, and all switches will be removed.");
+  const layer = await import("../layer/ledger.ts");
+  const changes = orNull(() => layer.inEffect(layer.adaptHome())) ?? [];
+  await sure(`All records, for all projects, your list of words, and all switches will be removed.${layer.beforeForgetting(changes)}`);
   const left = connections().flatMap((claude) => orNull(() => unplug(claude)) ?? [pluginFolder(claude)]);
   const ids = store.projects();
   const there = isThere(store.home);
@@ -600,10 +605,12 @@ async function forgetEverything(): Promise<void> {
     if (store.ours().length === 0 && (!isThere(store.home) || i > 0)) break;
     await new Promise((ok) => setTimeout(ok, 40));
   }
+  // the ledger of `adapt start` only when the rest is gone: until then undo still works
+  if (!busy && store.ours().length === 0 && !layer.forgetLedger(layer.adaptHome())) throw new Problem("Not everything is gone: ledger.jsonl in your .adapt folder, with its copies of settings files, could not be removed. Run the command again.");
   if (process.env.ADAPT_HOME === undefined) orNull(() => rmdirSync(dirname(store.home))); // only if it is empty
   const others = isThere(store.home) ? readdirSync(store.home).map((f) => join(store.home, f)) : [];
   if (busy || store.ours().length > 0) throw new Problem(`Not everything is gone: ${others.length === 0 ? "a session was writing" : others.join(", ")}. Run the command again in ten seconds.`);
-  say(`Everything is gone from our files, and nothing is switched on.${leftAlone([...left, ...others])} Backups and the disk itself may still hold older copies; this program can not reach those.`);
+  say(`Everything is gone from our files, and nothing is switched on.${leftAlone([...left, ...others])}${layer.staying(changes)} Backups and the disk itself may still hold older copies; this program can not reach those.`);
 }
 
 function list(): void {

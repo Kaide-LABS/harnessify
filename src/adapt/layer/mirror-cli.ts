@@ -8,7 +8,7 @@ import { full, same } from "../collect/store.ts";
 import { claudeHome, managedFile } from "./hosts/claude-start.ts";
 import type { Places } from "./hosts/claude-start.ts";
 import { adaptHome, apply, ledger, plan, Refused, undo } from "./ledger.ts";
-import { deadLines, freed, look } from "./mirror.ts";
+import { deadLines, freed, look, most } from "./mirror.ts";
 import type { Item, Mirror } from "./mirror.ts";
 
 export interface Io {
@@ -36,19 +36,25 @@ function projectOf(given: string | undefined): string {
   }
 }
 
-const PART = { rules: "rule files and memory notes", skills: "the list of skills", agents: "the list of subagents", mcp: "what connected servers add" } as const;
+const PART = { rules: "rule files and memory notes", hooks: "what your SessionStart hooks add", skills: "the list of skills", agents: "the list of subagents", mcp: "what connected servers add" } as const;
+const span = (low: number, high: number): string => (low === high ? n(low) : `${n(low)} to ${n(high)}`);
+/** What items free: one figure, or a range when descriptions of unknown length may take the room. */
+const amount = (m: Mirror, items: readonly Item[]): string => span(freed(m, items), most(m, items));
+
 function figures(m: Mirror, say: Io["say"]): void {
-  if (m.start === null) return say("What a request begins with: not measured. No session of this project with an answer is on record (Claude Code keeps 30 days unless set otherwise). Work here once, then run this again.");
-  say(`Each request here begins with ${n(m.start)} tokens (middle of the last ${some(m.measured, "session")}; the newest: ${n(m.newest as number)}), before your first word.`);
+  if (m.start === null) return say("What a request begins with: not measured. No session of this project with an answer is on record that says it (Claude Code keeps 30 days unless set otherwise; a first message with a picture does not say it). Work here once, then run this again.");
+  say(`Each request here begins with ${span(m.start, m.startHigh as number)} tokens (middle of the last ${some(m.measured, "session")}; the newest: ${span(m.newest as number, m.newestHigh as number)}), before your first word.`);
+  if (m.start !== m.startHigh || m.newest !== m.newestHigh) say("  A range, because the session files hold text of a kind that Adapt does not know: it may have been there before your first word, or come with it.");
   if (m.headless) say("  Only runs by a program are on record; your own window can load more.");
-  let rest = m.start;
+  say("  Of the newest:");
+  let rest = m.newest as number;
   for (const [part, label] of Object.entries(PART)) {
     const t = m.parts[part as keyof typeof PART];
     say(`  ${(t === undefined ? "not seen" : `about ${n(t)}`).padStart(12)}  ${label}`);
     rest -= t ?? 0;
   }
-  say(`  ${`about ${n(Math.max(0, rest))}`.padStart(12)}  Claude Code's own instructions and tools, and the rest`);
-  say("  The total is Claude Code's own figure; its split into parts is an estimate.");
+  say(`  ${(rest < 0 ? "can not tell" : `about ${n(rest)}`).padStart(12)}  Claude Code's own instructions and tools, and the rest`);
+  say("  The total is Claude Code's own figure less what you typed; its split into parts is an estimate.");
 }
 
 /** For sharing: numbers and fixed words only. */
@@ -60,16 +66,18 @@ function numbers(m: Mirror, offered: readonly string[], say: Io["say"]): void {
   const builtIn = m.offers.filter((i) => i.builtIn);
   // `/doctor` proposes unused skills of the person's own; it keeps those that were used and never proposes the built-in ones
   const beyond = m.offers.filter((i) => i.builtIn || i.uses > 0);
-  say(`can go: ${n(freed(m, m.offers))} tokens (${some(m.offers.length, "skill")} to name-only)`);
-  say(`  of these built-in: ${n(freed(m, builtIn))} tokens (${builtIn.length}); your own: ${n(freed(m, own))} tokens (${own.length})`);
-  say(`  at least this goes beyond what /doctor says it proposes (built-in ones, and ones you did use here): ${n(freed(m, beyond))} tokens (${beyond.length})`);
+  say(`can go: ${amount(m, m.offers)} tokens (${some(m.offers.length, "skill")} to name-only)`);
+  say(`  of these built-in: ${amount(m, builtIn)} tokens (${builtIn.length}); your own: ${amount(m, own)} tokens (${own.length})`);
+  say(`  at least this goes beyond what /doctor says it proposes (built-in ones, and ones you did use here): ${amount(m, beyond)} tokens (${beyond.length})`);
   if (offered.length > 0) {
     const rest = m.offers.filter((i) => !offered.includes(i.name));
-    say(`  beyond the ${some(offered.length, "name")} you gave as offered by /doctor or /skill-doctor: ${n(freed(m, rest))} tokens (${rest.length}); ${offered.filter((o) => m.offers.some((i) => i.name === o)).length} of the names are among ours`);
+    say(`  beyond the ${some(offered.length, "name")} you gave as offered by /doctor or /skill-doctor: ${amount(m, rest)} tokens (${rest.length}); ${offered.filter((o) => m.offers.some((i) => i.name === o)).length} of the names are among ours`);
   }
-  if (m.early.length > 0) say(`not offered yet, fewer than 20 sessions: ${n(freed(m, m.early))} tokens (${some(m.early.length, "skill")}; built-in among them: ${n(freed(m, m.early.filter((i) => i.builtIn)))} tokens)`);
-  if (m.cut > 0) say(`the list is over its limit: ${n(Math.round(m.cut / m.perToken))} tokens of descriptions are cut off now, and are taken off the figures above`);
-  say(`characters per token used: ${m.perToken.toFixed(2)}${m.unread > 0 ? `; session files not read: ${m.unread}` : ""}`);
+  if (m.early.length > 0) say(`not offered yet, fewer than 20 sessions: ${amount(m, m.early)} tokens (${some(m.early.length, "skill")}; built-in among them: ${amount(m, m.early.filter((i) => i.builtIn))} tokens)`);
+  if (m.cut > 0) say(`the list is over its limit: ${n(Math.round(m.cut / m.perToken))} tokens of descriptions are cut off now. Freed room may go to them, how much is not written down: so the figures above are ranges`);
+  if (m.unknown > 0) say(`cut off, and their length can not be read: ${some(m.unknown, "skill")}. Freed room may go to them, so the lower ends above are 0`);
+  if (m.refused > 0) say(`settings or rule files not read (a link out of the project, very large, or not an ordinary file): ${m.refused}`);
+  say(`characters per token used: ${m.perToken.toFixed(2)} (${m.assumed ? "assumed: the session files do not let it be measured" : "measured on your first request"})${m.unread > 0 ? `; session files not read: ${m.unread}` : ""}`);
 }
 
 function screen(m: Mirror, p: Places, say: Io["say"]): void {
@@ -80,8 +88,10 @@ function screen(m: Mirror, p: Places, say: Io["say"]): void {
   const dead = deadLines(p);
   if (dead.length > 0) say(`\n${some(dead.length, "line")} of your rule files name a file that is not there. Cut them by hand if they are out of date; Adapt never writes these files.`);
   for (const d of dead.slice(0, 40)) say(clean(`  ${d.file}:${d.line}  (${d.names})  ${d.text}`));
-  if (m.early.length > 0) say(`\n${some(m.early.length, "skill")} (about ${n(freed(m, m.early))} tokens) were not called, but with fewer than 20 sessions in 30 days that says too little. They are not offered.`);
-  if (m.cut > 0) say("\nYour list of skills is over Claude Code's limit, so some descriptions are cut off. Room that is freed goes to them first; only the next measured start counts.");
+  if (m.early.length > 0) say(`\n${some(m.early.length, "skill")} (about ${amount(m, m.early)} tokens) were not called, but with fewer than 20 sessions in 30 days that says too little. They are not offered.`);
+  if (m.cut > 0) say("\nYour list of skills is over Claude Code's limit, so some descriptions are cut off. Room that is freed goes to them first, and the limit is written nowhere: so savings are a range, and only the next measured start counts.");
+  if (m.unknown > 0) say(`${some(m.unknown, "cut-off skill")} of them have a description whose length can not be read, so the lower end is 0.`);
+  if (m.refused > 0) say(`\n${some(m.refused, "settings or rule file")} not read: a link out of the project, very large, or not an ordinary file.`);
   say("\nClaude Code's own `/doctor`, `/skill-doctor`, `/usage` and `/context` show parts of this too. Adapt adds your 30 days, the value before, and undo.");
 }
 
@@ -109,24 +119,25 @@ async function start(p: Places, io: Io): Promise<void> {
   io.say("  Read: the session files that Claude Code keeps for this project (for the sizes, and which skills were called), your rule files, the names and descriptions of your skills, and what your settings files say about skills.");
   io.say("  Not kept: anything you typed, any answer, any code. Nothing is sent anywhere and no model is asked. Nothing changes without your yes.");
   io.say("  Claude Code has a memory of its own, which Adapt does not control.");
-  io.say(`  What Adapt keeps is one list of changes, ledger.jsonl in your .adapt folder, with a copy of the settings file from before each. \`adapt undo\` puts it back; then delete the folder.`);
+  io.say(`  What Adapt keeps is one list of changes, ledger.jsonl in your .adapt folder, with a copy of the settings file from before each. \`adapt undo\` puts it back; \`adapt forget everything\` removes the list.`);
   if (!YES.test((await io.ask("Look now? Type yes: ")) ?? "")) return io.say("Nothing was read.");
   const m = look(p);
   screen(m, p, io.say);
   if (m.offers.length === 0) return io.say("\nThere is nothing to take away.");
-  io.say(`\nThese can be listed by name only, without their description. You and Claude can still call them. Together about ${n(freed(m, m.offers))} tokens at each start:`);
+  io.say(`\nThese can be listed by name only, without their description. You and Claude can still call them. Together about ${amount(m, m.offers)} tokens at each start:`);
   m.offers.forEach((i, k) => io.say(line(i, k)));
   const picked = chosen((await io.ask("Which? Numbers like `1 3 5-8`, `all`, or just Enter for none: ")) ?? "", m.offers);
   if (picked.length === 0) return io.say("Nothing was changed.");
   const planned = plan(p.project, picked.map((i) => i.name));
   const saves = freed(m, picked);
-  io.say(`\nIn .claude/settings.local.json of this project, ${some(picked.length, "skill")} ${picked.length === 1 ? "gets" : "get"} "name-only" under "skillOverrides". It saves about ${n(saves)} tokens at each start, from the next session on.`);
+  const shown = amount(m, picked);
+  io.say(`\nIn .claude/settings.local.json of this project, ${some(picked.length, "skill")} ${picked.length === 1 ? "gets" : "get"} "name-only" under "skillOverrides". It saves about ${shown} tokens at each start, from the next session on.`);
   if (!YES.test((await io.ask("Change the file? Type yes: ")) ?? "")) return io.say("Nothing was changed.");
   const c = apply(adaptHome(io.env), planned, picked.map(({ name, tokens, why }) => ({ name, tokens, why })), saves);
   io.say(`Done, written down as ${c.id}. To put the file back as it was: adapt undo ${c.id}`);
 }
 
-async function back(id: string | undefined, io: Io): Promise<void> {
+async function back(id: string | undefined, given: string | undefined, io: Io): Promise<void> {
   const home = adaptHome(io.env);
   const { changes, damaged } = ledger(home);
   if (id === undefined) {
@@ -136,7 +147,18 @@ async function back(id: string | undefined, io: Io): Promise<void> {
     return io.say("To put one back: adapt undo CHANGE");
   }
   if (!io.keyboard) throw new Refused(NOT_HERE);
-  if (!YES.test((await io.ask("Put the settings file back as it was before that change? Type yes: ")) ?? "")) return io.say("Nothing was changed.");
+  const c = changes.find((c) => c.id === id);
+  if (c === undefined) throw new Refused("There is no such change. `adapt undo` lists them.");
+  if (c.ended === null) {
+    let here = "";
+    try {
+      here = projectOf(given);
+    } catch {
+      // the folder we stand in is gone
+    }
+    io.say(clean(`${c.id} of ${c.accepted_at.slice(0, 10)}: ${some(c.skills.length, "skill")} to name-only, in ${c.project}${same(here) === same(c.project) ? "" : " (not the folder you are in)"}`));
+    if (!YES.test((await io.ask(`Put the settings file there back as it was before ${c.id}? Type yes: `)) ?? "")) return io.say("Nothing was changed.");
+  }
   const r = undo(home, id);
   if (r.done) return io.say("Put back as it was. It counts from the next session on.");
   io.say("Nothing was written: .claude/settings.local.json is no longer as Adapt left it.");
@@ -168,7 +190,7 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
       else words.push(a);
     }
     if (words.length > (command === "undo" ? 1 : 0)) throw new Refused("Too many words. adapt start --help shows what there is.");
-    if (command === "undo") await back(words[0], io);
+    if (command === "undo") await back(words[0], project, io);
     else {
       const places = { project: projectOf(project), claude: claudeHome(io.env) };
       if (numbersOnly || offered.length > 0) numbers(look(places), offered, io.say);

@@ -30,9 +30,8 @@ function patient<T>(work: () => T): T {
       pause(25);
     }
 }
-export function replaceFile(file: string, text: string): void {
+export function replaceFile(file: string, text: string, next = `${file}.${randomUUID()}.tmp`): void {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const next = `${file}.${randomUUID()}.tmp`;
   try {
     writeFileSync(next, text, { mode: 0o600, flag: "wx" });
     patient(() => renameSync(next, file));
