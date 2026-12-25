@@ -26,6 +26,8 @@ export interface Piece {
   readonly on: boolean;
   /** Set when the piece cannot be opened by rule (a link, a missing folder): it is listed and never scanned. */
   readonly blocked?: string;
+  /** Its files are not on this computer: where the host may fetch them from, or where they were looked for. */
+  readonly away?: string;
   /** For a link: where it points. Recorded, not followed. */
   readonly linkTarget?: string;
   /** Something that belongs to the piece and could not be read. It then counts as not fully checked. */

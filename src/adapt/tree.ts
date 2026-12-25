@@ -17,6 +17,9 @@ const HARD_DEPTH = 32;
 /** Bytes kept in memory for the checks. */
 const KEEP_BYTES = 48 * 1024 * 1024;
 
+/** What git itself keeps of the history of a cloned folder. Its settings and hooks (`.git/config`, `.git/hooks`) are read like any file. */
+const GIT_STORE = /^\.git\/(?:objects\/|index$|packed-refs$|logs\/|refs\/)/;
+
 export interface ReadFile {
   /** Relative, with forward slashes on every system. */
   readonly path: string;
@@ -80,6 +83,7 @@ export function readTree(piece: Pick<Piece, "path" | "shape" | "text" | "extra">
       return;
     }
     files.push({ path: rel, sha: h.digest("hex"), kind: "file" });
+    if (GIT_STORE.test(rel)) return; // fingerprinted, and no text for anybody
     if (size > MAX_FILE) unfinished.add(`the file ${JSON.stringify(rel)} is larger than 1 MB`);
     else if (kept + size > KEEP_BYTES) unfinished.add("it holds more text than the checks read");
     const keep = size <= most && kept + size <= KEEP_BYTES;

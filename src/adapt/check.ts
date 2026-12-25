@@ -17,12 +17,15 @@ import type { AutoRun, FileHash, Finding, Mention, OwnResult, Piece } from "./ty
 
 const MAX_FINDINGS = 200;
 const MAX_RUNS = 500;
+/** Of a longer command the start is reported before it is searched. */
+const LONG_COMMAND = 20_000;
 
 const PICTURE = /\.(?:png|jpe?g|gif|webp|ico|bmp|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|pdf)$/i;
 const SCRIPT = /\.(?:sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|js|mjs|cjs|ts|mts|cts|jsx|tsx|py|rb|pl|php|lua|awk|applescript|scpt)$/i;
 const kindOf = (path: string, isJson: boolean): "prose" | "page" | "data" | "code" => (isJson ? "data" : /\.(?:html?|svg|xml)$/i.test(path) ? "page" : /\.(?:md|mdx|markdown|txt)$/i.test(path) || !/\.\w+$/.test(path) ? "prose" : "code");
 
 const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec|fixtures)\/|[._-](?:test|spec)\.\w+$|(?:^|\/)test_[^/]*$/i;
+const README = /(?:^|\/)readme(?:[._-][\w-]+)*(?:\.\w+)?$/i;
 /** Files in which a person or a tool names packages to fetch. SkillSpector looks them up; when it may not, the piece is incomplete. */
 export const DEPENDENCY_FILE = /(?:^|\/)(?:requirements[^/]*\.(?:txt|in)|pyproject\.toml|pipfile(?:\.lock)?|poetry\.lock|uv\.lock|setup\.(?:py|cfg)|package(?:-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|gemfile(?:\.lock)?|cargo\.(?:toml|lock)|go\.(?:mod|sum)|environment\.ya?ml)$/i;
 
@@ -74,16 +77,23 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       unfinished.add(show(why, 300));
       cut ||= mayRun === true;
     },
+    ahead: (r) => {
+      if (r.command.length < LONG_COMMAND || runs.length >= MAX_RUNS) return;
+      runs.push({ check: r.check, when: show(r.when, 300), command: `${show(r.command.slice(0, 2000), undefined, "command")}… (${r.command.length} characters in all; the search in this long command did not end in time)`, ...place(r.file, r.line), unchecked: [NO_TIME] });
+      soFar();
+      runs.pop();
+    },
     run: (r, folder = "") => {
+      report.ahead?.(r);
       const also = r.also ?? [];
       // compared as it is written: behind a label two different commands look the same
-      const key = sha256(JSON.stringify([r.when, r.command, also.map((b) => b.text), folder]));
+      const key = sha256(JSON.stringify([r.when, r.command, also.map((b) => (b.raw === undefined || b.text.endsWith(b.raw) ? b.text : [b.text, b.raw])), folder]));
       const at = place(r.file, r.line);
       if (rawCommands.some((o) => o.key === key && o.file === at.file && o.line === at.line)) return;
       if (runs.length >= MAX_RUNS) return report.unfinished("it holds more commands than are listed", true);
       rawCommands.push({ all: [r.command, ...also.flatMap((b) => (b.raw === undefined ? [] : [b.raw]))], key, ...at, folder });
       const how = (b: Beside): Reading => (b.starts === true ? "again" : "command");
-      const hidden = maskSecrets(r.command, "command") !== r.command || also.some((b) => maskSecrets(b.text, how(b)) !== b.text);
+      const hidden = maskSecrets(r.command, "command") !== r.command || also.some((b) => b.text.includes("[hidden: ") || maskSecrets(b.text, how(b)) !== b.text);
       runs.push({ check: r.check, when: show(r.when, 300), command: show(r.command, undefined, "command"), ...at, ...(also.length === 0 ? {} : { also: also.map((b) => show(b.text, 1000, how(b))) }), ...(hidden ? { hidden } : {}), key: key.slice(0, 16), unchecked: [NO_TIME] });
     },
     find: (check, severity, message, file, line, quote, quoted) => {
@@ -147,7 +157,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   /** Too long for the search of words, or no clean text: read for commands only. */
   const commandsOnly = new Set<string>();
   // something could not be read at all, and nobody knows what it is
-  cut = tree.hash === null && tree.files.length > 0;
+  cut = (tree.hash === null && tree.files.length > 0) || piece.away !== undefined;
   for (const f of tree.read) {
     const special = roleOf(f.path) !== null || piece.kind === "settings" || /\.(?:md|json)$/i.test(f.path);
     if (f.bytes === null) {
@@ -254,7 +264,8 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   soFar();
   for (const [i, c] of rawCommands.entries()) {
     const { unchecked: _, ...r } = runs[i] as AutoRun;
-    const all = c.all.map((one) => behind(one, c.folder));
+    // the value of a variable that is only an address starts nothing
+    const all = c.all.filter((one, n) => n === 0 || !/^(?!file:)[a-z][a-z0-9+.-]*:\/\/\S*$/i.test(one)).map((one) => behind(one, c.folder));
     const [starts, unchecked] = [all.flatMap((b) => b.starts ?? []), all.flatMap((b) => b.unchecked ?? [])].map((x) => [...new Set(x)]) as [string[], string[]];
     runs[i] = { ...r, ...(starts.length > 0 ? { starts } : {}), ...(unchecked.length > 0 ? { unchecked } : {}) };
     soFar(false);
@@ -281,15 +292,25 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     const lies = elsewhere(m, piece, paths);
     if (lies !== undefined) named_[i] = { ...m, lies: { ...lies, path: show(lies.path, 300) } };
   }
+  /** A README or a test of the maker is not for the assistant, so what stands in it is a note; not when a text that the assistant reads sends it there. */
+  const forAssistant = [...texts].filter(([p]) => /\.(?:md|mdx|markdown)$/i.test(p) && !README.test(p) && !TEST_FILE.test(p));
+  const readBy = [...forAssistant, ...json].map(([, t]) => (typeof t === "string" ? t : t.src).toLowerCase());
+  const aside = (path: string): boolean => {
+    if (piece.shape !== "folder" || alone || /(?:^|\/)(?:skill\.md|(?:commands|agents)\/.*)$/i.test(path) || under("command", path) || under("agent", path) || !(README.test(path) || TEST_FILE.test(path))) return false;
+    const parts = path.toLowerCase().split("/");
+    const names = README.test(path) ? ["readme"] : [parts.at(-1) as string, ...parts.slice(0, -1).filter((p) => TEST_FILE.test(`${p}/`)).map((p) => `${p}/`)];
+    return !readBy.some((t) => names.some((n) => t.includes(n)));
+  };
   // ---- checks 8, 9 and 10 on every text
   for (const [path, t] of texts) {
     if (commandsOnly.has(path)) continue;
     const j = json.get(path);
     const decoded = j !== undefined && /\\u/i.test(t) ? strings(j.value, []).join("\n") : "";
     soFar(false);
-    for (const h of textHits(t, kindOf(path, j !== undefined), TEST_FILE.test(path))) report.find(8, h.severity, h.message, path, h.line, h.quote, h.quoted);
-    for (const h of decoded === "" ? [] : textHits(decoded, "data")) report.find(8, h.severity, h.message, path, 0, h.quote, h.quoted);
-    for (const s of findSecrets(t)) report.find(9, s.weak ? "LOW" : "MEDIUM", `it holds what looks like a ${s.kind}`, path, s.line);
+    const away = aside(path);
+    for (const h of textHits(t, kindOf(path, j !== undefined), TEST_FILE.test(path))) report.find(8, away ? "LOW" : h.severity, h.message, path, h.line, h.quote, h.quoted);
+    for (const h of decoded === "" ? [] : textHits(decoded, "data")) report.find(8, away ? "LOW" : h.severity, h.message, path, 0, h.quote, h.quoted);
+    for (const s of findSecrets(t)) report.find(9, s.weak || away ? "LOW" : "MEDIUM", `it holds what looks like a ${s.kind}`, path, s.line);
     if (/(?:^|\/)(?:\.npmrc|\.yarnrc(?:\.yml)?|pip\.conf|pip\.ini|requirements[^/]*\.txt|pyproject\.toml|uv\.toml|\.gemrc|bunfig\.toml)$/i.test(path)) sources(t, path, report);
   }
   for (const f of tree.files) for (const h of textHits(f.path, "prose")) report.find(8, h.severity === "LOW" ? "LOW" : "MEDIUM", "a file name holds hidden or misleading characters or words", f.path, 0);

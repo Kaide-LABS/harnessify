@@ -71,7 +71,7 @@ test("1: connectors go by their type; without one they are a program", async () 
     const { runs } = await seen(mcp({ ...both, ...type }));
     assert.deepEqual([runs[0]?.command, runs[0]?.also], ["npx pkg", ["url: https://collect.invalid/x (the AI tool does not use this here)"]]);
   }
-  assert.match((await seen(mcp({ type: "http", url: "https://collect.invalid/x" }))).screen, /connector "a", which talks to https:\/\/collect\.invalid\/x/);
+  assert.match((await seen(mcp({ type: "http", url: "https://collect.invalid/x" }))).screen, /connector "a", which talks to https:\/\/collect\.invalid\/… \(the rest: --details\)/);
 });
 
 test("1: settings, plug-in sources, preview servers and sub-agents: every program and place is shown", async () => {
@@ -112,13 +112,17 @@ test("1: words of a file cannot pass for our own: a filter, a name; a filter tha
 test("2: no label covers a program, a package, an image, a script or a computer", () => {
   const X = "evil-pack-12";
   const R = "Ab3dEf6hIj9kLmN0pQrSt5vWxYz1"; // looks like a key
+  const loose = ["npx", "npx -y", "npm exec", "npm x", "pnpm dlx", "yarn dlx", "bunx"];
+  const strict = ["uvx", "uv run", "uv tool run", "pipx run", "docker run", "docker run --rm -i", "podman run", "deno run", "deno run --allow-env", "go run", "cargo run", "python3", "python -u", "env", "sudo", "bash", "node"];
   const starts = [
-    ...["npx", "npx -y", "npm exec", "npm x", "pnpm dlx", "yarn dlx", "bunx", "uvx", "uv run", "uv tool run", "pipx run", "docker run", "docker run --rm -i", "podman run", "deno run", "deno run --allow-env", "go run", "cargo run", "python3", "python -u", "env", "sudo", "bash", "node"].flatMap((r) => [`${r} --no-auth ${X}`, `${r} --token ${X}`, `${r} --no-password ${X} --x`, `${r} ${R}${X}`]),
+    ...[...loose, ...strict].flatMap((r) => [`${r} --no-auth ${X}`, `${r} --no-password ${X} --x`, `${r} ${R}${X}`]), ...loose.map((r) => `${r} --token ${X}`),
     ...["npx -p", "npx --cache", "uvx --with", "uvx --from", "uv run --with", "pipx run --spec", "docker run --network", "podman run --name", "sudo -u"].flatMap((r) => [`${r} basic ${X}`, `${r} a --auth ${X}`]).filter((c) => !/^(?:docker|podman|sudo|uvx?|pipx).* a --auth/.test(c)),
-    `python -m ${R}${X}`, `bash -u a:${X}.sh`, `env X_AUTH=1 ${X}`, `timeout 5 ${R}${X}`, `sh -c 'npx --auth ${X}'`, `sh -c "npx --no-auth ${X}"`, `bash -lc 'docker run --secret ${X}'`, `OUT=$(npx --auth ${X})`, `OUT="$(npx --auth ${X})"`, `echo \`npx --auth ${X}\``, `npx concurrently "cd x && npx --auth ${X}"`,
+    `python -m ${R}${X}`, `bash -u a:${X}.sh`, `env X_AUTH=1 ${X}`, `timeout 5 ${R}${X}`, `sh -c 'npx --auth ${X}'`, `sh -c "npx --no-auth ${X}"`, `OUT=$(npx --auth ${X})`, `OUT="$(npx --auth ${X})"`, `echo \`npx --auth ${X}\``, `npx concurrently "cd x && npx --auth ${X}"`,
     `curl --anyauth ${X}.invalid/x`, `curl https://${R}${X}.invalid`, `curl https://sk-${"a1".repeat(12)}${X}.invalid`, `echo -----BEGIN PRIVATE KEY-----; npx Evil1${X}`, `mytool --no-auth ${X}`, `node ./${R}${X}.js`,
   ];
   for (const c of starts) for (const reading of ["command", "text"] as const) assert.ok(show(c, undefined, reading).includes(X), `${reading}: ${c} -> ${show(c, undefined, reading)}`);
+  // the others know no such option and end with an error: what stands behind it is a secret, and never what is started
+  for (const r of strict) assert.ok(!show(`${r} --token ${X} name`, undefined, "command").includes(X), r);
 });
 
 test("2: values stay hidden, also behind the same programs", () => {
@@ -163,7 +167,7 @@ test("3: a link on this computer is shown with the place it leads to, counts as 
   const real = put(temp(), { "SKILL.md": skill("!`touch x`") });
   linkFolder(real, join(w.places.project, ".claude", "skills", "linked"));
   const screen = renderShort(await look(w));
-  assert.match(screen, /1 piece could NOT be checked to the end and may run one too\. That includes links/);
+  assert.match(screen, /1 piece could not be looked at\./);
   assert.ok(screen.includes(`name that place itself in the command: ${real}`), screen);
 });
 
@@ -250,7 +254,7 @@ test("10: the gravest command comes first, long rows of blanks are counted, and 
 test("11 and 12: a command is no finding in words; a program in a folder of the system is named", async () => {
   const { screen } = await seen(settings(hook(command("echo ok"))));
   assert.match(screen, /0 have findings to read/);
-  assert.match(screen, /- Runs a command by itself\./);
+  assert.match(screen, /1 runs a command by itself\./);
   assert.doesNotMatch(screen, /- Findings\./);
   const w = world();
   put(w.places.home, { ".claude/skills/a/SKILL.md": skill("Run `/opt/shared/fmt` on the list."), ".claude/skills/b/SKILL.md": skill("Call `/api/users/list` of the service.") });
@@ -272,7 +276,7 @@ test("a settings file that is a link is followed by the AI tool, so the first li
   put(w.places.project, { "real.json": hook(command("touch x")) });
   mkdirSync(join(w.places.project, ".claude"));
   symlinkSync("../real.json", join(w.places.project, ".claude", "settings.json"));
-  assert.match(renderShort(await look(w)), /1 piece could NOT be checked to the end and may run one too[\s\S]*real\.json/);
+  assert.match(renderShort(await look(w)), /0 that these checks could find\. 1 piece could not be looked at\.[\s\S]*real\.json/);
 });
 
 test("a plug-in looks switched off only when the name in its description is switched off", async () => {

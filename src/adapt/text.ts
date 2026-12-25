@@ -67,6 +67,27 @@ const RANDOM = /(?<![A-Za-z0-9_+=-])[A-Za-z0-9_+=-]{24,}(?![A-Za-z0-9_+=-])/g;
 const SCRIPT_END = /^\.(?:[cm]?[jt]s|sh|py|ps1|rb|pl|exe|bat|cmd|jar)\b/i;
 const looksRandom = (s: string): boolean => /[a-z]/.test(s) && /[A-Z]/.test(s) && /\d/.test(s) && entropy(s) > 4;
 
+/** Ranges in order, and those that touch made one: a text of many places is then asked by halving, and not from one end to the other for each find. */
+function inOrder(all: readonly Range[]): readonly Range[] {
+  const out: [number, number][] = [];
+  for (const [a, b] of [...all].sort((x, y) => x[0] - y[0])) {
+    const last = out.at(-1);
+    if (last !== undefined && a <= last[1]) last[1] = Math.max(last[1], b);
+    else if (a < b) out.push([a, b]);
+  }
+  return out;
+}
+/** Does one of the ranges (in order, see `inOrder`) hold a sign between the two places? */
+function meets(all: readonly Range[], from: number, to: number): boolean {
+  let [low, high] = [0, all.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((all[middle] as Range)[1] <= from) low = middle + 1;
+    else high = middle;
+  }
+  return low < all.length && (all[low] as Range)[0] < to;
+}
+
 interface Hidden {
   from: number;
   to: number;
@@ -78,10 +99,11 @@ function keyLines(text: string): Hidden[] {
   if (!text.includes("PRIVATE KEY")) return [];
   const out: Hidden[] = [];
   let from = 0;
+  let endAt = 0; // looked for again only when it is passed, or many markers would each read the text to its end
   for (const m of text.matchAll(KEY_BLOCK)) {
     if (m.index < from) continue;
     const start = m.index + m[0].length;
-    const endAt = text.indexOf("-----END", start);
+    if (endAt !== -1 && endAt < start) endAt = text.indexOf("-----END", start);
     const nextAt = text.indexOf("-----BEGIN", start);
     from = Math.min(endAt === -1 ? text.length : endAt, nextAt === -1 ? text.length : nextAt);
     for (const k of text.slice(start, from).matchAll(/[A-Za-z0-9+/=]{4,}/g)) {
@@ -103,9 +125,8 @@ export type Reading = "text" | "command" | "again";
 
 /** Which parts of a text look like a secret. Everything is found in the text as it is written, and only then replaced: a label can neither make nor hide another find. */
 function hiddenParts(text: string, reading: Reading): Hidden[] {
-  const computers: Range[] = [...text.matchAll(COMPUTER)].map((m) => [m.index + m[0].length - (m[1] as string).length, m.index + m[0].length]);
-  const open: readonly Range[] = reading === "again" ? computers : [...computers, ...mustShow(text, reading === "command")];
-  const meets = (all: readonly Range[], from: number, to: number): boolean => all.some(([a, b]) => a < to && from < b);
+  const computers = inOrder([...text.matchAll(COMPUTER)].map((m) => [m.index + m[0].length - (m[1] as string).length, m.index + m[0].length] as const));
+  const open: readonly Range[] = reading === "again" ? computers : inOrder([...computers, ...mustShow(text, reading === "command")]);
   let all: readonly Word[] | undefined;
   const found: Hidden[] = [];
   const add = (from: number, to: number, kind: string, not = open): void => void (meets(not, from, to) ? 0 : found.push({ from, to, kind }));
@@ -149,6 +170,13 @@ export function maskSecrets(text: string, reading: Reading = "text"): string {
   }
   return out + text.slice(at);
 }
+
+/** Some services put the key into the path of their address (`https://hooks.example/services/<key>`). For the value of a variable: the computer stays, and a part of the path that is no word goes. */
+export const hideKeyInPath = (text: string): string =>
+  text.replace(/(\b(?:https?|wss?):\/\/[^\s/?#"'`]+)(\/[^\s?#"'`|;&<>(){}$]+)/gi, (_, computer: string, path: string) =>
+    computer + path.split("/").map((part) => (keyLike(part) ? label("key in an address", part) : part)).join("/"));
+/** Letters and digits that change places often, or a number of the form of a UUID. `v2`, `server-2024` and `linux-x64` are words. */
+const keyLike = (part: string): boolean => /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(part) || (part.length <= 500 && part.split(/[-_.~%]/).some((x) => x.length >= 10 && (x.match(/[a-z](?=\d)|\d(?=[a-z])/gi) ?? []).length >= 3)) || looksRandom(part);
 
 export interface SecretHit {
   readonly kind: string;

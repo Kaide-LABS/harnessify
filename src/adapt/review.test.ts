@@ -408,8 +408,9 @@ test("absent files: the same sentence for a file outside the folder, and incompl
   for (const [k, n] of [...Object.entries(names), ["encoded", "../shared/rules.md"]] as const) {
     assert.equal(piece(l, k).state, "passed", k);
     assert.ok(piece(l, k).stateText.includes(`not in its folder: \`${n}\`. Nobody has looked at that file.`), k);
-    assert.ok(renderShort(l).includes(n), k);
+    assert.ok(renderDetails(l).includes(n), k);
   }
+  assert.match(renderShort(l), /\d+ pieces name files that are not in their folder \(\d+ names; which ones: --details\)\. Nobody has looked at those files\./);
   assert.equal(piece(l, "program").state, "incomplete");
   assert.doesNotMatch(piece(l, "here").stateText, /Nobody has looked/);
 });

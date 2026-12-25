@@ -58,7 +58,7 @@ export const unseen = (own: Pick<OwnResult, "mentions">, scanner: ScannerOutcome
   const programs = new Set(own.mentions.filter((m) => m.runs || m.lies?.own === true).map((m) => m.name));
   return [...new Set([...own.mentions.map((m) => m.name), ...(scanner.status === "complete" ? (scanner.absent ?? []) : [])])].filter((n) => !programs.has(n));
 };
-export const unseenText = (names: readonly string[]): string =>
+export const unseenText = (names: readonly string[], brief = false): string => brief && names.length > 0 ? ` It names ${names.length === 1 ? "a file that is" : `${names.length} files that are`} not in its folder (which: --details). Nobody has looked at ${names.length === 1 ? "that file" : "those files"}.` :
   names.length === 0 ? "" : names.length === 1 ? ` It names a file that is not in its folder: ${namesOf(names)}. Nobody has looked at that file.` : ` It names ${names.length} files that are not in its folder: ${namesOf(names)}. Nobody has looked at those files.`;
 
 /** Notes are weaker than a finding and stand only in the details, so a state without findings says that there are some. A line that is a note only because it stands in quotes is named. */
@@ -100,6 +100,8 @@ export interface TextInput {
   readonly reasons: readonly string[];
   readonly findings: readonly Finding[];
   readonly autoRuns: readonly AutoRun[];
+  /** Only how many files are missing, and not which. */
+  readonly brief?: boolean;
   /** Files it names that are not in its folder. */
   readonly unseen?: readonly string[];
   /** Words that only SkillSpector takes for a file. */
@@ -113,7 +115,7 @@ export function stateText(i: TextInput): string {
   const why = i.reasons.length === 0 ? "" : ` ${i.reasons.map((r) => `${r[0]?.toUpperCase() ?? ""}${r.slice(1)}.`).join(" ")}`;
   const no = "Adapt will not switch this on.";
   const notes = notesText(i.findings);
-  const names = unseenText(i.unseen ?? []) + (i.lying ?? "") + ((i.guessed ?? []).length === 0 ? "" : ` SkillSpector takes ${namesOf(i.guessed ?? [])} for the name of a file that is not in its folder. If it is one, nobody has looked at it.`);
+  const names = unseenText(i.unseen ?? [], i.brief) + (i.lying ?? "") + ((i.guessed ?? []).length === 0 ? "" : ` SkillSpector takes ${namesOf(i.guessed ?? [])} for the name of a file that is not in its folder. If it is one, nobody has looked at it.`);
   switch (i.state) {
     case "passed":
       return `Passed the checks that ran (${OWN_CHECKS} of ours, SkillSpector ${SCANNER_VERSION} without AI) on ${day(i.date)}.${names}${notes} ${NOT_PROOF}`;

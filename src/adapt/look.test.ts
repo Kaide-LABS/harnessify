@@ -44,7 +44,7 @@ test("inventory: every documented place is found, and named with where it comes 
   assert.equal(l.pieces.filter((p) => p.name === "settings.json").length, 2);
   assert.equal(piece(l, "mine").on, false);
   assert.equal(piece(l, "off@market").on, false);
-  assert.match(piece(l, "absent@market").stateText, /not on this computer yet.*No check ran on it/);
+  assert.match(piece(l, "absent@market").stateText, /its files were not found on this computer.*No check ran on it/);
   assert.deepEqual(l.passedOver, [join(home, ".claude", "skills", "not-a-skill")]);
   const commands = l.pieces.flatMap((p) => p.runsByItself.map((r) => r.command));
   for (const c of ["echo from-settings", "~/bin/line.sh", "/opt/key.sh", "git status", "node server.js", "echo from-marketplace", "echo from-project", "node s.js", "./h.sh", "echo from-office", "office-server"]) assert.ok(commands.includes(c), c);

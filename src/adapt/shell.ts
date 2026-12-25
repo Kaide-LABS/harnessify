@@ -120,14 +120,28 @@ export const programName = (p: string): string => (p.split(/[\\/]/).at(-1) ?? p)
 // ---- what must stay readable ---------------------------------------------------------------------------------------------------
 
 /** Programs that start something which one of the next words names: a package, an image, a script or another program. */
-const LAUNCHER = /^(?:npx|pnpx|npm|pnpm|yarn|bunx?|uvx?|pipx|pipenv|poetry|rye|hatch|conda|mamba|docker|podman|nerdctl|kubectl|deno|node|nodejs|tsx|ts-node|go|cargo|dotnet|gem|bundle|composer|nix|nix-shell|brew|(?:ba|z|da|k|c|tc|fi|a)?sh|python[\d.]*|py|pypy[\d.]*|ruby|perl|php|lua|java|pwsh|powershell|cmd|osascript|cscript|wscript|sudo|doas|su|ssh|env|exec|eval|nohup|nice|ionice|time|timeout|setsid|stdbuf|xargs|chroot|systemd-run|flatpak|snap)$/i;
+const LAUNCHER = /^(?:npx|pnpx|npm|pnpm|yarn|bunx?|uvx?|pipx|pipenv|poetry|rye|hatch|conda|mamba|docker|podman|nerdctl|deno|node|nodejs|tsx|ts-node|go|cargo|dotnet|gem|bundle|composer|nix|nix-shell|brew|(?:ba|z|da|k|c|tc|fi|a)?sh|python[\d.]*|py|pypy[\d.]*|ruby|perl|php|lua|java|pwsh|powershell|cmd|osascript|cscript|wscript|sudo|doas|su|ssh|env|exec|eval|command|nohup|nice|ionice|taskset|chrt|watch|caffeinate|time|timeout|setsid|stdbuf|xargs|chroot|systemd-run|flatpak|snap)$/i;
 /** A step on the way to that name: `npm exec x`, `docker compose run x`. Only these have steps. */
 const STEP = /^(?:run|exec|x|dlx|compose|container|script|global|create|install|add)$/;
-const WITH_STEPS = /^(?:npm|pnpm|yarn|bun|uv|pipx|pipenv|poetry|rye|hatch|conda|mamba|docker|podman|nerdctl|kubectl|deno|go|cargo|dotnet|gem|bundle|composer|nix|brew|flatpak|snap)$/i;
+const WITH_STEPS = /^(?:npm|pnpm|yarn|bun|uv|pipx|pipenv|poetry|rye|hatch|conda|mamba|docker|podman|nerdctl|deno|go|cargo|dotnet|gem|bundle|composer|nix|brew|flatpak|snap)$/i;
+/** Their `-c` means something else (`ionice -c 3 x`), and no code follows. */
+const NO_CODE = /^(?:ionice|nice|taskset|chrt|watch|timeout|env|sudo|doas|stdbuf|xargs|docker|podman|nerdctl)$/i;
 /** Their next word is code. */
-const CODE = /^(?:-[a-z]{0,4}c|-c[a-z]{1,4}|--call|--command|-[Cc]ommand|\/[cCkK]|-e|--eval)$/;
+const CODE = /^(?:-[a-z]{0,4}c|-c[a-z]{1,4}|--call|--command|-[Cc]ommand|\/[cCkK]|-e|--eval|--run)$/;
 /** Options that take no value (or, as `python -m`, the name itself), so the word after them is the name and not their value. Every other one may take a value: then both words stay readable. */
-const NO_VALUE = /^(?:-[yqitdxsAEHn]+|-m|--(?:yes|quiet|silent|rm|init|interactive|tty|detach|isolated|bun|refresh|reinstall|frozen|locked|exact|native-tls|managed-python|all-extras|offline|prefer-offline|force|read-only|privileged|publish-all|hot|watch|smol|(?:no|allow)-[\w-]+)|-.*=.*)$/;
+const NO_VALUE = /^(?:-[yqitdxsAEHn]+|-m|--|--(?:yes|quiet|silent|rm|init|interactive|tty|detach|isolated|bun|refresh|reinstall|frozen|locked|exact|native-tls|managed-python|all-extras|offline|prefer-offline|force|read-only|privileged|publish-all|hot|watch|smol|(?:no|allow)-[\w-]+)|-.*=.*)$/;
+/** The same for single programs: `-v` is "say more" to these, and a folder to docker; `-P` opens the ports of docker. */
+const NO_VALUE_FOR: readonly (readonly [program: RegExp, option: RegExp])[] = [
+  [/^(?:npx|pnpx|npm|pnpm|bunx?|uvx?|pipx|cargo)$/i, /^(?:-v+|--verbose)$/],
+  [/^(?:docker|podman|nerdctl)$/i, /^-(?=[itdPq]*P)[itdPq]+$/],
+];
+/** These pass over an option that they do not know, and take the next word for a package or a script: `npx --token abc` starts `abc`. The other starters are strict: they end with an error at an option
+ * that is none of theirs, and none of theirs is called `--token` or the like. So what stands behind it there is never what is started. */
+const TAKES_ANY_OPTION = /^(?:npx|pnpx|npm|pnpm|yarn|bunx?|tsx)$/i;
+const FOR_A_SECRET = /^--(?!no-)(?:[a-z0-9]+-)*(?:token|secret|password|passwd|passphrase|pass|pwd|key|apikey|credentials?|auth|pat|bearer)$/i;
+/** `docker run -e NAME` hands on a variable of that name, and `--env-file` a file. Neither is started. */
+const CONTAINER = /^(?:docker|podman|nerdctl)$/i;
+const HANDS_ON = /^(?:-[itdPq]*e|--env|--env-file)$/;
 /** These take no option that they do not know, and the script has an ending: `java -jar x.jar`, `ruby -W0 x.rb`. So a word with one is surely the script. A package may be called `x.js`. */
 const RUNS_SCRIPTS = /^(?:node|nodejs|tsx|ts-node|deno|(?:ba|z|da|k|c|tc|fi|a)?sh|python[\d.]*|py|pypy[\d.]*|ruby|perl|php|lua|java|pwsh|powershell|osascript|cscript|wscript)$/i;
 export const SCRIPT_NAME = /\.(?:sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|js|mjs|cjs|ts|mts|cts|jsx|tsx|py|pyz|rb|pl|php|lua|awk|jar|applescript|scpt|exe|com)$/i;
@@ -148,11 +162,13 @@ export function mustShow(command: string, sure = true, base = 0, depth = 0): Ran
   let code = false;
   let starter = ""; // the program that starts others
   let target = false;
+  let variable = false; // the next word is the name of a variable that a container gets, or a secret
   /** A sign-in inside an address (`https://user:key@computer`) is no part of the name. */
   const keep = (from: number, end: number): void => {
     // and what an address asks for behind `?` names no computer and no package
-    const ask = /:\/\/[^?]*\?/.exec(command.slice(from, end));
-    const to = ask === null ? end : from + ask.index + ask[0].length;
+    const address = command.indexOf("://", from);
+    const ask = address === -1 || address >= end ? -1 : command.indexOf("?", address);
+    const to = ask === -1 || ask >= end ? end : ask + 1;
     const key = /:\/\/[^\s/?#]*@/.exec(command.slice(from, to));
     if (key === null) return void out.push([base + from, base + to]);
     out.push([base + from, base + from + key.index], [base + from + key.index + key[0].length, base + to]);
@@ -161,7 +177,7 @@ export function mustShow(command: string, sure = true, base = 0, depth = 0): Ran
     const raw = command.slice(w.from, w.to);
     if (w.op) {
       if (/[<>]/.test(w.text)) target = true;
-      else [program, looking, option, code, target] = [true, false, false, false, false];
+      else [program, looking, option, code, target, variable] = [true, false, false, false, false, false];
       continue;
     }
     for (const i of inserted(raw)) out.push(...mustShow(i.text, true, base + w.from + i.at, depth + 1));
@@ -170,17 +186,24 @@ export function mustShow(command: string, sure = true, base = 0, depth = 0): Ran
       continue;
     }
     if (/^[A-Za-z_]\w*\+?=/.test(w.text)) {
-      option = false;
+      [option, variable] = [false, false];
+      continue;
+    }
+    if (variable) {
+      variable = false;
       continue;
     }
     if (/^-./.test(w.text) || (looking && /^\/[cCkK]$/.test(w.text))) {
       if (w.text === "--" && ENDS_THERE.test(starter)) looking = false;
-      code = looking && CODE.test(w.text);
-      option = !NO_VALUE.test(w.text);
+      variable = looking && ((CONTAINER.test(starter) && HANDS_ON.test(w.text)) || (!TAKES_ANY_OPTION.test(starter) && FOR_A_SECRET.test(w.text)));
+      code = looking && !variable && !NO_CODE.test(starter) && CODE.test(w.text);
+      option = !variable && !NO_VALUE.test(w.text) && !NO_VALUE_FOR.some(([p, o]) => p.test(starter) && o.test(w.text));
       continue;
     }
     const name = programName(w.text);
-    const launcher: boolean = LAUNCHER.test(name) && !/^\.{1,2}[\\/]/.test(w.text) && (program || looking || /^(?:npx|pnpx|bunx|uvx|pipx)$/i.test(name));
+    const step = STEP.test(w.text) ? WITH_STEPS.test(starter) : w.text === "tool" && /^(?:uv|dotnet)$/i.test(starter);
+    // in `npm exec x` the word `exec` is a step of npm, and not the program of that name
+    const launcher: boolean = LAUNCHER.test(name) && !(step && looking) && !/^\.{1,2}[\\/]/.test(w.text) && (program || looking || /^(?:npx|pnpx|bunx|uvx|pipx)$/i.test(name));
     const several = /\s/.test(w.text) && !launcher;
     if (code || several) {
       // a command in quotes, and with it what it starts
@@ -188,7 +211,6 @@ export function mustShow(command: string, sure = true, base = 0, depth = 0): Ran
       const wanted = code || program || looking;
       if (wanted || NAMES_LAUNCHER.test(w.text)) out.push(...mustShow(raw.slice(quote, quote === 1 && raw.length > 1 ? -1 : undefined), wanted, base + w.from + quote, depth + 1));
     } else if (launcher || (looking || (program && sure))) keep(w.from, w.to);
-    const step = STEP.test(w.text) ? WITH_STEPS.test(starter) : w.text === "tool" && /^(?:uv|dotnet)$/i.test(starter);
     const script = RUNS_SCRIPTS.test(starter) && SCRIPT_NAME.test(w.text);
     looking = launcher || (looking && !code && !script && (option || step || /^\d+[smhd]?$/.test(w.text) || /:\/\//.test(w.text)));
     if (launcher) starter = name;

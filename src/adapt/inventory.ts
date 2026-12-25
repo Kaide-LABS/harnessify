@@ -35,11 +35,11 @@ export const managedFolder = (platform: NodeJS.Platform = process.platform): str
 export const defaultPlaces = (project: string): Places => ({ project: resolve(project), home: homedir(), env: process.env, managed: managedFolder() });
 
 export const NOT_COVERED: readonly string[] = [
+  "what is given on the command line when Claude Code is started (--settings, --plugin-dir, --plugin-url, --mcp-config, --agents, --add-dir), and what a program that uses Claude Code hands to it",
   "connectors and skills that live only in your claude.ai account",
   "rules set by an employer in the Windows registry or by device management",
   "skills that come with Claude Code itself",
   "CLAUDE.md files, rules and output styles: text that is loaded, but not a skill",
-  "plug-ins and folders given on the command line when Claude Code is started",
   "programs that a command calls by name only (npx, node, git), and whatever a started script loads or starts in turn",
   "texts and times of scheduled tasks and loops (.claude/scheduled_tasks.json, .claude/loop.md)",
   "settings of your code editor, extensions of the Claude desktop app, and small programs (mods) that the assistant wrote during a session",
@@ -129,7 +129,6 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
   const { home, env } = places;
   const project = realProject(places.project, home);
   const config = env.CLAUDE_CONFIG_DIR !== undefined && isAbsolute(env.CLAUDE_CONFIG_DIR) ? env.CLAUDE_CONFIG_DIR : join(home, ".claude");
-  const pluginRoot = env.CLAUDE_CODE_PLUGIN_CACHE_DIR !== undefined && isAbsolute(env.CLAUDE_CODE_PLUGIN_CACHE_DIR) ? env.CLAUDE_CODE_PLUGIN_CACHE_DIR : join(config, "plugins");
   const pieces = new Map<string, Piece>();
   const notices = new Set<string>();
   const passedOver: string[] = [];
@@ -144,7 +143,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     pieces.set(id, { ...p, id, around, on: p.on ?? true, publicSource: p.publicSource === true || publicNames.has(p.name) });
   };
   /** What the person chose. A home, a project or a settings folder on a network drive keeps working, and so does everything on that same computer. */
-  const chosen = [places.project, project, home, config, pluginRoot, places.managed, ...desktopFiles(home, env), ...(env.CLAUDE_CODE_PLUGIN_DIRS ?? "").split(delimiter).filter((d) => isAbsolute(d))];
+  const chosen = [places.project, project, home, config, places.managed, ...desktopFiles(home, env), ...namedFolders(env, home)];
   const direct = door([...chosen, realOwn(home)]);
   /** A link in the project may have come with it, so it is not the person's choice, also when a variable or a setting of theirs names the place. */
   const follow = (p: string): string => {
@@ -155,8 +154,8 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
       return p;
     }
   };
-  const mine = [...new Set([...chosen, ...chosen.map(follow)])];
-  const gate: Door = door(mine);
+  let mine = [...new Set([...chosen, ...chosen.map(follow)])];
+  let gate: Door = door(mine);
   const notAsked = (place: string): void => void notices.add(`${JSON.stringify(place)} is a place on another computer. It was NOT CHECKED and not contacted. Something in the project, a setting or a link names it.`);
   /** A path as it is written somewhere. Joining it to another could take the signs away that show where it leads, so it is judged first. */
   const closed = (written: string): boolean => gate.far(written) && (notAsked(written), true);
@@ -183,6 +182,30 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
       return { problem: "is not valid JSON" };
     }
   };
+  // ---- folders named by variables. The host also takes these variables from the settings of the person and of the organisation (tried out with 2.1.358), and passes over them in a project's own file.
+  const configs = [config];
+  const variables: NodeJS.ProcessEnv[] = [env];
+  const managedFiles = [join(places.managed, "managed-settings.json"), ...(what(join(places.managed, "managed-settings.d")) === "folder" ? entriesOf(join(places.managed, "managed-settings.d")).filter((n) => /^[^.].*\.json$/i.test(n)).map((n) => join(places.managed, "managed-settings.d", n)) : [])];
+  const readVariables = (path: string): void => {
+    const given = obj(obj(readJson(path).value).env);
+    const texts = Object.fromEntries(Object.entries(given).filter((e): e is [string, string] => typeof e[1] === "string"));
+    if (Object.keys(texts).length === 0) return;
+    variables.push(texts);
+    const further = [...namedFolders(texts, home), ...(texts.CLAUDE_CONFIG_DIR !== undefined && isAbsolute(texts.CLAUDE_CONFIG_DIR) ? [texts.CLAUDE_CONFIG_DIR] : [])];
+    if (further.length === 0) return;
+    mine = [...new Set([...mine, ...further, ...further.map(follow)])];
+    gate = door(mine);
+    const next = texts.CLAUDE_CONFIG_DIR;
+    if (next !== undefined && isAbsolute(next) && configs.length < 20 && !configs.some((c) => samePath(c, next))) configs.push(next);
+  };
+  for (const f of managedFiles) readVariables(f);
+  // a further settings folder can name another one in turn
+  for (let i = 0; i < configs.length; i++) for (const f of ["settings.json", "remote-settings.json"]) readVariables(join(configs[i] as string, f));
+  const isConfig = (dir: string): boolean => configs.some((c) => samePath(c, dir));
+  const named = (name: string): string[] => variables.flatMap((v) => folderList(v[name], home));
+  /** Where the host keeps what it fetched. A variable of the process replaces the usual place; one in a settings file is looked at beside it. */
+  const pluginRoots = [...new Set([...(folderList(env.CLAUDE_CODE_PLUGIN_CACHE_DIR, home).length > 0 ? [] : configs.map((c) => join(c, "plugins"))), ...named("CLAUDE_CODE_PLUGIN_CACHE_DIR")])];
+  const seeds = [...new Set(named("CLAUDE_CODE_PLUGIN_SEED_DIR"))];
   /** Filled while the settings are read, which is before any piece is examined. */
   const sets: Record<string, unknown> = {};
   const around = { project, repository: parents(project).at(-1) as string, home, mine, sets };
@@ -203,6 +226,9 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     }
   };
   const entries = (dir: string): Dirent[] => read(dir) ?? [];
+  function entriesOf(dir: string): string[] {
+    return guarded(dir, (at) => readdirSync(at).sort(), []);
+  }
   /** True when `dir` is a real folder. A link is listed as a piece. */
   const open = (dir: string, kind: PieceKind, scope: Scope): boolean => {
     const w = what(dir);
@@ -213,6 +239,10 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
 
   // ---- settings first: they say what is switched off
   const enabled = new Map<string, boolean>();
+  /** Who switched it on. */
+  const enabledBy = new Map<string, Scope>();
+  /** Lists of plug-ins that the settings name, by their name, with the file that names them. All of them count: which file wins is the host's business and has changed before. */
+  const declared = new Map<string, { readonly source: Obj; readonly file: string }[]>();
   const skillsOff = new Set<string>();
   /** Folders whose skills, commands and sub-agents are loaded because `settings.local.json` lists them (since 2.1.349). */
   const extra = new Set<string>();
@@ -231,7 +261,9 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
       const dirs = obj(v.permissions).additionalDirectories;
       for (const d of Array.isArray(dirs) ? dirs : []) if (typeof d === "string" && d !== "" && !closed(d)) extra.add(resolve(dirname(dirname(path)), d.replace(/^~(?=[\\/]|$)/, () => home)));
     }
-    for (const [k, on] of Object.entries(obj(v.enabledPlugins))) enabled.set(k, on !== false);
+    for (const [k, on] of Object.entries(obj(v.enabledPlugins))) enabled.set(k, on !== false), enabledBy.set(k, scope);
+    // two spellings of one key; the host reads either
+    for (const [k, m] of [...Object.entries(obj(v.extraKnownMarketplaces)), ...Object.entries(obj(v.additionalMarketplaces))]) declared.set(k, [...(declared.get(k) ?? []), { source: obj(obj(m).source), file: path }]);
     for (const [k, how] of Object.entries(obj(v.skillOverrides))) if (how === "off") skillsOff.add(k);
     else skillsOff.delete(k);
     for (const k of Array.isArray(v.disabledMcpjsonServers) ? v.disabledMcpjsonServers : []) connectorsOff.add(String(k));
@@ -258,9 +290,8 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
       return p;
     }
   };
-  settings(join(config, "settings.json"), "personal");
-  settings(join(config, "remote-settings.json"), "managed");
-  const own = samePath(join(project, ".claude"), config);
+  for (const c of configs) settings(join(c, "settings.json"), "personal"), settings(join(c, "remote-settings.json"), "managed");
+  const own = isConfig(join(project, ".claude"));
   if (!own) settings(join(project, ".claude", "settings.json"), "project");
   settings(join(project, ".claude", "settings.local.json"), "project");
   if (root !== project) settings(join(root, ".claude", "settings.local.json"), "project");
@@ -331,12 +362,14 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     mdFiles(join(dir, "workflows"), "command", scope, WORKFLOW);
   };
   // The person's own folder may itself be a link (a common way to keep settings in one place); its content is still theirs, so it is opened.
-  skills(join(config, "skills"), "personal");
-  mdFiles(join(config, "commands"), "command", "personal");
-  mdFiles(join(config, "agents"), "agent", "personal");
-  mdFiles(join(config, "workflows"), "command", "personal", WORKFLOW);
-  skills(join(config, "scheduled-tasks"), "personal", true);
-  for (const d of up) if (!samePath(join(d, ".claude"), config)) folderOf(join(d, ".claude"), "project");
+  for (const c of configs) {
+    skills(join(c, "skills"), "personal");
+    mdFiles(join(c, "commands"), "command", "personal");
+    mdFiles(join(c, "agents"), "agent", "personal");
+    mdFiles(join(c, "workflows"), "command", "personal", WORKFLOW);
+    skills(join(c, "scheduled-tasks"), "personal", true);
+  }
+  for (const d of up) if (!isConfig(join(d, ".claude"))) folderOf(join(d, ".claude"), "project");
   // in a second worktree the host takes each of these from the main checkout when the worktree has none of its own
   if (main !== null) {
     const lacks = (kind: string): boolean => what(join(root, ".claude", kind)) === "none";
@@ -344,10 +377,10 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     if (lacks("commands")) mdFiles(join(main, ".claude", "commands"), "command", "main");
     if (lacks("agents")) mdFiles(join(main, ".claude", "agents"), "agent", "main");
   }
-  for (const d of extra) if (!up.some((u) => samePath(u, d)) && !samePath(join(d, ".claude"), config)) folderOf(join(d, ".claude"), "extra");
+  for (const d of extra) if (!up.some((u) => samePath(u, d)) && !isConfig(join(d, ".claude"))) folderOf(join(d, ".claude"), "extra");
   folderOf(join(places.managed, ".claude"), "managed");
-  nested(project, (dir) => skills(join(dir, "skills"), "nested"), (dir) => link("folder", "nested", dir), (why) => notices.add(why), config);
-  if (what(join(config, "dev-mods")) === "folder") notices.add(`Small programs (mods) that the assistant wrote in earlier sessions lie in ${JSON.stringify(join(config, "dev-mods"))}. They are not looked at, and run only when such a session is continued.`);
+  nested(project, (dir) => skills(join(dir, "skills"), "nested"), (dir) => link("folder", "nested", dir), (why) => notices.add(why), isConfig);
+  for (const c of configs) if (what(join(c, "dev-mods")) === "folder") notices.add(`Small programs (mods) that the assistant wrote in earlier sessions lie in ${JSON.stringify(join(c, "dev-mods"))}. They are not looked at, and run only when such a session is continued.`);
 
   // ---- connectors
   const connectors = (servers: unknown, scope: Scope, path: string, off: ReadonlySet<string>, text = ""): void => {
@@ -375,14 +408,16 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     if (dirname(d) === d) break;
   }
   connectorFile(join(places.managed, "managed-mcp.json"), "managed");
-  const stateFile = env.CLAUDE_CONFIG_DIR !== undefined && isAbsolute(env.CLAUDE_CONFIG_DIR) ? join(config, ".claude.json") : join(home, ".claude.json");
-  const state = readJson(stateFile);
-  if (state.problem !== undefined) add({ kind: "connector", name: ".claude.json", scope: "personal", path: stateFile, shape: "file", blocked: `the file with your personal connectors ${state.problem}` });
-  const projects = Object.entries(obj(obj(state.value).projects)).filter(([p]) => here(p));
-  // the host keeps the switches under the root of the repository; the same switch under another folder changes nothing
-  const off = new Set(projects.filter(([p]) => samePath(p, root) || samePath(realOr(p), root)).flatMap(([, v]) => (Array.isArray(obj(v).disabledMcpServers) ? (obj(v).disabledMcpServers as unknown[]).map(String) : [])));
-  for (const [, v] of projects) connectors(obj(v).mcpServers, "project", stateFile, off, state.text);
-  connectors(obj(state.value).mcpServers, "personal", stateFile, off, state.text);
+  const stateFiles = [...new Set([...(env.CLAUDE_CONFIG_DIR !== undefined && isAbsolute(env.CLAUDE_CONFIG_DIR) ? [] : [join(home, ".claude.json")]), ...configs.filter((c) => !samePath(c, join(home, ".claude"))).map((c) => join(c, ".claude.json"))])];
+  for (const stateFile of stateFiles) {
+    const state = readJson(stateFile);
+    if (state.problem !== undefined) add({ kind: "connector", name: ".claude.json", scope: "personal", path: stateFile, shape: "file", blocked: `the file with your personal connectors ${state.problem}` });
+    const projects = Object.entries(obj(obj(state.value).projects)).filter(([p]) => here(p));
+    // the host keeps the switches under the root of the repository; the same switch under another folder changes nothing
+    const off = new Set(projects.filter(([p]) => samePath(p, root) || samePath(realOr(p), root)).flatMap(([, v]) => (Array.isArray(obj(v).disabledMcpServers) ? (obj(v).disabledMcpServers as unknown[]).map(String) : [])));
+    for (const [, v] of projects) connectors(obj(v).mcpServers, "project", stateFile, off, state.text);
+    connectors(obj(state.value).mcpServers, "personal", stateFile, off, state.text);
+  }
   // the desktop app starts these in its own sessions of the assistant; only this one field of the file is looked at
   for (const file of desktopFiles(home, env)) {
     const j = readJson(file);
@@ -391,49 +426,158 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
   }
 
   // ---- plug-ins
-  const markets = readJson(join(pluginRoot, "known_marketplaces.json"));
-  const accountMarkets = readJson(join(pluginRoot, "known_marketplaces_claudeai.json"));
-  const sources = { ...obj(accountMarkets.value), ...obj(markets.value) };
-  if ((env.CLAUDE_CODE_PLUGIN_SEED_DIR ?? "") !== "") notices.add("Plug-ins in the folder that the variable CLAUDE_CODE_PLUGIN_SEED_DIR names are not looked at.");
-  const installed = readJson(join(pluginRoot, "installed_plugins.json"));
-  for (const [name, j] of [["known_marketplaces.json", markets], ["known_marketplaces_claudeai.json", accountMarkets], ["installed_plugins.json", installed]] as const) if (j.problem !== undefined) notices.add(`The list of plug-ins (${name}) ${j.problem}, so plug-ins may be missing here.`);
-  const list = obj(installed.value);
   const found = new Set<string>();
-  for (const [id, value] of Object.entries(isObj(list.plugins) ? list.plugins : {})) {
-    const cut = id.lastIndexOf("@");
-    const [name, market] = cut > 0 ? [id.slice(0, cut), id.slice(cut + 1)] : [id, ""];
-    for (const one of Array.isArray(value) ? value : [value]) {
-      const i = obj(one);
-      if (typeof i.projectPath === "string" && !here(i.projectPath)) continue;
-      found.add(id);
-      const path = typeof i.installPath === "string" && isAbsolute(i.installPath) ? i.installPath : "";
-      const from = obj(sources[market]);
-      const listed = marketEntries(from, name, readJson, closed);
-      const entry = listed.entries[0] ?? null;
-      const base = { kind: "plugin" as const, name: id, scope: (i.scope === "managed" ? "managed" : i.scope === "project" || i.scope === "local" ? "project" : "personal") as Scope, path: path === "" ? join(pluginRoot, id) : path, shape: "folder" as const, on: enabled.get(id) ?? true };
-      const away = path !== "" && closed(path);
-      const w = path !== "" && !away ? what(path) : "none";
-      if (w === "folder") {
-        const source = obj(from.source);
-        const known = source.source === "github" && PUBLIC_MARKETPLACES.has(String(source.repo)) && (entry === null || typeof entry.source === "string");
-        const helper = obj(from.source).headersHelper;
-        const all = listed.entries.map((e) => partsOf(e, helper)).filter((x) => Object.keys(x).length > 0);
-        if (all.length === 0 && helper !== undefined) all.push({ marketplaceHeadersHelper: helper });
-        let extra: string | undefined;
-        try {
-          extra = all.length === 0 ? undefined : canonical(all.length === 1 ? all[0] : all);
-        } catch {
-          add({ ...base, blocked: "its marketplace entry is nested too deeply" });
-          continue;
-        }
-        add({ ...base, publicSource: known, ...(listed.problem === undefined ? {} : { gap: listed.problem }), ...(extra === undefined ? {} : { extra }) });
-      } else if (w === "link") link("plugin", base.scope, path, id);
-      else add({ ...base, blocked: away ? "its folder lies on another computer, which was not contacted" : "its folder is missing or could not be read" });
+  /** The records of what the host fetched; a prepared folder (seed) has the same layout. */
+  const stores = [...pluginRoots, ...seeds].map((at) => {
+    const [markets, accountMarkets, installed] = ["known_marketplaces.json", "known_marketplaces_claudeai.json", "installed_plugins.json"].map((name) => {
+      const j = readJson(join(at, name));
+      if (j.problem !== undefined) notices.add(`The list of plug-ins (${name}) ${j.problem}, so plug-ins may be missing here.`);
+      return obj(j.value);
+    }) as [Obj, Obj, Obj];
+    return { at, sources: { ...accountMarkets, ...markets } as Obj, installed: obj(installed.plugins) };
+  });
+  const partsText = (listed: ReturnType<typeof marketEntries>, helper: unknown): string | undefined => {
+    const all = listed.entries.map((e) => partsOf(e, helper)).filter((x) => Object.keys(x).length > 0);
+    if (all.length === 0 && helper !== undefined) all.push({ marketplaceHeadersHelper: helper });
+    return all.length === 0 ? undefined : canonical(all.length === 1 ? all[0] : all);
+  };
+  for (const store of stores)
+    for (const [id, value] of Object.entries(store.installed)) {
+      const [name, market] = halves(id);
+      for (const one of Array.isArray(value) ? value : [value]) {
+        const i = obj(one);
+        if (typeof i.projectPath === "string" && !here(i.projectPath)) continue;
+        const recorded = typeof i.installPath === "string" && isAbsolute(i.installPath) ? i.installPath : "";
+        const from = obj(store.sources[market]);
+        const listed = marketEntries(from, name, readJson, closed);
+        const entry = listed.entries[0] ?? null;
+        // from a list in a folder on this computer the host runs the plug-in where it lies, and not the copy that the record names (tried out)
+        const inPlace = /^(?:directory|file)$/.test(String(obj(from.source).source)) && listed.entries.length === 1 && typeof entry?.source === "string" && entry.source.startsWith(".") && !closed(entry.source) ? resolve(listRoot(String(from.installLocation)), entry.source) : "";
+        const path = inPlace !== "" && what(inPlace) === "folder" ? inPlace : recorded;
+        const base = { kind: "plugin" as const, name: id, scope: (i.scope === "managed" ? "managed" : i.scope === "project" || i.scope === "local" ? "project" : "personal") as Scope, path: path === "" ? join(store.at, id) : path, shape: "folder" as const, on: enabled.get(id) ?? true };
+        const away = path !== "" && closed(path);
+        const w = path !== "" && !away ? what(path) : "none";
+        // a record without its files says nothing; what the settings name is looked for below
+        if (w !== "none" || !(enabled.get(id) ?? false)) found.add(id);
+        if (w === "folder") {
+          const source = obj(from.source);
+          const known = source.source === "github" && PUBLIC_MARKETPLACES.has(String(source.repo)) && (entry === null || typeof entry.source === "string");
+          let extra: string | undefined;
+          try {
+            extra = partsText(listed, source.headersHelper);
+          } catch {
+            add({ ...base, blocked: "its marketplace entry is nested too deeply" });
+            continue;
+          }
+          add({ ...base, publicSource: known, ...(listed.problem === undefined ? {} : { gap: listed.problem }), ...(extra === undefined ? {} : { extra }) });
+        } else if (w === "link") link("plugin", base.scope, path, id);
+        else if (found.has(id)) add({ ...base, blocked: away ? "its folder lies on another computer, which was not contacted" : "its folder is missing or could not be read" });
+      }
     }
+
+  // ---- plug-ins that the settings switch on and no record names. The host takes one straight from a list that lies in a folder on this computer, and one from a fetched list may stand only in its store.
+  /** Folders and files on this computer in which the list of that name may lie. */
+  const listsOf = (market: string): string[] => {
+    const out: string[] = [];
+    // the settings may call a list by another name than it has in its own file; both count
+    const all = [...declared].flatMap(([key, ds]) => ds.map((d) => ({ ...d, named: key === market })));
+    for (const { source, file, named } of all) {
+      if ((source.source !== "directory" && source.source !== "file") || typeof source.path !== "string" || source.path === "") continue;
+      if (closed(source.path)) continue;
+      const path = source.path.replace(/^~(?=[\\/]|$)/, () => home);
+      // the host counts from the root of the repository, also for a list in the person's own settings, and where it knows no root from the folder it is started in
+      const places = isAbsolute(path) ? [path] : [...new Set([root, project, dirname(dirname(file))])].map((d) => resolve(d, path));
+      const there = places.filter((p) => what(p) !== "none").filter((p) => named || (what(p) !== "link" && obj(readJson(/\.json$/i.test(p) ? p : join(p, ".claude-plugin", "marketplace.json")).value).name === market));
+      out.push(...(there.length > 0 || !named ? there : places.slice(0, 1)));
+    }
+    return [...new Set(out)];
+  };
+  const fetchedLists = (market: string): string[] => stores.flatMap(({ at, sources }) => {
+    const known = obj(sources[market]).installLocation;
+    return [...(typeof known === "string" && isAbsolute(known) ? [known] : []), join(at, "marketplaces", market)].filter((p) => !closed(p) && what(p) !== "none").slice(0, 1);
+  });
+  const switchedOn = [...enabled].filter(([id, on]) => on && !/@(?:skills-dir|inline|synced|builtin)$/.test(id));
+  for (const [id] of switchedOn) {
+    const [name, market] = halves(id);
+    const scope = enabledBy.get(id) ?? "personal";
+    /** Whatever the settings and the lists say about where it comes from. */
+    const addresses = new Set<string>();
+    const commands: Obj[] = [];
+    let missing = "";
+    const take = (path: string, extra?: string, gap?: string): void => {
+      const w = what(path);
+      if (w === "link") link("plugin", scope, path, id);
+      else if (w === "folder") add({ kind: "plugin", name: id, scope, path, shape: "folder", ...(gap === undefined ? {} : { gap }), ...(extra === undefined ? {} : { extra }) });
+      else return void (missing ||= path);
+      found.add(id);
+    };
+    /** One list: its entry says where the plug-in lies, or from where it is fetched. */
+    const look = (listed: ReturnType<typeof marketEntries>, at: string | null): void => {
+      for (const e of listed.entries) {
+        if (typeof e.source === "string" && at !== null) {
+          if (closed(e.source)) continue;
+          let extra: string | undefined;
+          let gap: string | undefined;
+          try {
+            extra = partsText({ entries: [e] }, undefined);
+          } catch {
+            gap = "its marketplace entry is nested too deeply";
+          }
+          for (const p of new Set([resolve(at, e.source), ...(listed.under === undefined || /[\\/]/.test(e.source) || closed(listed.under) ? [] : [resolve(at, listed.under, e.source)])])) take(p, extra, gap);
+        } else if (isObj(e.source)) {
+          addresses.add(addressOf(e.source));
+          if (Object.keys(partsOf(e, undefined)).length > 0) commands.push(partsOf(e, undefined));
+        }
+      }
+    };
+    const local = listsOf(market);
+    // a plug-in from such a folder runs from there, also when a record names a copy
+    for (const at of local) {
+      const w = what(at);
+      if (w === "link") link("plugin", scope, at, id), found.add(id);
+      else if (w !== "none") {
+        const listed = marketEntries({ installLocation: at }, name, readJson, closed);
+        if (listed.problem !== undefined) missing ||= at;
+        look(listed, listRoot(at));
+      } else missing ||= at;
+    }
+    if (found.has(id)) continue;
+    for (const { source } of declared.get(market) ?? []) {
+      if (source.source === "settings") look({ entries: (Array.isArray(source.plugins) ? source.plugins : []).filter((p): p is Obj => isObj(p) && p.name === name) }, null);
+      else if (source.source !== "directory" && source.source !== "file") addresses.add(addressOf(source));
+    }
+    for (const { at } of stores) {
+      const versions = join(at, "cache", market, name);
+      // a version that the host has put aside carries a mark
+      if (!/[\\/]|^\.*$/.test(market) && !/[\\/]|^\.*$/.test(name) && what(versions) === "folder") for (const v of entriesOf(versions)) if (what(join(versions, v)) !== "file" && what(join(versions, v, ".orphaned_at")) === "none") take(join(versions, v));
+    }
+    for (const at of fetchedLists(market)) {
+      const listed = marketEntries({ installLocation: at }, name, readJson, closed);
+      if (!found.has(id)) look(listed, listRoot(at));
+    }
+    if (found.has(id)) continue;
+    for (const { sources } of stores) if (isObj(sources[market]) && isObj((sources[market] as Obj).source)) addresses.add(addressOf((sources[market] as Obj).source as Obj));
+    if (addresses.size === 0 && missing === "" && market === "claude-plugins-official") addresses.add("https://github.com/anthropics/claude-plugins-official");
+    const from = [...addresses].slice(0, 5).join(" and ");
+    const why = from !== "" ? `it is switched on, and its files were not found on this computer. The AI tool may fetch it at the next start from ${from}, and then run what is in it. What that is cannot be seen from here`
+      : missing !== "" ? `it is switched on, and its files were looked for and not found at ${JSON.stringify(missing)}. When they are there, the AI tool runs what is in them`
+      : `it is switched on, and its files were not found on this computer. Nothing that was read here says where its list ${JSON.stringify(market)} lies`;
+    const away = from || missing || `the list ${JSON.stringify(market)}`;
+    // a source that is a command, or one that asks a command for a password, is shown although nothing is here yet
+    let extra: string | undefined;
+    try {
+      extra = commands.length === 0 ? undefined : canonical(commands);
+    } catch {
+      /* said by `why` */
+    }
+    if (extra === undefined) add({ kind: "plugin", name: id, scope, path: declared.get(market)?.[0]?.file ?? join(pluginRoots[0] as string, "cache"), shape: "folder", blocked: why, away });
+    else add({ kind: "plugin", name: id, scope, path: declared.get(market)?.[0]?.file ?? join(pluginRoots[0] as string, "cache"), shape: "inline", text: '{"mcpServers":{}}', extra, gap: why, away });
   }
-  for (const [id, on] of enabled) if (on && !found.has(id) && !/@(?:skills-dir|inline|synced)$/.test(id)) add({ kind: "plugin", name: id, scope: "personal", path: join(pluginRoot, "cache"), shape: "folder", blocked: "it is switched on in the settings, but its files are not on this computer yet" });
-  const synced = join(config, "plugins", "synced");
-  if (what(synced) === "folder") syncedPlugins(synced, 0);
+
+  for (const c of configs) {
+    const synced = join(c, "plugins", "synced");
+    if (what(synced) === "folder") syncedPlugins(synced, 0);
+  }
   function syncedPlugins(dir: string, depth: number): void {
     for (const e of entries(dir)) {
       const path = join(dir, e.name);
@@ -445,13 +589,17 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
       else passedOver.push(path);
     }
   }
-  for (const raw of (env.CLAUDE_CODE_PLUGIN_DIRS ?? "").split(delimiter)) {
-    const path = raw.startsWith("~") ? join(home, raw.slice(1)) : raw;
-    if (path === "" || !isAbsolute(path)) continue;
-    const w = what(path);
-    if (w === "folder") add({ kind: "plugin", name: basename(path), scope: "personal", path, shape: "folder" });
-    else if (w === "link") link("plugin", "personal", path);
-    else add({ kind: "plugin", name: basename(path), scope: "personal", path, shape: "folder", blocked: "it is named in a variable, but it is not a folder that could be read" });
+  for (const path of new Set(named("CLAUDE_CODE_PLUGIN_DIRS"))) {
+    const one = (at: string): void => {
+      const w = what(at);
+      if (w === "folder") add({ kind: "plugin", name: basename(at), scope: "personal", path: at, shape: "folder", on: isOn(at, "inline") });
+      else if (w === "link") link("plugin", "personal", at);
+      else add({ kind: "plugin", name: basename(at), scope: "personal", path: at, shape: "folder", blocked: /\.zip$/i.test(at) && w === "file" ? "it is named in a variable, and it is an archive, which these checks do not open; what is in it may run a command" : "it is named in a variable, but it is not a folder that could be read" });
+    };
+    // it may also hold several plug-ins, each in a folder of its own
+    const several = what(path) === "folder" && what(join(path, ".claude-plugin")) === "none" ? entriesOf(path).filter((n) => what(join(path, n, ".claude-plugin")) !== "none") : [];
+    for (const n of several) one(join(path, n));
+    if (several.length === 0 || ["hooks", "skills", "commands", "agents", "monitors", ".mcp.json", ".lsp.json"].some((n) => what(join(path, n)) !== "none")) one(path);
   }
   /** The main checkout, when the project lies in a second worktree of it: there `.git` is a file that names a folder, and `commondir` in that folder leads on. */
   function mainCheckout(): string | null {
@@ -468,7 +616,23 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     notices.add(`This project is a second worktree of the repository in ${JSON.stringify(dirname(all))}. Its settings.local.json counts here too, and so do its skills, commands or sub-agents where this one has none. A session in the desktop app takes all settings, hooks and connectors from there: to see them, look at that folder with --project.`);
     return dirname(all);
   }
-  return { pieces: [...pieces.values()], notices: [...notices], passedOver, roots: [...ours, config, pluginRoot, ...extra, ...Object.values(sources).flatMap((m) => (typeof obj(m).installLocation === "string" ? [String(obj(m).installLocation)] : []))] };
+  return { pieces: [...pieces.values()], notices: [...notices], passedOver, roots: [...ours, ...configs, ...pluginRoots, ...seeds, ...extra, ...stores.flatMap(({ sources }) => Object.values(sources).flatMap((m) => (typeof obj(m).installLocation === "string" ? [String(obj(m).installLocation)] : []))), ...[...declared.keys()].flatMap(listsOf)] };
+}
+
+/** `name@list`. */
+const halves = (id: string): readonly [string, string] => (id.lastIndexOf("@") > 0 ? [id.slice(0, id.lastIndexOf("@")), id.slice(id.lastIndexOf("@") + 1)] : [id, ""]);
+/** The folder that the places in a list are counted from: the file lies in `.claude-plugin` below it. */
+const listRoot = (at: string): string => (/\.json$/i.test(at) ? dirname(dirname(at)) : at);
+/** The folders in a variable. The host takes whole paths and those that begin with `~`. */
+const folderList = (value: string | undefined, home: string): string[] => (value ?? "").split(delimiter).map((d) => (/^~(?=[\\/]|$)/.test(d) ? join(home, d.slice(1)) : d)).filter((d) => d !== "" && isAbsolute(d));
+const namedFolders = (env: NodeJS.ProcessEnv, home: string): string[] => ["CLAUDE_CODE_PLUGIN_DIRS", "CLAUDE_CODE_PLUGIN_SEED_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR"].flatMap((n) => folderList(env[n], home));
+/** Where a list or a plug-in is fetched from, as the person can look it up. */
+function addressOf(source: Obj): string {
+  const t = (k: string): string => (typeof source[k] === "string" ? (source[k] as string) : "");
+  if (source.source === "npm") return `the npm package ${t("package")}${t("registry") === "" ? "" : ` at ${t("registry")}`}`;
+  if (source.source === "command") return "the folder that a command names";
+  if (t("repo") !== "") return `https://github.com/${t("repo")}`;
+  return [t("url"), t("path")].filter((x) => x !== "").join(" ") || `a source of the kind ${JSON.stringify(source.source ?? "unknown")}`;
 }
 
 const WORKFLOW = /\.[cm]?js$/i;
@@ -498,14 +662,15 @@ function partsOf(entry: Obj, marketHelper: unknown): Obj {
 }
 
 /** A plug-in's entries in the list of its marketplace: the host merges parts of them into the plug-in. More than one of the same name: all are looked at. */
-function marketEntries(from: Obj, name: string, readJson: (path: string) => { readonly value?: unknown }, closed: (path: string) => boolean): { readonly entries: readonly Obj[]; readonly problem?: string } {
+function marketEntries(from: Obj, name: string, readJson: (path: string) => { readonly value?: unknown }, closed: (path: string) => boolean): { readonly entries: readonly Obj[]; readonly problem?: string; /** `metadata.pluginRoot`: the folder for names without a path. */ readonly under?: string } {
   if (typeof from.installLocation !== "string" || !isAbsolute(from.installLocation)) return { entries: [] };
   const at = from.installLocation;
   if (closed(at)) return { entries: [], problem: "the list of the place it comes from lies on another computer, which was not contacted, and that list can add commands to it" };
   const j = readJson(/\.json$/i.test(at) ? at : join(at, ".claude-plugin", "marketplace.json"));
   const plugins = obj(j.value).plugins;
   if (!Array.isArray(plugins)) return { entries: [], problem: "the list of the place it comes from could not be read, and that list can add commands to it" };
-  return { entries: plugins.filter((p): p is Obj => isObj(p) && p.name === name) };
+  const under = obj(obj(j.value).metadata).pluginRoot;
+  return { entries: plugins.filter((p): p is Obj => isObj(p) && p.name === name), ...(typeof under === "string" ? { under } : {}) };
 }
 
 /** The project folder and the folders above it, up to the one that holds `.git`. Outside a repository: only the project folder. */
@@ -523,7 +688,7 @@ export function parents(project: string): string[] {
 }
 
 /** Looks below the project for further `.claude` folders. Broad before deep, fetched packages last, and with a limit that is said aloud when it is hit. */
-function nested(project: string, found: (dir: string) => void, isLink: (dir: string) => void, notice: (why: string) => void, config: string): void {
+function nested(project: string, found: (dir: string) => void, isLink: (dir: string) => void, notice: (why: string) => void, isConfig: (dir: string) => boolean): void {
   const start = Date.now();
   const near = [project];
   const far: string[] = [];
@@ -540,7 +705,7 @@ function nested(project: string, found: (dir: string) => void, isLink: (dir: str
     for (const e of list) {
       const path = join(dir, e.name);
       if (e.name === ".claude") {
-        if (dir === project || samePath(path, config)) continue;
+        if (dir === project || isConfig(path)) continue;
         if (e.isSymbolicLink()) isLink(path);
         else if (e.isDirectory()) found(path);
       } else if (e.isDirectory() && e.name !== ".git") (e.name === "node_modules" || far.length > 0 && j > 0 ? far : near).push(path);

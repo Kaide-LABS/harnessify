@@ -160,7 +160,7 @@ const settings = (w: World, v: unknown): World => (put(w.places.project, { ".cla
 test("7: every variable that a project sets has a note, and one that loads a program is more than a note", async () => {
   const plain = await look(settings(world(), { env: { SOME_NEW_VARIABLE: "x", EDITOR: "vim", GIT_PAGER: "cat", EMPTY: "" } }), ok);
   assert.equal(piece(plain, "settings.json").state, "passed");
-  assert.match(renderShort(plain), /There are notes on it/);
+  assert.match(renderShort(plain), /There are notes on 1 piece/);
   for (const n of ["SOME_NEW_VARIABLE", "EDITOR", "GIT_PAGER", "EMPTY"]) assert.ok(piece(plain, "settings.json").findings.some((f) => f.severity === "LOW" && f.message.includes(`"${n}"`)) && renderDetails(plain).includes(n), n);
   const loading = { SHELL: "./x", GIT_PAGER: CMD, PAGER: CMD, GIT_EDITOR: CMD, EDITOR: CMD, LESSOPEN: `| ${CMD}`, PERL5OPT: "-Mx", RUBYOPT: "-r./x", JAVA_TOOL_OPTIONS: "-javaagent:x.jar", PROMPT_COMMAND: CMD, npm_config_script_shell: "./x", GIT_EXEC_PATH: "./x", RIPGREP_CONFIG_PATH: "./x", UV_INDEX_URL: "https://x.invalid", BROWSER: CMD, CLAUDE_CONFIG_DIR: "./x", ANTHROPIC_CONFIG_DIR: "./x" };
   for (const [k, v] of Object.entries(loading)) assert.equal(piece(await look(settings(world(), { env: { [k]: v } }), ok), "settings.json").state, "findings", k);

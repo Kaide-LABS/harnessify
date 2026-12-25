@@ -3,6 +3,7 @@
 
 import { HeaderDoubt, parseHeader, splitHeader, type Remarks, type Yaml } from "./header.ts";
 import { mustShow } from "./shell.ts";
+import { hideKeyInPath } from "./text.ts";
 import type { AutoRun, Severity } from "./types.ts";
 
 /** What stands beside a command: another field of the same entry. `raw`: the value alone, when it cannot be ruled out that the host uses it; then it is checked like the command. */
@@ -15,6 +16,8 @@ export interface Beside {
 export type Run = Omit<AutoRun, "also"> & { readonly also?: readonly Beside[] };
 
 export type Report = {
+  /** Told of a very long command before anything is searched in it, so that its start is known whatever the search does. */
+  readonly ahead?: (r: Run) => void;
   /** `folder`: where it is started, when that is not the project. */
   readonly run: (r: Run, folder?: string) => void;
   readonly find: (check: number, severity: Severity, message: string, file: string, line: number, quote?: string, quoted?: true) => void;
@@ -115,26 +118,30 @@ const program = (plain: RegExp, known?: RegExp): Shape => ({ ...COMMAND, plain, 
 /** A command that uses a variable would hide what runs: where the value is known, it is shown beside it. Every way to write the name counts (`$X`, `%X%`, `printenv X`). */
 export function withVariables(env: unknown, r: Report, where = "the same file"): Report {
   if (!isObj(env)) return r;
+  const plain = new Set(Object.keys(env).filter((n) => /^\w+$/.test(n)));
+  const odd = Object.keys(env).filter((n) => !plain.has(n));
   /** Also one behind another: a variable can hold the name of the next. */
   const usedIn = (first: string): Set<string> => {
-    let all = first;
-    const used = (n: string): boolean => (n.includes(".") ? all.includes(n) : new RegExp(`(?<!\\w)${n.replace(/\W/g, "\\$&")}(?!\\w)`).test(all));
     const names = new Set<string>();
-    for (let before = -1; before !== names.size; ) {
-      before = names.size;
-      for (const [n, v] of Object.entries(env)) if (!names.has(n) && used(n)) names.add(n), (all += `\n${text(v)}`);
+    // by the words of the text, and not by asking for each of perhaps many thousand variables
+    for (const todo = [first]; todo.length > 0; ) {
+      const now = todo.pop() as string;
+      const take = (n: string): void => void (names.has(n) || (names.add(n), todo.push(text(env[n]))));
+      for (const m of now.matchAll(/\w+/g)) if (plain.has(m[0])) take(m[0]);
+      for (const n of odd) if (n.includes(".") ? now.includes(n) : new RegExp(`(?<!\\w)${n.replace(/\W/g, "\\$&")}(?!\\w)`).test(now)) take(n);
     }
     return names;
   };
-  const sets = (n: string): string => `${where} sets ${n}=${text(env[n])}`;
+  const sets = (n: string, plain = false): string => `${where} sets ${n}=${plain ? text(env[n]) : hideKeyInPath(text(env[n]))}`;
   return {
     ...r,
     // the address of a connector can come from a variable too
-    find: (check, severity, message, file, line, quote, quoted) => r.find(check, severity, message, file, line, check === 4 && quote?.includes("${") === true ? [quote, ...[...usedIn(quote)].map(sets)].join("; ") : quote, quoted),
+    find: (check, severity, message, file, line, quote, quoted) => r.find(check, severity, message, file, line, check === 4 && quote?.includes("${") === true ? [quote, ...[...usedIn(quote)].map((n) => sets(n))].join("; ") : quote, quoted),
     run: (x, folder) => {
+      r.ahead?.(x);
       const names = usedIn([x.command, ...(x.also ?? []).map((b) => b.raw ?? "")].join("\n"));
       const started: readonly string[] = mustShow(x.command).map(([a, b]) => x.command.slice(a, b)).join("\n").match(/\w+/g) ?? [];
-      const set = [...names].map((n): Beside => ({ text: sets(n), raw: text(env[n]), ...(started.includes(n) ? { starts: true as const } : {}) }));
+      const set = [...names].map((n): Beside => ({ text: sets(n, started.includes(n)), raw: text(env[n]), ...(started.includes(n) ? { starts: true as const } : {}) }));
       r.run(set.length === 0 ? x : { ...x, also: [...(x.also ?? []), ...set] }, folder);
     },
   };
@@ -160,9 +167,11 @@ const NAMES_CODE = /(?:^|\s)-{1,2}(?:r|M|require|import|(?:experimental-)?loader
 /** Every variable gets at least a note: no list of the dangerous ones will ever be whole. */
 function envFacts(env: unknown, file: string, src: string, r: Report): void {
   if (!isObj(env)) return env === undefined || env === null ? undefined : odd(`the variables in ${JSON.stringify(file)} have`, env, file, src, r);
+  // of very many variables the lines are read once
+  const lines = Object.keys(env).length > 200 ? linesOfFields(src) : null;
   for (const [k, v] of Object.entries(env)) {
     const value = text(v);
-    const line = lineOf(src, k);
+    const line = lines === null ? lineOf(src, k) : (lines.get(k) ?? 0);
     const loader = NAMES_CODE.test(value) ? WITH_OPTIONS[k.toUpperCase()] : undefined;
     const when = loader !== undefined ? `inside every ${loader} program that is started` : RUNNING[k.toUpperCase()];
     if (when !== undefined && value.trim() !== "") r.run({ check: 6, when: `${when} (through the variable ${k})`, command: value, file, line });

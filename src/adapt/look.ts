@@ -41,11 +41,17 @@ export interface SeenPiece {
   readonly state: State;
   readonly stateLabel: string;
   readonly stateText: string;
+  /** The same for the short screen: of the files that are only named and not there, how many. */
+  readonly stateBrief: string;
   readonly notFullyChecked: readonly string[];
   /** Files it names that are not in its folder. */
   readonly unseen: readonly string[];
-  /** Something in it was not read, or it is a link that was not followed: it may run a command that is not listed. */
+  /** Something in it was not read, or nobody opened it: it may run a command that is not listed. */
   readonly cut: boolean;
+  /** false: its files were not looked at at all, because they are not here, or it is a link. */
+  readonly opened: boolean;
+  /** Where its files may be fetched from, or where they were looked for. */
+  readonly away?: string;
   readonly mayEnable: Verdict["mayEnable"];
   readonly runsByItself: readonly (AutoRun & { readonly isNew: boolean })[];
   readonly findings: readonly (Finding & { readonly accepted?: Acceptance })[];
@@ -178,13 +184,13 @@ export async function takeLook(options: Options): Promise<Look> {
     const v = verdict(own, outcome, new Set(accepted.map((a) => a.fingerprint)));
     const names = p.blocked !== undefined ? [] : unseen(own, outcome);
     const known = new Set(before?.runs ?? []);
-    const text = p.blocked !== undefined ? unopenedText(p.blocked) : stateText({ state: v.state, date, reasons: v.reasons, findings, autoRuns: own.autoRuns, unseen: names, lying: lyingText(own.mentions), guessed: outcome.status === "complete" ? (outcome.guessed ?? []) : [] });
+    const text = (brief: boolean): string => p.blocked !== undefined ? unopenedText(p.blocked) : stateText({ brief, state: v.state, date, reasons: v.reasons, findings, autoRuns: own.autoRuns, unseen: names, lying: lyingText(own.mentions), guessed: outcome.status === "complete" ? (outcome.guessed ?? []) : [] });
     // a look that could not read the piece must not wipe out what an earlier one knew: the change would never be noticed
     const kept = own.hash === null && before !== undefined && before.hash !== null ? before : null;
     entries[id] = recordable({ kind: p.kind, name: p.name, root: rootOf(p), hash: kept === null ? own.hash : kept.hash, files: kept?.files ?? own.files, started: kept === null ? own.started : (kept.started ?? []), ...(own.hash === null ? { unread: true } : {}), runs: kept?.runs ?? own.autoRuns.map(runKey), state: p.blocked !== undefined ? "not_scanned" : v.state, rules: RULES_VERSION, scanner: outcome.status === "not_run" ? null : SCANNER_VERSION, date: kept?.date ?? date, accepted: kept?.accepted ?? accepted });
     return {
       id, kind: p.kind, name: p.name, scope: p.scope, path: p.path, on: p.on, ...(p.linkTarget === undefined ? {} : { linkTarget: p.linkTarget }), hash: own.hash,
-      state: p.blocked !== undefined ? "not_scanned" : v.state, stateLabel: STATE_LABEL[p.blocked !== undefined ? "not_scanned" : v.state], stateText: text, notFullyChecked: v.reasons, unseen: names, cut: own.cut === true || p.linkTarget !== undefined, mayEnable: v.mayEnable,
+      state: p.blocked !== undefined ? "not_scanned" : v.state, stateLabel: STATE_LABEL[p.blocked !== undefined ? "not_scanned" : v.state], stateText: text(false), stateBrief: text(true), notFullyChecked: v.reasons, unseen: names, cut: own.cut === true || p.blocked !== undefined, opened: p.blocked === undefined && p.away === undefined, ...(p.away === undefined ? {} : { away: p.away }), mayEnable: v.mayEnable,
       runsByItself: own.autoRuns.map((r) => ({ ...r, isNew: (change === "changed" || (change === "not-comparable" && before?.hash != null)) && !known.has(runKey(r)) })),
       findings: findings.map((f) => {
         const a = accepted.find((x) => x.fingerprint === f.fingerprint);
