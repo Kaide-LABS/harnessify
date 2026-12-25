@@ -4,91 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { git, print, put, tmp } from "../collect/testkit.ts";
+import { join } from "node:path";
+import { git, put, tmp } from "../collect/testkit.ts";
+import { BUILT_IN, CLI, Home, SETTINGS, SKILLS } from "./testkit.ts";
 import { entries } from "./hosts/claude-start.ts";
 import { adaptHome, apply, ledger, plan, undo } from "./ledger.ts";
 import { deadLines, freed, look, overlap } from "./mirror.ts";
 import { chosen, run } from "./mirror-cli.ts";
 
-const CLI = fileURLToPath(new URL("../collect/cli.ts", import.meta.url));
-const SETTINGS = join(".claude", "settings.local.json");
-const DAY = 86_400_000;
-const about = (what: string): string => `Invented skill that ${what} in a made-up garden whenever somebody asks for it.`;
-/** name -> description; the two last ones say nearly the same. */
-const SKILLS: Record<string, string> = { waters: about("waters ferns"), prunes: "Cuts paper roses on a pretend balcony, one leaf at a time.", "count-a": "Counts invented boats in the harbour of a town that is not there.", "count-b": "Counts invented boats in the harbour of a town that is not here." };
-const BUILT_IN = { builtin: "A tool that came with the program and is described at some length here." };
-
-class Home {
-  /** A home folder with a space, as on many Windows computers. */
-  readonly root = join(tmp(), "home of a tester");
-  readonly claude = join(this.root, ".claude");
-  readonly project = join(this.root, "my project");
-  readonly env: NodeJS.ProcessEnv = { ADAPT_HOME: join(this.root, ".adapt"), CLAUDE_CONFIG_DIR: this.claude };
-  readonly places = { project: this.project, claude: this.claude };
-  private made = 0;
-
-  constructor(inGit = true, skills: Record<string, string> = SKILLS) {
-    mkdirSync(this.project, { recursive: true });
-    for (const [name, description] of Object.entries(skills)) put(this.claude, { [`skills/${name}/SKILL.md`]: `---\nname: ${name}\ndescription: ${description}\n---\nBody.\n` });
-    if (inGit) {
-      git(this.project, "init", "-q");
-      put(this.project, { ".git/info/exclude": `**/${SETTINGS.replaceAll("\\", "/")}\n` });
-    }
-  }
-
-  /** One session file. `usage`: tokens of the first request. */
-  session(o: { usage?: number; prompt?: string; listing?: Record<string, string>; calls?: string[]; command?: string; age?: number; entrypoint?: string; cwd?: string; id?: string } = {}): string {
-    const listing = o.listing ?? { ...SKILLS, ...BUILT_IN };
-    const prompt = o.prompt ?? "please look at the invented ferns";
-    const i = ++this.made;
-    const when = new Date(Date.now() - (o.age ?? 1) * DAY);
-    const at = new Date(Date.now() - (o.age ?? 1) * DAY - i * 1000).toISOString();
-    const base = { sessionId: `s${i}`, cwd: o.cwd ?? this.project, entrypoint: o.entrypoint ?? "cli", timestamp: at, isSidechain: false };
-    const attach = (attachment: object, shown: string): object => ({ ...base, type: "attachment", attachment, rendered: shown === "" ? [] : [{ content: shown }] });
-    const text = Object.entries(listing).map(([n, d]) => (d === "" ? `- ${n}` : `- ${n}: ${d}`)).join("\n");
-    const lines = [
-      { ...base, type: "user", promptSource: "typed", message: { role: "user", content: prompt } },
-      ...(o.command === undefined ? [] : [{ ...base, type: "user", message: { role: "user", content: `<command-message>${o.command}</command-message>\n<command-name>/${o.command}</command-name>` } }]),
-      attach({ type: "prompt_snapshot", systemPrompt: ["s".repeat(3000)], tools: [{ name: "Bash", schema: { d: "t".repeat(5000) } }] }, ""),
-      attach({ type: "instructions", files: [{ type: "Project", content: "r".repeat(700) }] }, "r".repeat(700)),
-      attach({ type: "skill_listing", content: text, names: Object.keys(listing).map((n) => n.split(" ")[0]) }, text),
-      { ...base, type: "assistant", message: { id: o.id ?? `msg_${i}`, model: "claude-x", content: [{ type: "text", text: "An invented answer." }], usage: { input_tokens: 10, cache_creation_input_tokens: (o.usage ?? 3000) - 10, cache_read_input_tokens: 0 } } },
-      ...(o.calls ?? []).map((skill) => ({ ...base, type: "assistant", message: { id: `msg_c${i}`, model: "claude-x", content: [{ type: "tool_use", name: "Skill", input: { skill } }] } })),
-    ];
-    const file = join(this.claude, "projects", (o.cwd ?? this.project).replace(/[^A-Za-z0-9]/g, "-"), `s${i}.jsonl`);
-    put(dirname(file), { [`s${i}.jsonl`]: lines.map((l) => `${JSON.stringify(l)}\n`).join("") });
-    utimesSync(file, when, when);
-    return file;
-  }
-  /** Enough sessions that a skill that was never called counts as unused. */
-  used(calls: string[] = ["prunes"]): this {
-    this.session({ calls });
-    for (let i = 1; i < 20; i++) this.session();
-    return this;
-  }
-  write(text: string): void {
-    put(this.project, { [SETTINGS]: text });
-  }
-  read(): string | null {
-    const file = join(this.project, SETTINGS);
-    return existsSync(file) ? readFileSync(file, "utf8") : null;
-  }
-  /** Every file and folder of the project and of the person's Claude folder, with its content. */
-  all(): unknown {
-    const folders = (d: string): string[] => (existsSync(d) ? readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(e.parentPath, e.name)).filter((f) => !f.includes(`${".git"}`)).sort() : []);
-    const files = (d: string): Record<string, string> => Object.fromEntries(Object.entries(print(d)).filter(([f]) => !f.includes(join(d, ".git"))));
-    return [this.project, this.claude].map((d) => [folders(d), files(d)]);
-  }
-  /** A person at the keyboard, or not, who gives these answers. */
-  async adapt(argv: string[], answers: string[] = [], keyboard = true): Promise<{ code: number; out: string; asked: number }> {
-    let out = "";
-    let asked = 0;
-    const code = await run([...argv, "--project", this.project], { env: this.env, keyboard, say: (t = "") => void (out += `${t}\n`), ask: async () => answers[asked++] ?? null });
-    return { code, out, asked };
-  }
-}
 const saved = (names: string[]) => names.map((name) => ({ name, tokens: 1, why: "made up" }));
 
 test("the start is the first request without the typed words, the middle of the last ten sessions of this project", () => {
@@ -164,7 +87,7 @@ test("R3: a skill that is listed by name already, by the person or by the limit 
   const m = look(cut.places);
   assert.ok(!m.offers.some((i) => i.name === "waters"));
   assert.equal(m.elsewhere, 1);
-  assert.equal(m.cut, (SKILLS.waters as string).length);
+  assert.equal(m.cut, (SKILLS.waters as string).length + 2); // with the colon and space before it
   // the room that is freed would be taken by the cut-off description first: that much is not claimed
   assert.equal(freed(m, m.offers), Math.max(0, Math.round((m.offers.reduce((n, i) => n + i.chars, 0) - m.cut) / m.perToken)));
   assert.equal(freed({ cut: 10_000, perToken: 3 }, m.offers), 0);

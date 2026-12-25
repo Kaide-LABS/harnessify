@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --no-warnings --test src/adapt/layer/mirror.test.ts
+      - run: node --no-warnings --test src/adapt/layer/mirror.test.ts src/adapt/layer/repair.test.ts
   mirror-types:
     runs-on: ubuntu-latest
     steps:
