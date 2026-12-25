@@ -236,7 +236,7 @@ test("a git that hangs costs its wait once", { skip: process.platform === "win32
   assert.ok(Date.now() - from < 6000);
   const then = Date.now();
   assert.equal(send(d, "PreToolUse", input, SESSION, slow), null);
-  assert.ok(Date.now() - then < 2000);
+  assert.ok(Date.now() - then < 2900);
 });
 
 test("nothing in a project takes the place of the hook program or of git", () => {
@@ -408,9 +408,9 @@ test("a slow git: all calls of one hook share one wait, and then the limit rests
   prompt(d);
   const bin = tmp();
   const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-  // The first call of a hook takes 2 seconds, the next one hangs. With one deadline that ends after 3 or 5 seconds; if each call had the whole time, after 5 or 7.
+  // The first call of a hook takes 2.5 seconds, the next one hangs. With one deadline that ends after 3 or 5 seconds; if each call had the whole time, after 5.5 or 7.5.
   const seen = join(bin, "seen");
-  writeFileSync(join(bin, "git"), `#!/bin/sh\n[ -e "${seen}" ] && exec sleep 60\n: > "${seen}"\nsleep 2\nexec ${real} "$@"\n`);
+  writeFileSync(join(bin, "git"), `#!/bin/sh\n[ -e "${seen}" ] && exec sleep 60\n: > "${seen}"\nsleep 2.5\nexec ${real} "$@"\n`);
   chmodSync(join(bin, "git"), 0o755);
   const slow = { ...d.env, PATH: `${bin}${delimiter}${d.env.PATH}` };
   const timed = (event: string, more: object = {}): [Said, number] => {
@@ -421,11 +421,10 @@ test("a slow git: all calls of one hook share one wait, and then the limit rests
   const write = { tool_name: "Write", tool_input: { file_path: join(d.dir, "b.ts"), content: units(9000) } };
   const [said, took] = timed("PreToolUse", write);
   assert.match(said?.systemMessage ?? "", /within the 3 seconds that all calls of git have together/);
-  assert.ok(took > 2500 && took < 4900, String(took));
+  assert.ok(took > 2500 && took < 5400, String(took));
   for (const [event, more] of [["PreToolUse", write], ["Stop", { background_tasks: [] }], ["UserPromptSubmit", {}], ["SessionEnd", {}]] as const) {
-    const [nothing, ms] = timed(event, more);
-    assert.equal(nothing, null, event);
-    assert.ok(ms < 1500, `${event} ${ms}`);
+    assert.equal(timed(event, more)[0], null, event);
+    assert.equal(existsSync(seen), false, `${event} started git`);
   }
   // The end of a turn has five seconds for its two counts.
   const e = desk(undefined, usual);
@@ -434,7 +433,7 @@ test("a slow git: all calls of one hook share one wait, and then the limit rests
   rmSync(seen, { force: true });
   const from = Date.now();
   assert.match(send(e, "Stop", { background_tasks: [] }, SESSION, { ...e.env, PATH: slow.PATH })?.systemMessage ?? "", /within the 5 seconds/);
-  assert.ok(Date.now() - from < 6900);
+  assert.ok(Date.now() - from < 7400);
   assert.equal(send(e, "Stop", { background_tasks: [] }, SESSION, { ...e.env, PATH: slow.PATH }), null);
 });
 

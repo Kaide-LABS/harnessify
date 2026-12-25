@@ -98,7 +98,7 @@ export function desk(files: Files | null = { "a.ts": "let a = 1;\n" }, settings:
       return JSON.parse(r.stdout) as Record<string, any>;
     },
     settings: (all) => put(home, { "config/hfy-limit/config.json": JSON.stringify({ ...AT_BUDGET, ...all }) }),
-    records: () => join(home, "state/hfy-limit", readdirSync(join(home, "state/hfy-limit"))[0] as string),
+    records: () => join(home, "state/hfy-limit", readdirSync(join(home, "state/hfy-limit")).find((f) => /^[0-9a-f]{16}$/.test(f)) as string),
   };
   d.settings(settings);
   return d;
