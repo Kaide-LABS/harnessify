@@ -12,7 +12,7 @@ import { inside } from "./place.ts";
 import { rank } from "./states.ts";
 import { startedFiles } from "./started.ts";
 import { findSecrets, maskSecrets, show, type Reading } from "./text.ts";
-import { readTree } from "./tree.ts";
+import { hostText, readTree } from "./tree.ts";
 import type { AutoRun, FileHash, Finding, Mention, OwnResult, Piece } from "./types.ts";
 
 const MAX_FINDINGS = 200;
@@ -141,8 +141,8 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   const json = new Map<string, { value: unknown; src: string }>();
   const texts = new Map<string, string>();
   let scripts = 0;
-  /** Too long for the search of words; read for commands only. */
-  const large = new Set<string>();
+  /** Too long for the search of words, or no clean text: read for commands only. */
+  const commandsOnly = new Set<string>();
   // something could not be read at all, and nobody knows what it is
   cut = tree.hash === null && tree.files.length > 0;
   for (const f of tree.read) {
@@ -151,14 +151,17 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       cut ||= special;
       continue;
     }
-    if (f.large === true) large.add(f.path);
-    const t = asText(f.bytes);
+    if (f.large === true) commandsOnly.add(f.path);
+    let t = asText(f.bytes);
     if (t === null) {
       const kind = binaryKind(f.bytes);
       if (special || SCRIPT.test(f.path)) report.unfinished(`the file ${JSON.stringify(f.path)} is not readable text`, special ? true : undefined);
       else if (kind !== null || !PICTURE.test(f.path)) report.find(7, "MEDIUM", `it holds ${kind ?? "a file"} that these checks cannot read`, f.path, 0);
       else report.find(7, "LOW", "it holds a picture, font, sound or document, which was not read", f.path, 0);
-      continue;
+      // the host reads such a file all the same, so its commands are looked for
+      if (!special) continue;
+      commandsOnly.add(f.path);
+      t = hostText(f.bytes);
     }
     texts.set(f.path, t);
     if (SCRIPT.test(f.path) || t.startsWith("#!")) scripts++;
@@ -265,7 +268,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   }
   if (piece.shape !== "inline")
     for (const [path, t] of texts) {
-      if (large.has(path)) continue;
+      if (commandsOnly.has(path)) continue;
       if (!/\.(?:md|mdx|markdown)$/i.test(path)) continue;
       const m = mentions(t, path, paths, self);
       for (const x of m.list) if (!named_.some((o) => o.name === x.name)) named_.push({ ...x, name: show(x.name, 200) });
@@ -277,7 +280,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   }
   // ---- checks 8, 9 and 10 on every text
   for (const [path, t] of texts) {
-    if (large.has(path)) continue;
+    if (commandsOnly.has(path)) continue;
     const j = json.get(path);
     const decoded = j !== undefined && /\\u/i.test(t) ? strings(j.value, []).join("\n") : "";
     soFar(false);

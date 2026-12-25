@@ -34,6 +34,9 @@ export interface Tree {
   readonly unfinished: readonly string[];
 }
 
+/** Text as the host reads it (2.1.358, tried out): a byte that is no UTF-8 does not stop it, and settings may be UTF-16 with its mark in front. */
+export const hostText = (b: Buffer): string => (b[0] === 0xff && b[1] === 0xfe ? b.toString("utf16le") : b.toString("utf8")).replace(/^\uFEFF/, "");
+
 /** Opens a regular file without following a link and without blocking on a pipe or a device. */
 export function readRegular(path: string, onChunk: (b: Buffer) => void): void {
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));

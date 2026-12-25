@@ -8,7 +8,8 @@ import { mustShow, words, type Range, type Word } from "./shell.ts";
  * once made the command run for ever). (2) A label may cover a VALUE and never the working part of a command: `|`, `;`, `&`, `$(`, a line end and the like end every value. */
 const VENDOR: readonly { readonly kind: string; readonly re: RegExp }[] = [
   { kind: "vendor key", re: /(?:(?<![A-Za-z])sk-[A-Za-z0-9_-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{18,}|xox[a-z]-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|ya29\.[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{30,}|pypi-[A-Za-z0-9_-]{40,}|hf_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,})/g },
-  { kind: "signed token", re: /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?/g },
+  // the first part has an end, or each of many `eyJ` in a row would be read to the end of the text
+  { kind: "signed token", re: /eyJ[A-Za-z0-9_-]{10,2000}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?/g },
   { kind: "bot token", re: /(?<=\bbot)\d{6,12}:[A-Za-z0-9_-]{20,}/g },
   { kind: "webhook address", re: /(?<=hooks\.slack\.com\/services\/|discord(?:app)?\.com\/api\/webhooks\/)[A-Za-z0-9/_-]{20,}/g },
 ];

@@ -43,11 +43,15 @@ export function lineOf(source: string, value: string): number {
   return source.slice(0, at).split("\n").length;
 }
 
-/** The line of a named entry in the file it was cut out of; 0 when the name stands there more than once. */
-export function lineOfName(source: string, name: string): number {
-  const key = JSON.stringify(name);
-  const at = [source.indexOf(key), source.lastIndexOf(key)];
-  return at[0] === -1 || at[0] !== at[1] ? 0 : source.slice(0, at[0]).split("\n").length;
+/** The lines of the fields of a JSON file, for entries that are cut out of it. 0: the name stands there more than once. Read once, because a file can hold very many. */
+export function linesOfFields(source: string): ReadonlyMap<string, number> {
+  const out = new Map<string, number>();
+  let line = 1;
+  for (const m of source.matchAll(/\n|"((?:[^"\\\n]+|\\.)*)"[ \t]*(:)?/g)) {
+    if (m[0] === "\n") line++;
+    else if (m[2] !== undefined) out.set(m[1] as string, out.has(m[1] as string) ? 0 : line);
+  }
+  return out;
 }
 
 /** A command as the person should read it: the program with its arguments. */

@@ -6,8 +6,9 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
-import { lineOfName } from "./facts.ts";
+import { linesOfFields } from "./facts.ts";
 import { FarAway, door, inside, realOwn, type Door } from "./place.ts";
+import { hostText } from "./tree.ts";
 import type { Piece, PieceKind, Scope } from "./types.ts";
 
 export interface Places {
@@ -85,7 +86,7 @@ function readText(path: string): string | null {
   }
   try {
     const s = fstatSync(fd);
-    return !s.isFile() || s.size > MAX_JSON ? null : readFileSync(fd, "utf8");
+    return !s.isFile() || s.size > MAX_JSON ? null : hostText(Buffer.from(readFileSync(fd)));
   } catch {
     return null;
   } finally {
@@ -269,6 +270,12 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     else if (w !== "none") add({ kind: "settings", name: "launch.json", scope: "project", path: launch, shape: "file" });
   }
 
+  /** The host knows a plug-in by the name in its description. A setting that switches off another name (that of its folder) changes nothing, and must not make it look switched off. */
+  const isOn = (folder: string, source: string): boolean => {
+    const own = obj(readJson(join(folder, ".claude-plugin", "plugin.json")).value).name;
+    return enabled.get(`${typeof own === "string" && own !== "" ? own : basename(folder)}@${source}`) ?? true;
+  };
+
   // ---- skills, commands, sub-agents
   const skills = (dir: string, scope: Scope, scheduled = false): void => {
     if (!open(dir, "folder", scope)) return;
@@ -282,7 +289,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
         for (const account of entries(path)) if (what(join(path, account.name)) === "folder") skills(join(path, account.name), "account");
         continue;
       }
-      if (what(join(path, ".claude-plugin", "plugin.json")) !== "none") add({ kind: "plugin", name: e.name, scope, path, shape: "folder", on: enabled.get(`${e.name}@skills-dir`) ?? true });
+      if (what(join(path, ".claude-plugin", "plugin.json")) !== "none") add({ kind: "plugin", name: e.name, scope, path, shape: "folder", on: isOn(path, "skills-dir") });
       else {
         const inside = read(path);
         if (inside === null) add({ kind: "skill", name: e.name, scope, path, shape: "folder", blocked: "its folder could not be read" });
@@ -337,11 +344,12 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
 
   // ---- connectors
   const connectors = (servers: unknown, scope: Scope, path: string, off: ReadonlySet<string>, text = ""): void => {
+    const lines = linesOfFields(text);
     if (servers === undefined || servers === null) return;
     if (!isObj(servers)) return add({ kind: "connector", name: basename(path), scope, path, shape: "file", blocked: "its connectors have an unknown form" });
     for (const [name, cfg] of Object.entries(servers)) {
       try {
-        add({ kind: "connector", name, scope, path, shape: "inline", text: `{"mcpServers":{${JSON.stringify(name)}:${canonical(cfg)}}}`, line: lineOfName(text, name), on: !off.has(name) });
+        add({ kind: "connector", name, scope, path, shape: "inline", text: `{"mcpServers":{${JSON.stringify(name)}:${canonical(cfg)}}}`, line: lines.get(JSON.stringify(name).slice(1, -1)) ?? 0, on: !off.has(name) });
       } catch {
         add({ kind: "connector", name, scope, path, shape: "file", blocked: "its entry is nested too deeply" });
       }
@@ -418,7 +426,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
       const w = what(path);
       if (w === "link") link("plugin", "account", path);
       if (w !== "folder" || e.name === ".trash") continue;
-      if (what(join(path, ".claude-plugin")) !== "none") add({ kind: "plugin", name: e.name, scope: "account", path, shape: "folder", on: enabled.get(`${e.name}@synced`) ?? true });
+      if (what(join(path, ".claude-plugin")) !== "none") add({ kind: "plugin", name: e.name, scope: "account", path, shape: "folder", on: isOn(path, "synced") });
       else if (depth < 3) syncedPlugins(path, depth + 1);
       else passedOver.push(path);
     }

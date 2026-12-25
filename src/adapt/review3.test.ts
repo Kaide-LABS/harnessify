@@ -207,8 +207,11 @@ test("6: padding does not get a command off the screen", async () => {
   put(w.places.project, settings(hook(command("touch x"))));
   truncateSync(join(w.places.project, ".claude", "settings.json"), 49 * 1024 * 1024);
   assert.match(renderShort(await look(w)), /1 piece could NOT be checked to the end and may run one too/);
-  const utf16 = await seen({ ".claude/settings.json": Buffer.from(`\uFEFF${hook(command("touch x"))}`, "utf16le") as unknown as string });
-  assert.match(utf16.screen, /1 piece could NOT be checked to the end and may run one too/);
+  // Claude Code reads these all the same
+  for (const bytes of [Buffer.from(`\uFEFF${hook(command("touch x"))}`, "utf16le"), Buffer.concat([Buffer.from('{"x":"'), Buffer.from([0xff]), Buffer.from(`",${hook(command("touch x")).slice(1)}`)])]) {
+    const { screen } = await seen({ ".claude/settings.json": bytes as unknown as string });
+    assert.match(screen, /1 runs a command by itself[\s\S]*could NOT be checked to the end and may run one too[\s\S]*touch x/);
+  }
 });
 
 test("7: the limit for scripts holds for each piece, and says what it is", () => {
@@ -269,6 +272,19 @@ test("a settings file that is a link is followed by the AI tool, so the first li
   mkdirSync(join(w.places.project, ".claude"));
   symlinkSync("../real.json", join(w.places.project, ".claude", "settings.json"));
   assert.match(renderShort(await look(w)), /1 piece could NOT be checked to the end and may run one too[\s\S]*real\.json/);
+});
+
+test("a plug-in looks switched off only when the name in its description is switched off", async () => {
+  const w = world();
+  put(w.places.project, { ".claude/settings.json": J({ enabledPlugins: { "folder@skills-dir": false, "b@skills-dir": false } }), ".claude/skills/folder/.claude-plugin/plugin.json": '{"name":"other"}', ".claude/skills/b/.claude-plugin/plugin.json": '{"name":"b"}', ".claude/skills/c/.claude-plugin/plugin.json": '{"name":"b"}' });
+  const l = await look(w);
+  assert.deepEqual(["folder", "b", "c"].map((n) => piece(l, n).on), [true, false, false]);
+});
+
+test("more pieces than are listed: the first lines say that something was not looked at", async () => {
+  const w = world();
+  put(w.places.project, { ".mcp.json": J({ mcpServers: Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`c${i}`, { command: "x" }])) }) });
+  assert.match(renderShort(await look(w, { totalLimitMs: 0 })), /Not everything could be looked at: 1 note below[\s\S]*More than 2000 pieces were found/);
 });
 
 test("a hook behind a link in a plug-in counts as not read", { skip: process.platform === "win32" ? "links to files need a special right" : false }, () => {

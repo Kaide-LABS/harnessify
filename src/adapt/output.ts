@@ -56,6 +56,7 @@ export function renderShort(l: Look, cmd = "adapt check-skills"): string {
     out.push(`${l.tool} loads ${s(u.pieces, "piece", "pieces")} on this computer and in this project (${l.project}).${u.switchedOff > 0 ? ` ${s(u.switchedOff, "is", "are")} switched off.` : ""}`, "");
     out.push(`  ${s(u.runByItself, "runs", "run")} a command by ${u.runByItself === 1 ? "itself" : "themselves"}.`);
     if (u.cut > 0) out.push(`  ${s(u.cut, "piece", "pieces")} could NOT be checked to the end and may run one too.${l.pieces.some((p) => p.linkTarget !== undefined) ? " That includes links, which are not followed here." : ""}`);
+    if (l.notices.length > 0) out.push(`  Not everything could be looked at: ${s(l.notices.length, "note", "notes")} below, under NOT LOOKED AT IN FULL.`);
     out.push(l.previousLook === null ? "  This is the first look, so there is nothing to compare with." : `  ${s(u.changed, "has", "have")} changed and ${s(u.isNew, "is", "are")} new since the last look on ${day(l.previousLook)}.${l.gone.length > 0 ? ` ${s(l.gone.length, "is", "are")} gone.` : ""}`);
     if (u.notComparable > 0) out.push(`  ${s(u.notComparable, "piece", "pieces")} could NOT be compared with the last look (see below).`);
     out.push(`  ${s(u.withFindings, "has", "have")} findings to read.`, "");
