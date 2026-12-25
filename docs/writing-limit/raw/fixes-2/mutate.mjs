@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const [repo, work, review, part, parts] = process.argv.slice(2);
 const list = /const M = (\[[\s\S]*?\n\]);/.exec(readFileSync(review, "utf8"))[1];
-const old = Function(`return ${list}`)().map((m) => [...m.slice(0, 4), `fixes2 ${m[4]}`]);
+const old = Function(`return ${list}`)().map((m) => [...m.slice(0, 2), m[2].replace("\n    else ", "\n      else "), m[3], `fixes2 ${m[4]}`]);
 const fresh = [
   ["classify", "files named test.* are code again", "(^|[-_.\\/])(unit)?tests?", "([-_.])(unit)?tests?"],
   ["classify", "any name that ends in spec is a test", "[-_]spec\\.(rb|lua|cr|sh|[cm]?[jt]sx?)$", "[-_]spec\\."],
@@ -38,6 +38,7 @@ const fresh = [
   ["task", "what others added is listed as its largest additions", "files: mine.files, ", ""],
   ["budget", "the work of others counts for the send-back", "const own = counted - c.fetched;", "const own = counted;"],
   ["text", "the agent is not told to leave the work of others", "...(v.fetched > 0 ? [`", "...(false ? [`"],
+  ["text", "the agent is not told to leave taken over code", " Code taken over from others, by a merge, a pull or a picked commit, is not to be cut.", ""],
   ["text", "the person is not told of the work of others", "foreign(v.fetched) +\n", ""],
   ["text", "every note is a sentence", "> MOST_SAID ?", "> 1e9 ?"],
   ["state", "a damaged ledger line stops a start", "Array.isArray(l.notes) && l.notes.includes", "l.notes?.includes"],

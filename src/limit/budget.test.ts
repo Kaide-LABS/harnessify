@@ -256,7 +256,7 @@ test("R-H1: the send-back, and the line for the person in each of its forms", ()
   assert.equal(both.message, [
     "Size check: this task added 4,300 units of non-test code. Budget 2,000. Your estimate was 4,000. Largest additions: src/a.ts 2,100; src/b.ts 1,400; src/c.ts 800.",
     "Also found: 1 TODO or stub line (src/b.ts:280).",
-    `${ask}Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count.`,
+    `${ask}Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Code taken over from others, by a merge, a pull or a picked commit, is not to be cut. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count.`,
   ].join("\n"));
   const lost = files({ "a.ts": units(1900), "a.test.ts": "" }, { "a.test.ts": "it('a');\nit('b');\n" });
   const found = judge(task(4000), count(lost), false).message as string;

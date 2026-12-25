@@ -98,11 +98,11 @@ export function w6s(v: Seen): string {
     size
       ? `${added}. Budget ${n(v.budget)}. Your estimate was ${n(v.estimate)}. Largest additions: ${largest.join("; ")}.`
       : v.budget === null ? `${added}.` : counted <= v.budget ? `${added}, within the budget of ${n(v.budget)}.` : `${added}. Budget ${n(v.budget)}.`,
-    ...(v.fetched > 0 ? [`${n(v.fetched)} more units came with commits from a server. Others may have written them; that part is not to be cut.`] : []),
+    ...(v.fetched > 0 ? [`${n(v.fetched)} more units came with commits from a server; others may have written them.`] : []),
     ...(found !== "" ? [`Also found: ${found}.`] : []),
     "One revision is asked for. After it the work is accepted as it stands. " +
       (size
-        ? `Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. ${NO_TRICKS}`
+        ? `Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Code taken over from others, by a merge, a pull or a picked commit, is not to be cut. ${NO_TRICKS}`
         : "Put right what was found, or, if it is right as it is, change nothing and say so in your final answer."),
   ].join("\n");
 }

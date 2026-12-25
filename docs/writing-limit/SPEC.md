@@ -2,6 +2,14 @@
 
 Written 2026-12-25. Nothing in this document is built yet, and no paid session was run to write it. It replaces the brief in `runs/ebf5623c-afac-4db5-bbe6-a36bf87f7308/spec/PHASE_1_SPEC.md` and the design in `EARLIER_SPEC.md`. Where it differs from either, section 17 says what changed and why.
 
+**Changed after the second review** ([FIXES_REVIEW_2.md](FIXES_REVIEW_2.md)). Rows 3 and 7 of the table in 5.2 are corrected in place. These parts are no longer built, and what the text below says of them does not hold:
+
+- the charge `blobs` and the finding `blob` (5.4, 8.4; row 11 of section 7);
+- reference runs, `reference_rate`, `calibrate`, W2r and W8 (parts 3 and 4 of 4.7, 4.9, 9.1 to 9.3, phase 8). The setting `factor` stays; a person can set it by hand;
+- the file `.hfy-limit.json` in the repository, the command `trust` and the finding `settings-changed` (8.4, 9.1, 9.2). The same lists can stand in the person's own settings, under `repos`.
+
+These rules differ from the text: `raise NotImplementedError` is asked about once and is no stub (8.2); code that a merge or rebase brings in from commits that were there at the start is not counted, and code from a server's commits is named and not held against the task (5.7, 9.6); `close` closes a task also when the count fails, with the reason (9.6); a large folder of packages is left out and named (5.6).
+
 **Labels used throughout.** A number that was not measured is marked **(guess)** or **(estimate)**. A pass mark is marked **(pass mark, fixed in advance)**. Measured figures name their source. Every sum in this document is printed by a script in `docs/writing-limit/raw/` and can be rerun; no script calls a model.
 
 | Script | Prints | Recorded output |
@@ -343,11 +351,11 @@ A path is relative to the root, with `/` as separator. The first rule that match
 |---:|---|---|
 | 1 | `code` | The path equals, or lies under, an entry of the setting `counted_paths`. |
 | 2 | `uncounted` | The same for `uncounted_paths`. Measured, never limited, always flagged. |
-| 3 | `vendored` | `/(^|\/)(node_modules|vendor|third_party)\//` |
+| 3 | `vendored` | `/(^|\/)(node_modules|vendor|third_party|\.?venv|site-packages)\//` |
 | 4 | `lock` | `/(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|Gemfile\.lock|composer\.lock)$/` |
 | 5 | `generated` | `/\.min\.(js|css)$|\.map$|\.snap$|\.pb\.go$|_pb2(_grpc)?\.py$|\.generated\.[A-Za-z0-9]+$|(^|\/)(generated|__generated__|__snapshots__)\//`, **and** the path existed in the baseline or lies under an entry of the setting `generated_paths`. |
 | 6 | `docs` | `/\.(md|mdx|rst|txt|adoc)$|(^|\/)(LICENSE|NOTICE|COPYING|CHANGELOG|AUTHORS)[^\/]*$/i` |
-| 7 | `test` | `/(^|\/)(tests?|__tests__|specs?|e2e)\/|\.(test|spec)\.[A-Za-z0-9]+$|(^|\/)test_[^\/]+\.py$|_test\.(py|go|rb)$|(^|\/)conftest\.py$|Tests?\.(java|kt|cs)$/` |
+| 7 | `test` | A folder: `/(^|\/)(tests?|__tests__|specs?|e2e|([^\/]+\.)?Tests|src\/[a-z][A-Za-z0-9]*Test)\//`. Or a name that test runners look for: `/(^|[-_.\/])(unit)?tests?\.[A-Za-z0-9]+$|(^|\/)test[-_][^\/]+\.[A-Za-z0-9]+$|(^|\/)conftest\.py$|\.(spec|test-d)\.[A-Za-z0-9]+$|(^|\/)spec\.rb$|[-_]spec\.(rb|lua|cr|sh|[cm]?[jt]sx?)$|Test(s|Case)?\.(java|kt|cs|swift|scala|groovy|php|pm|ps1)$|(Spec|Suite)\.(scala|groovy)$|\.(bats|t|cy\.[jt]sx?)$/`. `test.ts` and `tests.py` are tests too. |
 | 8 | `data` | `/\.(csv|tsv|jsonl|ndjson|svg|ipynb|xml)$|(^|\/)(fixtures?|testdata)\//` |
 | 9 | `config` | `/\.(json|ya?ml|toml|ini|cfg|conf|properties|plist|env)$|(^|\/)(Dockerfile|Makefile|\.[^\/]+rc|\.gitignore|\.gitattributes|\.editorconfig)$/` |
 | 10 | `code` | Everything else. |
@@ -748,7 +756,7 @@ Third refusal, with `after_refusals: "accept"`: the sentence that begins "A writ
 
 > Size check: this task added 4,300 units of non-test code. Budget 2,000. Your estimate was 4,000. Largest additions: src/a.ts 2,100; src/b.ts 1,400; src/c.ts 800.
 > Also found: 2 TODO or stub lines (src/a.ts:40, src/b.ts:12); 1 test case removed.
-> One revision is asked for. After it the work is accepted as it stands. Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count.
+> One revision is asked for. After it the work is accepted as it stands. Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Code taken over from others, by a merge, a pull or a picked commit, is not to be cut. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count.
 
 The "Also found" line appears only with blocking findings, each as its count and a plain name (`TODO or stub lines`, `test cases removed`, `tests switched off`, `error-handling lines removed`, `input checks removed`, `security checks removed`, `accessibility attributes removed`) with up to 3 places. When only findings caused the send-back, the first paragraph reads `Size check: this task added 1,900 units of non-test code, within the budget of 2,000.` and the last asks for the findings to be put right or explained in the final answer.
 
