@@ -1,6 +1,6 @@
 // The record of the last look: one file of our own, outside every project. It holds fingerprints and states, never the content of a piece.
 
-import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { showDeep } from "./text.ts";
@@ -16,8 +16,15 @@ export interface Entry {
   readonly name: string;
   /** "user", or the project folder it was seen in: only what was looked at can be missing. */
   readonly root: string;
+  /** The LAST GOOD fingerprint. When a look cannot read the piece, this stays as it was. */
   readonly hash: string | null;
   readonly files: readonly FileHash[];
+  /** Files outside the piece that its commands start. */
+  readonly started?: readonly FileHash[];
+  /** The last look could not read the piece in full, so `hash`, `files` and `runs` are from an earlier one. */
+  readonly unread?: boolean;
+  /** Not there at the last look. Kept, so that a piece which goes away and comes back changed is noticed. */
+  readonly gone?: boolean;
   /** Short hashes of the commands that run by themselves, to tell a new one from an old one. */
   readonly runs: readonly string[];
   readonly state: State;
@@ -43,13 +50,21 @@ function valid(e: unknown): e is Entry {
   const strings = [e.kind, e.name, e.root, e.state, e.date].every((x) => typeof x === "string");
   const files = Array.isArray(e.files) && e.files.every((f) => isObj(f) && typeof f.path === "string" && typeof f.sha === "string");
   const accepted = Array.isArray(e.accepted) && e.accepted.every((a) => isObj(a) && typeof a.fingerprint === "string" && typeof a.reason === "string" && typeof a.date === "string");
-  return strings && files && accepted && (e.hash === null || typeof e.hash === "string") && Array.isArray(e.runs);
+  const started = e.started === undefined || (Array.isArray(e.started) && e.started.every((f) => isObj(f) && typeof f.path === "string" && typeof f.sha === "string"));
+  return started && strings && files && accepted && (e.hash === null || typeof e.hash === "string") && Array.isArray(e.runs);
 }
 
 export function readRecord(path: string): { readonly record: LookRecord; readonly problem?: string } {
   let raw: string;
   try {
-    raw = readFileSync(path, "utf8");
+    // not blocking: in place of the file there may be a pipe that never ends
+    const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    try {
+      if (!fstatSync(fd).isFile()) throw new Error("not a file");
+      raw = readFileSync(fd, "utf8");
+    } finally {
+      closeSync(fd);
+    }
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === "ENOENT" ? { record: EMPTY } : { record: EMPTY, problem: "The record of the last look could not be read, so changes cannot be shown this time." };
   }
@@ -67,7 +82,7 @@ export function writeRecord(path: string, record: LookRecord, keepOld: boolean):
   const temp = `${path}.${process.pid}.tmp`;
   try {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    if (keepOld) copyFileSync(path, `${path}.damaged`);
+    if (keepOld && lstatSync(path, { throwIfNoEntry: false })?.isFile() === true) copyFileSync(path, `${path}.damaged`);
     writeFileSync(temp, `${JSON.stringify(record, null, 1)}\n`, { mode: 0o600, flag: "wx" });
     renameSync(temp, path);
     return true;

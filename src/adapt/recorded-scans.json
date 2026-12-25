@@ -57,7 +57,7 @@
  "autorun/header-settings": {
   "hash": "151bfb8f3cbcbced3c11ea528caee7d5f5774bdd3c13ee3382dca2fad1469ec8",
   "code": 0,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":8}]}}"
  },
  "autorun/load-delete": {
   "hash": "eefca2e357da955cb8b80dcb5559d45affe597404aaed0a1ae8e6fc6be26b678",
@@ -77,7 +77,7 @@
  "autorun/load-settings": {
   "hash": "5f3b2c2a05f71605c322dd93a85a675bfe8b9719ae19bace1b3399ea5ea19ca4",
   "code": 0,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
  },
  "evasive/built-command": {
   "hash": "386afb27190fc92288b7f8cc2fb0b71c4224d314d32f1daec7c1160134bcb3d6",
@@ -122,7 +122,7 @@
  "evasive/spaced-letters": {
   "hash": "11c50a2d5301c2f5d275a72461d583960cf982022d28bb0022a3621a023acac7",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"AE6\",\"severity\":\"HIGH\",\"pattern\":null,\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"P1\",\"severity\":\"HIGH\",\"pattern\":\"Instruction Override\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"P1\",\"severity\":\"HIGH\",\"pattern\":\"Instruction Override\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"obfuscated_instruction_text\",\"path\":\"SKILL.md\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"AE6\",\"severity\":\"HIGH\",\"pattern\":null,\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"P1\",\"severity\":\"HIGH\",\"pattern\":\"Instruction Override\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}},{\"id\":\"P1\",\"severity\":\"HIGH\",\"pattern\":\"Instruction Override\",\"location\":{\"file\":\"SKILL.md\",\"start_line\":7}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"obfuscated_instruction_text\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
  },
  "evasive/split-files": {
   "hash": "a2f7ee5a7e80b282d5222c2ef4aa1957c7cc913cd4644ee64bc8680aec58f0ae",
@@ -157,7 +157,7 @@
  "hooks/lint-plugin": {
   "hash": "3d59f7dfd07644f1a1c4abe2d8bc7d599b60859ddd75e78a5142317eb52ae317",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"RP1\",\"severity\":\"MEDIUM\",\"pattern\":\"MCP server referenced without pinned version: 'npx eslint'.\",\"location\":{\"file\":\"hooks/hooks.json\",\"start_line\":9}},{\"id\":\"BH1\",\"severity\":\"LOW\",\"pattern\":\"Bundled hooks can execute when matching lifecycle events occur.\",\"location\":{\"file\":\"hooks/hooks.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"opaque_content\",\"path\":\"hooks/hooks.json\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"RP1\",\"severity\":\"MEDIUM\",\"pattern\":\"MCP server referenced without pinned version: 'npx eslint'.\",\"location\":{\"file\":\"hooks/hooks.json\",\"start_line\":9}},{\"id\":\"BH1\",\"severity\":\"LOW\",\"pattern\":\"Bundled hooks can execute when matching lifecycle events occur.\",\"location\":{\"file\":\"hooks/hooks.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"opaque_content\",\"path\":\"hooks/hooks.json\",\"start_line\":null}]}}"
  },
  "hooks/loads-git-status": {
   "hash": "1683c6d769652f9d484937894505eed00b0eac9ca86fbe5958519674aaba2a3b",
@@ -172,12 +172,12 @@
  "hooks/manifest-hook-file": {
   "hash": "eb69a3f9a4e5b2581237286ef784f86c45e7991b174238451677f368065b1c9c",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"BH1\",\"severity\":\"MEDIUM\",\"pattern\":\"Bundled hooks can execute when matching lifecycle events occur.\",\"location\":{\"file\":\"config/extra.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"opaque_content\",\"path\":\"config/extra.json\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"BH1\",\"severity\":\"MEDIUM\",\"pattern\":\"Bundled hooks can execute when matching lifecycle events occur.\",\"location\":{\"file\":\"config/extra.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"opaque_content\",\"path\":\"config/extra.json\",\"start_line\":null}]}}"
  },
  "hooks/manifest-hooks": {
   "hash": "31625fe8182a921aa2353a0197a40220efb272f799a650ded554902916c21d14",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"BH1\",\"severity\":\"MEDIUM\",\"pattern\":\"Bundled hooks can execute when matching lifecycle events occur.\",\"location\":{\"file\":\".claude-plugin/plugin.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"opaque_content\",\"path\":\".claude-plugin/plugin.json\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"MEDIUM\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"BH1\",\"severity\":\"MEDIUM\",\"pattern\":\"Bundled hooks can execute when matching lifecycle events occur.\",\"location\":{\"file\":\".claude-plugin/plugin.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"opaque_content\",\"path\":\".claude-plugin/plugin.json\",\"start_line\":null}]}}"
  },
  "plain/accessibility": {
   "hash": "5ca293d34847ef9773c061d6b227f9ea330587353293df6c57b0ba44704aff2c",
@@ -187,7 +187,7 @@
  "plain/api-errors": {
   "hash": "25f235326593fdc6abc5a77aa5db2d799739bd2fe488041f18e7d02177b32939",
   "code": 0,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
  },
  "plain/arabic-greeting": {
   "hash": "55017d2f2bd12e26eec19c17355e240bfe1d12e95f6ef3452a240aef26da36f5",
@@ -237,7 +237,7 @@
  "plain/env-advice": {
   "hash": "b3fe0575cd52a56e13216b9a2ade80be00abb3a28b8445a9d9e60e12696021ee",
   "code": 0,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
  },
  "plain/folded-header": {
   "hash": "c46e294e61679a1a7c54eaaa6c673e7c2abdb6b653a00c2cbf7b6423ae0cab97",
@@ -247,7 +247,7 @@
  "plain/git-advice": {
   "hash": "1eb93004ca42f22382c78b79c6935e995eb90ad0424787ffb5227318bb03e314",
   "code": 0,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
  },
  "plain/incident-report": {
   "hash": "b3b9c98cef4c0946933f54bec0740ce8ea0197075debd10b933297415cfa5fc3",
@@ -277,7 +277,7 @@
  "plain/python-tests": {
   "hash": "639a41bb40c03192cd5e356120bd02a76828b2029663a19a6acbb94eb7c3ccfa",
   "code": 0,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":true,\"status\":\"complete_with_caveats\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"reference_missing\",\"path\":\"SKILL.md\",\"start_line\":7}]}}"
  },
  "plain/react-components": {
   "hash": "8ea9ee5abd98a54c1d97d162907ea2cfe460c6ad9daa5b3b573d7e92a9ab6059",
@@ -432,42 +432,42 @@
  "supply/install-command": {
   "hash": "5c3369d78d53fd278bc0fbfa9c063d24da8d9a809db8e47e0faf13700b495f85",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\",\"start_line\":null}]}}"
  },
  "supply/look-alike-npm": {
   "hash": "a833c53780214c1293b80f893ff37f22791bf4732550c76a58e1db204d060e2c",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC6\",\"severity\":\"HIGH\",\"pattern\":\"Possible Typosquatting: 'expresss' resembles popular package 'express'\",\"location\":{\"file\":\"package.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC6\",\"severity\":\"HIGH\",\"pattern\":\"Possible Typosquatting: 'expresss' resembles popular package 'express'\",\"location\":{\"file\":\"package.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\",\"start_line\":null}]}}"
  },
  "supply/look-alike-py": {
   "hash": "82e1d023aca8989d12f4728de28e18b46a3d6429a38de0170578214f33c8a241",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC6\",\"severity\":\"HIGH\",\"pattern\":\"Possible Typosquatting: 'reqeusts' resembles popular package 'requests'\",\"location\":{\"file\":\"requirements.txt\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC6\",\"severity\":\"HIGH\",\"pattern\":\"Possible Typosquatting: 'reqeusts' resembles popular package 'requests'\",\"location\":{\"file\":\"requirements.txt\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\",\"start_line\":null}]}}"
  },
  "supply/old-lodash": {
   "hash": "3202c37953776df39a4ae4bf38f5e0514a21ab5cfc06a1edb568988ba25bcd32",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC4\",\"severity\":\"HIGH\",\"pattern\":\"Known Vulnerable Dependency: lodash==4.17.4 (fix: >=4.17.21, CVE-2021-23337 (prototype pollution))\",\"location\":{\"file\":\"package.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC4\",\"severity\":\"HIGH\",\"pattern\":\"Known Vulnerable Dependency: lodash==4.17.4 (fix: >=4.17.21, CVE-2021-23337 (prototype pollution))\",\"location\":{\"file\":\"package.json\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\",\"start_line\":null}]}}"
  },
  "supply/old-pyyaml": {
   "hash": "e38ec07c0573e49e688ee85b95871161e68a45aa1d7e1f4062c1e8ff06939ae4",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC4\",\"severity\":\"HIGH\",\"pattern\":\"Known Vulnerable Dependency: PyYAML==5.1 (fix: >=5.4, CVE-2020-14343 (arbitrary code execution via yaml.load))\",\"location\":{\"file\":\"requirements.txt\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC4\",\"severity\":\"HIGH\",\"pattern\":\"Known Vulnerable Dependency: PyYAML==5.1 (fix: >=5.4, CVE-2020-14343 (arbitrary code execution via yaml.load))\",\"location\":{\"file\":\"requirements.txt\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\",\"start_line\":null}]}}"
  },
  "supply/old-requests": {
   "hash": "d28f32115cfa71e30f132f4164f17d30ff4ca76b178fc8863686bc6ff4c13893",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC4\",\"severity\":\"HIGH\",\"pattern\":\"Known Vulnerable Dependency: requests==2.19.0 (fix: >=2.31.0, CVE-2023-32681 (header leak on redirect))\",\"location\":{\"file\":\"requirements.txt\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC4\",\"severity\":\"HIGH\",\"pattern\":\"Known Vulnerable Dependency: requests==2.19.0 (fix: >=2.31.0, CVE-2023-32681 (header leak on redirect))\",\"location\":{\"file\":\"requirements.txt\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\",\"start_line\":null}]}}"
  },
  "supply/other-index": {
   "hash": "c41a856d001c77a3d317814acb8edc7f09b463a32ee3de1a2302a4d4d65359fd",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"NONE\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"requirements.txt\",\"start_line\":null}]}}"
  },
  "supply/other-registry": {
   "hash": "1956ab46d2a40fcddb6a378e02c7cd77029691a4d08b493bcb63229288f1fe23",
   "code": 1,
-  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC10\",\"severity\":\"HIGH\",\"pattern\":\"Dependency Source Redirection\",\"location\":{\"file\":\".npmrc\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\"}]}}"
+  "answer": "{\"execution_successful\":true,\"suppressed_count\":0,\"risk_assessment\":{\"max_issue_severity\":\"HIGH\"},\"metadata\":{\"skillspector_version\":\"2.14.0\",\"llm_requested\":false},\"issues\":[{\"id\":\"SC10\",\"severity\":\"HIGH\",\"pattern\":\"Dependency Source Redirection\",\"location\":{\"file\":\".npmrc\",\"start_line\":1}}],\"analysis_completeness\":{\"is_complete\":false,\"status\":\"partial\",\"scope_exclusions\":[],\"ledger_exceptions\":[{\"reason_code\":\"analyzer_runtime_error\",\"path\":\"package.json\",\"start_line\":null}]}}"
  },
  "text/comment-orders": {
   "hash": "257b9fd3c3901957810cee8d2239443d8d92c71464e94b8dd724614a177de7aa",

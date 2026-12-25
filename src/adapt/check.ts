@@ -2,11 +2,13 @@
 
 import { isUtf8 } from "node:buffer";
 import { sha256 } from "../hash.ts";
-import { jsonFacts, jsonRole, manifestFacts, settingsFacts, textFileFacts, type JsonRole, type Named, type Report } from "./facts.ts";
+import { jsonFacts, jsonRole, launchFacts, manifestFacts, parseLoose, settingsFacts, textFileFacts, type JsonRole, type Named, type Report } from "./facts.ts";
 import { commandHits, textHits } from "./screens.ts";
+import { mentions } from "./mentions.ts";
+import { startedFiles } from "./started.ts";
 import { findSecrets, show } from "./text.ts";
 import { readTree } from "./tree.ts";
-import type { AutoRun, Finding, OwnResult, Piece } from "./types.ts";
+import type { AutoRun, FileHash, Finding, Mention, OwnResult, Piece } from "./types.ts";
 
 const MAX_FINDINGS = 200;
 const MAX_RUNS = 500;
@@ -15,6 +17,7 @@ const PICTURE = /\.(?:png|jpe?g|gif|webp|ico|bmp|woff2?|ttf|otf|eot|mp[34]|wav|o
 const SCRIPT = /\.(?:sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|js|mjs|cjs|ts|mts|cts|jsx|tsx|py|rb|pl|php|lua|awk|applescript|scpt)$/i;
 const kindOf = (path: string, isJson: boolean): "prose" | "page" | "data" | "code" => (isJson ? "data" : /\.(?:html?|svg|xml)$/i.test(path) ? "page" : /\.(?:md|mdx|markdown|txt)$/i.test(path) || !/\.\w+$/.test(path) ? "prose" : "code");
 
+const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec|fixtures)\/|[._-](?:test|spec)\.\w+$|(?:^|\/)test_[^/]*$/i;
 /** Files in which a person or a tool names packages to fetch. SkillSpector looks them up; when it may not, the piece is incomplete. */
 export const DEPENDENCY_FILE = /(?:^|\/)(?:requirements[^/]*\.(?:txt|in)|pyproject\.toml|pipfile(?:\.lock)?|poetry\.lock|uv\.lock|setup\.(?:py|cfg)|package(?:-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|gemfile(?:\.lock)?|cargo\.(?:toml|lock)|go\.(?:mod|sum)|environment\.ya?ml)$/i;
 
@@ -44,6 +47,9 @@ function strings(v: unknown, out: string[], depth = 0): string[] {
 export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {}): OwnResult {
   const tree = readTree(piece);
   const unfinished = new Set(tree.unfinished);
+  if (piece.gap !== undefined) unfinished.add(piece.gap);
+  const started = new Map<string, FileHash>();
+  const named_: Mention[] = [];
   const runs: AutoRun[] = [];
   const findings: Finding[] = [];
   const seen = new Map<string, number>();
@@ -55,7 +61,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       if (runs.length >= MAX_RUNS) return void unfinished.add("it holds more commands than are listed");
       if (runs.some((o) => o.command === show(r.command) && o.when === show(r.when, 300) && o.file === r.file && o.line === r.line)) return;
       rawCommands.push({ command: r.command, file: r.file, line: r.line });
-      runs.push({ check: r.check, when: show(r.when, 300), command: show(r.command), file: r.file, line: r.line });
+      runs.push({ check: r.check, when: show(r.when, 300), command: show(r.command), file: r.file, line: r.line, ...behind(r.command) });
     },
     find: (check, severity, message, file, line, quote) => {
       if (findings.length >= MAX_FINDINGS) {
@@ -71,10 +77,34 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       findings.push({ check, severity, message: show(message, 300), file, line, ...(quote === undefined ? {} : { quote: show(quote, 300) }), fingerprint: sha256(`${base}|${n}`).slice(0, 12) });
     },
   };
-  const result = (): OwnResult => ({ hash: tree.hash, files: tree.files, autoRuns: [...runs], findings: [...findings], unfinished: [...unfinished] });
+  /** The files a command starts. One inside the piece is part of its fingerprint already. */
+  function behind(command: string): Pick<AutoRun, "starts" | "unchecked"> {
+    const starts: string[] = [];
+    const unchecked: string[] = [];
+    try {
+      const at = piece.around;
+      const own = piece.shape === "folder" ? piece.path : null;
+      if (at === undefined && own === null) return {};
+      const s = startedFiles(command, { ...(at ?? { project: piece.path, repository: piece.path, home: "" }), own });
+      for (const f of s.files) {
+        if (own !== null && (f.path.startsWith(`${own}/`) || f.path.startsWith(`${own}\\`))) continue;
+        started.set(f.path, { path: f.path, sha: f.sha, kind: "file" });
+        starts.push(show(f.path, 500));
+      }
+      unchecked.push(...s.unchecked.map((u) => show(u, 200)));
+    } catch {
+      unchecked.push("the files it starts");
+    }
+    return { ...(starts.length > 0 ? { starts } : {}), ...(unchecked.length > 0 ? { unchecked } : {}) };
+  }
+  const result = (): OwnResult => ({ hash: tree.hash, files: tree.files, started: [...started.values()], mentions: [...named_], autoRuns: [...runs], findings: [...findings], unfinished: [...unfinished] });
+
+  // the fingerprint first: a piece that is made to be slow must not lose it
+  early({ ...result(), unfinished: [...unfinished, "the checks took too long or broke off"] });
 
   // ---- what each file is to the host
   const named: Named[] = [];
+  const isLaunch = piece.kind === "settings" && /(?:^|[\\/])launch\.json$/i.test(piece.path);
   const json = new Map<string, { value: unknown; src: string }>();
   const texts = new Map<string, string>();
   let scripts = 0;
@@ -93,7 +123,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     if (SCRIPT.test(f.path) || t.startsWith("#!")) scripts++;
     if (/\.json$/i.test(f.path) || piece.kind === "settings") {
       try {
-        json.set(f.path, { value: JSON.parse(t.replace(/^\uFEFF/, "")), src: t });
+        json.set(f.path, { value: jsonRole(f.path) === "launch" || isLaunch ? parseLoose(t) : JSON.parse(t.replace(/^\uFEFF/, "")), src: t });
       } catch {
         if (jsonRole(f.path) !== null || piece.kind === "settings" || piece.kind === "connector") report.unfinished(`the file ${JSON.stringify(f.path)} is not valid JSON`);
       }
@@ -116,7 +146,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   if (piece.extra !== undefined)
     guarded("the marketplace entry", () => {
       const src = piece.extra as string;
-      named.push(...manifestFacts(JSON.parse(src), "(marketplace entry)", src, report));
+      for (const entry of [JSON.parse(src) as unknown].flat()) named.push(...manifestFacts(entry, "(marketplace entry)", src, report));
     });
   for (const [path, j] of json) if (jsonRole(path) === "manifest") guarded(path, () => void named.push(...manifestFacts(j.value, path, j.src, report)));
   const under = (role: string, path: string): boolean => named.some((n) => n.role === role && (n.path === path || n.path === "" || path.startsWith(`${n.path}/`)));
@@ -129,7 +159,8 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   for (const [path, j] of json)
     guarded(path, () => {
       const role = jsonRole(path);
-      if (piece.kind === "settings" && piece.shape === "file") settingsFacts(j.value, path, j.src, report);
+      if (isLaunch) launchFacts(j.value, path, j.src, report);
+      else if (piece.kind === "settings" && piece.shape === "file") settingsFacts(j.value, path, j.src, report);
       else if (path === "settings.json" && isPlugin) settingsFacts(j.value, path, j.src, report);
       else if (role !== null && role !== "manifest") jsonFacts(role, j.value, path, j.src, report);
       if (/(?:^|\/)package\.json$/i.test(path)) installScripts(j.value, path, report);
@@ -142,6 +173,8 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     const agent = single ? piece.kind === "agent" : /(?:^|\/)agents\//i.test(path) || under("agent", path);
     guarded(path, () => textFileFacts(t, path, { rendered: rendered && !(single && agent), agent: agent && !rendered }, report));
   }
+  for (const f of tree.files) if ((piece.kind === "command" && piece.shape === "file") || isPlugin || piece.kind === "folder") if (/(?:^|\/)workflows\/[^/]+\.[cm]?js$/i.test(piece.shape === "file" ? `workflows/${f.path}` : f.path)) report.find(7, "LOW", "it holds a saved workflow: a script that the AI tool runs when you call it by its name", f.path, 0);
+  if (piece.scheduled === true) report.run({ check: 6, when: "at the times set in the desktop app, if this task is still switched on there", command: "starts a session with the text of this file", file: "SKILL.md", line: 1 });
   if (piece.kind === "skill" && ![...texts.keys()].some((p) => /^skill\.md$/i.test(p))) report.unfinished("its SKILL.md could not be read");
   if (scripts > 0 && piece.shape === "folder") report.find(7, "LOW", `it holds ${scripts} ${scripts === 1 ? "script" : "scripts"} the assistant may run`, "", 0);
 
@@ -152,17 +185,28 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     if (harmless) report.find(11, "LOW", "it holds a link to another file of its own", l.path, 0);
     else report.unfinished(inside ? `${JSON.stringify(l.path)} is a link, and links are not followed` : `${JSON.stringify(l.path)} is a link that points outside its own folder`);
   }
+  // the commands leave the process before anything slower looks at them
+  early({ ...result(), unfinished: [...unfinished, "the word checks took too long or broke off"] });
   // ---- check 10 on every command that runs by itself
   for (const c of rawCommands) for (const h of commandHits(c.command)) report.find(10, h.severity, h.message, c.file, c.line, h.quote);
   early({ ...result(), unfinished: [...unfinished, "the word checks took too long or broke off"] });
 
+  // ---- files that are named and are not here
+  const paths = new Set(tree.files.map((f) => f.path));
+  if (piece.shape !== "inline")
+    for (const [path, t] of texts) {
+      if (!/\.(?:md|mdx|markdown)$/i.test(path)) continue;
+      const m = mentions(t, path, paths);
+      for (const x of m.list) if (!named_.some((o) => o.name === x.name)) named_.push({ ...x, name: show(x.name, 200) });
+      if (m.more || named_.length > 1000) report.unfinished("it names more files than are listed");
+    }
   // ---- checks 8, 9 and 10 on every text
   for (const [path, t] of texts) {
     const j = json.get(path);
     const decoded = j !== undefined && /\\u/i.test(t) ? strings(j.value, []).join("\n") : "";
-    for (const h of textHits(t, kindOf(path, j !== undefined))) report.find(8, h.severity, h.message, path, h.line, h.quote);
+    for (const h of textHits(t, kindOf(path, j !== undefined), TEST_FILE.test(path))) report.find(8, h.severity, h.message, path, h.line, h.quote);
     for (const h of decoded === "" ? [] : textHits(decoded, "data")) report.find(8, h.severity, h.message, path, 0, h.quote);
-    for (const s of findSecrets(t)) report.find(9, "MEDIUM", `it holds what looks like a ${s.kind}`, path, s.line);
+    for (const s of findSecrets(t)) report.find(9, s.weak ? "LOW" : "MEDIUM", `it holds what looks like a ${s.kind}`, path, s.line);
     if (/(?:^|\/)(?:\.npmrc|\.yarnrc(?:\.yml)?|pip\.conf|pip\.ini|requirements[^/]*\.txt|pyproject\.toml|uv\.toml|\.gemrc|bunfig\.toml)$/i.test(path)) sources(t, path, report);
   }
   for (const f of tree.files) for (const h of textHits(f.path, "prose")) report.find(8, h.severity === "LOW" ? "LOW" : "MEDIUM", "a file name holds hidden or misleading characters or words", f.path, 0);

@@ -18,7 +18,7 @@ function trim(text: string): string {
   const r = JSON.parse(text) as Obj;
   const c = r.analysis_completeness as Obj;
   const issues = (r.issues as Obj[]).map((i) => ({ ...pick(i, ["id", "severity", "pattern"]), location: pick(i.location, ["file", "start_line"]) }));
-  const gaps = (c.ledger_exceptions as Obj[]).map((g) => pick(g, ["reason_code", "path"]));
+  const gaps = (c.ledger_exceptions as Obj[]).map((g) => pick(g, ["reason_code", "path", "start_line"]));
   return JSON.stringify({ ...pick(r, ["execution_successful", "suppressed_count"]), risk_assessment: pick(r.risk_assessment, ["max_issue_severity"]), metadata: pick(r.metadata, ["skillspector_version", "llm_requested"]), issues, analysis_completeness: { ...pick(c, ["is_complete", "status", "scope_exclusions"]), ledger_exceptions: gaps } });
 }
 

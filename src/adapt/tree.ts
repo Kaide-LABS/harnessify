@@ -33,7 +33,7 @@ export interface Tree {
 }
 
 /** Opens a regular file without following a link and without blocking on a pipe or a device. */
-function readRegular(path: string, onChunk: (b: Buffer) => void): void {
+export function readRegular(path: string, onChunk: (b: Buffer) => void): void {
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     if (!fstatSync(fd).isFile()) throw new Error("not a regular file");

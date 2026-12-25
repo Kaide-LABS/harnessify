@@ -1,8 +1,9 @@
 #!/usr/bin/env -S node --no-warnings
 // adapt check-skills: shows what Claude Code loads, which pieces run a command by themselves, what changed, and what was found. Read-only.
 import { defaultPlaces, givenPiece } from "./inventory.ts";
+import { basename, relative } from "node:path";
 import { takeLook } from "./look.ts";
-import { SETUP, renderDetails, renderShort } from "./output.ts";
+import { setup, renderDetails, renderShort } from "./output.ts";
 import { recordPath } from "./record.ts";
 import { show } from "./text.ts";
 
@@ -16,8 +17,17 @@ const USAGE = `adapt check-skills [FOLDER]    look at everything Claude Code loa
   --no-record          do not remember this look
   --setup              how to install the optional second checker
 
-It only reads. It switches nothing on or off, installs nothing, removes nothing and starts nothing that it finds.
+It only reads, and writes only its own record. It switches nothing on or off, installs nothing, removes nothing and starts nothing that it finds.
 `;
+
+/** The words the person typed to get here: somebody who followed the Windows steps has no program called `adapt`. */
+function howStarted(): string {
+  const file = process.argv[1] ?? "";
+  if (/^adapt(?:\.cmd)?$/.test(basename(file))) return "adapt check-skills";
+  const near = relative(process.cwd(), file);
+  const at = near.startsWith("..") ? file : near;
+  return `node --no-warnings ${/\s/.test(at) ? `"${show(at, 500)}"` : show(at, 500)} check-skills`;
+}
 
 function usage(problem: string): never {
   process.stderr.write(`${problem}\n\n${USAGE}`);
@@ -41,7 +51,7 @@ async function main(argv: readonly string[]): Promise<number> {
     else names.push(a);
   }
   if (switches.has("--help")) return process.stdout.write(USAGE), 0;
-  if (switches.has("--setup")) return process.stdout.write(SETUP), 0;
+  if (switches.has("--setup")) return process.stdout.write(setup(howStarted())), 0;
   if (names.length > 1) usage("Name one folder at a time.");
   const mark = values.get("--accept")?.[0];
   const reason = values.get("--reason")?.[0];
@@ -64,7 +74,7 @@ async function main(argv: readonly string[]): Promise<number> {
   if (tty) process.stderr.write(`\r${" ".repeat(40)}\r`);
   if (switches.has("--json")) process.stdout.write(`${JSON.stringify(look, null, 1)}\n`);
   else if (look.acceptance !== undefined) process.stdout.write(`${look.acceptance.text}\n`);
-  else process.stdout.write(switches.has("--details") ? renderDetails(look) : renderShort(look));
+  else process.stdout.write(switches.has("--details") ? renderDetails(look, howStarted()) : renderShort(look, howStarted()));
   return look.acceptance?.done === false ? 1 : 0;
 }
 

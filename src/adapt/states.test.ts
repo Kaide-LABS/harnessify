@@ -5,7 +5,7 @@ import { FORBIDDEN_WORDS, NOT_PROOF, stateText, unopenedText, verdict } from "./
 import { mapReport } from "./scanner.ts";
 import type { AutoRun, Finding, OwnResult, ScannerOutcome, Severity, State } from "./types.ts";
 
-const own = (o: Partial<OwnResult> = {}): OwnResult => ({ hash: "h", files: [], autoRuns: [], findings: [], unfinished: [], ...o });
+const own = (o: Partial<OwnResult> = {}): OwnResult => ({ hash: "h", files: [], started: [], mentions: [], autoRuns: [], findings: [], unfinished: [], ...o });
 const finding = (severity: Severity, fingerprint = "f1"): Finding => ({ check: 8, severity, message: "a line asks the assistant to drop its instructions", file: "SKILL.md", line: 9, fingerprint });
 const run: AutoRun = { check: 1, when: "before every tool call (Bash)", command: "echo hi", file: "SKILL.md", line: 9 };
 const done: ScannerOutcome = { status: "complete", findings: [] };

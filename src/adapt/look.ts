@@ -2,14 +2,15 @@
 
 import { availableParallelism } from "node:os";
 import { sha256 } from "../hash.ts";
+import { basename, dirname, resolve } from "node:path";
 import { contentHash, diffFiles, type FileChange } from "./hash.ts";
-import { NOT_COVERED, takeInventory, type Inventory, type Places } from "./inventory.ts";
+import { NOT_COVERED, parents, realProject, takeInventory, type Inventory, type Places } from "./inventory.ts";
 import { Checker, PIECE_LIMIT_MS } from "./pool.ts";
 import { EMPTY, readRecord, recordable, writeRecord, type Acceptance, type Entry } from "./record.ts";
 import { prepare, scan, type Scanner } from "./scanner.ts";
-import { OWN_CHECKS, RULES_VERSION, SCANNER_VERSION, STATE_LABEL, aboveLow, allFindings, stateText, unopenedText, verdict, type Verdict } from "./states.ts";
+import { OWN_CHECKS, RULES_VERSION, SCANNER_VERSION, STATE_LABEL, aboveLow, allFindings, stateText, unopenedText, unseen, verdict, type Verdict } from "./states.ts";
 import { showDeep } from "./text.ts";
-import type { AutoRun, Finding, OwnResult, Piece, ScannerOutcome, State } from "./types.ts";
+import type { AutoRun, FileHash, Finding, OwnResult, Piece, ScannerOutcome, State } from "./types.ts";
 
 export interface Options {
   readonly places: Places;
@@ -21,6 +22,8 @@ export interface Options {
   readonly scanner?: Scanner;
   readonly pieceLimitMs?: number;
   readonly scanLimitMs?: number;
+  /** After this long the pieces that are left are named as not checked. */
+  readonly totalLimitMs?: number;
   readonly accept?: { readonly finding: string; readonly reason: string };
   readonly progress?: (text: string) => void;
 }
@@ -39,11 +42,15 @@ export interface SeenPiece {
   readonly stateLabel: string;
   readonly stateText: string;
   readonly notFullyChecked: readonly string[];
+  /** Files it names that are not in its folder. */
+  readonly unseen: readonly string[];
   readonly mayEnable: Verdict["mayEnable"];
   readonly runsByItself: readonly (AutoRun & { readonly isNew: boolean })[];
   readonly findings: readonly (Finding & { readonly accepted?: Acceptance })[];
   readonly change: Change;
   readonly changedFiles: readonly FileChange[];
+  /** The date of the look that could last read it in full, when this one could not. */
+  readonly comparedWith?: string;
   readonly checks: { readonly own: number; readonly rules: number; readonly skillSpector: string | null; readonly packageLookup: boolean };
 }
 export interface Look {
@@ -52,8 +59,8 @@ export interface Look {
   readonly date: string;
   readonly project: string;
   readonly previousLook: string | null;
-  readonly skillSpector: { readonly expected: string; readonly ready: boolean; readonly reason?: string };
-  readonly summary: { readonly pieces: number; readonly switchedOff: number; readonly runByItself: number; readonly changed: number; readonly isNew: number; readonly withFindings: number } & Readonly<Record<State, number>>;
+  readonly skillSpector: { readonly expected: string; readonly ready: boolean; readonly program?: string; readonly reason?: string };
+  readonly summary: { readonly pieces: number; readonly switchedOff: number; readonly runByItself: number; readonly changed: number; readonly notComparable: number; readonly isNew: number; readonly withFindings: number } & Readonly<Record<State, number>>;
   readonly pieces: readonly SeenPiece[];
   /** Pieces of the last look that are no longer there. */
   readonly gone: readonly { readonly kind: string; readonly name: string }[];
@@ -64,27 +71,55 @@ export interface Look {
   readonly acceptance?: { readonly done: boolean; readonly text: string };
 }
 
+/** Which files differ. When the piece could not be read in full, a missing file may only be unread, so only what is surely different is named. */
+function changesOf(before: Entry | undefined, own: OwnResult): FileChange[] {
+  const mark = (fs: readonly FileHash[]): FileHash[] => fs.map((f) => ({ ...f, path: f.path + STARTED }));
+  const all = diffFiles([...(before?.files ?? []), ...mark(before?.started ?? [])], [...own.files, ...mark(own.started)]);
+  return own.hash === null ? all.filter((c) => c.what !== "removed") : all;
+}
+
 const blockedResult = (p: Piece): OwnResult => ({
   // the target of a link is part of what is remembered, so a link that is turned elsewhere is noticed
   hash: p.linkTarget === undefined ? null : contentHash([{ path: "(link)", sha: sha256(p.linkTarget), kind: "link" }]),
-  files: [], autoRuns: [], findings: [], unfinished: [p.blocked as string],
+  files: [], started: [], mentions: [], autoRuns: [], findings: [], unfinished: [p.blocked as string],
 });
+const TOTAL_LIMIT_MS = 20 * 60_000;
+const NOT_REACHED: OwnResult = { hash: null, files: [], started: [], mentions: [], autoRuns: [], findings: [], unfinished: ["the time for the whole look was used up before its turn came"] };
+/** A script that a command starts counts like a file of the piece. */
+const whole = (hash: string | null, started: readonly { path: string; sha: string }[]): string | null => (hash === null || started.length === 0 ? hash : sha256(`${hash}|${contentHash(started.map((f) => ({ ...f, kind: "file" as const })))}`));
+const STARTED = " (started by a command)";
 const runKey = (r: AutoRun): string => sha256(`${r.when}|${r.command}`).slice(0, 16);
 
-export async function takeLook(o: Options): Promise<Look> {
+/** Every place that is being looked at. No program from any of these may be started. */
+function lookedAt(o: Options, pieces: readonly Piece[], roots: readonly string[]): string[] {
+  const out = new Set<string>([o.places.project, ...roots]);
+  for (const p of pieces) {
+    // a settings file or a connector speaks for the folder it lies in, unless that is the person's home
+    const at = p.shape === "folder" ? p.path : basename(dirname(p.path)).toLowerCase() === ".claude" ? dirname(p.path) : p.path;
+    out.add(at);
+    if (p.linkTarget !== undefined) out.add(resolve(dirname(p.path), p.linkTarget));
+  }
+  return [...out];
+}
+
+export async function takeLook(options: Options): Promise<Look> {
+  // the same project under two names (a link to it) is one project
+  const o: Options = { ...options, places: { ...options.places, project: realProject(options.places.project), typed: options.places.typed ?? options.places.project } };
   const date = (o.now ?? new Date()).toISOString();
   const say = o.progress ?? ((): void => {});
-  const inventory: Inventory = o.given !== undefined ? { pieces: [o.given], notices: [], passedOver: [] } : takeInventory(o.places, o.publicNames);
+  const inventory: Inventory = o.given !== undefined ? { pieces: [o.given], notices: [], passedOver: [], roots: parents(o.given.shape === "folder" ? o.given.path : dirname(o.given.path)) } : takeInventory(o.places, o.publicNames);
   const notices = [...inventory.notices];
-  const scanner = o.scanner ?? (await prepare(o.places.project));
+  const scannedPlaces = lookedAt(o, inventory.pieces, inventory.roots);
+  const scanner = o.scanner ?? (await prepare(scannedPlaces));
 
   // ---- our own checks, one piece after the other in a guarded process
   const owns: OwnResult[] = [];
+  const end = Date.now() + (o.totalLimitMs ?? TOTAL_LIMIT_MS);
   const checker = new Checker(o.pieceLimitMs ?? PIECE_LIMIT_MS);
   try {
     for (const [i, p] of inventory.pieces.entries()) {
       say(`Checking ${i + 1} of ${inventory.pieces.length}`);
-      owns.push(p.blocked !== undefined ? blockedResult(p) : await checker.check(p));
+      owns.push(p.blocked !== undefined ? blockedResult(p) : Date.now() > end ? NOT_REACHED : await checker.check(p));
     }
   } finally {
     checker.close();
@@ -97,7 +132,7 @@ export async function takeLook(o: Options): Promise<Look> {
   const lane = async (): Promise<void> => {
     for (let i = next++; i < owns.length; i = next++) {
       const p = inventory.pieces[i] as Piece;
-      outcomes[i] = p.blocked !== undefined ? { status: "not_run", reason: p.blocked } : await scan(p, (owns[i] as OwnResult).hash, scanner, o.places.project, o.scanLimitMs);
+      outcomes[i] = p.blocked !== undefined ? { status: "not_run", reason: p.blocked } : Date.now() > end ? { status: "not_run", reason: "the time for the whole look was used up before SkillSpector came to it" } : await scan(p, (owns[i] as OwnResult).hash, scanner, scannedPlaces, o.scanLimitMs);
       if ("program" in scanner) say(`Scanning ${++done} of ${owns.length}`);
     }
   };
@@ -106,7 +141,7 @@ export async function takeLook(o: Options): Promise<Look> {
   // ---- compare with the last look
   const old = o.record === null ? { record: EMPTY } : readRecord(o.record);
   if (old.problem !== undefined) notices.push(old.problem);
-  const rootOf = (p: Piece): string => showDeep(p.scope === "given" ? "given" : p.scope === "project" || p.scope === "nested" ? o.places.project : "user");
+  const rootOf = (p: Piece): string => showDeep(p.scope === "given" ? "given" : p.scope === "project" || p.scope === "nested" || p.scope === "extra" ? o.places.project : "user");
   const looked = o.given !== undefined ? ["given"] : [showDeep("user"), showDeep(o.places.project)];
   const entries: Record<string, Entry> = { ...old.record.pieces };
   let acceptance: { done: boolean; text: string } | undefined;
@@ -116,11 +151,15 @@ export async function takeLook(o: Options): Promise<Look> {
     const outcome = showDeep(outcomes[i] as ScannerOutcome);
     const id = sha256(p.id).slice(0, 20);
     const before = entries[id];
-    const same = before !== undefined && before.hash !== null && before.hash === own.hash;
-    const change: Change = before === undefined ? (old.record.looks[rootOf(p)] === undefined ? "first-look" : "new") : same ? "same" : before.hash === null || own.hash === null ? "not-comparable" : "changed";
+    const now = whole(own.hash, own.started);
+    const then = before === undefined ? null : whole(before.hash, before.started ?? []);
+    const equal = before !== undefined && then !== null && then === now;
+    const same = equal && before.gone !== true;
+    // one that was gone and is back: "new", but "changed" when it came back as something else
+    const change: Change = before === undefined ? (old.record.looks[rootOf(p)] === undefined ? "first-look" : "new") : same ? "same" : then === null || now === null ? "not-comparable" : equal ? "new" : "changed";
 
     // an acceptance holds for one content hash only
-    let accepted = same ? [...before.accepted] : [];
+    let accepted = equal ? [...before.accepted] : [];
     const findings = allFindings(own, outcome);
     if (o.accept !== undefined) {
       const wanted = o.accept.finding;
@@ -132,30 +171,34 @@ export async function takeLook(o: Options): Promise<Look> {
       }
     }
     const v = verdict(own, outcome, new Set(accepted.map((a) => a.fingerprint)));
+    const names = p.blocked !== undefined ? [] : unseen(own, outcome);
     const known = new Set(before?.runs ?? []);
-    const text = p.blocked !== undefined ? unopenedText(p.blocked) : stateText({ state: v.state, date, reasons: v.reasons, findings, autoRuns: own.autoRuns });
-    entries[id] = recordable({ kind: p.kind, name: p.name, root: rootOf(p), hash: own.hash, files: own.files, runs: own.autoRuns.map(runKey), state: p.blocked !== undefined ? "not_scanned" : v.state, rules: RULES_VERSION, scanner: outcome.status === "not_run" ? null : SCANNER_VERSION, date, accepted });
+    const text = p.blocked !== undefined ? unopenedText(p.blocked) : stateText({ state: v.state, date, reasons: v.reasons, findings, autoRuns: own.autoRuns, unseen: names, guessed: outcome.status === "complete" ? (outcome.guessed ?? []) : [] });
+    // a look that could not read the piece must not wipe out what an earlier one knew: the change would never be noticed
+    const kept = own.hash === null && before !== undefined && before.hash !== null ? before : null;
+    entries[id] = recordable({ kind: p.kind, name: p.name, root: rootOf(p), hash: kept === null ? own.hash : kept.hash, files: kept?.files ?? own.files, started: kept === null ? own.started : (kept.started ?? []), ...(own.hash === null ? { unread: true } : {}), runs: kept?.runs ?? own.autoRuns.map(runKey), state: p.blocked !== undefined ? "not_scanned" : v.state, rules: RULES_VERSION, scanner: outcome.status === "not_run" ? null : SCANNER_VERSION, date: kept?.date ?? date, accepted: kept?.accepted ?? accepted });
     return {
       id, kind: p.kind, name: p.name, scope: p.scope, path: p.path, on: p.on, ...(p.linkTarget === undefined ? {} : { linkTarget: p.linkTarget }), hash: own.hash,
-      state: p.blocked !== undefined ? "not_scanned" : v.state, stateLabel: STATE_LABEL[p.blocked !== undefined ? "not_scanned" : v.state], stateText: text, notFullyChecked: v.reasons, mayEnable: v.mayEnable,
-      runsByItself: own.autoRuns.map((r) => ({ ...r, isNew: change === "changed" && !known.has(runKey(r)) })),
+      state: p.blocked !== undefined ? "not_scanned" : v.state, stateLabel: STATE_LABEL[p.blocked !== undefined ? "not_scanned" : v.state], stateText: text, notFullyChecked: v.reasons, unseen: names, mayEnable: v.mayEnable,
+      runsByItself: own.autoRuns.map((r) => ({ ...r, isNew: (change === "changed" || (change === "not-comparable" && before?.hash != null)) && !known.has(runKey(r)) })),
       findings: findings.map((f) => {
         const a = accepted.find((x) => x.fingerprint === f.fingerprint);
         return a === undefined ? f : { ...f, accepted: a };
       }),
-      change, changedFiles: change === "changed" ? diffFiles(before?.files ?? [], own.files) : [],
+      change, changedFiles: change === "changed" || (change === "not-comparable" && before?.hash != null) ? changesOf(before, own) : [], ...(change === "not-comparable" && kept !== null ? { comparedWith: kept.date } : {}),
       checks: { own: p.blocked === undefined ? OWN_CHECKS : 0, rules: RULES_VERSION, skillSpector: outcome.status === "not_run" ? null : SCANNER_VERSION, packageLookup: outcome.status !== "not_run" && p.publicSource },
     };
   });
-  if (o.accept !== undefined && acceptance === undefined) acceptance = { done: false, text: "Not accepted: there is no finding with this mark now. The marks are in the output of `adapt check-skills --details`." };
+  if (o.accept !== undefined && acceptance === undefined) acceptance = { done: false, text: "Not accepted: there is no finding with this mark now. The marks are in the output with --details." };
 
   const present = new Set(pieces.map((p) => p.id));
   const gone: { kind: string; name: string }[] = [];
   if (o.given === undefined)
     for (const [id, e] of Object.entries(entries))
       if (looked.includes(e.root) && !present.has(id)) {
-        gone.push({ kind: e.kind, name: e.name });
-        delete entries[id];
+        // said once; the fingerprint stays
+        if (e.gone !== true) gone.push({ kind: e.kind, name: e.name });
+        entries[id] = { ...e, gone: true };
       }
   const lastLooks = looked.map((r) => old.record.looks[r]).filter((d) => d !== undefined).sort();
   if (o.record !== null) {
@@ -168,9 +211,9 @@ export async function takeLook(o: Options): Promise<Look> {
   const count = (f: (p: SeenPiece) => boolean): number => pieces.filter(f).length;
   return showDeep({
     schema: 1, tool: "Claude Code", date, project: o.places.project, previousLook: lastLooks.at(-1) ?? null,
-    skillSpector: { expected: SCANNER_VERSION, ready: "program" in scanner, ...("missing" in scanner ? { reason: scanner.missing } : {}) },
+    skillSpector: { expected: SCANNER_VERSION, ready: "program" in scanner, ...("program" in scanner && scanner.shown !== undefined ? { program: scanner.shown } : {}), ...("missing" in scanner ? { reason: scanner.missing } : {}) },
     summary: {
-      pieces: pieces.length, switchedOff: count((p) => !p.on), runByItself: count((p) => p.runsByItself.length > 0), changed: count((p) => p.change === "changed"), isNew: count((p) => p.change === "new"),
+      pieces: pieces.length, switchedOff: count((p) => !p.on), runByItself: count((p) => p.runsByItself.length > 0), changed: count((p) => p.change === "changed"), notComparable: count((p) => p.change === "not-comparable"), isNew: count((p) => p.change === "new"),
       withFindings: count((p) => p.findings.some((f) => aboveLow(f.severity))), passed: count((p) => p.state === "passed"), findings: count((p) => p.state === "findings"), incomplete: count((p) => p.state === "incomplete"), not_scanned: count((p) => p.state === "not_scanned"),
     },
     pieces, gone, notices, passedOver: inventory.passedOver, notCovered: NOT_COVERED, ...(acceptance === undefined ? {} : { acceptance }),

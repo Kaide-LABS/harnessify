@@ -4,7 +4,7 @@
 export type Severity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 export type State = "passed" | "findings" | "incomplete" | "not_scanned";
 export type PieceKind = "skill" | "command" | "agent" | "plugin" | "settings" | "connector" | "folder";
-export type Scope = "personal" | "project" | "nested" | "managed" | "account" | "given";
+export type Scope = "personal" | "project" | "nested" | "managed" | "account" | "given" | "extra";
 
 /** One thing the host loads, before it is examined. */
 export interface Piece {
@@ -28,6 +28,12 @@ export interface Piece {
   readonly blocked?: string;
   /** For a link: where it points. Recorded, not followed. */
   readonly linkTarget?: string;
+  /** Something that belongs to the piece and could not be read. It then counts as not fully checked. */
+  readonly gap?: string;
+  /** The desktop app may start it at set times. */
+  readonly scheduled?: true;
+  /** Where the host would start its commands; the files behind the commands are looked up from here. */
+  readonly around?: { readonly project: string; readonly repository: string; readonly home: string };
 }
 
 /** Something that runs, or can run, without the person asking for it at that moment. */
@@ -40,6 +46,21 @@ export interface AutoRun {
   readonly command: string;
   readonly file: string;
   readonly line: number;
+  /** Files it starts that lie outside the piece and have a fingerprint of their own. */
+  readonly starts?: readonly string[];
+  /** What it starts and nobody looked at: said beside the command. */
+  readonly unchecked?: readonly string[];
+}
+
+/** A file that a text names and that is not in the folder of the piece. */
+export interface Mention {
+  readonly name: string;
+  readonly file: string;
+  readonly line: number;
+  /** `../`, `~`, an absolute place. */
+  readonly outside: boolean;
+  /** The text says to run it, or it can only be a program. */
+  readonly runs: boolean;
 }
 
 export interface Finding {
@@ -67,6 +88,9 @@ export interface OwnResult {
   /** null when a file could not be read, so no honest fingerprint exists. */
   readonly hash: string | null;
   readonly files: readonly FileHash[];
+  /** Files outside the piece that its commands start, with their fingerprints. */
+  readonly started: readonly FileHash[];
+  readonly mentions: readonly Mention[];
   readonly autoRuns: readonly AutoRun[];
   readonly findings: readonly Finding[];
   /** Why the checks did not finish. Empty = finished. */
@@ -74,6 +98,7 @@ export interface OwnResult {
 }
 
 export type ScannerOutcome =
-  | { readonly status: "complete"; readonly findings: readonly Finding[] }
+  /** `absent`: the look was whole but for files that the text names and that are not in the folder. */
+  | { readonly status: "complete"; readonly findings: readonly Finding[]; readonly absent?: readonly string[]; /** Words the scanner took for the name of a file and these checks would not. */ readonly guessed?: readonly string[] }
   | { readonly status: "partial"; readonly reason: string; readonly findings: readonly Finding[] }
   | { readonly status: "not_run"; readonly reason: string };
