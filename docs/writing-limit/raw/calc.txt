@@ -43,7 +43,7 @@ The most counted units an agent can land with no person involved, as a multiple 
 
 saving = written-code share x fraction of written code that the budget applies to x cut. The fraction 0.5 is a guess (half of written code is non-test code).
 
-| work | written-code share | fraction limited | cut 15% (the pass mark) | cut 35% (every task at the refuse line) | cut 50% (every task at the told budget) |
+| work | written-code share | fraction limited | cut 15% (mark M1) | cut 35% (every task at the refuse line) | cut 50% (every task at the told budget) |
 | --- | --- | --- | --- | --- | --- |
 | pooled | 6.3% | 1 | 0.94% | 2.20% | 3.15% |
 | pooled | 6.3% | 0.5 | 0.47% | 1.10% | 1.57% |
@@ -51,6 +51,8 @@ saving = written-code share x fraction of written code that the budget applies t
 | t5 | 23.5% | 0.5 | 1.76% | 4.11% | 5.88% |
 | t6 | 15.0% | 1 | 2.25% | 5.25% | 7.50% |
 | t6 | 15.0% | 0.5 | 1.13% | 2.63% | 3.75% |
+
+At a cut of 10% (mark M4), half of written code limited: t6 0.75%, t5 1.18%, pooled 0.32%.
 
 Cut needed for a direct saving of 5 percent of session cost:
 

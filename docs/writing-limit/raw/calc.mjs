@@ -58,8 +58,9 @@ for (const e of [1000, 1500, 3000, 6000]) {
 // ---------- direct saving ----------
 console.log("\n## 3. Direct saving in the session that writes the code (percent of session cost)\n");
 console.log("saving = written-code share x fraction of written code that the budget applies to x cut. The fraction 0.5 is a guess (half of written code is non-test code).\n");
-head("work", "written-code share", "fraction limited", "cut 15% (the pass mark)", "cut 35% (every task at the refuse line)", "cut 50% (every task at the told budget)");
+head("work", "written-code share", "fraction limited", "cut 15% (mark M1)", "cut 35% (every task at the refuse line)", "cut 50% (every task at the told budget)");
 for (const [name, s] of Object.entries(SHARE)) for (const f of [1, 0.5]) row(name, pct(s), f, pct(s * f * 0.15, 2), pct(s * f * 0.35, 2), pct(s * f * 0.5, 2));
+console.log(`\nAt a cut of 10% (mark M4), half of written code limited: t6 ${pct(SHARE.t6 * 0.5 * 0.1, 2)}, t5 ${pct(SHARE.t5 * 0.5 * 0.1, 2)}, pooled ${pct(SHARE.pooled * 0.5 * 0.1, 2)}.`);
 console.log("\nCut needed for a direct saving of 5 percent of session cost:\n");
 head("work", "fraction limited", "cut needed");
 for (const [name, s] of Object.entries(SHARE)) for (const f of [1, 0.5]) { const c = (5 / (s * f)) * 100; row(name, f, c > 100 ? "not reachable (above 100%)" : pct(c)); }
