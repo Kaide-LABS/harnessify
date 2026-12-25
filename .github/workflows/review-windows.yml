@@ -1,0 +1,22 @@
+name: review windows (temporary)
+on:
+  push:
+    branches: [review/search-answers]
+    paths: [review/search-answers/windows.mjs, .github/workflows/review-windows.yml]
+jobs:
+  windows:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [now, main]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: git worktree add -f ../m origin/main
+      - if: matrix.what == 'now'
+        run: node --no-warnings review/search-answers/windows.mjs "${{ github.workspace }}\src" now
+      - if: matrix.what == 'main'
+        run: node --no-warnings review/search-answers/windows.mjs "${{ github.workspace }}\..\m\src" main
