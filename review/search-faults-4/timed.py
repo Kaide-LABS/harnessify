@@ -1,0 +1,3 @@
+# Runs a command and prints its time and peak memory after its output.   python3 -I timed.py command...
+import sys, subprocess, time, resource
+a = time.time(); r = subprocess.run(sys.argv[1:], stderr=subprocess.STDOUT); print(f'    {time.time()-a:.2f} s, {resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss//1024} MB', flush=True); sys.exit(0)

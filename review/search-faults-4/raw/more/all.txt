@@ -1,0 +1,16 @@
+monolog: 3548 names stand 2 to 59 times, 1001 asked, told "none found": 0 ; sentence, characters: p50 364 p95 747 max 1410
+AutoMapper: 4903 names stand 2 to 59 times, 1001 asked, told "none found": 0 ; sentence, characters: p50 318 p95 698 max 1248
+simple_form: 1361 names stand 2 to 59 times, 1000 asked, told "none found": 0 ; sentence, characters: p50 376 p95 759 max 1223
+jinja: 3145 names stand 2 to 59 times, 1001 asked, told "none found": 0 ; sentence, characters: p50 312 p95 597 max 939
+jackson-databind: 17878 names stand 2 to 59 times, 1000 asked, told "none found": 0 ; sentence, characters: p50 430 p95 924 max 1801
+commons-lang: 11222 names stand 2 to 59 times, 1001 asked, told "none found": 0 ; sentence, characters: p50 432 p95 930 max 1596
+leveldb: 3543 names stand 2 to 59 times, 1000 asked, told "none found": 0 ; sentence, characters: p50 295 p95 551 max 937
+cats: 6725 names stand 2 to 59 times, 1000 asked, told "none found": 0 ; sentence, characters: p50 375 p95 900 max 1499
+zio-http: 11667 names stand 2 to 59 times, 1001 asked, told "none found": 0 ; sentence, characters: p50 404 p95 978 max 1769
+Kingfisher: 4816 names stand 2 to 59 times, 1001 asked, told "none found": 0 ; sentence, characters: p50 370 p95 765 max 1233
+axios: 4629 names stand 2 to 59 times, 1001 asked, told "none found": 0 ; sentence, characters: p50 361 p95 647 max 1043
+swift-argument-parser: 3280 names stand 2 to 59 times, 1000 asked, told "none found": 0 ; sentence, characters: p50 399 p95 831 max 1578
+okio: 5102 names stand 2 to 59 times, 1001 asked, told "none found": 0 ; sentence, characters: p50 325 p95 650 max 1330
+RxSwift: 6726 names stand 2 to 59 times, 1001 asked, told "none found": 0 ; sentence, characters: p50 370 p95 705 max 1665
+serde: 2513 names stand 2 to 59 times, 1001 asked, told "none found": 0 ; sentence, characters: p50 294 p95 604 max 1294
+spdlog: 4846 names stand 2 to 59 times, 1001 asked, told "none found": 0 ; sentence, characters: p50 282 p95 590 max 1059

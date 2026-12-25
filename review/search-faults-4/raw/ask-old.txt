@@ -1,0 +1,110 @@
+FALSE  used Java: extends a class from elsewhere
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1); uses without a call (passed on, assigned, or a type): 1 found, shown
+FALSE  used Java: implements one from elsewhere
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1); uses without a call (passed on, assigned, or a type): 1 found, shown
+weaker used Java: extends, one word
+FALSE  used Java: interface extends
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1); uses without a call (passed on, assigned, or a type): 1 found, shown
+weaker used Java: extends with generics
+FALSE  used Java: real, RuntimeException
+        calls of RuntimeException: none found; every indexed code file that holds the name was read (1); uses without a call (passed on, assigned, or a type): 1 found, shown
+weaker used Java: real, Thread
+weaker used Java: real, Runnable
+FALSE  used Java: throws on a line of its own
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1); uses without a call (passed on, assigned, or a type): 1 found, shown
+FALSE  used Java: assert
+        calls of target_ok: none found; every indexed code file that holds the name was read (1); uses without a call (passed on, assigned, or a type): 1 found, shown
+weaker used Java: super constructor call
+weaker used Java: throws
+weaker used Java: anonymous class
+weaker used Java: call on a line of its own before a block
+FALSE  used C++: forward declaration
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1)
+weaker used C++: base class
+FALSE  used C++: extern template
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1)
+FALSE  used C++: friend class
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1)
+weaker used C: lower-case macro that defines
+FALSE  used C: macro defines a function
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // definition of target_fn, not a call: a.c:1
+weaker used C: macro statement with block
+weaker used C: macro at the margin with block
+none   def C: goto label
+weaker used C#: base
+none   def C#: override of a method from elsewhere
+none   def JS: assigns to a hook of another object
+weaker used JS: call with a function and a block
+weaker used JS: call with an arrow
+weaker used JS: call, then block on the next line
+none   def JS: object key passed to a library
+weaker used JS: extends
+weaker used JS: let without a value, call follows
+weaker used TS: typed variable
+weaker used TS: declare function
+FALSE  used Python: keyword argument at the margin
+        calls of target_fn: none found; every indexed code file that holds the name was read (1); uses without a call (passed on, assigned, or a type): 1 found, shown
+weaker used Python: calls in a class header
+none   def Ruby: class reopened
+weaker used Ruby: class with a parent
+FALSE  used Ruby: def on an object
+        calls of target_fn: none found; every indexed code file that holds the name was read (1)
+FALSE  used Kotlin: extension on a type from elsewhere
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1)
+weaker used Kotlin: parent
+weaker used Kotlin: val by
+weaker used Scala: extends
+weaker used Scala: with
+weaker used Scala: pattern in val
+weaker used Scala: extension type
+FALSE  used Swift: extension of a type from elsewhere
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1)
+weaker used Swift: guard let
+FALSE  used Rust: impl for a type
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1)
+weaker used Rust: let pattern
+weaker used Rust: macro with name
+weaker used Go: method on a type
+weaker used Go: embedded type
+weaker used PHP: extends
+FALSE  used PHP: static
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1); imports: 1 found, shown
+FALSE  used Python: private name of a class, from outside
+        calls of __target_fn: none found; every indexed code file that holds the name was read (2) // definition of __target_fn, not a call: a.py:2
+FALSE  used C: name broken by a line join
+        calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: a.c:1
+FALSE  used HTML: name with an entity
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // definition of target_fn, not a call: a.js:1
+FALSE  used JS: \x5f in a string
+        calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: a.js:1
+FALSE  used JSON: escaped
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // definition of target_fn, not a call: a.js:1
+FALSE  used URL: %5F
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // definition of target_fn, not a call: a.py:1
+FALSE  used zero-width character inside
+        calls of target_fn: none found; every indexed code file that holds the name was read (2) // definition of target_fn, not a call: a.js:1
+FALSE  used UTF-16 BE
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // definition of target_fn, not a call: a.js:1
+FALSE  used UTF-32
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // definition of target_fn, not a call: a.js:1
+FALSE  used PDF (packed inside)
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // definition of target_fn, not a call: a.py:1
+FALSE  used base64
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // definition of target_fn, not a call: a.py:1
+FALSE  used Swift method, called from Objective-C
+        calls of target_go: none found; every indexed code file that holds the name was read (1) // definition of target_go, not a call: a.swift:1
+FALSE  used Java: Lombok with
+        calls of targetBox: none found; every indexed code file that holds the name was read (2); uses without a call (passed on, assigned, or a type): 1 found, shown
+weaker used Rust: raw name
+weaker used Rust: glued to a number
+none   def Python: number glued before a word
+weaker used very short name
+weaker used very short name, bare
+weaker used common word, bare
+weaker def common word, once
+weaker used name with !
+weaker used name with $ in front
+FALSE  used accents, decomposed
+        calls of café: none found; every indexed code file that holds the name was read (1) // definition of café, not a call: a.py:1
+none   def control: once, defined
+79 cases, 30 false "none found"

@@ -1,0 +1,33 @@
+calls of numberOfHeadersGuess: none found; every indexed code file that holds the name was read (2)
+words of an undisturbed index: 4060 ok
+300 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+325 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+350 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+375 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+400 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+425 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+450 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+475 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+500 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+525 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+550 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+575 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+600 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+625 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+650 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+675 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+700 ms: killed, words then 4060 ok, answer afterwards same, words now 4060 ok
+725 ms: ended before, words then 4060 ok, answer afterwards same, words now 4060 ok
+750 ms: killed, words then 0 ok, answer afterwards same, words now 4060 ok
+775 ms: ended before, words then 4060 ok, answer afterwards same, words now 4060 ok
+800 ms: ended before, words then 4060 ok, answer afterwards same, words now 4060 ok
+825 ms: ended before, words then 4060 ok, answer afterwards same, words now 4060 ok
+850 ms: ended before, words then 4060 ok, answer afterwards same, words now 4060 ok
+875 ms: ended before, words then 4060 ok, answer afterwards same, words now 4060 ok
+900 ms: ended before, words then 4060 ok, answer afterwards same, words now 4060 ok
+925 ms: ended before, words then 4060 ok, answer afterwards same, words now 4060 ok
+950 ms: ended before, words then 4060 ok, answer afterwards same, words now 4060 ok
+three at once, round 1: words 4060 ok
+three at once, round 2: words 4060 ok
+three at once, round 3: words 4060 ok
+wrong: 0

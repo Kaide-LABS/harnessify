@@ -1,0 +1,19 @@
+not ok 1 - rule 1: wherever else the name stands, in code, text or another kind of file, 'none found' is not said and the place is named
+not ok 2 - rule 1: the name used in its own definition is enough to weaken the answer
+not ok 3 - rule 1: marks that a call can drop, and names that a call spells in another way
+not ok 4 - rule 1: what was not looked at is named, and 'none found' is not said
+ok 5 - guard for rule 1: 'none found' is said where the name is defined and stands nowhere else, whatever other files there are
+not ok 6 - rule 1: a file outside the index that changes is read again
+not ok 7 - rule 1: one place that uses what is defined elsewhere is not taken for its definition
+not ok 8 - Scala: a name with a colon and a block is a call; $name in a string is listed first; a name after a one-line import is no import
+not ok 9 - finding 2 and 3: a folder that a repository around it ignores, a damaged repository inside another, and no repository: secrets are refused,
+ok 10 - guard for finding 2: no warning in a folder without a repository that holds no such file, nor in a healthy repository inside one that ignores 
+not ok 11 - finding 4: more names of secret files
+ok 12 - guard for finding 7: fetch refuses a file when git works but gives no answer about it
+not ok 13 - finding 7: an index of the format before is built again
+not ok 14 - guard for finding 7: an element in a comment is not listed among the places that look like a call
+ok 15 - guard for finding 7: a string without an end is not tried again and again, so nested ones stay within the limit on work
+ok 16 - guard: nothing is left behind in the folder but the index
+not ok 17 - the plain text of a hostile file is read in time that grows with its size
+# pass 5
+# fail 12

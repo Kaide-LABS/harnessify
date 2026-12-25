@@ -1,0 +1,18 @@
+== 25 files, 117 MB
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    1.79 s, 283 MB
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    0.32 s, 192 MB
+    index 98189312
+== 50 files, 234 MB
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    3.48 s, 375 MB
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    0.43 s, 270 MB
+    index 196288512
+== 100 files, 468 MB
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    6.66 s, 554 MB
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    0.68 s, 460 MB
+    index 392486912

@@ -1,0 +1,20 @@
+ 0 noticed     a repository inside is not named  <- faults4: rule 1: what was not looked at is named, and 'none found' is not said
+ 1 noticed     a name in a file outside the index is passed over  <- faults4: rule 1: wherever else the name stands, in code, text or another kind of file, 'n
+ 2 NOT NOTICED old words of an indexed file that changed are used
+ 3 NOT NOTICED git does not list what it ignores: not said
+ 4 NOT NOTICED files left out for their names are not said
+ 5 NOT NOTICED a hash of 0 or 1 is not set aside
+ 6 noticed     very large files are read  <- faults4: rule 1: what was not looked at is named, and 'none found' is not said
+ 7 NOT NOTICED a file with too many words counts as read
+ 8 NOT NOTICED characters that can not be seen split a name
+ 9 noticed     C#: [Box] is not BoxAttribute  <- faults4: rule 1: marks that a call can drop, and names that a call spells in another way
+10 noticed     a link to something not searched is not named  <- faults4: rule 1: what was not looked at is named, and 'none found' is not said
+11 noticed     C: a macro in capitals counts as a definition  <- faults4: rule 1: one place that uses what is defined elsewhere is not taken for its defin
+12 noticed     known places are listed twice  <- faults4: rule 1: wherever else the name stands, in code, text or another kind of file, 'n
+13 noticed     $name in a string is not listed  <- faults4: Scala: a name with a colon and a block is a call; $name in a string is listed fi
+14 noticed     what was not looked at is not passed on  <- faults4: rule 1: wherever else the name stands, in code, text or another kind of file, 'n
+15 NOT NOTICED a search that was cut short counts as whole
+16 noticed     no warning where secrets were left out without a repository  <- faults4: finding 2 and 3: a folder that a repository around it ignores, a damaged reposit
+17 noticed     without a repository, node_modules is not named  <- faults4: rule 1: what was not looked at is named, and 'none found' is not said
+18 NOT NOTICED fetch trusts the answer for another repository
+19 NOT NOTICED text that is not clear is not named

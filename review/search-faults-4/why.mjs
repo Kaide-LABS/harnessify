@@ -1,0 +1,2 @@
+import { pathToFileURL } from "node:url"; const [src, d, db, ...names] = process.argv.slice(2), i = (x) => import(pathToFileURL(`${src}/${x}`).href); const { HfyIndex } = await i("index.ts"), { buildPack } = await i("pack.ts");
+const ix = new HfyIndex(d, db); ix.update(); for (const n of names) console.log(buildPack(ix, `what calls ${n}()?`, { save: false }).text.split("\nwords of")[0].split("\n").slice(3).join(" // ").slice(0, 700)); ix.close();

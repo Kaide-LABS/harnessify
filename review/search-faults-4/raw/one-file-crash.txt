@@ -1,0 +1,15 @@
+== main
+py:390000:4e00: RangeError: Maximum call stack size exceeded
+md:390000:ac00: RangeError: Maximum call stack size exceeded
+md:300000:3042: {"files":2,"chunks":2,"added":2,"changed":0,"removed":0,"renamed":0,"unchanged":0,"scanMs"
+md:200000:3042: {"files":2,"chunks":2,"added":2,"changed":0,"removed":0,"renamed":0,"unchanged":0,"scanMs"
+== old
+py:390000:4e00: RangeError: Maximum call stack size exceeded
+md:390000:ac00: RangeError: Maximum call stack size exceeded
+md:300000:3042: {"files":2,"chunks":2,"added":2,"changed":0,"removed":0,"renamed":0,"unchanged":0,"scanMs"
+md:200000:3042: {"files":2,"chunks":2,"added":2,"changed":0,"removed":0,"renamed":0,"unchanged":0,"scanMs"
+== now
+py:390000:4e00: RangeError: Maximum call stack size exceeded
+md:390000:ac00: RangeError: Maximum call stack size exceeded
+md:300000:3042: {"files":2,"chunks":2,"added":2,"changed":0,"removed":0,"renamed":0,"unchanged":0,"scanMs"
+md:200000:3042: {"files":2,"chunks":2,"added":2,"changed":0,"removed":0,"renamed":0,"unchanged":0,"scanMs"

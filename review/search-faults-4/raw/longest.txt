@@ -1,0 +1,44 @@
+== playframework
+== netty
+700 names, median 589, 95% 1179, longest 2033 characters
+  17% the name was seen nowhere but at its d (138x)
+  13% the name also stands in the text in #  (141x)
+  11% definition of X, not a call: # (345x)
+  6% every indexed code file that holds the (429x)
+  5% without brackets in # other places (in (75x)
+  4% calls of X: no certain call (338x)
+  4% calls of X: # found, # shown, # NOT sh (263x)
+  3% calls inside a definition of X itself, (69x)
+  3% some of X places named here may be cal (292x)
+  3% some may be another thing of X name),  (33x)
+  3% without brackets in tests: #, #, #, an (36x)
+  2% calls in tests, not shown: #, #, #, #, (21x)
+  2% definition of X, not a call: #, # (44x)
+  2% the name also stands in the text in at (17x)
+LONGEST:
+calls of trustedProxies: no certain call outside tests and its own definition; every indexed code file that holds the name was read (3); uses without brackets (in Scala these can be CALLS; or passed on, assigned, a type): 4 found, 0 shown, 4 NOT shown; without brackets in tests: transport/server/play-server/src/test/scala/play/core/server/common/ForwardedHeaderParsingSpec.scala:64, transport/server/play-server/src/test/scala/play/core/server/common/ForwardedHeaderParsingSpec.scala:72, transport/server/play-server/src/test/scala/play/core/server/common/ForwardedHeaderParsingSpec.scala:356; the name also stands in the text in 37 other places: 2 in a string (transport/server/play-server/src/main/scala/play/core/server/common/ClientCertificateHeaderHandler.scala:157, transport/server/play-server/src/main/scala/play/core/server/common/ForwardedHeaderHandler.scala:573), 25 in a file that is not read as code (documentation/manual/releases/release31/migration31/RequestMetadataMigration31.md:121, documentation/manual/releases/release31/migration31/RequestMetadataMigration31.md:155, documentation/manual/releases/release31/migration31/RequestMetadataMigration31.md:180, and 22 more), 1 in a comment, 9 in a string, in tests; some of the places named here may be calls; calls in tests, not shown: transport/server/play-server/src/test/scala/play/core/server/common/ForwardedHeaderAtomicValidationSpec.scala:27, transport/server/play-server/src/test/scala/play/core/server/common/ForwardedHeaderAtomicValidationSpec.scala:63, transport/server/play-server/src/test/scala/play/core/server/common/ForwardedHeaderAtomicValidationSpec.scala:89, transport/server/play-server/src/test/scala/play/core/server/common/ForwardedHeaderAtomicValidationSpec.scala:109, transport/server/play-server/src/test/scala/play/core/server/common/ForwardedHeaderAuthoritySpec.scala:26, and 146 more
+definition of trustedProxies, not a call: transport/server/play-server/src/test/scala/play/core/server/common/ForwardedHeaderHandlerSpecSupport.scala:113
+MIDDLE:
+calls of takeJavaListIntegerWithDefault: no certain call, but 1 other place with "takeJavaListIntegerWithDefault(" not counted as a call, check before you rely on this: 1 in a comment, in tests (dev-mode/sbt-plugin/src/sbt-test/play-sbt-plugin/routes-compiler-routes-compilation/tests/RouterSpec.scala:1158); every indexed code file that holds the name was read (1); some of the places named here may be calls
+definition of takeJavaListIntegerWithDefault, not a call: dev-mode/sbt-plugin/src/sbt-test/play-sbt-plugin/routes-compiler-routes-compilation/app/controllers/Application.scala:321
+701 names, median 455, 95% 1053, longest 2707 characters
+  16% the name was seen nowhere but at its d (246x)
+  14% definition of X, not a call: # (327x)
+  8% also used without a call, not shown: # (64x)
+  8% every indexed code file that holds the (437x)
+  5% calls inside a definition of X itself, (73x)
+  5% calls of X: no certain call (297x)
+  5% the name also stands in the text in #  (49x)
+  4% calls of X: # found, # shown, # NOT sh (236x)
+  4% calls in tests, not shown: #, #, #, #, (25x)
+  3% calls of X: no certain call outside te (88x)
+  3% definition of X, not a call: #, # (42x)
+  2% some of X places named here may be cal (192x)
+  2% without brackets in tests: #, #, #, an (26x)
+  2% uses without a call (passed on, assign (77x)
+LONGEST:
+calls of WebSocketVersion: no certain call outside tests and its own definition, but 1 other place with "WebSocketVersion(" not counted as a call, check before you rely on this: 1 looks like a declaration, in tests (codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketServerHandshakerTest.java:52); every indexed code file that holds the name was read (18); uses without a call (passed on, assigned, or a type): 68 found, 0 shown, 68 NOT shown; without brackets in tests: codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketClientHandshaker00Test.java:27, codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketClientHandshaker07Test.java:48, codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketClientHandshaker08Test.java:26, and 14 more; the name also stands in the text in 9 other places: 1 in a string (codec-http/src/main/java/io/netty/handler/codec/http/HttpHeaders.java:289), 8 in a comment (codec-http/src/main/java/io/netty/handler/codec/http/websocketx/WebSocketClientHandshaker07.java:232, codec-http/src/main/java/io/netty/handler/codec/http/websocketx/WebSocketClientHandshaker08.java:234, codec-http/src/main/java/io/netty/handler/codec/http/websocketx/WebSocketClientHandshaker13.java:235, codec-http/src/main/java/io/netty/handler/codec/http/websocketx/WebSocketServerHandshaker07.java:121, and 4 more); some of the places named here may be calls; calls inside a definition of WebSocketVersion itself, not shown: codec-http/src/main/java/io/netty/handler/codec/http/websocketx/WebSocketVersion.java:60; calls in tests, not shown: codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketServerHandshakerTest.java:68, codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketServerHandshakerTest.java:78, codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketServerHandshakerTest.java:91, codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketServerHandshakerTest.java:144, codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketServerHandshakerTest.java:150, and 1 more
+definition of WebSocketVersion, not a call: codec-http/src/main/java/io/netty/handler/codec/http/websocketx/WebSocketVersion.java:30, codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketServerHandshaker00Test.java:49, codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketServerHandshaker07Test.java:27, codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketServerHandshaker08Test.java:46, codec-http/src/test/java/io/netty/handler/codec/http/websocketx/WebSocketServerHandshaker13Test.java:55
+MIDDLE:
+calls of testRetainedSliceLengthOutOfBounds: no certain call; every indexed code file that holds the name was read (0); the name was seen nowhere but at its definition, but this was not looked at, or not clear, and may hold it: .mvn/wrapper/maven-wrapper.jar (packed), codec-compression/src/test/resources/multiple.gz (packed)
+definition of testRetainedSliceLengthOutOfBounds, not a call: buffer/src/test/java/io/netty/buffer/AbstractByteBufTest.java:5238

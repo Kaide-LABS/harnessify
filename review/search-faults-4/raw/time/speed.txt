@@ -1,0 +1,21 @@
+== okhttp
+main build: 0.75 s, 132 MB
+    callers ms: p50 22, p95 43, max 51, mean 24 | other questions ms: p50 20, p95 29, max 36 | memory 187 MB
+old build: 0.96 s, 134 MB
+    callers ms: p50 28, p95 67, max 92, mean 31 | other questions ms: p50 21, p95 32, max 36 | memory 252 MB
+now build: 0.97 s, 133 MB
+    callers ms: p50 35, p95 81, max 199, mean 39 | other questions ms: p50 21, p95 34, max 37 | memory 242 MB
+== playframework
+main build: 1.31 s, 143 MB
+    callers ms: p50 18, p95 26, max 35, mean 18 | other questions ms: p50 16, p95 25, max 28 | memory 160 MB
+old build: 1.64 s, 146 MB
+    callers ms: p50 25, p95 63, max 117, mean 26 | other questions ms: p50 17, p95 26, max 34 | memory 224 MB
+now build: 1.67 s, 137 MB
+    callers ms: p50 28, p95 69, max 252, mean 35 | other questions ms: p50 17, p95 26, max 33 | memory 217 MB
+== netty
+main build: 3.21 s, 178 MB
+    callers ms: p50 20, p95 40, max 63, mean 22 | other questions ms: p50 19, p95 36, max 43 | memory 186 MB
+old build: 3.96 s, 182 MB
+    callers ms: p50 27, p95 101, max 235, mean 36 | other questions ms: p50 18, p95 32, max 45 | memory 267 MB
+now build: 3.94 s, 183 MB
+    callers ms: p50 44, p95 102, max 541, mean 52 | other questions ms: p50 18, p95 32, max 44 | memory 244 MB

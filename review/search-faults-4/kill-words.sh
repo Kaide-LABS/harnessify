@@ -1,0 +1,9 @@
+# kill -9 during the first question that reads all words, then two processes at once. The answer must equal that of an undisturbed index.   bash kill-words.sh <checkout> <repo> <work dir> <name>
+co=$1; r=$2; W=$3; name=$4; mkdir -p $W; H="node --no-warnings $co/src/cli.ts"; q="what calls $name()?"; a() { HFY_DB=$1 $H pack "$q" --repo $r | grep -v "^budget" ; }
+rm -f $W/*.db*; HFY_DB=$W/base.db $H index --repo $r >/dev/null; for x in base.db base.db-wal; do [ -f $W/$x ] && cp $W/$x $W/clean-$x; done; a $W/base.db > $W/want.txt; grep -m1 "^calls of" $W/want.txt | cut -c1-160
+rows() { node --no-warnings -e 'const{DatabaseSync}=require("node:sqlite");const d=new DatabaseSync(process.argv[1]);console.log(d.prepare("select count(*) n from words").get().n, d.prepare("pragma integrity_check").get().integrity_check)' $1; }
+echo "words of an undisturbed index: $(rows $W/base.db)"; bad=0
+for ms in ${MS:-150 250 350 450 550 650}; do rm -f $W/k.db*; cp $W/clean-base.db $W/k.db; [ -f $W/clean-base.db-wal ] && cp $W/clean-base.db-wal $W/k.db-wal
+ HFY_DB=$W/k.db $H pack "$q" --repo $r >/dev/null 2>&1 & p=$!; sleep $(python3 -c "print($ms/1000)"); kill -9 $p 2>/dev/null && s=killed || s="ended before"; wait $p 2>/dev/null; m=$(rows $W/k.db); a $W/k.db > $W/got.txt; cmp -s $W/got.txt $W/want.txt && e=same || { e=DIFFERENT; bad=$((bad+1)); }; echo "$ms ms: $s, words then $m, answer afterwards $e, words now $(rows $W/k.db)"; done
+for t in 1 2 3; do rm -f $W/t.db*; ps=""; for k in 1 2 3; do a $W/t.db > $W/t$k.txt 2>$W/e$k.txt & ps="$ps $!"; done; wait $ps; for k in 1 2 3; do cmp -s $W/t$k.txt $W/want.txt || { echo "three at once, from nothing: process $k DIFFERENT"; bad=$((bad+1)); cat $W/e$k.txt | head -3; }; done; echo "three at once, round $t: words $(rows $W/t.db)"; done
+echo "wrong: $bad"

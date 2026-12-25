@@ -1,0 +1,55 @@
+     py  zeros, 100 -> 390 KB: 49/8 ms, then 10/1 ms
+     py  zeros and letters, 100 -> 390 KB: 7/2 ms, then 20/1 ms
+     py  backslashes, 100 -> 390 KB: 8/1 ms, then 9/1 ms
+     py  backslash a, 100 -> 390 KB: 3/1 ms, then 7/1 ms
+     py  backslash u 0061, 100 -> 390 KB: 12/1 ms, then 18/1 ms
+     py  \u without end, 100 -> 390 KB: 4/1 ms, then 7/1 ms
+     py  \u{ long, 100 -> 390 KB: 2/1 ms, then 8/1 ms
+     py  accent, 100 -> 390 KB: 5/1 ms, then 19/1 ms
+     py  31 accents and a letter, 100 -> 390 KB: 3/1 ms, then 121/1 ms
+CRASH while indexing: Maximum call stack size exceeded
+     py  hangul parts, 100 -> 390 KB: 6/1 ms, then 0/0 ms
+     py  ligature that grows (U+FDFA), 100 -> 390 KB: 5/1 ms, then 72/1 ms
+     py  zero-width, 100 -> 390 KB: 3/1 ms, then 15/1 ms
+     py  bidi, 100 -> 390 KB: 7/1 ms, then 15/1 ms
+     py  name with _, 100 -> 390 KB: 2/1 ms, then 4/1 ms
+     py  almost the name, 100 -> 390 KB: 14/14 ms, then 60/51 ms
+     py  the start of the name, 100 -> 390 KB: 8/10 ms, then 29/24 ms
+     py  the name, glued, 100 -> 390 KB: 16/13 ms, then 49/52 ms
+     py  the name, glued before, 100 -> 390 KB: 2/1 ms, then 4/1 ms
+     py  the name after accents, 100 -> 390 KB: 69/47 ms, then 178/178 ms
+     py  the name in one line, 100 -> 390 KB: 36/28 ms, then 135/123 ms
+     py  the name on lines, 100 -> 390 KB: 66/49 ms, then 190/193 ms
+     py  - between, 100 -> 390 KB: 10/8 ms, then 29/26 ms
+     py  $ between, 100 -> 390 KB: 9/7 ms, then 19/16 ms
+     py  ff bytes, 100 -> 390 KB: 3/1 ms, then 6/1 ms
+     py  half of UTF-8, 100 -> 390 KB: 3/1 ms, then 8/1 ms
+     py  UTF-16 start, 100 -> 390 KB: 4/1 ms, then 13/1 ms
+     log zeros, 1.2 -> 4.9 MB: 30/1 ms, then 118/1 ms
+     log zeros and letters, 1.2 -> 4.9 MB: 53/1 ms, then 312/1 ms
+     log backslashes, 1.2 -> 4.9 MB: 25/1 ms, then 96/1 ms
+     log backslash a, 1.2 -> 4.9 MB: 21/1 ms, then 76/1 ms
+     log backslash u 0061, 1.2 -> 4.9 MB: 73/1 ms, then 296/1 ms
+     log \u without end, 1.2 -> 4.9 MB: 19/1 ms, then 80/2 ms
+     log \u{ long, 1.2 -> 4.9 MB: 16/1 ms, then 64/1 ms
+     log accent, 1.2 -> 4.9 MB: 47/2 ms, then 188/2 ms
+     log 31 accents and a letter, 1.2 -> 4.9 MB: 19/1 ms, then 65/1 ms
+     log hangul parts, 1.2 -> 4.9 MB: 37/1 ms, then 198/1 ms
+     log ligature that grows (U+FDFA), 1.2 -> 4.9 MB: 205/1 ms, then 156/1 ms
+     log zero-width, 1.2 -> 4.9 MB: 43/1 ms, then 70/1 ms
+     log bidi, 1.2 -> 4.9 MB: 46/1 ms, then 66/1 ms
+     log name with _, 1.2 -> 4.9 MB: 9/1 ms, then 32/1 ms
+     log almost the name, 1.2 -> 4.9 MB: 16/1 ms, then 35/1 ms
+     log the start of the name, 1.2 -> 4.9 MB: 8/1 ms, then 26/1 ms
+     log the name, glued, 1.2 -> 4.9 MB: 9/1 ms, then 31/1 ms
+     log the name, glued before, 1.2 -> 4.9 MB: 8/1 ms, then 29/1 ms
+     log the name after accents, 1.2 -> 4.9 MB: 174/106 ms, then 585/431 ms
+     log the name in one line, 1.2 -> 4.9 MB: 41/32 ms, then 158/128 ms
+     log the name on lines, 1.2 -> 4.9 MB: 123/107 ms, then 538/500 ms
+     log - between, 1.2 -> 4.9 MB: 30/7 ms, then 28/1 ms
+     log $ between, 1.2 -> 4.9 MB: 11/1 ms, then 32/1 ms
+     log ff bytes, 1.2 -> 4.9 MB: 18/1 ms, then 67/1 ms
+     log half of UTF-8, 1.2 -> 4.9 MB: 19/1 ms, then 64/1 ms
+     log UTF-16 start, 1.2 -> 4.9 MB: 58/1 ms, then 324/1 ms
+     log only different words, 1.2 -> 4.9 MB: 32/2 ms, then 76/7 ms
+slowest: 585 ms, log the name after accents, 1.2 -> 4.9 MB

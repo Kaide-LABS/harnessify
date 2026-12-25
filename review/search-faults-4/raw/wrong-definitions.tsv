@@ -1,0 +1,23 @@
+Kingfisher	NSComboButton	Sources/Extensions/HasImageComponent+Kingfisher.swift:54	extension NSComboButton: KingfisherHasImageComponent {}
+Kingfisher	NSColorWell	Sources/Extensions/HasImageComponent+Kingfisher.swift:56	extension NSColorWell: KingfisherHasImageComponent {}
+Kingfisher	NSTableViewRowAction	Sources/Extensions/HasImageComponent+Kingfisher.swift:57	extension NSTableViewRowAction: KingfisherHasImageComponent {}
+Kingfisher	NSMenuItem	Sources/Extensions/HasImageComponent+Kingfisher.swift:58	extension NSMenuItem: KingfisherHasImageComponent {}
+Kingfisher	NSPathControlItem	Sources/Extensions/HasImageComponent+Kingfisher.swift:59	extension NSPathControlItem: KingfisherHasImageComponent {}
+Kingfisher	NSToolbarItem	Sources/Extensions/HasImageComponent+Kingfisher.swift:60	extension NSToolbarItem: KingfisherHasImageComponent {}
+Kingfisher	NSTabViewItem	Sources/Extensions/HasImageComponent+Kingfisher.swift:61	extension NSTabViewItem: KingfisherHasImageComponent {}
+Kingfisher	NSStatusItem	Sources/Extensions/HasImageComponent+Kingfisher.swift:62	extension NSStatusItem: KingfisherHasImageComponent {}
+Kingfisher	NSCell	Sources/Extensions/HasImageComponent+Kingfisher.swift:63	extension NSCell: KingfisherHasImageComponent {}
+Kingfisher	UIAction	Sources/Extensions/HasImageComponent+Kingfisher.swift:68	extension UIAction: KingfisherHasImageComponent {}
+Kingfisher	UICommand	Sources/Extensions/HasImageComponent+Kingfisher.swift:69	extension UICommand: KingfisherHasImageComponent {}
+Kingfisher	UIBarItem	Sources/Extensions/HasImageComponent+Kingfisher.swift:70	extension UIBarItem: KingfisherHasImageComponent {}
+RxSwift	FloatingPoint	RxExample/RxDataSources/RxDataSources/FloatingPointType+IdentifiableType.swift:11	extension FloatingPoint {
+RxSwift	BinaryInteger	RxExample/RxDataSources/RxDataSources/IntegerType+IdentifiableType.swift:11	extension BinaryInteger {
+RxSwift	Int16	RxExample/RxDataSources/RxDataSources/IntegerType+IdentifiableType.swift:23	extension Int16: IdentifiableType {}
+RxSwift	UInt16	RxExample/RxDataSources/RxDataSources/IntegerType+IdentifiableType.swift:33	extension UInt16: IdentifiableType {}
+RxSwift	SignedInteger	RxSwift/SwiftSupport/SwiftSupport.swift:14	extension SignedInteger {
+leveldb	MemTableBackwardIterator	db/memtable.h:67	friend class MemTableBackwardIterator;
+okio	SequenceScope	okio/src/commonMain/kotlin/okio/internal/FileSystem.kt:107	internal suspend fun SequenceScope<Path>.collectRecursively(
+playframework	ReflectiveOperationException	dev-mode/play-run-support/src/main/java/play/runsupport/DevServerRunner.java:27	throws ReflectiveOperationException {
+swift-argument-parser	MutableCollection	Sources/ArgumentParser/Utilities/CollectionExtensions.swift:18	extension MutableCollection {
+vapor	MultipartPart	Sources/Vapor/Multipart/File+Multipart.swift:38	extension MultipartPart {
+vapor	DataProtocol	Sources/Vapor/Utilities/DataProtocol+Copy.swift:7	extension DataProtocol {

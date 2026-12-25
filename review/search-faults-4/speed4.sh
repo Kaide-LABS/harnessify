@@ -1,0 +1,9 @@
+# Speed, versions in turn, nothing else running.   bash speed4.sh <folder of the versions> <repo>...
+here=$(cd "$(dirname "$0")"; pwd); V=$1; shift; W=$(mktemp -d)
+cat > $W/q.mjs <<'J'
+import { pathToFileURL } from "node:url"; const [src, d, db] = process.argv.slice(2), i = (x) => import(pathToFileURL(`${src}/${x}`).href); const { HfyIndex } = await i("index.ts"), { buildPack } = await i("pack.ts"); const ix = new HfyIndex(d, db); ix.update();
+const names = ix.db.prepare("SELECT min(name) n FROM symbols GROUP BY lname ORDER BY lname").all().map((r) => r.n).filter((n) => /^\w{4,}$/.test(n)); const pick = (k) => Array.from({ length: k }, (_, j) => names[Math.floor((j * names.length) / k)]);
+const time = (q) => { const t = performance.now(); buildPack(ix, q, { save: false }); return performance.now() - t; }; const st = (a) => { const s = [...a].sort((x, y) => x - y); return `p50 ${s[s.length >> 1].toFixed(0)}, p95 ${s[Math.floor(s.length * .95)].toFixed(0)}, max ${s.at(-1).toFixed(0)}`; };
+time("where is the configuration read"); const c = pick(100).map((n) => time(`what calls ${n}()?`)), p = pick(100).map((n) => time(`how does ${n} work`)); console.log(`    callers ms: ${st(c)}, mean ${(c.reduce((a, b) => a + b) / c.length).toFixed(0)} | other questions ms: ${st(p)} | memory ${Math.round(process.resourceUsage().maxRSS / 1024)} MB`); ix.close();
+J
+for r in "$@"; do for k in 1 2 3; do for v in main old now; do rm -f $W/$v.db*; python3 -I $here/timed.py node --no-warnings $V/$v/src/cli.ts index --repo $r --db $W/$v.db | tail -1 | sed "s/^ */$v /" >> $W/build; done; done; echo "== $(basename $r)"; for v in main old now; do echo "$v build: $(grep "^$v " $W/build | cut -d' ' -f2- | sort -n | sed -n 2p)"; node --no-warnings $W/q.mjs $V/$v/src $r $W/$v.db; done; rm $W/build; done; rm -rf $W

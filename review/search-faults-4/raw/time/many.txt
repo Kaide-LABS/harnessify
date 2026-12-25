@@ -1,0 +1,72 @@
+== ignored: 100002 files
+index
+    0.14 s, 83 MB
+pack target_fn
+    0.19 s, 85 MB
+pack what-calls-target_fn
+calls of target_fn: no certain call; every indexed code file that holds the name was read (1); the name was seen nowhere but at its definition, but this was not looked at, or not clear, and may hold it: node_modules/ (git ignores it)
+    0.18 s, 85 MB
+pack what-calls-target_fn
+calls of target_fn: no certain call; every indexed code file that holds the name was read (1); the name was seen nowhere but at its definition, but this was not looked at, or not clear, and may hold it: node_modules/ (git ignores it)
+    0.19 s, 86 MB
+    90112 .hfy/index.db
+== ignored-norepo: 100001 files
+index
+    0.16 s, 84 MB
+pack target_fn
+    0.20 s, 82 MB
+pack what-calls-target_fn
+calls of target_fn: no certain call; every indexed code file that holds the name was read (1); the name was seen nowhere but at its definition, but this was not looked at, or not clear, and may hold it: node_modules/ (a folder that is not searched)
+    0.21 s, 88 MB
+pack what-calls-target_fn
+calls of target_fn: no certain call; every indexed code file that holds the name was read (1); the name was seen nowhere but at its definition, but this was not looked at, or not clear, and may hold it: node_modules/ (a folder that is not searched)
+    0.17 s, 88 MB
+    90112 .hfy/index.db
+== ignored-each: 100002 files
+index
+    0.17 s, 82 MB
+pack target_fn
+    0.25 s, 87 MB
+pack what-calls-target_fn
+calls of target_fn: no certain call; every indexed code file that holds the name was read (1); the name was seen nowhere but at its definition, but this was not looked at, or not clear, and may hold it: src/ (git ignores it), src/p0/ (git ignores it), src/p0/f
+    0.33 s, 112 MB
+pack what-calls-target_fn
+calls of target_fn: no certain call; every indexed code file that holds the name was read (1); the name was seen nowhere but at its definition, but this was not looked at, or not clear, and may hold it: src/ (git ignores it), src/p0/ (git ignores it), src/p0/f
+    0.33 s, 110 MB
+    90112 .hfy/index.db
+== code: 50001 files
+index
+    1.84 s, 181 MB
+pack target_fn
+    0.65 s, 173 MB
+pack what-calls-target_fn
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    1.72 s, 238 MB
+pack what-calls-target_fn
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    0.95 s, 219 MB
+    24928256 .hfy/index.db
+== tracked-nm: 50001 files
+index
+    0.20 s, 98 MB
+pack target_fn
+    0.24 s, 102 MB
+pack what-calls-target_fn
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    1.26 s, 159 MB
+pack what-calls-target_fn
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    0.69 s, 189 MB
+    6127616 .hfy/index.db
+== big-other: 151 files
+index
+    0.13 s, 84 MB
+pack target_fn
+    0.16 s, 85 MB
+pack what-calls-target_fn
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    6.46 s, 341 MB
+pack what-calls-target_fn
+calls of target_fn: none found; every indexed code file that holds the name was read (1)
+    0.41 s, 253 MB
+    170405888 .hfy/index.db

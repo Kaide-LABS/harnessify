@@ -1,0 +1,101 @@
+FALSE  used Java: extends a class from elsewhere
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1) // A.java:1 defines TargetBox, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+FALSE  used Java: implements one from elsewhere
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1) // A.java:1 defines TargetBox, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+weaker used Java: extends, one word
+FALSE  used Java: interface extends
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1) // A.java:1 defines TargetBox, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+weaker used Java: extends with generics
+FALSE  used Java: real, RuntimeException
+        calls of RuntimeException: none found; every indexed code file that holds the name was read (1) // NotFound.java:1 defines RuntimeException, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) ca
+weaker used Java: real, Thread
+weaker used Java: real, Runnable
+FALSE  used Java: throws on a line of its own
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1) // A.java:3 defines TargetBox, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+FALSE  used Java: assert
+        calls of target_ok: none found; every indexed code file that holds the name was read (1) // A.java:3 defines target_ok, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+weaker used Java: super constructor call
+weaker used Java: throws
+weaker used Java: anonymous class
+weaker used Java: call on a line of its own before a block
+FALSE  used C++: forward declaration
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1) // a.cpp:1 defines TargetBox, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+weaker used C++: base class
+FALSE  used C++: extern template
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1) // a.cpp:1 defines TargetBox, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+FALSE  used C++: friend class
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1) // a.cpp:2 defines TargetBox, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+weaker used C: lower-case macro that defines
+FALSE  used C: macro defines a function
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // a.c:1 defines target_fn, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+weaker used C: macro statement with block
+weaker used C: macro at the margin with block
+none   def C: goto label
+weaker used C#: base
+none   def C#: override of a method from elsewhere
+none   def JS: assigns to a hook of another object
+weaker used JS: call with a function and a block
+weaker used JS: call with an arrow
+weaker used JS: call, then block on the next line
+weaker def JS: object key passed to a library
+weaker used JS: extends
+weaker used JS: let without a value, call follows
+weaker used TS: typed variable
+weaker used TS: declare function
+FALSE  used Python: keyword argument at the margin
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // a.py:2 defines target_fn, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+weaker used Python: calls in a class header
+none   def Ruby: class reopened
+weaker used Ruby: class with a parent
+weaker used Ruby: def on an object
+weaker used Kotlin: extension on a type from elsewhere
+weaker used Kotlin: parent
+weaker used Kotlin: val by
+weaker used Scala: extends
+weaker used Scala: with
+weaker used Scala: pattern in val
+weaker used Scala: extension type
+FALSE  used Swift: extension of a type from elsewhere
+        calls of TargetBox: none found; every indexed code file that holds the name was read (1) // a.swift:1 defines TargetBox, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+weaker used Swift: guard let
+weaker used Rust: impl for a type
+weaker used Rust: let pattern
+weaker used Rust: macro with name
+weaker used Go: method on a type
+weaker used Go: embedded type
+weaker used PHP: extends
+weaker used PHP: static
+FALSE  used Python: private name of a class, from outside
+        calls of __target_fn: none found; every indexed code file that holds the name was read (2) // a.py:2 defines __target_fn, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+FALSE  used C: name broken by a line join
+        calls of target_fn: none found; every indexed code file that holds the name was read (2) // a.c:1 defines target_fn, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+FALSE  used HTML: name with an entity
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // a.js:1 defines target_fn, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+FALSE  used JS: \x5f in a string
+        calls of target_fn: none found; every indexed code file that holds the name was read (2) // a.js:1 defines target_fn, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+weaker used JSON: escaped
+FALSE  used URL: %5F
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // a.py:1 defines target_fn, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+weaker used zero-width character inside
+weaker used UTF-16 BE
+weaker used UTF-32
+FALSE  used PDF (packed inside)
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // a.py:1 defines target_fn, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+FALSE  used base64
+        calls of target_fn: none found; every indexed code file that holds the name was read (1) // a.py:1 defines target_fn, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+FALSE  used Swift method, called from Objective-C
+        calls of target_go: none found; every indexed code file that holds the name was read (1) // a.swift:1 defines target_go, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+FALSE  used Java: Lombok with
+        calls of targetBox: none found; every indexed code file that holds the name was read (2) // A.java:2 defines targetBox, and in all files of this folder the name stands nowhere else, not even in a comment. A call that does not write the name (by a framework, an operator, or a name put together at run time) can not be seen
+weaker used Rust: raw name
+weaker used Rust: glued to a number
+none   def Python: number glued before a word
+weaker used very short name
+weaker used very short name, bare
+weaker used common word, bare
+weaker def common word, once
+weaker used name with !
+weaker used name with $ in front
+weaker used accents, decomposed
+none   def control: once, defined
+79 cases, 21 false "none found"

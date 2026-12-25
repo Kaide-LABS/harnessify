@@ -1,0 +1,169 @@
+Alamofire: 253 names stand once in code, 253 asked, 6 told "none found"
+AutoMapper: 2023 names stand once in code, 2023 asked, 1419 told "none found"
+Dapper: 635 names stand once in code, 635 asked, 51 told "none found"
+Kingfisher: 815 names stand once in code, 815 asked, 58 told "none found"
+MediatR: 298 names stand once in code, 298 asked, 9 told "none found"
+Polly: 536 names stand once in code, 536 asked, 65 told "none found"
+RxSwift: 808 names stand once in code, 808 asked, 65 told "none found"
+axios: 334 names stand once in code, 334 asked, 28 told "none found"
+cats: 1420 names stand once in code, 1420 asked, 939 told "none found"
+commons-io: 519 names stand once in code, 519 asked, 6 told "none found"
+commons-lang: 1011 names stand once in code, 1011 asked, 15 told "none found"
+dropwizard: 1042 names stand once in code, 1042 asked, 77 told "none found"
+fmt: 1311 names stand once in code, 1311 asked, 20 told "none found"
+jackson-databind: 1262 names stand once in code, 1262 asked, 70 told "none found"
+jinja: 692 names stand once in code, 692 asked, 60 told "none found"
+junit-framework: 1050 names stand once in code, 1050 asked, 43 told "none found"
+kotlinx.coroutines: 1522 names stand once in code, 1522 asked, 122 told "none found"
+ktor: 4478 names stand once in code, 4001 asked, 580 told "none found"
+leveldb: 1913 names stand once in code, 1913 asked, 6 told "none found"
+monolog: 673 names stand once in code, 673 asked, 14 told "none found"
+mux: 163 names stand once in code, 163 asked, 0 told "none found"
+netty: 4020 names stand once in code, 2500 asked, 435 told "none found"
+okhttp: 5034 names stand once in code, 4001 asked, 1764 told "none found"
+okio: 2415 names stand once in code, 2415 asked, 314 told "none found"
+playframework: 1828 names stand once in code, 1828 asked, 459 told "none found"
+retrofit: 361 names stand once in code, 361 asked, 22 told "none found"
+ripgrep: 2117 names stand once in code, 2117 asked, 438 told "none found"
+rouge: 29913 names stand once in code, 4000 asked, 0 told "none found"
+rubocop: 1022 names stand once in code, 1022 asked, 46 told "none found"
+serde: 460 names stand once in code, 460 asked, 8 told "none found"
+simple_form: 199 names stand once in code, 199 asked, 9 told "none found"
+spdlog: 2598 names stand once in code, 2500 asked, 48 told "none found"
+spring-petclinic: 97 names stand once in code, 97 asked, 11 told "none found"
+swift-argument-parser: 540 names stand once in code, 540 asked, 27 told "none found"
+swift-collections: 698 names stand once in code, 698 asked, 46 told "none found"
+swift-nio: 1765 names stand once in code, 1765 asked, 105 told "none found"
+vapor: 1410 names stand once in code, 1410 asked, 25 told "none found"
+zio-http: 1542 names stand once in code, 1542 asked, 496 told "none found"
+
+Alamofire: 6 told "none found", 5 plain definitions, 1 to look at
+     1 pattern.bound_identifier < property_declaration.name < class_body.None   e.g. previews watchOS Example/watchOS Example WatchKit Extension/ContentView.swift:43
+AutoMapper: 1419 told "none found", 1412 plain definitions, 7 to look at
+     7 assignment.left < expression_statement.None < module.None   e.g. intersphinx_mapping docs/source/conf.py:20; intersphinx_disabled_domains docs/source/conf.py:24
+Dapper: 51 told "none found", 51 plain definitions, 0 to look at
+Kingfisher: 58 told "none found", 40 plain definitions, 18 to look at
+    12 user_type.None < class_declaration.name < source_file.None   e.g. NSComboButton Sources/Extensions/HasImageComponent+Kingfisher.swift:54; NSColorWell Sources/Extensions/HasImageComponent+Kingfisher.swift:56
+     6 pattern.bound_identifier < property_declaration.name < class_body.None   e.g. alreadyCached Demo/Demo/Kingfisher-Demo/SwiftUIViews/ListDemo.swift:42; imageIndex Demo/Demo/Kingfisher-Demo/SwiftUIViews/LoadTransitionDemo.swift:29
+MediatR: 9 told "none found", 2 plain definitions, 7 to look at
+     7 assignment.left < expression_statement.None < module.None   e.g. copyright docs/source/conf.py:6; author docs/source/conf.py:7
+Polly: 65 told "none found", 65 plain definitions, 0 to look at
+RxSwift: 65 told "none found", 46 plain definitions, 19 to look at
+     8 pattern.bound_identifier < property_declaration.name < class_body.None   e.g. isRefreshing RxCocoa/iOS/UIRefreshControl+Rx.swift:16; supplementaryViewFactory RxExample/RxDataSources/RxDataSources/Deprecated.swift:11
+     5 user_type.None < class_declaration.name < source_file.None   e.g. FloatingPoint RxExample/RxDataSources/RxDataSources/FloatingPointType+IdentifiableType.swift:11; BinaryInteger RxExample/RxDataSources/RxDataSources/IntegerType+IdentifiableType.swift:11
+     4 pattern.bound_identifier < property_declaration.name < source_file.None   e.g. deallocatingSubjectTriggerContext RxCocoa/Foundation/NSObject+Rx.swift:18; deallocatingSubjectContext RxCocoa/Foundation/NSObject+Rx.swift:19
+     2 declaration.declarator < translation_unit.None   e.g. DifferentiatorVersionNumber RxExample/RxDataSources/Differentiator/Differentiator.h:12; RxDataSourcesVersionNumber RxExample/RxDataSources/RxDataSources/RxDataSources.h:12
+axios: 28 told "none found", 28 plain definitions, 0 to look at
+cats: 939 told "none found", 883 plain definitions, 56 to look at
+    22 val_definition.pattern < template_body.None < object_definition.body   e.g. catsInvariantMonoid core/src/main/scala/cats/Invariant.scala:198; catsInvariantBand core/src/main/scala/cats/Invariant.scala:210
+    12 val_definition.pattern < template_body.None < trait_definition.body   e.g. DoubleMinMaxLattice algebra-core/src/main/scala/algebra/instances/double.scala:35; FloatMinMaxLattice algebra-core/src/main/scala/algebra/instances/float.scala:34
+    12 val_definition.pattern < template_body.None < class_definition.body   e.g. catsBimonadForEval core/src/main/scala/cats/Eval.scala:492; catsDeferForEval core/src/main/scala/cats/Eval.scala:503
+     6 val_definition.pattern < block.None < function_definition.body   e.g. gfApplicative core/src/main/scala/cats/data/Func.scala:136; bOrdering core/src/main/scala/cats/data/NonEmptySet.scala:149
+     2 val_definition.pattern < template_body.None < instance_expression.None   e.g. monadEither core/src/main/scala/cats/data/EitherT.scala:1051; appValidated core/src/main/scala/cats/data/EitherT.scala:1116
+     2 val_definition.pattern < template_body.None < package_object.body   e.g. catsRepresentableForId core/src/main/scala/cats/package.scala:163; catsParallelForId core/src/main/scala/cats/package.scala:179
+commons-io: 6 told "none found", 6 plain definitions, 0 to look at
+commons-lang: 15 told "none found", 15 plain definitions, 0 to look at
+dropwizard: 77 told "none found", 56 plain definitions, 21 to look at
+    21 assignment.left < expression_statement.None < module.None   e.g. source_suffix docs/source/conf.py:45; master_doc docs/source/conf.py:51
+fmt: 20 told "none found", 19 plain definitions, 1 to look at
+     1 not a word of its own   e.g. v12 include/fmt/core.h:296
+jackson-databind: 70 told "none found", 70 plain definitions, 0 to look at
+jinja: 60 told "none found", 44 plain definitions, 16 to look at
+    16 assignment.left < expression_statement.None < module.None   e.g. default_role docs/conf.py:13; autodoc_member_order docs/conf.py:21
+junit-framework: 43 told "none found", 39 plain definitions, 4 to look at
+     2 variable_declaration.None < property_declaration.None < class_body.None   e.g. jarFiles platform-tooling-support-tests/platform-tooling-support-tests.gradle.kts:331; nonJarFiles platform-tooling-support-tests/platform-tooling-support-tests.gradle.kts:337
+     1 variable_declaration.None < property_declaration.None < source_file.None   e.g. roseauCsvFile gradle/plugins/backward-compatibility/src/main/kotlin/junitbuild.backward-compatibility.gradle.kts:72
+     1 ERROR.None < source_file.None   e.g. generateSourceCode gradle/plugins/code-generator/src/main/kotlin/junitbuild/generator/GenerateJreRelatedSourceCode.kt:58
+kotlinx.coroutines: 122 told "none found", 118 plain definitions, 4 to look at
+     2 not a word of its own   e.g. next0 kotlinx-coroutines-core/common/src/channels/Channel.common.kt:1136; runTestLegacy kotlinx-coroutines-test/common/src/TestBuilders.kt:496
+     2 variable_declaration.None < property_declaration.None < class_body.None   e.g. lastObservedThreadState kotlinx-coroutines-core/jvm/src/debug/internal/DebuggerInfo.kt:20; inputConfigCommon ui/kotlinx-coroutines-android/build.gradle.kts:77
+ktor: 580 told "none found", 495 plain definitions, 85 to look at
+    25 variable_declaration.None < property_declaration.None < class_body.None   e.g. pluginOptions ktor-compiler-plugin/src/io/ktor/compiler/KtorCommandLineProcessor.kt:63; supportsK2 ktor-compiler-plugin/src/io/ktor/compiler/KtorCompilerPluginRegistrar.kt:17
+    24 not a word of its own   e.g. evaluateToConst ktor-compiler-plugin/src/io/ktor/openapi/ir/IrCodeGenUtils.kt:212; visitGetValue ktor-compiler-plugin/src/io/ktor/openapi/ir/IrCodeGenUtils.kt:238
+    17 field_declaration.declarator < field_declaration_list.None < struct_specifier.body   e.g. contentslength ktor-client/ktor-client-curl/desktop/interop/include/curl/curl.h:193; bufferlength ktor-client/ktor-client-curl/desktop/interop/include/curl/curl.h:196
+    10 pointer_declarator.declarator < field_declaration.declarator < field_declaration_list.None   e.g. contentheader ktor-client/ktor-client-curl/desktop/interop/include/curl/curl.h:198; showfilename ktor-client/ktor-client-curl/desktop/interop/include/curl/curl.h:222
+     5 variable_declaration.None < property_declaration.None < source_file.None   e.g. NO_RESPONSE_TEXT ktor-client/ktor-client-core/common/src/io/ktor/client/plugins/DefaultResponseValidation.kt:65; httpLineEndings ktor-http/ktor-http-cio/common/src/io/ktor/http/cio/HttpParser.kt:32
+     2 type_alias.type < source_file.None   e.g. IosClientEngineConfig ktor-client/ktor-client-darwin/darwin/src/io/ktor/client/engine/ios/Ios.kt:21; LookAheadSession ktor-io/jvm/src/io/ktor/utils/io/LookAheadSession.kt:11
+     2 ERROR.None   e.g. produceAdditionalFiles ktor-compiler-plugin/test-fixtures/io/ktor/compiler/services/KtorOpenApiTestAdditionalSources.kt:25; testCookie ktor-server/ktor-server-test-suites/common/src/io/ktor/server/testing/suites/HttpServerCommonTestSuite.kt:269
+leveldb: 6 told "none found", 1 plain definitions, 5 to look at
+     1 function_declarator.declarator < function_definition.declarator < preproc_if.None   e.g. DumpInternalIter db/db_iter.cc:20
+     1 function_declarator.declarator < function_definition.declarator < declaration_list.None   e.g. InternalKeyEncodingLength db/dbformat.h:81
+     1 function_declarator.declarator < function_definition.declarator < field_declaration_list.None   e.g. SetFrom db/dbformat.h:156
+     1 friend_declaration.None < field_declaration_list.None < class_specifier.body   e.g. MemTableBackwardIterator db/memtable.h:67
+     1 function_declarator.declarator < function_definition.declarator < compound_statement.None   e.g. IsInvalidArgument include/leveldb/status.h:72
+monolog: 14 told "none found", 14 plain definitions, 0 to look at
+mux: 0 told "none found", 0 plain definitions, 0 to look at
+netty: 435 told "none found", 421 plain definitions, 14 to look at
+     6 function_declarator.declarator < function_definition.declarator < translation_unit.None   e.g. JNI_OnLoad_netty_quiche codec-native-quic/src/main/c/netty_quic_quiche.c:1541; JNI_OnLoad_netty_resolver_dns_native_macos resolver-dns-native-macos/src/main/c/netty_resolver_dns_macos.c:233
+     5 field_declaration.declarator < field_declaration_list.None < struct_specifier.body   e.g. wq_fd transport-native-io_uring/src/main/c/io_uring.h:296; sqe_head transport-native-io_uring/src/main/c/netty_io_uring.h:45
+     2 annotation_type_declaration.name < program.None   e.g. SuppressJava6Requirement common/src/main/java/io/netty/util/internal/SuppressJava6Requirement.java:30; SuppressJava8Requirement common/src/main/java/io/netty/util/internal/SuppressJava8Requirement.java:29
+     1 field_declaration.declarator < field_declaration_list.None < union_specifier.body   e.g. sqe_op transport-native-io_uring/src/main/c/io_uring.h:389
+okhttp: 1764 told "none found", 1528 plain definitions, 236 to look at
+   192 not a word of its own   e.g. secureResponseCachingWithCorruption okhttp/src/jvmTest/kotlin/okhttp3/CacheTest.kt:373; httpsResponseWithNullHandshakeDoesNotCrashWriteTo okhttp/src/jvmTest/kotlin/okhttp3/CacheTest.kt:434
+    21 class_parameter.None < class_parameters.None < primary_constructor.None   e.g. minimumConcurrentCalls okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/AddressPolicy.kt:27; backoffDelayMillis okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/AddressPolicy.kt:29
+    14 variable_declaration.None < property_declaration.None < class_body.None   e.g. printHelpOnEmptyArgs okcurl/src/main/kotlin/okhttp3/curl/Main.kt:46; TLS_RSA_WITH_NULL_SHA okhttp/src/commonJvmAndroid/kotlin/okhttp3/CipherSuite.kt:95
+     3 infix_expression.None < annotated_expression.None < annotated_expression.None   e.g. TargetConscryptPlatform okhttp/src/jvmMain/kotlin/okhttp3/internal/graal/GraalSvm.kt:33; TargetOpenJSSEPlatform okhttp/src/jvmMain/kotlin/okhttp3/internal/graal/GraalSvm.kt:37
+     3 variable_declaration.None < property_declaration.None < block.None   e.g. parsedCookie okhttp/src/jvmTest/kotlin/okhttp3/KotlinSourceModernTest.kt:347; resolveBuilder okhttp/src/jvmTest/kotlin/okhttp3/KotlinSourceModernTest.kt:660
+     1 infix_expression.None < annotated_expression.None < infix_expression.None   e.g. TargetPlatform okhttp/src/jvmMain/kotlin/okhttp3/internal/graal/GraalSvm.kt:40
+     1 ERROR.None < source_file.None   e.g. streamDiscardingIsTimely okhttp/src/jvmTest/kotlin/okhttp3/URLConnectionTest.kt:1697
+     1 variable_declaration.None < property_declaration.None < source_file.None   e.g. loomBuild settings.gradle.kts:36
+okio: 314 told "none found", 263 plain definitions, 51 to look at
+    36 variable_declaration.None < property_declaration.None < source_file.None   e.g. clockid_monotonic okio-testing-support/src/wasmWasiMain/kotlin/okio/internal/preview1/Clockid.kt:20; clockid_process_cputime_id okio-testing-support/src/wasmWasiMain/kotlin/okio/internal/preview1/Clockid.kt:25
+    12 field_declaration.declarator < field_declaration_list.None < struct_specifier.body   e.g. stx_blksize okio/src/linuxMain/headers/include/uapi/linux/stat.h:105; stx_rdev_major okio/src/linuxMain/headers/include/uapi/linux/stat.h:152
+     1 user_type.None < function_declaration.None < source_file.None   e.g. SequenceScope okio/src/commonMain/kotlin/okio/internal/FileSystem.kt:107
+     1 not a word of its own   e.g. serialVersionUID okio/src/jvmMain/kotlin/okio/ByteString.kt:235
+     1 variable_declaration.None < property_declaration.None < class_body.None   e.g. SEGMENT_POOL_MAX_SIZE okio/src/jvmTest/kotlin/okio/TestUtil.kt:31
+playframework: 459 told "none found", 376 plain definitions, 83 to look at
+    62 val_definition.pattern < template_body.None < object_definition.body   e.g. stringLoader core/play-configuration/src/main/scala/play/api/Configuration.scala:434; seqStringLoader core/play-configuration/src/main/scala/play/api/Configuration.scala:435
+     8 val_definition.pattern < template_body.None < trait_definition.body   e.g. writeableOf_EmptyContent core/play/src/main/scala/play/api/http/Writeable.scala:196; wByteArray core/play/src/main/scala/play/api/http/Writeable.scala:206
+     3 val_definition.pattern < template_body.None < class_definition.body   e.g. passJavaRequest dev-mode/play-routes-compiler/src/main/scala/play/routes/compiler/RoutesModels.scala:65; MIN_PASSWORD_LENGTH documentation/manual/working/scalaGuide/main/forms/code/CustomValidations.scala:33
+     3 val_definition.pattern < block.None < template_body.None   e.g. title2 documentation/manual/working/scalaGuide/main/i18n/code/scalaguide/i18n/ScalaI18nService.scala:43; customMessagesProvider documentation/manual/working/scalaGuide/main/i18n/code/scalaguide/i18n/ScalaI18nService.scala:49
+     2 val_definition.pattern < block.None < function_definition.body   e.g. locationWrites documentation/manual/working/scalaGuide/main/json/code/ScalaJsonHttpSpec.scala:29; placeWrites documentation/manual/working/scalaGuide/main/json/code/ScalaJsonHttpSpec.scala:32
+     2 val_definition.pattern < template_body.None < instance_expression.None   e.g. encoderFilter transport/server/play-netty-server/src/main/scala/play/core/server/NettyServer.scala:366; decoderFilter transport/server/play-netty-server/src/main/scala/play/core/server/NettyServer.scala:372
+     1 val_definition.pattern < block.None < call_expression.arguments   e.g. allLinks dev-mode/play-docs-sbt-plugin/src/main/scala/org/playframework/docs/sbtplugin/PlayDocsValidation.scala:484
+     1 throws.None < method_declaration.None < class_body.None   e.g. ReflectiveOperationException dev-mode/play-run-support/src/main/java/play/runsupport/DevServerRunner.java:27
+     1 val_definition.pattern < indented_block.None < lambda_expression.None   e.g. personReads documentation/manual/working/scalaGuide/main/ws/code/ScalaWSSpec.scala:326
+retrofit: 22 told "none found", 22 plain definitions, 0 to look at
+ripgrep: 438 told "none found", 438 plain definitions, 0 to look at
+rouge: 0 told "none found", 0 plain definitions, 0 to look at
+rubocop: 46 told "none found", 46 plain definitions, 0 to look at
+serde: 8 told "none found", 8 plain definitions, 0 to look at
+simple_form: 9 told "none found", 9 plain definitions, 0 to look at
+spdlog: 48 told "none found", 4 plain definitions, 44 to look at
+    19 function_declarator.declarator < function_definition.declarator < template_declaration.None   e.g. android_logger_st include/spdlog/sinks/android_sink.h:130; callback_logger_st include/spdlog/sinks/callback_sink.h:51
+    11 field_declaration.declarator < field_declaration_list.None < class_specifier.body   e.g. dark include/spdlog/sinks/ansicolor_sink.h:49; concealed include/spdlog/sinks/ansicolor_sink.h:53
+     5 function_declarator.declarator < function_definition.declarator < field_declaration_list.None   e.g. unlock include/spdlog/details/null_mutex.h:16; remove_sink include/spdlog/sinks/dist_sink.h:37
+     4 function_declarator.declarator < reference_declarator.None < function_definition.declarator   e.g. get_thread include/spdlog/details/periodic_worker.h:41; get_flusher include/spdlog/details/registry.h:74
+     2 function_declarator.declarator < function_definition.declarator < compound_statement.None   e.g. should_backtrace include/spdlog/logger.h:275; elapsed_ms include/spdlog/stopwatch.h:43
+     1 declaration.declarator < compound_statement.None < function_definition.body   e.g. basic_patterns bench/formatter-bench.cpp:31
+     1 not a word of its own   e.g. v12 include/spdlog/fmt/bundled/base.h:263
+     1 function_definition.declarator < declaration_list.None < namespace_definition.body   e.g. div_small_pow10_infos_struct include/spdlog/fmt/bundled/format-inl.h:233
+spring-petclinic: 11 told "none found", 11 plain definitions, 0 to look at
+swift-argument-parser: 27 told "none found", 18 plain definitions, 9 to look at
+     7 pattern.bound_identifier < property_declaration.name < class_body.None   e.g. _dummy Sources/ArgumentParser/Parsable Properties/OptionGroup.swift:40; nextCommandIndex Sources/ArgumentParser/Parsing/ArgumentDecoder.swift:40
+     1 pattern.bound_identifier < property_declaration.name < enum_class_body.None   e.g. baseIndex Sources/ArgumentParser/Parsing/InputOrigin.swift:39
+     1 user_type.None < class_declaration.name < source_file.None   e.g. MutableCollection Sources/ArgumentParser/Utilities/CollectionExtensions.swift:18
+swift-collections: 46 told "none found", 32 plain definitions, 14 to look at
+     7 pattern.bound_identifier < property_declaration.name < class_body.None   e.g. hasHashTable Sources/OrderedCollections/OrderedSet/OrderedSet+Testing.swift:60; _isUTF8NonBMPLeadingCodeUnit Sources/RopeModule/BigString/Chunk/BigString+Chunk+Character.swift:280
+     5 assignment.left < expression_statement.None < module.None   e.g. type_String Utils/Debugger/formatter_bytecode.py:37; type_Int Utils/Debugger/formatter_bytecode.py:38
+     1 pattern.bound_identifier < property_declaration.name < ERROR.None   e.g. isAtStart Sources/RopeModule/BigString/Conformances/BigString+Sequence.swift:79
+     1 ERROR.None < call_expression.None < unsafe_expression.expr   e.g. stepBackward Sources/RopeModule/BigString/Conformances/BigString+Sequence.swift:125
+swift-nio: 105 told "none found", 50 plain definitions, 55 to look at
+    14 field_declaration.declarator < field_declaration_list.None < struct_specifier.body   e.g. mptcpi_subflows Sources/CNIOLinux/include/CNIOLinux.h:62; mptcpi_add_addr_signal Sources/CNIOLinux/include/CNIOLinux.h:63
+     8 pattern.bound_identifier < property_declaration.name < class_body.None   e.g. batchCount Benchmarks/Benchmarks/NIOPosixBenchmarks/TCPEcho.swift:31; mutableReadableBytesUInt8Span Sources/NIOCore/ByteBuffer-core.swift:892
+     7 init_declarator.declarator < declaration.declarator < preproc_ifdef.None   e.g. g_in_malloc IntegrationTests/allocation-counter-tests-framework/template/HookedFunctionsDoHook/Sources/HookedFunctions/src/hooked-functions-unix.c:42; g_in_realloc IntegrationTests/allocation-counter-tests-framework/template/HookedFunctionsDoHook/Sources/HookedFunctions/src/hooked-functions-unix.c:43
+     7 declaration.declarator < preproc_ifdef.None < translation_unit.None   e.g. g_libc_malloc IntegrationTests/allocation-counter-tests-framework/template/HookedFunctionsDoHook/Sources/HookedFunctions/src/hooked-functions-unix.c:60; g_libc_realloc IntegrationTests/allocation-counter-tests-framework/template/HookedFunctionsDoHook/Sources/HookedFunctions/src/hooked-functions-unix.c:61
+     5 function_declarator.declarator < function_definition.declarator < preproc_ifdef.None   e.g. recursive_free IntegrationTests/allocation-counter-tests-framework/template/HookedFunctionsDoHook/Sources/HookedFunctions/src/hooked-functions-unix.c:104; recursive_socket IntegrationTests/allocation-counter-tests-framework/template/HookedFunctionsDoHook/Sources/HookedFunctions/src/hooked-functions-unix.c:110
+     5 function_declarator.declarator < function_definition.declarator < translation_unit.None   e.g. CNIOFreeBSD_i_do_nothing_just_working_around_a_darwin_toolchain_bug Sources/CNIOFreeBSD/shim.c:15; c_nio_llhttp__debug Sources/CNIOLLHTTP/c_nio_api.c:511
+     3 type_definition.declarator < ERROR.None   e.g. llhttp_flags_t Sources/CNIOLLHTTP/include/c_nio_llhttp.h:117; llhttp_lenient_flags_t Sources/CNIOLLHTTP/include/c_nio_llhttp.h:132
+     2 function_declarator.declarator < pointer_declarator.declarator < function_definition.declarator   e.g. recursive_malloc IntegrationTests/allocation-counter-tests-framework/template/HookedFunctionsDoHook/Sources/HookedFunctions/src/hooked-functions-unix.c:72; recursive_realloc IntegrationTests/allocation-counter-tests-framework/template/HookedFunctionsDoHook/Sources/HookedFunctions/src/hooked-functions-unix.c:98
+     2 function_declarator.declarator < function_definition.declarator < preproc_if.None   e.g. CNIOOpenBSD_supports_udp_segment Sources/CNIOOpenBSD/shim.c:96; CNIOOpenBSD_supports_udp_gro Sources/CNIOOpenBSD/shim.c:104
+     1 declaration.declarator < preproc_if.None < preproc_ifdef.None   e.g. CNIOOpenBSD_IOCTL_VM_SOCKETS_GET_LOCAL_CID Sources/CNIOOpenBSD/include/CNIOOpenBSD.h:87
+     1 declaration.declarator < compound_statement.None < preproc_if.None   e.g. ReparseDataLength Sources/CNIOWindows/include/CNIOWindows.h:34
+vapor: 25 told "none found", 11 plain definitions, 14 to look at
+    12 pattern.bound_identifier < property_declaration.name < class_body.None   e.g. errorDescription Sources/Vapor/Error/DebuggableError.swift:128; failureReason Sources/Vapor/Error/DebuggableError.swift:133
+     2 user_type.None < class_declaration.name < source_file.None   e.g. MultipartPart Sources/Vapor/Multipart/File+Multipart.swift:38; DataProtocol Sources/Vapor/Utilities/DataProtocol+Copy.swift:7
+zio-http: 496 told "none found", 468 plain definitions, 28 to look at
+    26 val_definition.pattern < template_body.None < object_definition.body   e.g. MavenCentralFallback project/BuildHelper.scala:21; crossProjectSettings project/BuildHelper.scala:185
+     1 val_definition.pattern < template_body.None < class_definition.body   e.g. repeatNonEmpty zio-http/shared/src/main/scala/zio/http/codec/RichTextCodec.scala:199
+     1 val_definition.pattern < block.None < val_definition.value   e.g. trace0 zio-http/shared/src/main/scala/zio/http/endpoint/EndpointExecutor.scala:50
