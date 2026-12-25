@@ -1,0 +1,10 @@
+single commits above 300 units: 174, of these above the ceiling of 6,000: 9
+| Present: budget 75 % falling to 50 % | 96 (55 %) | 17 (10 %) | 132 (76 %) | 132 (76 %) | 44 (25 %) | 10 (6 %) |
+| A: budget 80 % at every size | 9 (5 %) | 9 (5 %) | 132 (76 %) | 132 (76 %) | 9 (5 %) | 9 (5 %) |
+| B: present budget, refused only above the estimate | 9 (5 %) | 9 (5 %) | 132 (76 %) | 132 (76 %) | 9 (5 %) | 9 (5 %) |
+| C: budget = the estimate | 8 (5 %) | 8 (5 %) | 8 (5 %) | 8 (5 %) | 8 (5 %) | 8 (5 %) |
+eight commits in a row above 300 units: 244, of these above the ceiling of 6,000: 28
+| Present: budget 75 % falling to 50 % | 179 (73 %) | 35 (14 %) | 208 (85 %) | 208 (85 %) | 86 (35 %) | 28 (11 %) |
+| A: budget 80 % at every size | 25 (10 %) | 25 (10 %) | 208 (85 %) | 208 (85 %) | 25 (10 %) | 25 (10 %) |
+| B: present budget, refused only above the estimate | 28 (11 %) | 28 (11 %) | 208 (85 %) | 208 (85 %) | 28 (11 %) | 28 (11 %) |
+| C: budget = the estimate | 19 (8 %) | 19 (8 %) | 19 (8 %) | 19 (8 %) | 19 (8 %) | 19 (8 %) |

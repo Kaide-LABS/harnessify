@@ -1,0 +1,17 @@
+## own code without a merge
+1980 code lines free or not; stops: send_back
+## the same after an ordinary merge
+1980 code lines free or not; stops: send_back
+## the same after merge -s ours of a large branch
+1140 code lines free or not; stops: send_back
+## the same after a merge, the merged file deleted and committed
+1140 code lines free or not; stops: send_back
+## plain rename after a merge: check, git add -A, check, commit, check
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. What a merge brought in from commits that were there at the start is not in this size. Findings: n
+after git add -A: Size so far: 0 units of code. Budget 450; refused above 600.
+## plain rename after a merge, then close
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. What a merge brought in from commits that were there at the start is not in this size. Findings: none.
+## plain rename of a merged file with three tests in it
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. What a merge brought in from commits that were there at the start is not in this size. Findings: none.
+## plain rename after a merge, folder
+0 code lines free or not; stops: pass

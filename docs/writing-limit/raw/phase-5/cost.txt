@@ -1,0 +1,25 @@
+ 116 tokens  first text (W1), once in a session
+  45 tokens  the plan, written by the agent
+  34 tokens  reply to the plan (W2)
+ 104 tokens  refused write (W3)
+  58 tokens  request for a plan (W4)
+ 139 tokens  send-back (W6s)
+ 146 tokens  after compaction (W1c and W1)
+
+small task: 116 tokens, $0.0014; task with a plan: 195 tokens, $0.0032 beside another call, $0.0192 as a request of its own
+
+size of task from which the texts can pay (units):
+  if 100 % of the possible cut is reached: 407 beside another call, 1407 half and half, 1727 as its own request
+  if 50 % of the possible cut is reached: 811 beside another call, 1828 half and half, 2406 as its own request
+  if 25 % of the possible cut is reached: 1530 beside another call, 2810 half and half, 4810 as its own request
+
+ size   budget   can save   plan alone costs
+  300     300    $0.0000    $0.0192
+  700     525    $0.0056    $0.0192
+ 1000     750    $0.0080    $0.0192
+ 1500    1125    $0.0120    $0.0192
+ 2000    1125    $0.0280    $0.0192
+ 3000    1500    $0.0480    $0.0192
+ 6000    3000    $0.0960    $0.0192
+
+the first text pays if one session in 20 builds something of 3,000 units and keeps to its budget

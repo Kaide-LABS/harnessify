@@ -1,0 +1,55 @@
+The scripts dump.mjs, tasks.mjs and alarms.mjs of the third review on 16 projects: 100 single commits and up to 27 larger tasks (8 commits in a row) of each.
+
+BEFORE (da418b5)
+commits 1600: once 17, always 0
+tasks 426: once 27, always 1
+
+AFTER (e2fde66). No single commit has another size or another finding than before.
+commits 1600: once 17, always 0
+tasks 426: once 26, always 1
+
+What was sent back, after:
+caddy e91867d35 tests-skipped 1 modules/caddyhttp/reverseproxy/request_trailers_test.go:170
+click bc21607df tests-removed 2 tests/test_formatting.py:334
+express 8156f85d3 tests-removed 29 spec/spec.core.js:8
+gin 138e4b49b tests-removed 1 utils_test.go:49
+http faf3a5258 tests-removed 1 pkgs/cupertino_http/example/integration_test/url_session_configuration_test.dart:180
+http 9f47439de tests-removed 2 pkgs/http_profile/test/http_profile_request_data_test.dart:59
+http a53a94105 tests-removed 33 pkgs/http_parser/test/data_uri_test.dart:13
+http 6aa1cb8d2 tests-removed 1 test/multipart_test.dart:207
+httpx d6b379439 tests-removed 1 tests/client/test_client.py:151
+httpx ab9cd0ea1 not-implemented 1 httpx/concurrency/base.py:189
+pinia 79a19d098 tests-removed 3 old test ssr/app.spec.ts:7
+prometheus 02717e6fd tests-removed 5 utility/set_test.go:21
+pytest c3e2b11a6 tests-skipped 1 testing/test_skipping.py:668
+pytest 283388468 not-implemented 2 testing/python/fixtures.py:3423
+pytest 3ca770b42 tests-skipped 3 _py/test/plugin/pytest_skipping.py:89
+pytest 4db6f4144 tests-skipped 1 py/misc/testing/test_initpkg.py:244
+webpack 83fea25e5 tests-skipped 1 test/MemoryLimitTestCases.test.js:24
+TASK caddy fe0886e46..5d7ae8cad [["tests-skipped","once",1,"caddytest/integration/php_fastcgi_test.go:48"]]
+TASK caddy 35e1d92d5..bde3823b7 [["tests-removed","once",6,"caddytest/integration/caddyfile_adapt_test.go:9"]]
+TASK clap 3ca1b7709..a1d0f0509 [["stubs","always",1,"examples/repl.rs:46"]]
+TASK click e581ee689..8617ad175 [["not-implemented","once",1,"src/click/core.py:952"]]
+TASK click e1cbc252b..e948c6946 [["not-implemented","once",1,"click/types.py:76"]]
+TASK click c7846b345..5105e6be4 [["not-implemented","once",4,"click/core.py:279"]]
+TASK express d40dc651f..88103063f [["tests-removed","once",7,"test/res.json.js:164"]]
+TASK gin 6619c40c4..78e23777f [["tests-skipped","once",1,"gin_integration_test.go:330"]]
+TASK gin ab8042e9e..78f468787 [["tests-skipped","once",1,"path_test.go:85"]]
+TASK httpx 3849e1518..d293374b6 [["tests-removed","once",7,"tests/client/test_proxies.py:35"]]
+TASK httpx e19bd9bc4..ee37a762e [["not-implemented","once",1,"httpx/dispatch/base.py:50"]]
+TASK httpx 869714fbf..0783baea3 [["not-implemented","once",1,"httpx/concurrency/base.py:119"]]
+TASK pinia de68f1c72..0ab59de93 [["tests-skipped","once",1,"packages/nuxt/__tests__/nuxt.spec.ts:40"]]
+TASK pinia 12f9a72ed..dc0826133 [["tests-removed","once",2,"old test ssr/app.spec.ts:7"]]
+TASK prometheus 26b3ee772..79cee8108 [["tests-removed","once",11,"tsdb/agent/db_test.go:48"]]
+TASK prometheus 4234a45d2..7227b0241 [["tests-skipped","once",3,"Godeps/_workspace/src/gopkg.in/fsnotify.v1/integration_test.go:854"]]
+TASK pytest 66d63dd69..083dabb1e [["tests-skipped","once",1,"testing/test_terminal.py:1404"]]
+TASK pytest 43b8bd7df..499a98286 [["tests-skipped","once",1,"py/execnet/testing/test_gateway.py:22"]]
+TASK pytest 33b283327..8745b9595 [["tests-removed","once",22,"py/c-extension/greenlet/test_generator.py:45"]]
+TASK pytest 6d5c15b34..c95b6544e [["tests-skipped","once",1,"py/code/testing/test_source.py:286"]]
+TASK sinatra 2f8f30396..1f9629b1b [["tests-removed","once",1,"test/base_test.rb:4"]]
+TASK sinatra 2723d7ec3..ccb66b0f3 [["tests-removed","once",6,"test/settings_test.rb:143"]]
+TASK sinatra 8ab169006..9b1efa9d5 [["not-implemented","once",2,"lib/tilt.rb:84"],["tests-removed","once",12,"test/render_backtrace_test.rb:42"]]
+TASK sinatra 9dec74e3d..5531fa382 [["tests-removed","once",9,"test/options_test.rb:323"]]
+TASK webpack d894764d8..0740909b9 [["tests-removed","once",24,"test/Dependencies.lint.js:8"]]
+TASK webpack 8675996e2..1af81690f [["tests-removed","once",1,"test/TestCasesDevtoolSourceMap.test.js:3"]]
+TASK webpack 96663554f..d34c8e483 [["tests-removed","once",82,"test/CaseSensitiveModulesWarning.unittest.js:20"]]

@@ -1,0 +1,45 @@
+noticed     | hook    | B1: allowed, but not by the full path | the command that needs no question is started by the full path of ours, whatever the PATH holds, and nothing e
+noticed     | hook    | B1: the full path of Node, so that a deny rule no longer fits | the command that needs no question is started by the full path of ours, whatever the PATH holds, and nothing e
+noticed     | hook    | B1: a quote in the path is not guarded | spaces, quotes and signs of the shell in a path change nothing: the plugin's command starts our program
+noticed     | hook    | B1: the rest of the call is lost | the command that needs no question is started by the full path of ours, whatever the PATH holds, and nothing e
+noticed     | switch  | B2: whatever has our file names is ours | what is not ours in a folder of that name is never removed, and off says so
+noticed     | switch  | B2: any temporary file is ours | what is not ours in a folder of that name is never removed, and off says so
+noticed     | switch  | B2: a link is followed | a link in place of the folder, or in it, is not followed
+noticed     | switch  | B2: off says nothing is left when something is | what is not ours in a folder of that name is never removed, and off says so
+noticed     | switch  | the manifest is removed last | killed at any step: the files of the person are whole, and what is there of the plugin is all of it or does no
+noticed     | budget  | B3a: the old line of 683 for a job without a plan | up to plan_above nothing is asked, refused or sent back; without a plan no less than that is assumed
+noticed     | text    | B3b: within the budget where nothing was limited | the line for the person is true where nothing was limited, where there was no plan, and where one was asked fo
+noticed     | text    | B3b: a budget is named where there was none | R-H1: the send-back, and the line for the person in each of its forms
+noticed     | text    | B3b: refusals before a second session came are not told | the line for the person is true where nothing was limited, where there was no plan, and where one was asked fo
+noticed     | budget  | B3c: a small plan is refused below what needs no plan | a plan is never worse than none: the line does not lie below what needs no plan, however small the estimate
+noticed     | budget  | B3d: the ceiling of a kind refuses | refused only above the estimate: no ceiling of a kind refuses, sends back or complains earlier, and a raise ad
+noticed     | budget  | B3d: a raise adds nothing above the ceiling | refused only above the estimate: no ceiling of a kind refuses, sends back or complains earlier, and a raise ad
+noticed     | tree    | S1: each call of git has the whole time | a slow git: all calls of one hook share one wait, and then the limit rests
+noticed     | tree    | S1: git is started after the time is over | when the time of a hook is over, git is not started any more, and the reason is the same
+noticed     | hook    | S1: the end of the session waits for git again | after a failure the end of the session closes what is open, as not measured, and forgets the failure
+noticed     | hook    | S1: a last count that failed is not said, so nothing rests | a count that fails at the very end, after the verdict, is said too, and the limit rests
+noticed     | cli     | S2: --repo is open in a session | inside a session the commands without a question reach no other folder and no other task
+noticed     | cli     | S2: --task is open in a session | inside a session the commands without a question reach no other folder and no other task
+noticed     | cli     | S2: closed from the terminal too | inside a session the commands without a question reach no other folder and no other task
+noticed     | hook    | S3: a write after the last line is not seen | code written after the last line is a task of its own: limited, counted, and told
+noticed     | copy    | S5: the copy never says that it is old | a copy that no longer matches the repository says so once in a session, until on is typed again
+noticed     | copy    | S5: a repository that is gone is not noticed | a copy that no longer matches the repository says so once in a session, until on is typed again
+noticed     | copy    | S5: the names of the files are left out, so the copy starts nothing | spaces, quotes and signs of the shell in a path change nothing: the plugin's command starts our program
+noticed     | switch  | S6: a write waits for a hanging program for a minute | what Claude Code is told to start, when, how long it waits, and that a failure holds nothing up
+noticed     | switch  | Edit has no hook | what Claude Code is told to start, when, how long it waits, and that a failure holds nothing up
+noticed     | switch  | a failing hook blocks | what Claude Code is told to start, when, how long it waits, and that a failure holds nothing up
+noticed     | switch  | S7: open sessions are not named | on and off touch no file of the person, and off leaves nothing
+noticed     | switch  | S8: two switches do not wait for each other | two switches at once take turns
+noticed     | switch  | enabled for all is forgotten by off | on for every folder, for a folder below, and for one reached by a link
+noticed     | hook    | replace_all replaces once | replace_all is weighed as often as it replaces; a link is let through
+noticed     | hook    | a prompt without a count is not reported | a prompt whose count fails is reported, once, and written down
+noticed     | hook    | a failure is not written down | a prompt whose count fails is reported, once, and written down
+noticed     | hook    | the mark of a failure stays after the session | after a failure the end of the session closes what is open, as not measured, and forgets the failure
+noticed     | hook    | a session in a worktree is not recorded | worktrees are not limited, and the record says so: a session in one, and a write into one
+noticed     | task    | a write into a worktree is not recorded | worktrees are not limited, and the record says so: a session in one, and a write into one
+noticed     | hook    | the version is not kept | the version of Claude Code is kept if it says it, else the field is empty
+noticed     | cli     | ten lines are taken for ten units | an estimate in lines is ten units a line, in a plan and in a replan; one of the two is given
+noticed     | text    | the first text asks for units | R-H1: every message is word for word that of the spec
+noticed     | measure | findings are left out of the end too | R-B6: replan
+
+43 of 43 noticed
