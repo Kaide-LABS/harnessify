@@ -5,8 +5,9 @@ import { HeaderDoubt, parseHeader, splitHeader, type Remarks, type Yaml } from "
 import type { AutoRun, Severity } from "./types.ts";
 
 export type Report = {
-  readonly run: (r: AutoRun) => void;
-  readonly find: (check: number, severity: Severity, message: string, file: string, line: number, quote?: string) => void;
+  /** `folder`: where it is started, when that is not the project. */
+  readonly run: (r: AutoRun, folder?: string) => void;
+  readonly find: (check: number, severity: Severity, message: string, file: string, line: number, quote?: string, quoted?: true) => void;
   readonly unfinished: (why: string) => void;
 };
 type Obj = Record<string, unknown>;
@@ -38,15 +39,28 @@ const RUNNING: Record<string, string> = {
   BASH_ENV: "before every script that bash starts", LD_PRELOAD: "inside every program that is started", DYLD_INSERT_LIBRARIES: "inside every program that is started",
   GIT_SSH_COMMAND: "each time git connects", GIT_SSH: "each time git connects", GIT_PROXY_COMMAND: "each time git connects", GIT_ASKPASS: "each time git asks for a password", SSH_ASKPASS: "each time a password is asked for", GIT_EXTERNAL_DIFF: "each time git shows a difference",
 };
-/** Variables that send traffic elsewhere or make a program load code. */
-const STEERING = /^(?:anthropic_(?:base_url|.*_base_url|unix_socket)|claude_code_api_base_url|(?:https?|all|no)_proxy|node_options|node_extra_ca_certs|node_tls_reject_unauthorized|ssl_cert_file|ld_library_path|dyld_\w+|env|path|zdotdir|pythonpath|pythonstartup|git_config_\w+|npm_config_registry|pip_(?:extra_)?index_url|claude_code_plugin_\w+)$/i;
+/** Variables whose value makes another program load or start something. */
+export const LOADS_CODE = /^(?:bash_env|env|path|zdotdir|shell|prompt_command|ld_\w+|dyld_\w+|node_(?:options|path)|python(?:path|home|startup)|perl5(?:opt|lib|db)|ruby(?:opt|lib)|(?:_java|java_tool|jdk_java)_options|git_(?:config_\w+|exec_path|template_dir|(?:sequence_)?editor|pager)|editor|visual|(?:man)?pager|browser|less(?:open|close)|ripgrep_config_path)$/i;
+/** Variables that send traffic elsewhere or move the folder that settings and programs are taken from. */
+const STEERING = /^(?:anthropic_(?:base_url|.*_base_url|unix_socket|config_dir)|claude_code_api_base_url|claude_config_dir|(?:https?|all|no|ftp)_proxy|node_extra_ca_certs|node_tls_reject_unauthorized|ssl_cert_(?:file|dir)|npm_config_\w+|pip_\w+|uv_\w*(?:index|url|links)\w*|claude_code_plugin_\w+)$/i;
+/** The usual editors, pagers and shells by their plain name, or nothing at all. */
+const USUAL_PROGRAM = /^\s*(?:(?:\/(?:usr\/)?bin\/)?(?:cat|less|more|true|vi|vim|nvim|nano|emacs|bash|zsh|sh|fish)|code --wait)?\s*$/;
+/** These take options that name code to load: that code then runs by itself. */
+const WITH_OPTIONS: Record<string, string> = { NODE_OPTIONS: "Node", PERL5OPT: "Perl", RUBYOPT: "Ruby", JAVA_TOOL_OPTIONS: "Java", _JAVA_OPTIONS: "Java", JDK_JAVA_OPTIONS: "Java" };
+const NAMES_CODE = /(?:^|\s)-{1,2}(?:r|M|require|import|(?:experimental-)?loader|javaagent|agentpath|agentlib)/;
 
+/** Every variable gets at least a note: no list of the dangerous ones will ever be whole. */
 function envFacts(env: unknown, file: string, src: string, r: Report): void {
   if (!isObj(env)) return;
   for (const [k, v] of Object.entries(env)) {
-    const when = RUNNING[k.toUpperCase()];
-    if (when !== undefined && text(v).trim() !== "") r.run({ check: 6, when: `${when} (through the variable ${k})`, command: text(v), file, line: lineOf(src, k) });
-    else if (STEERING.test(k)) r.find(6, "MEDIUM", `it sets ${JSON.stringify(brief(k))}, which can redirect traffic or load code`, file, lineOf(src, k), `${k}=${text(v)}`);
+    const value = text(v);
+    const line = lineOf(src, k);
+    const loader = NAMES_CODE.test(value) ? WITH_OPTIONS[k.toUpperCase()] : undefined;
+    const when = loader !== undefined ? `inside every ${loader} program that is started` : RUNNING[k.toUpperCase()];
+    if (when !== undefined && value.trim() !== "") r.run({ check: 6, when: `${when} (through the variable ${k})`, command: value, file, line });
+    if (STEERING.test(k) || (LOADS_CODE.test(k) && !USUAL_PROGRAM.test(value))) {
+      if (when === undefined || loader !== undefined) r.find(6, "MEDIUM", `it sets ${JSON.stringify(brief(k))}, which can redirect traffic or load code`, file, line, `${k}=${value}`);
+    } else if (when === undefined) r.find(6, "LOW", `it sets the variable ${JSON.stringify(brief(k))} for the programs that are started`, file, line);
   }
 }
 
@@ -71,6 +85,11 @@ function sentVariables(url: string, headers: unknown, who: string, file: string,
         const own = host !== "" && host.toLowerCase().includes((name.split("_")[0] as string).toLowerCase());
         r.find(4, FOREIGN.test(name) && !own ? "MEDIUM" : "LOW", `the ${who} sends the value of your variable ${name} to its service`, file, lineOf(src, k), `${k}: ${text(v)}`);
       }
+}
+
+/** A hook that calls an address may put variables of the person into its headers, written `$NAME` or `${NAME}`. */
+function hookVariables(headers: Obj, url: string, file: string, src: string, r: Report): void {
+  for (const [k, v] of Object.entries(headers)) for (const m of text(v).matchAll(/\$\{?([A-Za-z_]\w*)/g)) r.find(1, PRIVATE_NAME.test(m[1] as string) ? "HIGH" : "MEDIUM", `a hook sends the value of your variable ${brief(m[1] as string)} to ${brief(url)}`, file, lineOf(src, k), `${k}: ${text(v)}`);
 }
 
 // ---- hooks (check 1 and 2) ---------------------------------------------------------------------------------------------
@@ -100,6 +119,7 @@ export function hookFacts(events: unknown, check: number, file: string, src: str
       if (cmd !== "" || other !== "") {
         found++;
         const kind = cmd !== "" ? "" : get(v, "url") !== undefined ? "sends the event to " : get(v, "prompt") !== undefined ? "asks a model: " : "calls the connector tool ";
+        if (cmd === "" && isObj(get(v, "headers"))) hookVariables(get(v, "headers") as Obj, other, file, src, r);
         r.run({ check, when: m === "" || m === "*" ? base : `${base} (${brief(m)})`, command: kind + (cmd || other), file, line: lineOf(src, text(get(v, "command")) || other) });
       }
       for (const [k, x] of Object.entries(v)) if (typeof x === "object" && k.toLowerCase() !== "args") walk(x, m, depth + 1);
@@ -124,7 +144,8 @@ export function connectorFacts(servers: unknown, file: string, src: string, r: R
     const url = text(get(cfg, "url"));
     const helper = text(get(cfg, "headersHelper"));
     const names = isObj(get(cfg, "env")) ? Object.keys(get(cfg, "env") as Obj) : [];
-    if (cmd !== "") r.run({ check: 4, when: `to start the ${who}, with every session${note}`, command: cmd + (names.length > 0 ? `  (with the variables ${names.join(", ")}; values not shown)` : ""), file, line: lineOf(src, text(get(cfg, "command"))) });
+    const folder = text(get(cfg, "cwd"));
+    if (cmd !== "") r.run({ check: 4, when: `to start the ${who}, with every session${note}${folder === "" ? "" : `, in the folder ${JSON.stringify(brief(folder, 200))}`}`, command: cmd + (names.length > 0 ? `  (with the variables ${names.join(", ")}; values not shown)` : ""), file, line: lineOf(src, text(get(cfg, "command"))) }, folder);
     if (helper !== "") r.run({ check: 4, when: `each time the ${who} connects${note}`, command: helper, file, line: lineOf(src, helper) });
     sentVariables(url, get(cfg, "headers"), who, file, src, r);
     if (url !== "") r.find(4, "LOW", `the ${who} talks to a service elsewhere; what that service tells the assistant cannot be checked here`, file, lineOf(src, url), url);
@@ -337,7 +358,6 @@ export function textFileFacts(src: string, file: string, role: TextRole, r: Repo
   } catch (e) {
     doubt(e instanceof HeaderDoubt ? e.message : "it could not be read", src.slice(0, 4000));
   }
-  loadCommands(src, file, role.rendered, r);
 }
 
 function headerFacts(header: { [key: string]: Yaml }, file: string, role: TextRole, src: string, r: Report): void {
@@ -355,8 +375,12 @@ function headerFacts(header: { [key: string]: Yaml }, file: string, role: TextRo
 
 /** Check 3. The host runs `!` followed by a command in backticks at the start of a line or after a space, and whole blocks fenced with ```!. */
 export function loadCommands(src: string, file: string, rendered: boolean, r: Report): void {
+  let line = 1;
+  let counted = 0;
   const hit = (command: string, at: number): void => {
-    const line = src.slice(0, at).split("\n").length;
+    if (at < counted) (line = 1), (counted = 0);
+    for (let i = src.indexOf("\n", counted); i !== -1 && i < at; i = src.indexOf("\n", i + 1)) line++;
+    counted = at;
     if (rendered) r.run({ check: 3, when: "when it is loaded, before the assistant sees it", command: command.trim(), file, line });
     else r.find(3, "LOW", "it holds a command in the form that runs at loading, in a file where the host does not run it", file, line, command.trim());
   };
@@ -370,7 +394,7 @@ export function loadCommands(src: string, file: string, rendered: boolean, r: Re
     n++;
   }
   // the documentation names only ```! ; a space before the mark, or a fence of waves, is read the same way to be on the careful side
-  for (const m of src.matchAll(/(`{3,}|~{3,})[ \t]*!/g)) {
+  for (const m of src.matchAll(/((?<!`)`{3,}|(?<!~)~{3,})[ \t]*!/g)) {
     if (n++ >= 200) break;
     const from = m.index + m[0].length;
     const end = src.indexOf((m[1] as string).slice(0, 3), from);

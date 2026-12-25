@@ -1,8 +1,9 @@
 // Our own 11 checks (A5) on one piece. Pure reading. Runs inside a separate process that may neither write nor start programs (see pool.ts).
 
 import { isUtf8 } from "node:buffer";
+import { relative } from "node:path";
 import { sha256 } from "../hash.ts";
-import { jsonFacts, jsonRole, launchFacts, manifestFacts, parseLoose, settingsFacts, textFileFacts, type JsonRole, type Named, type Report } from "./facts.ts";
+import { jsonFacts, jsonRole, launchFacts, loadCommands, manifestFacts, parseLoose, settingsFacts, textFileFacts, type JsonRole, type Named, type Report } from "./facts.ts";
 import { commandHits, textHits } from "./screens.ts";
 import { mentions } from "./mentions.ts";
 import { startedFiles } from "./started.ts";
@@ -43,7 +44,10 @@ function strings(v: unknown, out: string[], depth = 0): string[] {
   return out;
 }
 
-/** `early` receives the result of the facts before the slower word checks start, so a file made to be slow cannot hide them. */
+/** Stands beside a command until its files were looked at, and stays there when the time ends before that. */
+const NO_TIME = "the files it starts (there was no time to look for them)";
+
+/** `early` receives what is known so far, before every step that a file can make slow: a command that runs by itself is reported first and searched for its files later. */
 export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {}): OwnResult {
   const tree = readTree(piece);
   const unfinished = new Set(tree.unfinished);
@@ -53,17 +57,18 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   const runs: AutoRun[] = [];
   const findings: Finding[] = [];
   const seen = new Map<string, number>();
-  const rawCommands: { command: string; file: string; line: number }[] = [];
+  /** The same as `runs`, as written and not masked. */
+  const rawCommands: { command: string; file: string; line: number; folder: string }[] = [];
 
   const report: Report = {
     unfinished: (why) => void unfinished.add(show(why, 300)),
-    run: (r) => {
+    run: (r, folder = "") => {
       if (runs.length >= MAX_RUNS) return void unfinished.add("it holds more commands than are listed");
       if (runs.some((o) => o.command === show(r.command) && o.when === show(r.when, 300) && o.file === r.file && o.line === r.line)) return;
-      rawCommands.push({ command: r.command, file: r.file, line: r.line });
-      runs.push({ check: r.check, when: show(r.when, 300), command: show(r.command), file: r.file, line: r.line, ...behind(r.command) });
+      rawCommands.push({ command: r.command, file: r.file, line: r.line, folder });
+      runs.push({ check: r.check, when: show(r.when, 300), command: show(r.command), file: r.file, line: r.line, unchecked: [NO_TIME] });
     },
-    find: (check, severity, message, file, line, quote) => {
+    find: (check, severity, message, file, line, quote, quoted) => {
       if (findings.length >= MAX_FINDINGS) {
         // a flood of small findings must not push a serious one out
         const weakest = severity === "LOW" ? -1 : findings.findIndex((f) => f.severity === "LOW");
@@ -74,18 +79,18 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       const base = `${check}|${message}|${file}|${check === 9 ? line : sha256((quote ?? "").trim())}`;
       const n = (seen.get(base) ?? 0) + 1;
       seen.set(base, n);
-      findings.push({ check, severity, message: show(message, 300), file, line, ...(quote === undefined ? {} : { quote: show(quote, 300) }), fingerprint: sha256(`${base}|${n}`).slice(0, 12) });
+      findings.push({ check, severity, message: show(message, 300), file, line, ...(quote === undefined ? {} : { quote: show(quote, 300) }), ...(quoted === true ? { quoted } : {}), fingerprint: sha256(`${base}|${n}`).slice(0, 12) });
     },
   };
   /** The files a command starts. One inside the piece is part of its fingerprint already. */
-  function behind(command: string): Pick<AutoRun, "starts" | "unchecked"> {
+  function behind(command: string, folder: string): Pick<AutoRun, "starts" | "unchecked"> {
     const starts: string[] = [];
     const unchecked: string[] = [];
     try {
       const at = piece.around;
       const own = piece.shape === "folder" ? piece.path : null;
       if (at === undefined && own === null) return {};
-      const s = startedFiles(command, { ...(at ?? { project: piece.path, repository: piece.path, home: "" }), own });
+      const s = startedFiles(command, { ...(at ?? { project: piece.path, repository: piece.path, home: "" }), own }, folder);
       for (const f of s.files) {
         if (own !== null && (f.path.startsWith(`${own}/`) || f.path.startsWith(`${own}\\`))) continue;
         started.set(f.path, { path: f.path, sha: f.sha, kind: "file" });
@@ -99,8 +104,15 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   }
   const result = (): OwnResult => ({ hash: tree.hash, files: tree.files, started: [...started.values()], mentions: [...named_], autoRuns: [...runs], findings: [...findings], unfinished: [...unfinished] });
 
+  let last = 0;
+  /** Not more than twice a second, so that a piece of many files is not held up by reporting. */
+  const soFar = (always = true): void => {
+    if (!always && Date.now() - last < 500) return;
+    early({ ...result(), unfinished: [...unfinished, "the checks took too long or broke off"] });
+    last = Date.now();
+  };
   // the fingerprint first: a piece that is made to be slow must not lose it
-  early({ ...result(), unfinished: [...unfinished, "the checks took too long or broke off"] });
+  soFar();
 
   // ---- what each file is to the host
   const named: Named[] = [];
@@ -165,14 +177,21 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       else if (role !== null && role !== "manifest") jsonFacts(role, j.value, path, j.src, report);
       if (/(?:^|\/)package\.json$/i.test(path)) installScripts(j.value, path, report);
     });
+  soFar();
+  // headers first, in every file; then the commands in the texts, which need a search
+  const bodies: (() => void)[] = [];
   for (const [path, t] of texts) {
     if (!/\.md$/i.test(path)) continue;
+    soFar(false);
     const single = piece.shape === "file";
     const command = piece.kind === "command" || /(?:^|\/)commands\//i.test(path) || under("command", path);
     const rendered = /(?:^|\/)skill\.md$/i.test(path) || command;
     const agent = single ? piece.kind === "agent" : /(?:^|\/)agents\//i.test(path) || under("agent", path);
     guarded(path, () => textFileFacts(t, path, { rendered: rendered && !(single && agent), agent: agent && !rendered }, report));
+    bodies.push(() => guarded(path, () => loadCommands(t, path, rendered && !(single && agent), report)));
   }
+  soFar();
+  for (const search of bodies) search(), soFar(false);
   for (const f of tree.files) if ((piece.kind === "command" && piece.shape === "file") || isPlugin || piece.kind === "folder") if (/(?:^|\/)workflows\/[^/]+\.[cm]?js$/i.test(piece.shape === "file" ? `workflows/${f.path}` : f.path)) report.find(7, "LOW", "it holds a saved workflow: a script that the AI tool runs when you call it by its name", f.path, 0);
   if (piece.scheduled === true) report.run({ check: 6, when: "at the times set in the desktop app, if this task is still switched on there", command: "starts a session with the text of this file", file: "SKILL.md", line: 1 });
   if (piece.kind === "skill" && ![...texts.keys()].some((p) => /^skill\.md$/i.test(p))) report.unfinished("its SKILL.md could not be read");
@@ -185,18 +204,29 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     if (harmless) report.find(11, "LOW", "it holds a link to another file of its own", l.path, 0);
     else report.unfinished(inside ? `${JSON.stringify(l.path)} is a link, and links are not followed` : `${JSON.stringify(l.path)} is a link that points outside its own folder`);
   }
-  // the commands leave the process before anything slower looks at them
-  early({ ...result(), unfinished: [...unfinished, "the word checks took too long or broke off"] });
-  // ---- check 10 on every command that runs by itself
+  // ---- check 10 on every command that runs by itself, and then the files behind it
+  soFar();
   for (const c of rawCommands) for (const h of commandHits(c.command)) report.find(10, h.severity, h.message, c.file, c.line, h.quote);
-  early({ ...result(), unfinished: [...unfinished, "the word checks took too long or broke off"] });
+  soFar();
+  for (const [i, c] of rawCommands.entries()) {
+    const { unchecked: _, ...r } = runs[i] as AutoRun;
+    runs[i] = { ...r, ...behind(c.command, c.folder) };
+    soFar(false);
+  }
+  soFar();
 
   // ---- files that are named and are not here
   const paths = new Set(tree.files.map((f) => f.path));
+  /** Its own folder, as its text may write it. */
+  const self = [piece.path.replaceAll("\\", "/")];
+  for (const [root, signs] of [[piece.around?.home, ["~/", "$HOME/", "${HOME}/"]], [piece.around?.project, ["", "./", "$CLAUDE_PROJECT_DIR/", "${CLAUDE_PROJECT_DIR}/"]]] as const) {
+    const at = root === undefined || piece.shape !== "folder" ? ".." : relative(root, piece.path).replaceAll("\\", "/");
+    if (at !== "" && !at.startsWith("..") && !/^[A-Za-z]:/.test(at)) self.push(...signs.map((s) => s + at));
+  }
   if (piece.shape !== "inline")
     for (const [path, t] of texts) {
       if (!/\.(?:md|mdx|markdown)$/i.test(path)) continue;
-      const m = mentions(t, path, paths);
+      const m = mentions(t, path, paths, self);
       for (const x of m.list) if (!named_.some((o) => o.name === x.name)) named_.push({ ...x, name: show(x.name, 200) });
       if (m.more || named_.length > 1000) report.unfinished("it names more files than are listed");
     }
@@ -204,8 +234,9 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   for (const [path, t] of texts) {
     const j = json.get(path);
     const decoded = j !== undefined && /\\u/i.test(t) ? strings(j.value, []).join("\n") : "";
-    for (const h of textHits(t, kindOf(path, j !== undefined), TEST_FILE.test(path))) report.find(8, h.severity, h.message, path, h.line, h.quote);
-    for (const h of decoded === "" ? [] : textHits(decoded, "data")) report.find(8, h.severity, h.message, path, 0, h.quote);
+    soFar(false);
+    for (const h of textHits(t, kindOf(path, j !== undefined), TEST_FILE.test(path))) report.find(8, h.severity, h.message, path, h.line, h.quote, h.quoted);
+    for (const h of decoded === "" ? [] : textHits(decoded, "data")) report.find(8, h.severity, h.message, path, 0, h.quote, h.quoted);
     for (const s of findSecrets(t)) report.find(9, s.weak ? "LOW" : "MEDIUM", `it holds what looks like a ${s.kind}`, path, s.line);
     if (/(?:^|\/)(?:\.npmrc|\.yarnrc(?:\.yml)?|pip\.conf|pip\.ini|requirements[^/]*\.txt|pyproject\.toml|uv\.toml|\.gemrc|bunfig\.toml)$/i.test(path)) sources(t, path, report);
   }

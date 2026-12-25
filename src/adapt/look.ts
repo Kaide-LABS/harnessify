@@ -44,6 +44,8 @@ export interface SeenPiece {
   readonly notFullyChecked: readonly string[];
   /** Files it names that are not in its folder. */
   readonly unseen: readonly string[];
+  /** The checks were ended early: it may run a command that is not listed. */
+  readonly cut: boolean;
   readonly mayEnable: Verdict["mayEnable"];
   readonly runsByItself: readonly (AutoRun & { readonly isNew: boolean })[];
   readonly findings: readonly (Finding & { readonly accepted?: Acceptance })[];
@@ -60,7 +62,7 @@ export interface Look {
   readonly project: string;
   readonly previousLook: string | null;
   readonly skillSpector: { readonly expected: string; readonly ready: boolean; readonly program?: string; readonly reason?: string };
-  readonly summary: { readonly pieces: number; readonly switchedOff: number; readonly runByItself: number; readonly changed: number; readonly notComparable: number; readonly isNew: number; readonly withFindings: number } & Readonly<Record<State, number>>;
+  readonly summary: { readonly pieces: number; readonly switchedOff: number; readonly runByItself: number; readonly changed: number; readonly notComparable: number; readonly cut: number; readonly isNew: number; readonly withFindings: number } & Readonly<Record<State, number>>;
   readonly pieces: readonly SeenPiece[];
   /** Pieces of the last look that are no longer there. */
   readonly gone: readonly { readonly kind: string; readonly name: string }[];
@@ -84,7 +86,7 @@ const blockedResult = (p: Piece): OwnResult => ({
   files: [], started: [], mentions: [], autoRuns: [], findings: [], unfinished: [p.blocked as string],
 });
 const TOTAL_LIMIT_MS = 20 * 60_000;
-const NOT_REACHED: OwnResult = { hash: null, files: [], started: [], mentions: [], autoRuns: [], findings: [], unfinished: ["the time for the whole look was used up before its turn came"] };
+const NOT_REACHED: OwnResult = { hash: null, files: [], started: [], mentions: [], autoRuns: [], findings: [], unfinished: ["the time for the whole look was used up before its turn came"], cut: true };
 /** A script that a command starts counts like a file of the piece. */
 const whole = (hash: string | null, started: readonly { path: string; sha: string }[]): string | null => (hash === null || started.length === 0 ? hash : sha256(`${hash}|${contentHash(started.map((f) => ({ ...f, kind: "file" as const })))}`));
 const STARTED = " (started by a command)";
@@ -107,9 +109,11 @@ export async function takeLook(options: Options): Promise<Look> {
   const o: Options = { ...options, places: { ...options.places, project: realProject(options.places.project), typed: options.places.typed ?? options.places.project } };
   const date = (o.now ?? new Date()).toISOString();
   const say = o.progress ?? ((): void => {});
-  const inventory: Inventory = o.given !== undefined ? { pieces: [o.given], notices: [], passedOver: [], roots: parents(o.given.shape === "folder" ? o.given.path : dirname(o.given.path)) } : takeInventory(o.places, o.publicNames);
+  const everything = o.given === undefined || o.scanner === undefined ? takeInventory(o.places, o.publicNames) : null;
+  const inventory: Inventory = o.given === undefined ? (everything as Inventory) : { pieces: [o.given], notices: [], passedOver: [], roots: parents(o.given.shape === "folder" ? o.given.path : dirname(o.given.path)) };
   const notices = [...inventory.notices];
-  const scannedPlaces = lookedAt(o, inventory.pieces, inventory.roots);
+  // also when one folder is named: a program of that name in an installed plug-in is not to be started
+  const scannedPlaces = lookedAt(o, [...inventory.pieces, ...(everything?.pieces ?? [])], [...inventory.roots, ...(everything?.roots ?? [])]);
   const scanner = o.scanner ?? (await prepare(scannedPlaces));
 
   // ---- our own checks, one piece after the other in a guarded process
@@ -141,7 +145,7 @@ export async function takeLook(options: Options): Promise<Look> {
   // ---- compare with the last look
   const old = o.record === null ? { record: EMPTY } : readRecord(o.record);
   if (old.problem !== undefined) notices.push(old.problem);
-  const rootOf = (p: Piece): string => showDeep(p.scope === "given" ? "given" : p.scope === "project" || p.scope === "nested" || p.scope === "extra" ? o.places.project : "user");
+  const rootOf = (p: Piece): string => showDeep(p.scope === "given" ? "given" : p.scope === "project" || p.scope === "nested" || p.scope === "extra" || p.scope === "main" ? o.places.project : "user");
   const looked = o.given !== undefined ? ["given"] : [showDeep("user"), showDeep(o.places.project)];
   const entries: Record<string, Entry> = { ...old.record.pieces };
   let acceptance: { done: boolean; text: string } | undefined;
@@ -179,7 +183,7 @@ export async function takeLook(options: Options): Promise<Look> {
     entries[id] = recordable({ kind: p.kind, name: p.name, root: rootOf(p), hash: kept === null ? own.hash : kept.hash, files: kept?.files ?? own.files, started: kept === null ? own.started : (kept.started ?? []), ...(own.hash === null ? { unread: true } : {}), runs: kept?.runs ?? own.autoRuns.map(runKey), state: p.blocked !== undefined ? "not_scanned" : v.state, rules: RULES_VERSION, scanner: outcome.status === "not_run" ? null : SCANNER_VERSION, date: kept?.date ?? date, accepted: kept?.accepted ?? accepted });
     return {
       id, kind: p.kind, name: p.name, scope: p.scope, path: p.path, on: p.on, ...(p.linkTarget === undefined ? {} : { linkTarget: p.linkTarget }), hash: own.hash,
-      state: p.blocked !== undefined ? "not_scanned" : v.state, stateLabel: STATE_LABEL[p.blocked !== undefined ? "not_scanned" : v.state], stateText: text, notFullyChecked: v.reasons, unseen: names, mayEnable: v.mayEnable,
+      state: p.blocked !== undefined ? "not_scanned" : v.state, stateLabel: STATE_LABEL[p.blocked !== undefined ? "not_scanned" : v.state], stateText: text, notFullyChecked: v.reasons, unseen: names, cut: own.cut === true, mayEnable: v.mayEnable,
       runsByItself: own.autoRuns.map((r) => ({ ...r, isNew: (change === "changed" || (change === "not-comparable" && before?.hash != null)) && !known.has(runKey(r)) })),
       findings: findings.map((f) => {
         const a = accepted.find((x) => x.fingerprint === f.fingerprint);
@@ -213,7 +217,7 @@ export async function takeLook(options: Options): Promise<Look> {
     schema: 1, tool: "Claude Code", date, project: o.places.project, previousLook: lastLooks.at(-1) ?? null,
     skillSpector: { expected: SCANNER_VERSION, ready: "program" in scanner, ...("program" in scanner && scanner.shown !== undefined ? { program: scanner.shown } : {}), ...("missing" in scanner ? { reason: scanner.missing } : {}) },
     summary: {
-      pieces: pieces.length, switchedOff: count((p) => !p.on), runByItself: count((p) => p.runsByItself.length > 0), changed: count((p) => p.change === "changed"), notComparable: count((p) => p.change === "not-comparable"), isNew: count((p) => p.change === "new"),
+      pieces: pieces.length, switchedOff: count((p) => !p.on), runByItself: count((p) => p.runsByItself.length > 0), changed: count((p) => p.change === "changed"), notComparable: count((p) => p.change === "not-comparable"), isNew: count((p) => p.change === "new"), cut: count((p) => p.cut),
       withFindings: count((p) => p.findings.some((f) => aboveLow(f.severity))), passed: count((p) => p.state === "passed"), findings: count((p) => p.state === "findings"), incomplete: count((p) => p.state === "incomplete"), not_scanned: count((p) => p.state === "not_scanned"),
     },
     pieces, gone, notices, passedOver: inventory.passedOver, notCovered: NOT_COVERED, ...(acceptance === undefined ? {} : { acceptance }),

@@ -1,9 +1,12 @@
 // Finds what Claude Code would load, from the places its documentation names (read on 2026-12-24; the table is in docs/CHECK_SKILLS.md). Only reads.
 // Links are listed and not followed. Whatever cannot be read becomes a notice or a piece that says so, never a silent gap.
 
+// Every place goes through the door of place.ts first, because a project can name one on another computer.
+
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { FarAway, door, realOwn, type Door } from "./place.ts";
 import type { Piece, PieceKind, Scope } from "./types.ts";
 
 export interface Places {
@@ -38,6 +41,7 @@ export const NOT_COVERED: readonly string[] = [
   "programs that a command calls by name only (npx, node, git), and whatever a started script loads or starts in turn",
   "texts and times of scheduled tasks and loops (.claude/scheduled_tasks.json, .claude/loop.md)",
   "settings of your code editor, extensions of the Claude desktop app, and small programs (mods) that the assistant wrote during a session",
+  "places on another computer (\\\\computer\\folder, /net/computer) that a piece, a setting or a link names: they are never contacted",
   "skills that the sync with claude.ai has removed (.claude/skills/.trash in your user folder)",
 ];
 
@@ -54,7 +58,7 @@ const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !
 const obj = (v: unknown): Obj => (isObj(v) ? v : {});
 
 type Stat = "none" | "link" | "folder" | "file" | "other";
-function what(path: string): Stat {
+function statOf(path: string): Stat {
   try {
     const s = lstatSync(path);
     return s.isSymbolicLink() ? "link" : s.isDirectory() ? "folder" : s.isFile() ? "file" : "other";
@@ -70,24 +74,19 @@ const target = (path: string): string => {
   }
 };
 
-/** The JSON in a file; `problem` never quotes the file. */
-function readJson(path: string): { readonly value?: unknown; readonly problem?: string } {
-  const w = what(path);
-  if (w === "none") return {};
-  if (w === "link") return { problem: "is a link, and links are not followed" };
-  if (w !== "file") return { problem: "could not be read" };
+/** The text of a file that is no link; null when it could not be read. */
+function readText(path: string): string | null {
   let fd: number;
   try {
     fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   } catch {
-    return { problem: "could not be read" };
+    return null;
   }
   try {
     const s = fstatSync(fd);
-    if (!s.isFile() || s.size > MAX_JSON) return { problem: "could not be read" };
-    return { value: JSON.parse(readFileSync(fd, "utf8").replace(/^\uFEFF/, "")) };
+    return !s.isFile() || s.size > MAX_JSON ? null : readFileSync(fd, "utf8");
   } catch {
-    return { problem: "is not valid JSON" };
+    return null;
   } finally {
     closeSync(fd);
   }
@@ -104,7 +103,7 @@ export function canonical(v: unknown, depth = 0): string {
 /** The real place of the project: the host keeps its lists under that one, also when the person names a link. */
 export function realProject(path: string): string {
   try {
-    return process.platform === "darwin" ? realpathSync.native(path) : realpathSync(path);
+    return process.platform === "darwin" ? realpathSync.native(path) : realOwn(path);
   } catch {
     return resolve(path);
   }
@@ -122,6 +121,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
   const { home, env } = places;
   const project = realProject(places.project);
   const config = env.CLAUDE_CONFIG_DIR !== undefined && isAbsolute(env.CLAUDE_CONFIG_DIR) ? env.CLAUDE_CONFIG_DIR : join(home, ".claude");
+  const pluginRoot = env.CLAUDE_CODE_PLUGIN_CACHE_DIR !== undefined && isAbsolute(env.CLAUDE_CODE_PLUGIN_CACHE_DIR) ? env.CLAUDE_CODE_PLUGIN_CACHE_DIR : join(config, "plugins");
   const pieces = new Map<string, Piece>();
   const notices = new Set<string>();
   const passedOver: string[] = [];
@@ -133,12 +133,42 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     if (pieces.size >= MAX_PIECES) return void notices.add(`More than ${MAX_PIECES} pieces were found; the rest is not listed.`);
     pieces.set(id, { ...p, id, around, on: p.on ?? true, publicSource: p.publicSource === true || publicNames.has(p.name) });
   };
-  const around = { project, repository: parents(project).at(-1) as string, home };
+  /** What the person chose. A home, a project or a settings folder on a network drive keeps working, and so does everything on that same computer. */
+  const chosen = [places.project, project, home, config, pluginRoot, places.managed, ...desktopFiles(home, env), ...(env.CLAUDE_CODE_PLUGIN_DIRS ?? "").split(delimiter).filter((d) => isAbsolute(d))];
+  const mine = [...new Set([...chosen, ...chosen.map(realOwn)])];
+  const gate: Door = door(mine);
+  const notAsked = (place: string): void => void notices.add(`${JSON.stringify(place)} is a place on another computer. It was NOT CHECKED and not contacted. Something in the project, a setting or a link names it.`);
+  /** A path as it is written somewhere. Joining it to another could take the signs away that show where it leads, so it is judged first. */
+  const closed = (written: string): boolean => gate.far(written) && (notAsked(written), true);
+  /** A place that must not be asked for is said once and then counts as absent. */
+  const guarded = <T>(path: string, ask: (at: string) => T, otherwise: T): T => {
+    try {
+      return ask(gate.place(path));
+    } catch (e) {
+      if (e instanceof FarAway) notAsked(e.place);
+      return otherwise;
+    }
+  };
+  const what = (path: string): Stat => guarded(path, statOf, "none");
+  /** The JSON in a file; `problem` never quotes the file. */
+  const readJson = (path: string): { readonly value?: unknown; readonly problem?: string } => {
+    const w = what(path);
+    if (w === "none") return {};
+    if (w === "link") return { problem: "is a link, and links are not followed" };
+    const text = w === "file" ? guarded(path, readText, null) : null;
+    if (text === null) return { problem: "could not be read" };
+    try {
+      return { value: JSON.parse(text.replace(/^\uFEFF/, "")) };
+    } catch {
+      return { problem: "is not valid JSON" };
+    }
+  };
+  const around = { project, repository: parents(project).at(-1) as string, home, mine };
   const link = (kind: PieceKind, scope: Scope, path: string, name = basename(path)): void => add({ kind, name, scope, path, shape: "folder", linkTarget: target(path), blocked: "this is a link, and links are not followed; to check the place it points to, name that folder in the command" });
   /** null when it could not be read. */
   const read = (dir: string): Dirent[] | null => {
     try {
-      return readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
+      return readdirSync(gate.place(dir), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
     } catch {
       notices.add(`The folder ${JSON.stringify(dir)} could not be read.`);
       return null;
@@ -170,7 +200,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     const v = obj(j.value);
     if (basename(path) === "settings.local.json") {
       const dirs = obj(v.permissions).additionalDirectories;
-      for (const d of Array.isArray(dirs) ? dirs : []) if (typeof d === "string" && d !== "") extra.add(resolve(dirname(dirname(path)), d.replace(/^~(?=[\\/]|$)/, home)));
+      for (const d of Array.isArray(dirs) ? dirs : []) if (typeof d === "string" && d !== "" && !closed(d)) extra.add(resolve(dirname(dirname(path)), d.replace(/^~(?=[\\/]|$)/, () => home)));
     }
     for (const [k, on] of Object.entries(obj(v.enabledPlugins))) enabled.set(k, on !== false);
     for (const [k, how] of Object.entries(obj(v.skillOverrides))) if (how === "off") skillsOff.add(k);
@@ -180,14 +210,25 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
   const up = parents(project);
   const root = up.at(-1) as string;
   /** Is this path from one of the host's lists the project, or a folder above it? By the real place, as typed, and by the real place of the path in the list. */
-  const upTyped = places.typed === undefined ? [] : [resolve(places.typed)];
-  const here = (p: string): boolean => up.some((d) => samePath(d, p)) || upTyped.some((d) => samePath(d, p)) || (basename(p) !== "" && isAbsolute(p) && up.some((d) => samePath(d, realProject(p))));
+  const main = mainCheckout();
+  const ours = [...up, ...(places.typed === undefined ? [] : [resolve(places.typed)]), ...(main === null ? [] : [main])];
+  const here = (p: string): boolean => {
+    if (ours.some((d) => samePath(d, p))) return true;
+    if (basename(p) === "" || !isAbsolute(p)) return false;
+    try {
+      const real = gate.real(p);
+      return ours.some((d) => samePath(d, real));
+    } catch {
+      return false; // it is gone, or on a computer that is not asked
+    }
+  };
   settings(join(config, "settings.json"), "personal");
   settings(join(config, "remote-settings.json"), "managed");
   const own = samePath(join(project, ".claude"), config);
   if (!own) settings(join(project, ".claude", "settings.json"), "project");
   settings(join(project, ".claude", "settings.local.json"), "project");
   if (root !== project) settings(join(root, ".claude", "settings.local.json"), "project");
+  if (main !== null) settings(join(main, ".claude", "settings.local.json"), "main");
   settings(join(places.managed, "managed-settings.json"), "managed");
   const dropIns = join(places.managed, "managed-settings.d");
   if (open(dropIns, "settings", "managed")) for (const e of entries(dropIns)) if (/\.json$/i.test(e.name) && !e.name.startsWith(".")) settings(join(dropIns, e.name), "managed");
@@ -254,9 +295,17 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
   mdFiles(join(config, "workflows"), "command", "personal", WORKFLOW);
   skills(join(config, "scheduled-tasks"), "personal", true);
   for (const d of up) if (!samePath(join(d, ".claude"), config)) folderOf(join(d, ".claude"), "project");
+  // in a second worktree the host takes each of these from the main checkout when the worktree has none of its own
+  if (main !== null) {
+    const lacks = (kind: string): boolean => what(join(root, ".claude", kind)) === "none";
+    if (lacks("skills")) skills(join(main, ".claude", "skills"), "main");
+    if (lacks("commands")) mdFiles(join(main, ".claude", "commands"), "command", "main");
+    if (lacks("agents")) mdFiles(join(main, ".claude", "agents"), "agent", "main");
+  }
   for (const d of extra) if (!up.some((u) => samePath(u, d)) && !samePath(join(d, ".claude"), config)) folderOf(join(d, ".claude"), "extra");
   folderOf(join(places.managed, ".claude"), "managed");
   nested(project, (dir) => skills(join(dir, "skills"), "nested"), (dir) => link("folder", "nested", dir), (why) => notices.add(why), config);
+  if (what(join(config, "dev-mods")) === "folder") notices.add(`Small programs (mods) that the assistant wrote in earlier sessions lie in ${JSON.stringify(join(config, "dev-mods"))}. They are not looked at, and run only when such a session is continued.`);
 
   // ---- connectors
   const connectors = (servers: unknown, scope: Scope, path: string, off: ReadonlySet<string>): void => {
@@ -292,7 +341,6 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
   }
 
   // ---- plug-ins
-  const pluginRoot = env.CLAUDE_CODE_PLUGIN_CACHE_DIR !== undefined && isAbsolute(env.CLAUDE_CODE_PLUGIN_CACHE_DIR) ? env.CLAUDE_CODE_PLUGIN_CACHE_DIR : join(config, "plugins");
   const markets = readJson(join(pluginRoot, "known_marketplaces.json"));
   const accountMarkets = readJson(join(pluginRoot, "known_marketplaces_claudeai.json"));
   const sources = { ...obj(accountMarkets.value), ...obj(markets.value) };
@@ -308,12 +356,13 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
       const i = obj(one);
       if (typeof i.projectPath === "string" && !here(i.projectPath)) continue;
       found.add(id);
-      const path = typeof i.installPath === "string" ? i.installPath : "";
+      const path = typeof i.installPath === "string" && isAbsolute(i.installPath) ? i.installPath : "";
       const from = obj(sources[market]);
-      const listed = marketEntries(from, name);
+      const listed = marketEntries(from, name, readJson, closed);
       const entry = listed.entries[0] ?? null;
       const base = { kind: "plugin" as const, name: id, scope: (i.scope === "managed" ? "managed" : i.scope === "project" || i.scope === "local" ? "project" : "personal") as Scope, path: path === "" ? join(pluginRoot, id) : path, shape: "folder" as const, on: enabled.get(id) ?? true };
-      const w = path !== "" && isAbsolute(path) ? what(path) : "none";
+      const away = path !== "" && closed(path);
+      const w = path !== "" && !away ? what(path) : "none";
       if (w === "folder") {
         const source = obj(from.source);
         const known = source.source === "github" && PUBLIC_MARKETPLACES.has(String(source.repo)) && (entry === null || typeof entry.source === "string");
@@ -329,7 +378,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
         }
         add({ ...base, publicSource: known, ...(listed.problem === undefined ? {} : { gap: listed.problem }), ...(extra === undefined ? {} : { extra }) });
       } else if (w === "link") link("plugin", base.scope, path, id);
-      else add({ ...base, blocked: "its folder is missing or could not be read" });
+      else add({ ...base, blocked: away ? "its folder lies on another computer, which was not contacted" : "its folder is missing or could not be read" });
     }
   }
   for (const [id, on] of enabled) if (on && !found.has(id) && !/@(?:skills-dir|inline|synced)$/.test(id)) add({ kind: "plugin", name: id, scope: "personal", path: join(pluginRoot, "cache"), shape: "folder", blocked: "it is switched on in the settings, but its files are not on this computer yet" });
@@ -354,7 +403,22 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     else if (w === "link") link("plugin", "personal", path);
     else add({ kind: "plugin", name: basename(path), scope: "personal", path, shape: "folder", blocked: "it is named in a variable, but it is not a folder that could be read" });
   }
-  return { pieces: [...pieces.values()], notices: [...notices], passedOver, roots: [...up, config, pluginRoot, ...extra, ...Object.values(sources).flatMap((m) => (typeof obj(m).installLocation === "string" ? [String(obj(m).installLocation)] : []))] };
+  /** The main checkout, when the project lies in a second worktree of it: there `.git` is a file that names a folder, and `commondir` in that folder leads on. */
+  function mainCheckout(): string | null {
+    const at = join(root, ".git");
+    if (what(at) !== "file") return null;
+    const line = (path: string): string => (guarded(path, readText, null) ?? "").split("\n")[0]?.trim() ?? "";
+    const git = /^gitdir:\s*(.+)$/.exec(line(at))?.[1];
+    if (git === undefined || closed(git)) return null;
+    const folder = resolve(root, git);
+    const common = line(join(folder, "commondir"));
+    if (common === "" || closed(common)) return null; // empty: a submodule, or a place that is not there
+    const all = resolve(folder, common);
+    if (basename(all) !== ".git" || samePath(dirname(all), root)) return null;
+    notices.add(`This project is a second worktree of the repository in ${JSON.stringify(dirname(all))}. Its settings.local.json counts here too, and so do its skills, commands or sub-agents where this one has none. A session in the desktop app takes all settings, hooks and connectors from there: to see them, look at that folder with --project.`);
+    return dirname(all);
+  }
+  return { pieces: [...pieces.values()], notices: [...notices], passedOver, roots: [...ours, config, pluginRoot, ...extra, ...Object.values(sources).flatMap((m) => (typeof obj(m).installLocation === "string" ? [String(obj(m).installLocation)] : []))] };
 }
 
 const WORKFLOW = /\.[cm]?js$/i;
@@ -382,9 +446,10 @@ function partsOf(entry: Obj, marketHelper: unknown): Obj {
 }
 
 /** A plug-in's entries in the list of its marketplace: the host merges parts of them into the plug-in. More than one of the same name: all are looked at. */
-function marketEntries(from: Obj, name: string): { readonly entries: readonly Obj[]; readonly problem?: string } {
+function marketEntries(from: Obj, name: string, readJson: (path: string) => { readonly value?: unknown }, closed: (path: string) => boolean): { readonly entries: readonly Obj[]; readonly problem?: string } {
   if (typeof from.installLocation !== "string" || !isAbsolute(from.installLocation)) return { entries: [] };
   const at = from.installLocation;
+  if (closed(at)) return { entries: [], problem: "the list of the place it comes from lies on another computer, which was not contacted, and that list can add commands to it" };
   const j = readJson(/\.json$/i.test(at) ? at : join(at, ".claude-plugin", "marketplace.json"));
   const plugins = obj(j.value).plugins;
   if (!Array.isArray(plugins)) return { entries: [], problem: "the list of the place it comes from could not be read, and that list can add commands to it" };
@@ -396,7 +461,7 @@ export function parents(project: string): string[] {
   const out: string[] = [];
   for (let d = project; ; d = dirname(d)) {
     out.push(d);
-    if (what(join(d, ".git")) !== "none") return out;
+    if (statOf(join(d, ".git")) !== "none") return out;
     if (dirname(d) === d) return [project];
   }
 }
@@ -435,9 +500,9 @@ export function givenPiece(path: string, isPublic: boolean): Piece | string {
   } catch {
     return "There is no such folder or file.";
   }
-  const base = { id: `given|${plainId(real)}`, name: basename(real), scope: "given" as const, path: real, publicSource: isPublic, on: true, around: { project: process.cwd(), repository: parents(process.cwd()).at(-1) as string, home: homedir() } };
+  const base = { id: `given|${plainId(real)}`, name: basename(real), scope: "given" as const, path: real, publicSource: isPublic, on: true, around: { project: process.cwd(), repository: parents(process.cwd()).at(-1) as string, home: homedir(), mine: [homedir(), real].map(realOwn) } };
   if (statSync(real).isDirectory()) {
-    const kind: PieceKind = what(join(real, ".claude-plugin")) !== "none" ? "plugin" : what(join(real, "SKILL.md")) !== "none" ? "skill" : "folder";
+    const kind: PieceKind = statOf(join(real, ".claude-plugin")) !== "none" ? "plugin" : statOf(join(real, "SKILL.md")) !== "none" ? "skill" : "folder";
     return { ...base, kind, shape: "folder" };
   }
   if (/\.md$/i.test(real)) return { ...base, kind: basename(dirname(real)) === "agents" ? "agent" : "command", shape: "file" };

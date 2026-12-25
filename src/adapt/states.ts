@@ -4,7 +4,7 @@
 import type { AutoRun, Finding, Mention, OwnResult, ScannerOutcome, Severity, State } from "./types.ts";
 
 export const SCANNER_VERSION = "2.14.0";
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 export const OWN_CHECKS = 11;
 
 const RANK: Record<Severity, number> = { LOW: 0, MEDIUM: 1, HIGH: 2, CRITICAL: 3 };
@@ -52,6 +52,16 @@ export const unseen = (own: Pick<OwnResult, "mentions">, scanner: ScannerOutcome
 export const unseenText = (names: readonly string[]): string =>
   names.length === 0 ? "" : names.length === 1 ? ` It names a file that is not in its folder: ${namesOf(names)}. Nobody has looked at that file.` : ` It names ${names.length} files that are not in its folder: ${namesOf(names)}. Nobody has looked at those files.`;
 
+/** Notes are weaker than a finding and stand only in the details, so a state without findings says that there are some. A line that is a note only because it stands in quotes is named. */
+export function notesText(findings: readonly Finding[]): string {
+  const notes = findings.filter((f) => !aboveLow(f.severity));
+  if (notes.length === 0) return "";
+  const quoted = notes.filter((f) => f.quoted === true);
+  const lines = quoted.slice(0, 3).map((f) => `${f.message} (${f.file}, line ${f.line})`).join("; ");
+  const said = quoted.length === 0 ? "" : ` ${quoted.length === 1 ? "One would be a finding if it did not stand" : `${quoted.length} would be findings if they did not stand`} in quotes in a text about attacks: ${lines}${quoted.length > 3 ? " and more" : ""}.`;
+  return ` There are notes on it, weaker signs that stand in the output with --details.${said}`;
+}
+
 export const allFindings = (own: OwnResult, scanner: ScannerOutcome): Finding[] => [...own.findings, ...(scanner.status === "not_run" ? [] : scanner.findings)].sort(bySeverity);
 
 // ---- wording -------------------------------------------------------------------------------------------------------
@@ -91,22 +101,23 @@ export interface TextInput {
 export function stateText(i: TextInput): string {
   const why = i.reasons.length === 0 ? "" : ` ${i.reasons.map((r) => `${r[0]?.toUpperCase() ?? ""}${r.slice(1)}.`).join(" ")}`;
   const no = "Adapt will not switch this on.";
+  const notes = notesText(i.findings);
   const names = unseenText(i.unseen ?? []) + ((i.guessed ?? []).length === 0 ? "" : ` SkillSpector takes ${namesOf(i.guessed ?? [])} for the name of a file that is not in its folder. If it is one, nobody has looked at it.`);
   switch (i.state) {
     case "passed":
-      return `Passed the checks that ran (${OWN_CHECKS} of ours, SkillSpector ${SCANNER_VERSION} without AI) on ${day(i.date)}.${names} ${NOT_PROOF}`;
+      return `Passed the checks that ran (${OWN_CHECKS} of ours, SkillSpector ${SCANNER_VERSION} without AI) on ${day(i.date)}.${names}${notes} ${NOT_PROOF}`;
     case "findings": {
       const serious = i.findings.filter((f) => aboveLow(f.severity)).sort(bySeverity);
       const n = serious.length + i.autoRuns.length;
       const run = i.autoRuns[0];
       const top = serious[0];
       const first = top !== undefined && (run === undefined || RANK[top.severity] >= 2) ? `${top.message}${top.line > 0 ? ` (line ${top.line})` : ""}` : run !== undefined ? `this runs a command by itself ${run.when}${run.line > 0 ? ` (line ${run.line})` : ""}` : "";
-      return `${plural(n, "finding")}. ${n === 1 ? "It is" : "The most serious"}: ${first}. Read ${n === 1 ? "it" : "them"} before deciding.${why === "" ? "" : ` Also not fully checked:${why}`}${names}`;
+      return `${plural(n, "finding")}. ${n === 1 ? "It is" : "The most serious"}: ${first}. Read ${n === 1 ? "it" : "them"} before deciding.${why === "" ? "" : ` Also not fully checked:${why}`}${names}${notes}`;
     }
     case "incomplete":
-      return `Could not be fully checked.${why}${names} The part that was checked holds nothing above a note; the part that was not may hold anything, also a command that runs by itself. ${no}`;
+      return `Could not be fully checked.${why}${names}${notes} The part that was checked holds nothing above a note; the part that was not may hold anything, also a command that runs by itself. ${no}`;
     case "not_scanned":
-      return `Not scanned.${why} Adapt's own ${OWN_CHECKS} checks ran and found nothing above a note.${names} ${no}`;
+      return `Not scanned.${why} Adapt's own ${OWN_CHECKS} checks ran and found nothing above a note.${names}${notes} ${no}`;
   }
 }
 

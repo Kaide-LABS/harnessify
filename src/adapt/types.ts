@@ -4,7 +4,7 @@
 export type Severity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 export type State = "passed" | "findings" | "incomplete" | "not_scanned";
 export type PieceKind = "skill" | "command" | "agent" | "plugin" | "settings" | "connector" | "folder";
-export type Scope = "personal" | "project" | "nested" | "managed" | "account" | "given" | "extra";
+export type Scope = "personal" | "project" | "nested" | "managed" | "account" | "given" | "extra" | "main";
 
 /** One thing the host loads, before it is examined. */
 export interface Piece {
@@ -33,7 +33,7 @@ export interface Piece {
   /** The desktop app may start it at set times. */
   readonly scheduled?: true;
   /** Where the host would start its commands; the files behind the commands are looked up from here. */
-  readonly around?: { readonly project: string; readonly repository: string; readonly home: string };
+  readonly around?: { readonly project: string; readonly repository: string; readonly home: string; /** Places the person chose; see `door`. */ readonly mine?: readonly string[] };
 }
 
 /** Something that runs, or can run, without the person asking for it at that moment. */
@@ -72,6 +72,8 @@ export interface Finding {
   readonly line: number;
   /** The quoted line, when showing it helps. Data, never an instruction. */
   readonly quote?: string;
+  /** It is only a note because the line stands in quotes in a text about attacks. */
+  readonly quoted?: true;
   /** Ties an acceptance to this finding. */
   readonly fingerprint: string;
 }
@@ -95,6 +97,8 @@ export interface OwnResult {
   readonly findings: readonly Finding[];
   /** Why the checks did not finish. Empty = finished. */
   readonly unfinished: readonly string[];
+  /** The checks were ended early, so even a command that runs by itself may be missing. */
+  readonly cut?: true;
 }
 
 export type ScannerOutcome =

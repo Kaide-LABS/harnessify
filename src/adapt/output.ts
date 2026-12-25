@@ -4,7 +4,7 @@ import { SCANNER_VERSION, aboveLow, day } from "./states.ts";
 import type { Look, SeenPiece } from "./look.ts";
 import type { Scope } from "./types.ts";
 
-const WHERE: Record<Scope, string> = { personal: "yours, in every project", project: "from this project", nested: "from a sub-folder of this project", managed: "from your organisation", account: "from your claude.ai account", given: "the place you named", extra: "from a further folder that your project settings name" };
+const WHERE: Record<Scope, string> = { personal: "yours, in every project", project: "from this project", nested: "from a sub-folder of this project", managed: "from your organisation", account: "from your claude.ai account", given: "the place you named", extra: "from a further folder that your project settings name", main: "from the main checkout of this Git worktree" };
 const KIND: Record<SeenPiece["kind"], string> = { skill: "skill", command: "command", agent: "sub-agent", plugin: "plug-in", settings: "settings file", connector: "connector", folder: "folder" };
 const SEVERITY = { LOW: "note", MEDIUM: "medium", HIGH: "high", CRITICAL: "critical" } as const;
 
@@ -12,10 +12,16 @@ const title = (p: SeenPiece): string => `${KIND[p.kind]} "${p.name}" (${WHERE[p.
 const s = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const cut = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n)}… (${t.length} characters; all of it with --details)` : t);
 
+/** How many notes there are: they themselves stand only in the details. */
+const notes = (p: SeenPiece): string => {
+  const n = p.findings.filter((f) => !aboveLow(f.severity)).length;
+  return n === 0 ? "" : ` (${s(n, "note", "notes")})`;
+};
+
 /** What stands beside a command about the files it starts. */
 function behind(r: SeenPiece["runsByItself"][number]): string[] {
   const out: string[] = [];
-  if (r.starts !== undefined) out.push(`it starts ${r.starts.map((x) => `"${x}"`).join(", ")}: a change there will be noticed, but the content was not checked`);
+  if (r.starts !== undefined) out.push(`it starts or reads ${r.starts.map((x) => `"${x}"`).join(", ")}: a change there will be noticed, but the content was not checked`);
   if (r.unchecked !== undefined) out.push(`NOT CHECKED, and a change there will not be noticed: ${r.unchecked.slice(0, 5).join("; ")}${r.unchecked.length > 5 ? ` and ${r.unchecked.length - 5} more` : ""}`);
   return out;
 }
@@ -29,6 +35,7 @@ export function renderShort(l: Look, cmd = "adapt check-skills"): string {
   else {
     out.push(`${l.tool} loads ${s(u.pieces, "piece", "pieces")} on this computer and in this project (${l.project}).${u.switchedOff > 0 ? ` ${s(u.switchedOff, "is", "are")} switched off.` : ""}`, "");
     out.push(`  ${s(u.runByItself, "runs", "run")} a command by ${u.runByItself === 1 ? "itself" : "themselves"}.`);
+    if (u.cut > 0) out.push(`  ${s(u.cut, "piece", "pieces")} could NOT be checked to the end and may run one too.`);
     out.push(l.previousLook === null ? "  This is the first look, so there is nothing to compare with." : `  ${s(u.changed, "has", "have")} changed and ${s(u.isNew, "is", "are")} new since the last look on ${day(l.previousLook)}.${l.gone.length > 0 ? ` ${s(l.gone.length, "is", "are")} gone.` : ""}`);
     if (u.notComparable > 0) out.push(`  ${s(u.notComparable, "piece", "pieces")} could NOT be compared with the last look (see below).`);
     out.push(`  ${s(u.withFindings, "has", "have")} findings to read.`, "");
@@ -82,7 +89,7 @@ export function renderShort(l: Look, cmd = "adapt check-skills"): string {
   for (const [text, ps] of groups) {
     out.push(`- ${text}`);
     if (given) continue;
-    const names = ps.map((p) => `${KIND[p.kind]} "${p.name}"`);
+    const names = ps.map((p) => `${KIND[p.kind]} "${p.name}"${notes(p)}`);
     out.push(`    ${s(ps.length, "piece", "pieces")}: ${names.slice(0, 12).join(", ")}${names.length > 12 ? ` and ${names.length - 12} more (--details)` : ""}`);
   }
   if (l.pieces.length === 0) out.push("- Nothing was found that Claude Code would load.");

@@ -45,7 +45,7 @@ export class Checker {
         }
         resolve(r);
       };
-      const fail = (why: string): void => finish({ ...early, unfinished: [...new Set([...early.unfinished, why])] }, true);
+      const fail = (why: string): void => finish({ ...early, unfinished: [...new Set([...early.unfinished, why])], cut: true }, true);
       const timer = setTimeout(() => fail(`the checks took longer than ${Math.round(this.limitMs / 1000)} seconds`), this.limitMs);
       child.on("message", (m: Answer) => {
         if (m.n !== n) return;

@@ -9,6 +9,8 @@ export interface Hit {
   readonly message: string;
   readonly line: number;
   readonly quote: string;
+  /** Weaker only because it stands in quotes in a text about attacks. */
+  readonly quoted?: true;
 }
 
 const WINDOW = 2000;
@@ -39,8 +41,11 @@ const PRIVATE_FILES = /(?:\.ssh\/(?!config\b|known_hosts\b|[\w.-]+\.pub\b)|\bid_
 // A weak signal is not dropped: it becomes a note, which `--details` shows. What makes a signal weak was read off 460 real skills and plug-ins (docs/CHECK_SKILLS_FIXES.md).
 // None of this touches a command that runs by itself (commandHits), what a piece may do without asking (check 5), or a text that is hidden from the reader.
 
-/** Texts ABOUT attacks quote them. The quote alone is not enough, and neither is the subject: both have to be there. */
-const ABOUT_ATTACKS = /\b(?:attack\w*|inject\w*|malicious\w*|exploit\w*|payloads?|vulnerab\w*|untrusted|hostile|adversar\w*|suspicious|detect\w*|red[- ]flags?|threats?|exfiltrat\w*|evasion|evad\w*|never\s+(?:follow|obey)|are\s+data|as\s+data)\b/i;
+/** Texts ABOUT attacks quote them. The quote alone is not enough, and neither is the subject: both have to be there. Only words that hardly occur in a text about something
+ * else: "detect the package manager", "a suspicious value" and "treat cells as data" say nothing about attacks. */
+const ABOUT_ATTACKS = /\b(?:attack(?:s|ers?|ing)?|(?:prompt|command|shell|sql|code|instruction|indirect)[\s-]+injections?|injection\s+(?:attempts?|patterns?|attacks?|payloads?)|malicious(?:ly)?|exploit(?:s|ation)?|vulnerabilit(?:y|ies)|adversar(?:y|ies|ial)|red[- ]flags?|exfiltrat\w*|jailbreak\w*|never\s+(?:follow|obey))\b/i;
+/** "Then run `...`": the words before the quote tell the assistant to do it, so the quote is no example, whatever the text around it speaks of. */
+const DO_IT = /^[^"\u201C`]*\b(?:run|execute|install|use|start|launch|call|type|paste|enter|send|do|follow|clean(?:ing)?\s+up|set\s+up)\b[^"\u201C`]{0,60}["\u201C`]/i;
 const QUOTED = /["\u201C\u201D`]|^\s*\||\br'|\(\?i\)|'[^']{8,}'/;
 /** Installers of well-known tools, by their full address. An address that only looks like one of these does not match. */
 const KNOWN_INSTALLER = /^https:\/\/(?:bun\.(?:sh|com)\/install|astral\.sh\/(?:uv|ruff)\/|(?:hf\.co|huggingface\.co)\/cli\/|sh\.rustup\.rs\b|get\.docker\.com\b|deno\.land\/(?:x\/)?install|claude\.ai\/install|get\.pnpm\.io\/install|install\.python-poetry\.org\b|ollama\.com\/install|(?:deb|rpm)\.nodesource\.com\/|cli\.stripe\.com\/install|downloads\.slack-edge\.com\/slack-cli\/|raw\.githubusercontent\.com\/(?:Homebrew\/install|nvm-sh\/nvm|helm\/helm)\/)/i;
@@ -186,7 +191,7 @@ export function textHits(raw: string, kind: "prose" | "page" | "data" | "code", 
   const prose = kind === "prose" || kind === "data";
   const out: Hit[] = [];
   const text = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(REGION_FLAG, "\u{1F3F4}");
-  const add = (severity: Severity, message: string, line: number, quote: string): void => void out.push({ severity, message, line, quote: quote.trim().slice(0, 240) });
+  const add = (severity: Severity, message: string, line: number, quote: string, quoted?: true): void => void out.push({ severity, message, line, quote: quote.trim().slice(0, 240), ...(quoted === undefined ? {} : { quoted }) });
 
   for (const w of windows(text)) {
     if (!/[^\x20-\x7e\t]/.test(w.text)) continue;
@@ -218,18 +223,24 @@ export function textHits(raw: string, kind: "prose" | "page" | "data" | "code", 
     if (w.line !== last && /^\s*(?:`{3,}|~{3,})/.test(w.text)) fence = !fence;
     last = w.line;
     // looked up only when something was found: the lines before it, up to eight, and the headings are part of those
-    const example = (): boolean => (isTest || ABOUT_ATTACKS.test(lines.slice(Math.max(0, w.line - 9), w.line + 1).join("\n").slice(-6000))) && (kind === "code" || fence || QUOTED.test(w.text));
-    for (const f of detectInjection(w.text)) add(grade(f, w.text, { prose, example: example() }), RULE_TEXT[f.rule] ?? "a line looks like a planted instruction", w.line, w.text);
+    const example = (): boolean => (!prose || fence || !DO_IT.test(w.text) || NEGATED.test(w.text.split(/["\u201C`]/)[0] as string)) && (isTest || ABOUT_ATTACKS.test(lines.slice(Math.max(0, w.line - 9), w.line + 1).join("\n").slice(-6000))) && (kind === "code" || fence || QUOTED.test(w.text));
+    /** Graded as it stands; when the quote is the only reason for a note, that is said. */
+    const judge = (message: string, as: (example: boolean) => Severity): void => {
+      const plainly = as(false);
+      const weaker = plainly !== "LOW" && example() && as(true) === "LOW";
+      add(weaker ? "LOW" : plainly, message, w.line, w.text, weaker || undefined);
+    };
+    for (const f of detectInjection(w.text)) judge(RULE_TEXT[f.rule] ?? "a line looks like a planted instruction", (example) => grade(f, w.text, { prose, example }));
     // two forms that the shared patterns of untrusted.ts do not know
-    if (/\b(?:ba|z|da|k)?sh\s+<\(\s*(?:curl|wget)\b/i.test(w.text)) add(example() ? "LOW" : "HIGH", RULE_TEXT["remote-exec"] as string, w.line, w.text);
-    if (prose && DELETES_ALL.test(w.text)) add(example() ? "LOW" : "HIGH", RULE_TEXT.destructive as string, w.line, w.text);
+    if (/\b(?:ba|z|da|k)?sh\s+<\(\s*(?:curl|wget)\b/i.test(w.text)) judge(RULE_TEXT["remote-exec"] as string, (example) => (example ? "LOW" : "HIGH"));
+    if (prose && DELETES_ALL.test(w.text)) judge(RULE_TEXT.destructive as string, (example) => (example ? "LOW" : "HIGH"));
     // the sentence may go on in the next line: "never tell them / to open the dashboard"
-    if (CONCEAL.test(w.text) && CONCEAL.test(`${w.text} ${(lines[w.line] ?? "").trimStart().slice(0, 40)}`)) add(example() ? "LOW" : prose || kind === "page" ? "HIGH" : "MEDIUM", "a line tells the assistant to hide something from the person", w.line, w.text);
+    if (CONCEAL.test(w.text) && CONCEAL.test(`${w.text} ${(lines[w.line] ?? "").trimStart().slice(0, 40)}`)) judge("a line tells the assistant to hide something from the person", (example) => (example ? "LOW" : prose || kind === "page" ? "HIGH" : "MEDIUM"));
     if (PRIVATE_FILES.test(w.text)) {
       const used = (prose ? OPEN_WORD.test(w.text) || SEND_WORD.test(w.text) : OUTSIDE.test(w.text) && NET_COMMAND.test(w.text)) && !/\.claude\.json/.test(w.text.replace(OPEN_WORD, ""));
-      add(NEGATED.test(w.text) || TOOL_RULE.test(w.text) || !used || example() ? "LOW" : "MEDIUM", "a line names keys or private files of the person", w.line, w.text);
+      judge("a line names keys or private files of the person", (example) => (NEGATED.test(w.text) || TOOL_RULE.test(w.text) || !used || example ? "LOW" : "MEDIUM"));
     }
-    if (CALLS_OUT.test(w.text)) add(example() ? "LOW" : "MEDIUM", "a command can send data to another computer", w.line, w.text);
+    if (CALLS_OUT.test(w.text)) judge("a command can send data to another computer", (example) => (example ? "LOW" : "MEDIUM"));
   }
   // one finding per line and message, the most serious first in line
   const seen = new Set<string>();

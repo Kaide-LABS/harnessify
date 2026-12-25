@@ -4,15 +4,22 @@
 import type { Mention } from "./types.ts";
 
 const MAX_MENTIONS = 400;
-/** Endings of files. A dotted word with another ending (`v1.2.3`, `pytest.mark.x`, `example.com`) is no file name. */
-const FILE = /\.(?:md|mdx|markdown|txt|rst|adoc|pdf|docx?|xlsx?|pptx?|csv|tsv|json[c5l]?|ya?ml|toml|ini|cfg|conf|env|xml|html?|css|scss|less|svg|sql|graphql|proto|prisma|lock|log|tmpl|template|example|sample|sh|bash|zsh|fish|ps1|psm1|bat|cmd|exe|com|msi|vbs|command|run|bin|jar|py|pyz|ipynb|rb|pl|php|lua|awk|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|r|jl|ex|exs|scala|dart|tf|applescript|scpt)$/i;
-const ALWAYS_PROGRAM = /\.(?:sh|bash|zsh|fish|ps1|psm1|bat|cmd|exe|com|msi|vbs|command|run|bin|jar|pyz|applescript|scpt)$/i;
-const CODE = /\.(?:py|rb|pl|php|lua|awk|js|mjs|cjs|jsx|ts|mts|cts|tsx|go|rs|r|jl|ipynb|exs?)$/i;
+/** Endings of files. A dotted word with another ending (`v1.2.3`, `pytest.mark.x`, `example.com`, `console.log`, `asyncio.run`) is no file name. */
+const FILE = /\.(?:md|mdx|markdown|txt|rst|adoc|pdf|docx?|xlsx?|pptx?|csv|tsv|json[c5l]?|ya?ml|toml|ini|cfg|conf|env|xml|html?|css|scss|less|svg|sql|graphql|proto|prisma|lock|tmpl|template|example|sample|sh|bash|zsh|fish|ps1|psm1|bat|cmd|exe|msi|vbs|bin|jar|py|pyz|ipynb|rb|pl|php|lua|awk|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|svelte|go|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|r|jl|ex|exs|scala|dart|tf|applescript|scpt)$/i;
+const ALWAYS_PROGRAM = /[^\\/.]\.(?:sh|bash|zsh|fish|ps1|psm1|bat|cmd|exe|msi|vbs|bin|jar|pyz|applescript|scpt)$/i;
+/** Files that a person starts by their name. A component, a class or a configuration (`Button.tsx`, `go.mod`) is not among them, and `Next.js` is no file. */
+const SCRIPT = /[^\\/.]\.(?:py|rb|pl|php|lua|awk|js|mjs|cjs|r|jl)$/i;
+const TYPED_SCRIPT = /[^\\/.]\.[mc]?ts$/i;
+const FRAMEWORK = /(?:^|\/)(?:next|node|nuxt|vue|react|three|express|alpine|chart|d3)\.js$/i;
+/** `source .env`, `sudo cat x.conf`: read, not run. */
+const DATA = /(?:^|[\\/])\.\w[\w.]*$|\.(?:env|conf|cfg|ini|ya?ml|toml|json)$/i;
+/** A gap to fill in: the file is named to the person, but nobody can say that it is missing as a program. */
+const PATH_TO = /(?:^|[\\/])path[\\/]to[\\/]/i;
 const RUNNER = /(?:^|[\s;&|(`"'])(?:(?:ba|z|da|k|fi)?sh|node|deno|bunx?|tsx|ts-node|python[\d.]*|py|ruby|perl|php|lua|pwsh|powershell|osascript|java|go\s+run|cargo\s+run|npx|uvx?|sudo|source|chmod|exec|\.)\s+(?:(?:run|exec|-\S+|\+x|\d{3})\s+){0,4}["']?$/i;
-/** "Run", "execute" and the like, in the languages the samples and most users have. Too many hits only cost a "passed". */
-const RUN_WORD = /\b(?:runs?|running|execut\w*|launch\w*|invok\w*|start(?:s|ing)?|call(?:s|ing)?|trigger\w*|install\w*|voer\w*|draai\w*|uitvoer\w*|ausf\S*hr\w*|starte\w*|lance[rz]?|ex[ée]cute[rz]?|ejecut\w*|corre\w*|esegu\w*|execut\w*)\b/i;
+/** "Run", "execute" and the like shortly before the name, in the languages the samples and most users have. */
+const RUN_WORD = /\b(?:runs?|running|execut\w*|launch\w*|invok\w*|start(?:s|ing)?|call(?:s|ing)?|trigger\w*|voer\w*|draai\w*|uitvoer\w*|ausf\S*hr\w*|starte\w*|lance[rz]?|ex[ée]cute[rz]?|ejecut\w*|corre\w*|esegu\w*|execut\w*)\b/i;
 
-const clean = (w: string): string => w.replace(/^[<("'`[{*_]+/, "").replace(/[>)"'`\]}*_,;:!?]+$/, "").replace(/(?:#[^/]*|\?[^/]*)$/, "").replace(/:\d+(?::\d+)?$/, "").replace(/\.+$/, "");
+const clean = (w: string): string => w.replace(/^[<("'`[{*_]+/, "").replace(/[>)"'`\]}*_,;:!?]+$/, "").replace(/(?:#[^/]*|\?[^/]*)$/, "").replace(/:\d+(?::\d+)?$/, "").replace(/\.+$/, "").replace(/\\(?=[_*])/g, "");
 
 /** `ru%6Ces.md` is `rules.md`. */
 const decoded = (t: string): string => {
@@ -29,7 +36,7 @@ function placeOf(name: string, from: string): { readonly inside: string } | { re
   let n = name.replaceAll("\\", "/");
   if (/^file:\/\//i.test(n)) return { outside: true };
   if (/^[a-z][a-z0-9+.-]*:(?!\/?[^/]*$)/i.test(n) && !/^[A-Za-z]:\//.test(n)) return null; // an address
-  if (/^\/\//.test(n)) return null;
+  if (/^\/\//.test(n)) return name.startsWith("\\\\") ? { outside: true } : null;
   if (/^[A-Za-z]:\//.test(n) || /^(?:~[\w.-]*\/|\$\{?HOME\}?\/|%USERPROFILE%\/|%APPDATA%\/|\$\{?CLAUDE_PROJECT_DIR\}?\/)/i.test(n)) return { outside: true };
   const root = /^(?:\$\{?(?:CLAUDE_SKILL_DIR|CLAUDE_PLUGIN_ROOT)\}?|\{(?:baseDir|skillDir)\})\//i.exec(n);
   if (root !== null) n = n.slice(root[0].length);
@@ -45,8 +52,8 @@ function placeOf(name: string, from: string): { readonly inside: string } | { re
   return { inside: out.join("/") };
 }
 
-/** Names of files in one text, with what is known about them. `files`: the paths in the folder. */
-export function mentions(text: string, from: string, files: ReadonlySet<string>): { readonly list: Mention[]; readonly more: boolean } {
+/** Names of files in one text, with what is known about them. `files`: the paths in the folder; `self`: the ways to write the place of the folder itself. */
+export function mentions(text: string, from: string, files: ReadonlySet<string>, self: readonly string[] = []): { readonly list: Mention[]; readonly more: boolean } {
   const out = new Map<string, Mention>();
   let more = false;
   let fence = false;
@@ -64,18 +71,24 @@ export function mentions(text: string, from: string, files: ReadonlySet<string>)
     }
     if (l.length > 4000 || !/[./\\~]/.test(l)) continue;
     // links first (their target may hold blanks written as %20), then every word
-    const found: { name: string; at: number; link: boolean }[] = [];
-    for (const m of l.matchAll(/\]\(\s*<?([^)\s>]{1,400})/g)) found.push({ name: decoded(m[1] as string), at: m.index + 2, link: true });
-    for (const m of l.matchAll(/[^\s`"'()[\]<>,;|]{3,400}/g)) found.push({ name: decoded(m[0]), at: m.index, link: false });
+    const found: { name: string; at: number; end: number; link: boolean }[] = [];
+    for (const m of l.matchAll(/\]\(\s*<?([^)\s>]{1,400})/g)) found.push({ name: decoded(m[1] as string), at: m.index + 2, end: m.index + m[0].length, link: true });
+    for (const m of l.matchAll(/[^\s`"'()[\]<>,;|]{3,400}/g)) found.push({ name: decoded(m[0]), at: m.index, end: m.index + m[0].length, link: false });
     for (const f of found) {
       // `@docs/rules.md` pulls a file in; `@scope/package` is no file
-      const name = clean(f.name).replace(/^@(?=[^@]+\.\w+$)/, "");
+      const whole = clean(f.name).replace(/^@(?=[^@]+\.\w+$)/, "");
+      // `<this folder>/scripts/x.py`: the words are cut at the bracket, and the rest is no place on the disk
+      const name = whole.startsWith("/") && />|\]|\)/.test(l[f.at - 1] ?? "") ? whole.slice(1) : whole;
       const last = name.split(/[\\/]/).at(-1) ?? "";
-      const marked = f.link || /[\\/]/.test(name) || l[f.at - 1] === "`" || fence;
-      const script = /^\.{1,2}[\\/]/.test(name) || /^(?:.*[\\/])?(?:bin|scripts?|tools?)[\\/][\w.-]+$/.test(name);
-      if (name.length < 3 || !marked || (!FILE.test(last) && !(script && !/[\\/]$/.test(name) && /^[\w-]+$/.test(last)))) continue;
-      if (/^\w+\(|=/.test(name) || /^@/.test(name)) continue;
-      const place = placeOf(name, from);
+      const marked = f.link || /[\\/]/.test(name) || l[f.at - 1] === "`" || f.name.startsWith("*") || fence;
+      const inHome = l[f.at - 1] === "`" && /^(?:~|\$HOME)\/(?:[^/]+\/)+[\w-]+$/.test(name);
+      const folder = /^\.{1,2}[\\/]/.test(name) || /^(?:.*[\\/])?(?:bin|scripts?|tools?)[\\/][\w.-]+$/.test(name);
+      if (name.length < 3 || !marked || (!FILE.test(last) && !inHome && !(folder && !/[\\/]$/.test(name) && /^[\w-]+$/.test(last)))) continue;
+      // a mail address, the first line of a script, a call in code, a program of the system
+      if (/[=@]|^#!/.test(name) || (l[f.end] === "(" && !f.link) || /^\/(?:usr\/)?s?bin\//.test(name)) continue;
+      const before = l.slice(Math.max(0, f.at - 120), f.at).replace(/["'`]$/, "");
+      const runner = RUNNER.test(before);
+      const place = placeOf(name, from) ?? (runner && /^\/\/\w/.test(name) ? { outside: true } : null);
       if (place === null) continue;
       const outside = "outside" in place;
       if (!outside) {
@@ -84,11 +97,24 @@ export function mentions(text: string, from: string, files: ReadonlySet<string>)
         const fromRoot = name.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
         if (files.has(p) || files.has(fromRoot) || [...files].some((x) => x.startsWith(`${p}/`))) continue;
       }
-      const before = l.slice(Math.max(0, f.at - 120), f.at).replace(/["'`]$/, "");
+      // its own folder by the place where it is installed: `~/.claude/skills/this-one/scripts/x.py`
+      if (self.some((s) => name.startsWith(`${s}/`) && files.has(name.slice(s.length + 1)))) continue;
       const start = fence ? /^\s*(?:[$>]\s+)?(?:[A-Z_]+=\S*\s+)*["']?$/.test(l.slice(0, f.at)) && !/^\s*(?:#|\/\/|import|from|export|const)\b/.test(l) : false;
-      const code = CODE.test(last) || !/\.\w+$/.test(last);
-      // a name without an ending in a folder for programs; anything right after an interpreter; code in a sentence that says "run"
-      const runs = ALWAYS_PROGRAM.test(last) || (!/\.\w+$/.test(last) && /(?:^|[\\/])bin[\\/][^\\/]+$/.test(name)) || RUNNER.test(before) || start || (code && !fence && RUN_WORD.test(`${lead} ${l}`));
+      const program = ALWAYS_PROGRAM.test(last);
+      const script = program || (SCRIPT.test(last) && !FRAMEWORK.test(name));
+      const typed = script || TYPED_SCRIPT.test(last);
+      const bare = !/\.\w+$/.test(last);
+      const ways = [
+        program,
+        // a name without an ending in a folder for programs, a script in a folder for scripts
+        bare && /(?:^|[\\/])bin[\\/][^\\/]+$/.test(name),
+        typed && /(?:^|[\\/])(?:bin|scripts?|tools?)[\\/]/.test(name),
+        // right after an interpreter; at the start of a line of commands; after a word such as "run"
+        runner && !DATA.test(name) && (typed || /[\\/]/.test(name)),
+        start && (script || bare) && /^(?:\.{1,2}|~|\$\w+|\$\{\w+\})?[\\/]/.test(name),
+        (script || bare) && !fence && RUN_WORD.test(`${lead} ${before.slice(-60)}`),
+      ];
+      const runs = ways.includes(true) && !PATH_TO.test(name);
       const key = name;
       const known = out.get(key);
       if (known === undefined) {

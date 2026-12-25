@@ -2,12 +2,13 @@
 // its verdict "SAFE" is never used and never shown.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { sha256 } from "../hash.ts";
 import { DEPENDENCY_FILE } from "./check.ts";
 import { looksLikeFile, mentions } from "./mentions.ts";
+import { FarAway, door, inside, realOwn, type Door } from "./place.ts";
 import { SCANNER_VERSION, aboveLow } from "./states.ts";
 import { maskSecrets, show } from "./text.ts";
 import { readTree, type Tree } from "./tree.ts";
@@ -104,40 +105,44 @@ export function judge(code: number | null, stdout: string, files: readonly strin
 
 // ---- calling it ------------------------------------------------------------------------------------------------------------
 
-const inside = (child: string, parent: string): boolean => {
-  const r = relative(resolve(parent), resolve(child));
-  return r === "" || (!r.startsWith(`..${sep}`) && r !== ".." && !isAbsolute(r));
-};
-/** The real place, also when the last parts of it do not exist. */
-const real = (path: string): string => {
+/** The real place, also when the last parts of it do not exist. On another computer nothing is asked for, and the text has to do. */
+const real = (path: string, gate: Door): string => {
   try {
-    return realpathSync(path);
-  } catch {
-    return dirname(path) === path ? path : join(real(dirname(path)), basename(path));
+    return gate.real(path);
+  } catch (e) {
+    return e instanceof FarAway || dirname(path) === path ? path : join(real(dirname(path), gate), basename(path));
   }
 };
 type Roots = string | readonly string[];
 /** Does it lie in one of the places that are being looked at? Compared as written and by its real place, so neither a link to it nor a link around it helps. */
-function within(path: string, roots: Roots): boolean {
-  const forms = [path, real(path)];
+function within(path: string, roots: Roots, gate: Door): boolean {
+  const forms = [path, real(path, gate)];
   return [roots].flat().some((r) => {
-    const parents = [r, real(r)];
+    const parents = [r, real(r, gate)];
     return forms.some((f) => parents.some((p) => inside(f, p)));
   });
 }
+const foldersOf = (path: string): string[] => path.split(delimiter).filter((d) => isAbsolute(d));
 
 /** Folders of PATH that may be used: absolute, and not inside anything that is being looked at (the project, its repository, a named folder, a plug-in), which could plant a program of that name. */
-export const trustedPath = (path: string, roots: Roots): string[] => path.split(delimiter).filter((d) => isAbsolute(d) && !within(d, roots));
+export function trustedPath(path: string, roots: Roots): string[] {
+  const all = foldersOf(path);
+  const gate = door([...all, homedir()]);
+  return all.filter((d) => !within(d, roots, gate));
+}
 
 /** The first SkillSpector that lies outside `roots`. `passed`: one that was found inside them and is not used. */
 export function lookForProgram(roots: Roots, env: NodeJS.ProcessEnv = process.env, home = homedir()): { readonly program: Program | null; readonly passed: string | null } {
   const name = process.platform === "win32" ? "skillspector.exe" : "skillspector";
   let passed: string | null = null;
-  for (const dir of [...(env.PATH ?? env.Path ?? "").split(delimiter).filter((d) => isAbsolute(d)), join(home, ".local", "bin")]) {
+  const dirs = [...foldersOf(env.PATH ?? env.Path ?? ""), join(home, ".local", "bin")];
+  const gate = door([...dirs, realOwn(home)]);
+  for (const dir of dirs) {
     const file = join(dir, name);
     try {
-      if (!statSync(file).isFile()) continue;
-      if (within(file, roots) || within(dir, roots)) passed ??= file;
+      // a folder of a project may stand on the path, and in it a link may wait that leads to another computer
+      if (!statSync(gate.real(file)).isFile()) continue;
+      if (within(file, roots, gate) || within(dir, roots, gate)) passed ??= file;
       else return { program: { file, args: [] }, passed };
     } catch {
       /* not here */
@@ -227,7 +232,7 @@ export async function prepare(project: Roots, given?: Program | null, limitMs = 
   if (a.problem !== undefined || a.code !== 0) return { missing: "the scanner is on this computer but does not start" };
   const v = /\bv?(\d+\.\d+\.\d+\S*)/.exec(a.out)?.[1];
   if (v !== SCANNER_VERSION) return { missing: `the scanner on this computer is not the expected version (SkillSpector ${SCANNER_VERSION} is expected)` };
-  const at = real(program.file);
+  const at = realOwn(program.file);
   return { program, shown: show(at === program.file ? at : `${program.file}, which leads to ${at}`, 700) };
 }
 
