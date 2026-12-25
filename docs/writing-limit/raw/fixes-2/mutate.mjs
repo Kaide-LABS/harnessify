@@ -1,9 +1,9 @@
 // Small damages, one at a time; each must be noticed by a test. The 30 of the second review where their place still exists, and new ones for the fixes.
-//   node mutate.mjs REPO WORKDIR SECOND_REVIEW_MUTATE.mjs PART PARTS
+//   node mutate.mjs REPO WORKDIR SECOND_REVIEW_MUTATE.mjs PART PARTS [WORDS OF ONE]
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-const [repo, work, review, part, parts] = process.argv.slice(2);
+const [repo, work, review, part, parts, only = ""] = process.argv.slice(2);
 const list = /const M = (\[[\s\S]*?\n\]);/.exec(readFileSync(review, "utf8"))[1];
 const old = Function(`return ${list}`)().map((m) => [...m.slice(0, 2), m[2].replace("\n    else ", "\n      else "), m[3], `fixes2 ${m[4]}`]);
 const fresh = [
@@ -17,7 +17,6 @@ const fresh = [
   ["findings", "a comment that names a test file counts as a start", "l.text.length - lineParts(l.path, l.text).comment.length", "l.text.length"],
   ["tree", "a merge not yet committed is not looked at", ", repository?.merging ?? null]", "]"],
   ["tree", "a rebased branch is not credited", "...(to === null || base.head === null ? [] : [base.head])", ""],
-  ["tree", "only the first merge is credited", "done.push(tip);", ""],
   ["tree", "lines the others removed are asked for", "lines(old).filter((l) => !take(l, -1))", "lines(old)"],
   ["tree", "the whole of the other side is credited, whatever the file holds", "if (b * by <= 0 || w * by <= 0) return false;", "if (b * by <= 0) return false;"],
   ["tree", "nothing is credited in a file both sides changed", 'if ([old, was, theirs, now].some((s) => s?.text === null)) return old;', "return old;"],
@@ -48,7 +47,7 @@ const fresh = [
 const dir = join(work, `m${part}`);
 execFileSync("git", ["clone", "-q", repo, dir]);
 for (const [i, [file, what, from, to, tests]] of [...old, ...fresh].entries()) {
-  if (i % Number(parts) !== Number(part)) continue;
+  if (i % Number(parts) !== Number(part) || !what.includes(only)) continue;
   const p = join(dir, `src/limit/${file}.ts`);
   const text = readFileSync(p, "utf8");
   if (text.split(from).length !== 2) { console.log(`NOT APPLIED | ${file} | ${what} | ${text.split(from).length - 1}`); continue; }

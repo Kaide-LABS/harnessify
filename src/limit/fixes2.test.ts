@@ -71,17 +71,29 @@ test("B2: what a merge or a rebase brings in from commits that were there at the
 test("B2: in a file that both sides changed only the task's own lines count, and a test the others removed is not missed", () => {
   const top = code(30, "top");
   const d = begin((dir) => {
-    commit(dir, { "both.ts": top + code(30, "end"), "both.test.ts": "it('a', f);\nit('b', f);\n" });
+    commit(dir, { "both.ts": top + code(30, "end"), "both.test.ts": `it('a', f);\n${top}it('b', f);\n` });
     git(dir, "checkout", "-qb", "feat");
-    commit(dir, { "both.ts": code(3, "feat") + top + code(30, "end") });
+    commit(dir, { "both.ts": code(3, "feat") + top + code(30, "end"), "both.test.ts": `it('c', f);\nit('a', f);\n${top}it('b', f);\n` });
     git(dir, "checkout", "-q", "main");
-    commit(dir, { "both.ts": top + code(30, "end") + code(400, "th"), "both.test.ts": "it('a', f);\n" });
+    commit(dir, { "both.ts": top + code(30, "end") + code(400, "th"), "both.test.ts": `it('a', f);\n${top}` });
     git(dir, "checkout", "-q", "feat");
   });
   merge(d.dir, "main");
   put(d.dir, { "both.ts": readFileSync(join(d.dir, "both.ts"), "utf8") + code(20, "mine") });
   const v = d.json("check");
   assert.deepEqual([v.verdict, v.counted, ids(v)], ["pass", 160, []]);
+  // The others took 240 units out of this file; a merge that keeps the own side does not write them anew.
+  const kept = begin((dir) => {
+    commit(dir, { "both.ts": top + code(30, "end") });
+    git(dir, "checkout", "-qb", "feat");
+    commit(dir, { "x.ts": "f();\n" });
+    git(dir, "checkout", "-q", "main");
+    commit(dir, { "both.ts": top });
+    git(dir, "checkout", "-q", "feat");
+  });
+  merge(kept.dir, "-s", "ours", "main");
+  put(kept.dir, { "both.ts": top + code(30, "end") + code(20, "mine") });
+  assert.equal(kept.json("close").counted, 160);
 });
 
 test("B2: a merge hides nothing of the task's own: a branch made during it, lines added in the merge, a commit made to look old", () => {

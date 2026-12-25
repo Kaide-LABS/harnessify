@@ -512,10 +512,8 @@ export function changesSince(place: Place, base: Baseline, store: Store, own: st
     let { changes } = load(root, entries, notes);
     // Merged or rebased onto: what was there already is no work of the task.
     const ours = to ?? base.head;
-    const done = [ours].filter((c) => c !== null);
     for (const tip of !moved ? [] : foundations(root, [...heads, ...(to === null || base.head === null ? [] : [base.head])], known)) {
-      const shared = done.length === 0 ? "" : meeting(root, tip, done);
-      done.push(tip);
+      const shared = ours === null ? "" : meeting(root, tip, ours);
       if (shared === tip) continue;
       const paths = new Set(changes.map((c) => c.path));
       const theirs = new Map([...between(root, shared === "" ? emptyTree(root) : shared, tip, [])].filter(([raw]) => paths.has(shown(raw))));
@@ -530,10 +528,10 @@ export function changesSince(place: Place, base: Baseline, store: Store, own: st
   }
 }
 
-/** The last commit that `tip` shares with a merge of the others; empty when there is none. */
-function meeting(root: string, tip: string, others: readonly string[]): string {
+/** The last commit that two share; empty when there is none. */
+function meeting(root: string, tip: string, other: string): string {
   try {
-    return one(git(root, ["merge-base", tip, ...others])).split(/\r?\n/)[0] as string;
+    return one(git(root, ["merge-base", tip, other])).split(/\r?\n/)[0] as string;
   } catch (e) {
     if (causeOf(e) !== 1) throw e;
     return "";
