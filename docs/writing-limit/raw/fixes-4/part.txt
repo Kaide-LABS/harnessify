@@ -1,0 +1,6 @@
+## second half of a merged file moved to a new file, not committed; own code 0
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. What a merge brought in from commits that were there at the start is not in th
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. What a merge brought in from commits that were there at the start is not in this size. Findings: none.
+## second half of a merged file moved to a new file, committed; own code 0
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. What a merge brought in from commits that were there at the start is not in th
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. What a merge brought in from commits that were there at the start is not in this size. Findings: none.

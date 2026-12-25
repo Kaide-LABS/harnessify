@@ -1,0 +1,36 @@
+noticed | cli | a deleted folder under the shell stops close | fixes3: N2: close closes a task after the limit was switched off, and finds one through
+noticed | deps | a list that has moved is not known | fixes3: N1: a list of packages that one side moved to another folder is still known, and
+noticed | deps | a merged list is read as put together | fixes3: N1: a merge: packages of others in Cargo.toml are never charged, the task's own
+noticed after a test was added | deps | a moved list of any name makes packages known |
+noticed | findings | Deno.test is no test | fixes3: N4: a pattern at work in the product does not make up for a removed test; tests
+noticed | findings | a TODO after code stops work | fixes3: N5: a TODO in a comment after code is a note, in a file of any language; code th
+noticed | findings | a pattern at work counts as a test | fixes3: N4: a pattern at work in the product does not make up for a removed test; tests
+noticed | findings | a word in a comment is an import | fixes3: N3: code in a file named like a test is charged with every usual way to import i
+noticed | findings | code behind ; is a comment | fixes3: N5: a TODO in a comment after code is a note, in a file of any language; code th
+noticed | findings | from . import tests is not seen | fixes3: N3: code in a file named like a test is charged with every usual way to import i
+noticed | findings | imports with # are not found | fixes3: N3: code in a file named like a test is charged with every usual way to import i
+noticed | findings | imports with @/ are not seen | fixes3: N3: code in a file named like a test is charged with every usual way to import i
+noticed | findings | imports with src/ are not seen | fixes3: N3: code in a file named like a test is charged with every usual way to import i
+noticed | measure | lines of a file that is elsewhere count as removed | fixes3: N6: a file that is not here has no new name: nobody is asked about its tests, an
+noticed | stranded | a damaged git counts as in order | fixes3: N2: close closes when the folder is gone, when git is gone inside another reposi
+noticed | stranded | a deleted folder has no real path | fixes3: N2: close closes when the folder is gone, when git is gone inside another reposi
+noticed | stranded | a link to a deleted folder is not followed | fixes3: N2: close closes a task after the limit was switched off, and finds one through
+noticed | stranded | a task that is named and closed is not found | fixes3: N2: close closes when the folder is gone, when git is gone inside another reposi
+noticed after a test was added | stranded | the search goes past another repository |
+noticed | task | a task switched off stays open | fixes3: N2: close closes a task after the limit was switched off, and finds one through
+noticed | task | review 3: a replan is judged with the part of a server | fixes3: the part of a server is left out where a replan is judged and where a write is r
+noticed | task | review 3: the part of a server is in the number that refuses writes | fixes3: the part of a server is left out where a replan is judged and where a write is r
+noticed | tree | a deleted folder is measured as empty | fixes3: N2: close closes when the folder is gone, when git is gone inside another reposi
+noticed | tree | a file gone on both sides ends the credit | fixes3: N1: a list of packages that one side moved to another folder is still known, and
+noticed | tree | a merge is named only sometimes | fixes3: N6: what others changed is not the task's when the file has another name by now
+noticed | tree | after a rebase no renamed file is found | fixes3: N1: a list of packages that one side moved to another folder is still known, and
+noticed | tree | auth.json is copied | fixes3: N7: more files that hold secrets are not copied; code with such a word in its na
+noticed | tree | files changed at the start know nothing of a pull | fixes3: N1: files that were changed at the start and put aside for a pull: what the pull
+noticed | tree | files that are only on the branch left behind are free | fixes3: N6: a file that is not here has no new name: nobody is asked about its tests, an
+noticed | tree | files with another name are not looked for | fixes3: N1: a list of packages that one side moved to another folder is still known, and
+noticed | tree | of a file that is gone nothing is credited | fixes3: N1: a list of packages that one side moved to another folder is still known, and
+noticed after a test was added | tree | only the last merged version is kept |
+noticed | tree | only the start's version is kept | fixes3: N1: a merge: packages of others in Cargo.toml are never charged, the task's own
+noticed | tree | prod.env is copied | fixes3: N7: more files that hold secrets are not copied; code with such a word in its na
+noticed after a test was added | tree | review 3: a first parent is not enough for the move |
+noticed after a test was added | tree | that credit is given for every file |

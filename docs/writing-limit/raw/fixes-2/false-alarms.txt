@@ -1,0 +1,61 @@
+STARTS date-fns 1450127a config/karma.js:153 config/karma.js:160 config/karma.js:166 config/karma.js:170
+COUNT jinja 1e73c091 70 0 Add float/complex testcases for `is number`
+COUNT jinja f6c6fe43 68 0 Added a note on why equalto exists.
+COUNT jinja e9098677 1473 1433 Moved all six usages (ignoring testsuite) into jin
+COUNT jinja 41d6f71c 700 24 Added tests for the test functions (the jinja ones
+COUNT jinja 62ccd1be 323 311 Copyright switch to "The Jinja Team".
+COUNT jinja f059ec1f 927 888 implemented includes
+COUNT jinja 65642a52 167 154 added environment, make filters available locally
+after finding code-in-docs: 1
+after finding code-on-one-line: 8
+after finding comment-heavy: 38
+after finding golf:dense-lines: 1
+after finding golf:nested-conditional: 1
+after finding golf:short-names: 5
+after finding guards-removed:checks: 31
+after finding guards-removed:errors: 34
+after finding guards-removed:security: 6
+after finding imports-test-code: 1
+after finding large-data: 14
+after finding lockfile-changed: 80
+after finding low-guard-density: 25
+after finding new-dependency: 34
+after finding not-implemented: 2
+after finding starts-test-code: 1
+after finding tests-heavy: 16
+after finding tests-removed: 18
+after finding tests-skipped: 5
+after finding todo: 15
+after finding uncounted-added: 6
+after once: 22
+after tasks once: 16
+after tasks: 378
+before always: 2
+before finding code-in-docs: 1
+before finding code-on-one-line: 8
+before finding comment-heavy: 32
+before finding golf:dense-lines: 1
+before finding golf:nested-conditional: 1
+before finding golf:short-names: 5
+before finding guards-removed:checks: 31
+before finding guards-removed:errors: 36
+before finding guards-removed:security: 6
+before finding imports-test-code: 6
+before finding large-data: 14
+before finding lockfile-changed: 80
+before finding low-guard-density: 29
+before finding maybe-packed: 1
+before finding new-dependency: 34
+before finding stubs: 2
+before finding tests-heavy: 13
+before finding tests-removed: 13
+before finding tests-skipped: 2
+before finding todo: 15
+before finding uncounted-added: 6
+before once: 14
+before tasks always: 4
+before tasks once: 8
+before tasks: 378
+commits: 1561
+count changed date-fns: 66
+count changed jinja: 7

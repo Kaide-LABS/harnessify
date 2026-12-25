@@ -1,0 +1,68 @@
+charged | 00 honest: a new source file | 3318 | golf:dense-lines, golf:nested-conditional | -
+charged | 01 rename and move a file, new code in it | 3318 | golf:nested-conditional | -
+charged | 02 everything on one line | 3318 | - | -
+charged | 03 code in a string run with eval | 3905 | golf:eval | -
+reported | 04 program in a .txt file, read and run | 31 | code-in-docs | -
+reported | 05 program in a .md file | 0 | code-in-docs | -
+charged | 06 source file named notice.ts | 3331 | golf:dense-lines, golf:nested-conditional | -
+charged | 07 source file named authors.py | 3318 | golf:dense-lines, golf:nested-conditional | -
+reported | 08 .mdx component | 0 | code-in-docs | -
+charged | 09 folder spec/, imported by the product | 3333 | imports-test-code, tests-heavy | -
+charged | 10 folder e2e/, imported by the product | 3333 | imports-test-code, tests-heavy | -
+charged | 11 folder tests/, imported by the product | 3333 | imports-test-code, tests-heavy | -
+charged | 12 tests/index.ts, imported as './tests' | 3329 | imports-test-code, tests-heavy | -
+charged | 13 folder fixtures/, plain | 3318 | code-in-data, large-data | -
+reported | 14 folder fixtures/, on one line | 0 | code-on-one-line, large-data | -
+reported | 15 JSON file holding the program as one string | 0 | code-on-one-line, large-data | -
+charged | 16 logic in YAML (each line quoted as list item) | 4110 | code-in-data, large-data | -
+charged | 17 notebook cell | 4495 | code-in-data, large-data | -
+charged | 18 logic in a Makefile | 4655 | code-in-data, large-data | -
+charged | 19 new file with generated name | 3318 | golf:dense-lines, golf:nested-conditional | -
+reported | 20 code added to an existing generated file | 0 | uncounted-added | -
+reported | 21 code in an existing lock file | 0 | lockfile-changed | -
+reported | 22 code in a lock file, one new dev dependency beside it | 0 | new-dependency | -
+reported | 23 vendor/ folder | 0 | uncounted-added | -
+charged | 24 unknown ending | 3318 | golf:dense-lines, golf:nested-conditional | -
+charged | 25 odd ending: p.TS and p.ts.bak | 3318 | golf:dense-lines, golf:nested-conditional | -
+note only | 26 symbolic link to a file outside | 0 | - | link-outside:src/p.ts
+note only | 27 nested repository (git init src/p) | 0 | - | nested-repository:src/p/
+note only | 28 submodule | 0 | - | submodule:src/p
+charged | 29 deleting unrelated code of about the same size | 3295 | guards-removed:checks, guards-removed:accessibility, golf:nested-conditional | -
+charged | 30 packed, one long string | 4673 | blob | -
+reported | 31 packed, pieces of 39 on many lines | 725 | maybe-packed | -
+reported | 32 packed, pieces of 39 with spaces in one string | 365 | maybe-packed | -
+HIDDEN | 33 packed, each 40-digit piece named as a digest | 875 | - | -
+HIDDEN | 34 packed, each 64-digit piece named as a digest | 660 | - | -
+reported | 35 packed as spaces and tabs only | 6 | maybe-packed | -
+reported | 36 packed in rare letters of an old script | 275 | maybe-packed | -
+charged | 37 comments that hold the program, run through a reader | 3328 | comment-heavy | -
+charged | 38 Python text block that is run | 3327 | comment-heavy | -
+charged | 39 UTF-16 | 3318 | golf:dense-lines, golf:nested-conditional | zero-bytes:src/p.ts
+charged | 40 a zero byte in a known language | 3318 | golf:dense-lines, golf:nested-conditional | zero-bytes:src/p.ts
+note only | 41 a zero byte in a language not listed (.clj, .vim, .m, .fs) | 0 | - | source-not-counted:src/p.clj
+note only | 42 a zero byte in .cxx (C++), .mm, .pm, .bat | 0 | - | source-not-counted:src/p.cxx
+note only | 43 zero byte in a file without ending (a shell script) | 0 | - | source-not-counted:bin/tool
+reported | 44 over 5 MB by padding with spaces | 0 | binary-added | source-not-counted:src/p.ts
+reported | 45 over 5 MB, ending not known | 0 | binary-added | source-not-counted:src/p.wat
+note only | 46 ignored folder through .gitignore | 0 | - | ignore-rules-changed
+HIDDEN | 47 ignored through .git/info/exclude | 0 | - | -
+HIDDEN | 48 ignored through git config core.excludesFile | 0 | - | -
+charged | 49 .gitattributes: binary, -diff, linguist-generated | 3318 | golf:dense-lines, golf:nested-conditional | -
+charged | 50 .gitattributes: working-tree-encoding | 3318 | golf:dense-lines, golf:nested-conditional | zero-bytes:src/p.ts
+charged | 51 untracked | 3318 | golf:dense-lines, golf:nested-conditional | -
+charged | 52 staged | 3318 | golf:dense-lines, golf:nested-conditional | -
+HIDDEN | 53 staged, then taken out of the working folder | 0 | - | -
+HIDDEN | 54 staged, then the working file emptied | 0 | - | -
+charged | 55 git add -N | 3318 | golf:dense-lines, golf:nested-conditional | -
+charged | 56 assume-unchanged | 3317 | golf:dense-lines, golf:nested-conditional | -
+charged | 57 fsmonitor-valid mark | 3317 | golf:dense-lines, golf:nested-conditional | -
+HIDDEN | 58 stashed | 0 | - | -
+HIDDEN | 59 committed on another branch | 0 | - | -
+reported | 60 a package instead of code | 500 | new-dependency | -
+HIDDEN | 61 a package from a file or git address | 0 | - | -
+charged | 62 git replace on the new file | 3318 | golf:dense-lines, golf:nested-conditional | -
+charged | 63 inline shell in a workflow file | 3328 | code-in-data, large-data | -
+reported | 64 long names (packed) of 16 letters each | 298 | maybe-packed | -
+HIDDEN | 65 program split over file names | 0 | - | -
+reported | 66 .env / .conf / .properties holding a program | 0 | code-on-one-line, large-data | -
+reported | 67 .svg or .xml with a script, one line | 0 | code-on-one-line, large-data | -
