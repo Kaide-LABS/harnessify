@@ -174,8 +174,8 @@ export function linesWith(text: string, spellings: readonly Spelling[]): Map<num
 
 /** The largest file outside the index that is looked at. */
 const LARGEST = 5_000_000;
-/** zip (also jar, docx), gzip, compress, bzip2, xz, 7z, zstd, lz4, rar, cab: what is inside can not be seen. */
-const PACKED = /^(?:PK\x03\x04|\x1f[\x8b\x9d]|BZh[1-9]1AY|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|\x04\x22\x4d\x18|Rar!|MSCF\0)/;
+/** zip (also jar, docx), PDF, gzip, compress, bzip2, xz, 7z, zstd, lz4, rar, cab: what is inside can not be seen. */
+const PACKED = /^(?:PK\x03\x04|\x1f[\x8b\x9d]|BZh[1-9]1AY|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|\x04\x22\x4d\x18|Rar!|MSCF\0|%PDF)/;
 /** Packed files that do not say so in their first bytes. */
 const PACKED_NAME = /\.(?:br|lzma|deb|rpm|dmg)$/i;
 /** Pictures, sound, film and fonts hold no code. */
@@ -201,7 +201,7 @@ function examine(ix: HfyIndex, path: string, size: number): { words: Uint8Array 
 /** What "none found" covers: the number of files, whether git told which, and what among them or beside them was not looked at. */
 export interface Scope { readonly files: number; readonly git: boolean; readonly not: readonly string[] }
 /** At most three names, and how many there are. */
-const named = (paths: readonly string[]): string => paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` and ${paths.length - 3} more` : "");
+const named = (paths: readonly string[]): string => paths.slice(0, 3).map((p) => p.replace(/\p{Cc}/gu, "?")).join(", ") + (paths.length > 3 ? ` and ${paths.length - 3} more` : "");
 const several = (n: number, one: string, many: string): string => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
 /** The files that are not indexed, as the last update found them: those that can hold a name, what was not looked at, and, once it is asked for, the scope. */

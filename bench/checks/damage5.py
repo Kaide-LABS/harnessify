@@ -23,6 +23,10 @@ D = [
  ("callers.ts", 'left -= Math.min(n, p.length);', '', "no limit for all places together"),
  ("callers.ts", 'left -= Math.min(n, d.length);', '', "places in text do not count for the limit"),
  ("callers.ts", 'if (c.testCalls.length > 0) out.push(', 'if (false) out.push(', "certain calls in tests are not told"),
+ ("callers.ts", 'USES.test(before) || ', '', "a base class counts as defined"),
+ ("callers.ts", ' || MODIFIERS.test(before)', '', "a base class on a line of its own counts as defined"),
+ ("callers.ts", r'(?:$|\{|:(?![^{]*;\s*$))', r'(?:[:{;]|$)', "a forward declaration counts as the definition"),
+ ("callers.ts", r' && !/,\s*$/.test(after)', '', "a keyword argument at the margin counts as defined"),
  ("index.ts", 'if (lstatSync(file, { throwIfNoEntry: false }) === undefined) ', '', "(Windows only) .gitignore is written through a link"),
 ]
 def run(i):

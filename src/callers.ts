@@ -133,19 +133,25 @@ const IMPORTS: Readonly<Record<string, RegExp>> = {
 const REQUIRE = /^\s*(?:const|let|var)\b[^=]*=\s*require\b/;
 const VARIABLE = /(?<![.\w$])(?:const|let|var|val|static|final|mut|readonly)\s+(?:[\w<>,.?[\]]+\s+)?$/;
 
+/** Words after which a name from elsewhere is used, though the line looks like one that defines: "class A extends X {", "throws X {", "friend class X;", "extension X {". */
+const USES = /\b(?:extends|implements|throws|permits|assert|instanceof|friend|extension)\b[^{;()=]*$/;
+/** Nothing but such words is no type: "public X {" goes on with a list of base classes, "static x(y) {" can be a macro. */
+const MODIFIERS = /^\s*(?:(?:public|private|protected|virtual|static|extern|inline|const)\s+)+$/;
+
 /**
  * Is this place the definition of the name? Asked about the only place where a name stands, so it must not be a call of something from elsewhere: "def x.go" calls x,
  * "struct x y;" and "static X(y) {" in C can use what a header defines.
  */
 function definesHere(lang: string, name: string, kind: Kind, before: string, after: string): boolean {
-  if (/^\s*(?:\.|::)/.test(after) || /[^_$]\$+[^_$]/.test(name)) return false; // "$" inside a name also ends a word ("$a$b" in a string), so it is not followed
+  if (/^\s*(?:<[^()]*>)?\??\s*(?:\.|::)/.test(after) || /[^_$]\$+[^_$]/.test(name)) return false; // "$" inside a name also ends a word ("$a$b" in a string), so it is not followed
   const typed = TYPED.has(lang);
-  if (lang === "c" && !/#\s*define\s+$/.test(before) && (/^[^a-z]*$/.test(name) || (/\b(?:class|struct|enum|union)\s+$/.test(before) && !/^\s*(?:final\b\s*)?(?:[:{;]|$)/.test(after)))) return false;
+  if ((typed || lang === "swift") && (USES.test(before) || MODIFIERS.test(before))) return false;
+  if (lang === "c" && !/#\s*define\s+$/.test(before) && (/^[^a-z]*$/.test(name) || (/\b(?:class|struct|enum|union)\s+$/.test(before) && !/^\s*(?:final\b\s*)?(?:$|\{|:(?![^{]*;\s*$))/.test(after)))) return false;
   if (kind === "definition" || kind === "defined") return typed || lang === "js" || (DEFINES[lang] as RegExp).test(before);
   if (kind !== "value" && kind !== "unclear") return false;
   if (VARIABLE.test(before) && /^\s*(?::(?!:)|=(?![=~>])|;|,|$)/.test(after)) return true;
   if (typed && /^\s*(?:=(?!=)|;|\{)/.test(after) && isDeclaration(before, () => "")) return true;
-  return lang === "py" ? before === "" && /^\s*(?::|=(?!=))/.test(after) : lang === "ruby" && /^\s*attr_(?:reader|writer|accessor)\b[\s\w:,]*$/.test(before);
+  return lang === "py" ? before === "" && /^\s*(?::|=(?!=))/.test(after) && !/,\s*$/.test(after) && after.split(")").length <= after.split("(").length : lang === "ruby" && /^\s*attr_(?:reader|writer|accessor)\b[\s\w:,]*$/.test(before);
 }
 const VALUE_BEFORE = /(?:[(,=[{?|&:]|=>|\b(?:return|yield|default|go|defer))\s*(?:\*|&)?(?:[\w$]+\s*(?:\.|::)\s*)*$/;
 const VALUE_AFTER = /^\s*(?:[),;\]}?]|$|\|\||&&)/;

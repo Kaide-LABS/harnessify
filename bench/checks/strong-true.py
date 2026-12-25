@@ -4,7 +4,7 @@ import sys, os, re, json, subprocess, collections
 repo, out = sys.argv[1:3]; none = [x for x in json.load(open(out)) if x['kind'] == 'none']
 git = lambda *a: [p for p in subprocess.run(['git', 'ls-files', '-z', *a], cwd=repo, capture_output=True, check=True).stdout.decode().split('\0') if p]
 files = sorted(set(git('-c', '-o', '--exclude-standard'))); ignored = [p for p in git('-o', '-i', '--exclude-standard', '--directory') if not p.startswith('.hfy')]
-PACKED = re.compile(rb'PK\x03\x04|\x1f[\x8b\x9d]|BZh[1-9]1AY|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|\x04\x22\x4d\x18|Rar!|MSCF\0'); names = {x['name'].replace('_', '').lower() for x in none}
+PACKED = re.compile(rb'PK\x03\x04|\x1f[\x8b\x9d]|BZh[1-9]1AY|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|\x04\x22\x4d\x18|Rar!|MSCF\0|%PDF'); names = {x['name'].replace('_', '').lower() for x in none}
 MEDIA = re.compile(rb'\x89PNG|\xff\xd8\xff|GIF8|RIFF|OggS|ID3|\xff\xfb|wOF[F2]|\0\x01\0\0\0|OTTO|....ftyp', re.S)
 packed, media, empty, seen = [], [], [], collections.defaultdict(list)
 for p in files:

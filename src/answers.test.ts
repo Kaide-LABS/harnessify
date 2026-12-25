@@ -35,10 +35,10 @@ function repo(files: Files, later: Files = {}): string {
   return d;
 }
 /** The first line of the answer, which is what an agent must be able to rely on. */
-function says(d: string): string {
+function says(d: string, name = "target_fn"): string {
   const ix = new HfyIndex(d, join(d, ".hfy/index.db"));
   ix.update();
-  const t = buildPack(ix, "what calls target_fn()?", { save: false }).text;
+  const t = buildPack(ix, `what calls ${name}()?`, { save: false }).text;
   ix.close();
   return t.split("\n").find((l) => l.startsWith("calls of ")) as string;
 }
@@ -83,6 +83,18 @@ test("decision 1: with packed and ignored files about, everything else still wea
     assert.match(says(d), /no certain call/, name);
     assert.match(says(d), want, name);
   }
+});
+
+test("the only place of a name is a use of something from elsewhere: it is not called the definition (fourth review, finding 1)", () => {
+  const CASES: [string, string][] = [
+    ["A.java", "public class A extends TargetBox {\n}\n"], ["A.java", "class A implements B, TargetBox {\n}\n"], ["A.java", "interface A extends TargetBox {\n}\n"], ["A.java", "class A {\n  void go()\n      throws TargetBox {\n  }\n}\n"], ["A.java", "class A {\n  void go() {\n    assert TargetBox;\n  }\n}\n"],
+    ["a.cpp", "class A {\n  friend class TargetBox;\n};\n"], ["a.cpp", "class TargetBox;\n"], ["a.cpp", "extern template class TargetBox;\n"], ["a.cpp", "enum class TargetBox : int;\n"], ["a.cpp", "class A : public B,\n          public TargetBox {\n};\n"], ["a.c", "static target_box(x) {\n  int a;\n}\n"],
+    ["a.swift", "extension TargetBox: Other {}\n"], ["a.swift", "extension TargetBox {\n    func go() {}\n}\n"], ["a.kt", "fun TargetBox<Int>.go(x: Int): Int {\n    return x\n}\n"], ["a.kt", "fun TargetBox?.go(): Int {\n    return 1\n}\n"], ["a.py", "go(\ntarget_box=1)\n"], ["a.py", "go(\ntarget_box=1,\nb=2)\n"],
+  ];
+  for (const [path, text] of CASES) assert.match(says(repo({ [path]: text }), path.endsWith("c") || path.endsWith("py") ? "target_box" : "TargetBox"), /no certain call/, text);
+  // guard: these do define it
+  const DEFINED: [string, string][] = [["A.java", "class TargetBox extends B {\n}\n"], ["A.java", "class A {\n  private TargetA TargetBox = null;\n}\n"], ["a.cpp", "class TargetBox : public B {\n};\n"], ["a.cpp", "struct TargetBox { int a; };\n"], ["a.cpp", "class TargetBox\n{\n};\n"], ["a.swift", "class TargetBox: B {\n}\n"], ["a.kt", "class TargetBox<T>(x: T)\n"], ["a.py", "TargetBox = go(1)\n"]];
+  for (const [path, text] of DEFINED) assert.match(says(repo({ [path]: text }), "TargetBox"), /none found in the 1 file that git/, text);
 });
 
 test("decision 1: a submodule that is not checked out is named", () => {
