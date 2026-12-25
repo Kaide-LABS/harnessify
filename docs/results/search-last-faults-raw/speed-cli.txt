@@ -1,0 +1,5 @@
+twelve/arrow what calls alignCompareContents()? {'before': '248 (min 217)', 'now': '243 (min 225)'}
+twelve/http4s what calls AcceptCharsetSuite()? {'before': '259 (min 236)', 'now': '260 (min 238)'}
+big/django what calls AbsoluteUrlOverrideTests()? {'before': '462 (min 391)', 'now': '469 (min 435)'}
+big/django what calls get_queryset()? {'before': '344 (min 304)', 'now': '338 (min 308)'}
+big/django how are migrations written {'before': '304 (min 285)', 'now': '318 (min 291)'}

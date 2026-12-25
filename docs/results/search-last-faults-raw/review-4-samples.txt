@@ -1,0 +1,80 @@
+TRUE | Java: extends a class from elsewhere | That line: public class MyFail extends TargetBox {
+TRUE | Java: implements one from elsewhere | That line: class A implements TargetBox {
+weaker or calls | Java: extends, one word
+TRUE | Java: interface extends | That line: interface A extends TargetBox {
+TRUE | Java: extends with generics | That line: class A extends TargetBox<String> {
+TRUE | Java: real, RuntimeException | That line: public class NotFound extends RuntimeException {
+weaker or calls | Java: real, Thread
+weaker or calls | Java: real, Runnable
+TRUE | Java: throws on a line of its own | That line: throws TargetBox {
+TRUE | Java: assert | That line: assert target_ok;
+weaker or calls | Java: super constructor call
+TRUE | Java: throws | That line: void go() throws TargetBox {
+weaker or calls | Java: anonymous class
+weaker or calls | Java: call on a line of its own before a block
+TRUE | C++: forward declaration | That line, which the index lists as a definition: class TargetBox;
+TRUE | C++: base class | That line: class A final : TargetBox {
+TRUE | C++: extern template | That line: extern template class TargetBox;
+TRUE | C++: friend class | That line: friend class TargetBox;
+TRUE | C: lower-case macro that defines | That line: static target_fn go(x) {
+TRUE | C: macro defines a function | That line: static target_fn(x) {
+weaker or calls | C: macro statement with block
+weaker or calls | C: macro at the margin with block
+TRUE | C: goto label | That line: int target_a;
+TRUE | C#: base | That line: class A : TargetBox {
+TRUE | C#: override of a method from elsewhere | That line, which the index lists as a definition: protected override void TargetGo() {
+TRUE | JS: assigns to a hook of another object | That line, which the index lists as a definition: window.target_fn = function () {
+weaker or calls | JS: call with a function and a block
+weaker or calls | JS: call with an arrow
+weaker or calls | JS: call, then block on the next line
+TRUE | JS: object key passed to a library | That line: target_fn: function () {
+TRUE | JS: extends | That line: class A extends TargetBox {
+TRUE | JS: let without a value, call follows | That line: const a = target_fn
+TRUE | TS: typed variable | That line: const a: TargetBox = go();
+TRUE | TS: declare function | That line: let b = a as TargetBox;
+TRUE | Python: keyword argument at the margin | That line: target_fn=1)
+TRUE | Python: calls in a class header | That line: class A(TargetBox):
+TRUE | Ruby: class reopened | That line, which the index lists as a definition: class TargetBox
+weaker or calls | Ruby: class with a parent
+TRUE | Ruby: def on an object | That line, which the index lists as a definition: def target_fn.go
+TRUE | Kotlin: extension on a type from elsewhere | That line, which the index lists as a definition: fun TargetBox.go(): Int {
+weaker or calls | Kotlin: parent
+weaker or calls | Kotlin: val by
+weaker or calls | Scala: extends
+weaker or calls | Scala: with
+weaker or calls | Scala: pattern in val
+weaker or calls | Scala: extension type
+TRUE | Swift: extension of a type from elsewhere | That line: extension TargetBox {
+TRUE | Swift: guard let | That line: guard let target_fn else { return }
+TRUE | Rust: impl for a type | That line, which the index lists as a definition: impl TargetBox {
+TRUE | Rust: let pattern | That line: let TargetBox { x } = y;
+TRUE | Rust: macro with name | That line: target_mac! {
+TRUE | Go: method on a type | That line: func (t TargetBox) go() {
+TRUE | Go: embedded type | That line: TargetBox
+TRUE | PHP: extends | That line: class A extends TargetBox {
+TRUE | PHP: static | That line: use TargetBox;
+TRUE, but another file writes the name in another way | Python: private name of a class, from outside | That line, which the index lists as a definition: def __target_fn(self):
+TRUE, but another file writes the name in another way | C: name broken by a line join | That line: int target_fn(int x)
+TRUE, but another file writes the name in another way | HTML: name with an entity | That line, which the index lists as a definition: export function target_fn(x) {
+TRUE, but another file writes the name in another way | JS: \x5f in a string | That line, which the index lists as a definition: export function target_fn(x) {
+weaker or calls | JSON: escaped
+TRUE, but another file writes the name in another way | URL: %5F | That line, which the index lists as a definition: def target_fn(x):
+weaker or calls | zero-width character inside
+weaker or calls | UTF-16 BE
+weaker or calls | UTF-32
+TRUE, but another file writes the name in another way | PDF (packed inside) | That line, which the index lists as a definition: def target_fn(x):
+TRUE, but another file writes the name in another way | base64 | That line, which the index lists as a definition: def target_fn(x):
+TRUE, but another file writes the name in another way | Swift method, called from Objective-C | That line: @objc func target_go(with x: Int) -> Int {
+TRUE, but another file writes the name in another way | Java: Lombok, with | That line: @With int targetBox;
+weaker or calls | Rust: raw name
+weaker or calls | Rust: glued to a number
+TRUE | Python: number glued before a word | That line, which the index lists as a definition: def iftarget(x):
+weaker or calls | very short name
+weaker or calls | very short name, bare
+weaker or calls | common word, bare
+weaker or calls | common word, once
+weaker or calls | name with !
+weaker or calls | name with $ in front
+weaker or calls | accents, decomposed
+TRUE | control: once, defined | That line, which the index lists as a definition: def target_fn(x):
+79 samples, "none found" 48, false 0, written in another way elsewhere 9

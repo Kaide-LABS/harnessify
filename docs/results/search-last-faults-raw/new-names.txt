@@ -1,0 +1,25 @@
+Exposed: 727 names stand once in code, 727 asked: none found 40, weaker 609 {"in a comment or string, or can be a call":609}, calls 78, unknown 0; 17.4 ms a name
+SnapKit: 158 names stand once in code, 158 asked: none found 61, weaker 85 {"in a comment or string, or can be a call":85}, calls 12, unknown 0; 2.3 ms a name
+SwiftLint: 1368 names stand once in code, 1368 asked: none found 42, weaker 1257 {"in a comment or string, or can be a call":1257}, calls 69, unknown 0; 4.9 ms a name
+SwiftyJSON: 108 names stand once in code, 108 asked: none found 15, weaker 84 {"in a comment or string, or can be a call":84}, calls 9, unknown 0; 2.4 ms a name
+Twig: 474 names stand once in code, 474 asked: none found 107, weaker 272 {"in a comment or string, or can be a call":272}, calls 95, unknown 0; 3.3 ms a name
+akka-http: 1988 names stand once in code, 1101 asked: none found 289, weaker 771 {"in a comment or string, or can be a call":771}, calls 41, unknown 0; 6.9 ms a name
+console: 678 names stand once in code, 678 asked: none found 61, weaker 545 {"in a comment or string, or can be a call":545}, calls 72, unknown 0; 4.0 ms a name
+consul: 3594 names stand once in code, 1100 asked: none found 0, weaker 1019 {"too large":270,"in a comment or string, or can be a call":749}, calls 81, unknown 0; 24.1 ms a name
+detekt: 898 names stand once in code, 898 asked: none found 71, weaker 708 {"in a comment or string, or can be a call":708}, calls 119, unknown 0; 7.3 ms a name
+efcore: 1451 names stand once in code, 1101 asked: none found 0, weaker 965 {"too large":448,"in a comment or string, or can be a call":517}, calls 136, unknown 0; 33.8 ms a name
+googletest: 1226 names stand once in code, 1226 asked: none found 442, weaker 710 {"in a comment or string, or can be a call":710}, calls 74, unknown 0; 4.3 ms a name
+hyper: 765 names stand once in code, 765 asked: none found 221, weaker 486 {"in a comment or string, or can be a call":486}, calls 58, unknown 0; 3.3 ms a name
+kafka: 2186 names stand once in code, 1100 asked: none found 191, weaker 766 {"in a comment or string, or can be a call":766}, calls 143, unknown 0; 32.6 ms a name
+libuv: 3131 names stand once in code, 1601 asked: none found 424, weaker 1059 {"in a comment or string, or can be a call":1059}, calls 117, unknown 1; 3.3 ms a name
+lucene: 21500 names stand once in code, 1600 asked: none found 0, weaker 1569 {"in a comment or string, or can be a call":1535,"too large":34}, calls 31, unknown 0; 6.4 ms a name
+mockito: 1120 names stand once in code, 1120 asked: none found 102, weaker 868 {"in a comment or string, or can be a call":868}, calls 150, unknown 0; 4.1 ms a name
+numpy: 6421 names stand once in code, 1101 asked: none found 364, weaker 655 {"in a comment or string, or can be a call":655}, calls 82, unknown 0; 13.9 ms a name
+playwright: 4706 names stand once in code, 1100 asked: none found 124, weaker 917 {"in a comment or string, or can be a call":917}, calls 59, unknown 0; 22.9 ms a name
+prettier: 1324 names stand once in code, 1100 asked: none found 111, weaker 973 {"in a comment or string, or can be a call":973}, calls 16, unknown 0; 21.0 ms a name
+prometheus: 2056 names stand once in code, 1101 asked: none found 0, weaker 1002 {"in a comment or string, or can be a call":829,"too large":173}, calls 99, unknown 0; 12.8 ms a name
+pytest: 1605 names stand once in code, 1100 asked: none found 553, weaker 506 {"in a comment or string, or can be a call":506}, calls 41, unknown 0; 26.2 ms a name
+scalatest: 2322 names stand once in code, 1101 asked: none found 98, weaker 974 {"in a comment or string, or can be a call":974}, calls 29, unknown 0; 6.8 ms a name
+scrapy: 680 names stand once in code, 680 asked: none found 160, weaker 400 {"in a comment or string, or can be a call":400}, calls 119, unknown 1; 4.7 ms a name
+swift-log: 181 names stand once in code, 181 asked: none found 4, weaker 156 {"in a comment or string, or can be a call":156}, calls 21, unknown 0; 3.0 ms a name
+webpack: 8606 names stand once in code, 1101 asked: none found 0, weaker 1093 {"in a comment or string, or can be a call":1078,"too large":15}, calls 8, unknown 0; 25.5 ms a name
