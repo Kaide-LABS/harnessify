@@ -465,8 +465,8 @@ function fetched(root: string, heads: readonly string[], known: string): string[
   return fresh(heads.join("\n")).filter((id) => id !== "" && held.has(id) && !mine.has(id));
 }
 
-/** The old side of a file that merged commits changed too, `was` before them and `theirs` with them: what they added was there already, and what they took away the task did not. Only as far as the file shows it now; of one that is gone, all of it. */
-function credited(old: Side | null, was: Side | null, theirs: Side | null, now: Side | null): Side | null {
+/** The old side of a file that merged commits changed too, `was` before them and `theirs` with them: what they added was there already, and what they took away the task did not. With `merged`, what the file no longer shows was taken out by the task: it is on the old side too, as after a rebase, so that its new place is found. */
+function credited(old: Side | null, was: Side | null, theirs: Side | null, now: Side | null, merged: boolean): Side | null {
   if (theirs !== null && theirs.text === now?.text) return theirs;
   if ([old, was, theirs, now].some((s) => s?.text === null)) return old;
   const lines = (s: Side | null): string[] => s?.text?.split("\n") ?? [];
@@ -478,9 +478,12 @@ function credited(old: Side | null, was: Side | null, theirs: Side | null, now: 
   };
   const brought = tally(theirs, was);
   const wanted = tally(now, old);
+  const lacking = tally(theirs, now);
   const take = (l: string, by: 1 | -1): boolean => {
     const [b, w] = [brought.get(key(l)) ?? 0, wanted.get(key(l)) ?? 0];
-    if (b * by <= 0 || (now !== null && w * by <= 0)) return false;
+    // Both sides may have added the same line. It lacks only if theirs has it more often than now and than the old side by now.
+    const moved = merged && by === 1 && (lacking.get(key(l)) ?? 0) + Math.min(w, 0) > 0;
+    if (b * by <= 0 || (now !== null && w * by <= 0 && !moved)) return false;
     brought.set(key(l), b - by);
     wanted.set(key(l), w - by);
     return true;
@@ -527,13 +530,23 @@ export function changesSince(place: Place, base: Baseline, store: Store, own: st
     const credit = (from: string, tip: string, only?: ReadonlySet<string>): void => {
       const paths = new Set(changes.map((c) => c.path));
       const there = new Set(records(git(root, ["ls-files", "-z"])));
-      const touched = [...between(root, from, tip, [])].filter(([raw]) => (only === undefined || only.has(raw)) && (paths.has(shown(raw)) || !there.has(raw)));
-      const theirs = new Map(load(root, new Map(touched), []).changes.map((c) => [c.path, c]));
+      const open = opener(root, []);
+      const linked = (raw: string): boolean => raw.split("/").some((_, i, parts) => lstatSync(bytesPath(root, parts.slice(0, i + 1).join("/")), { throwIfNoEntry: false })?.isSymbolicLink());
+      const here = new Map<string, Side | null>();
+      const touched = between(root, from, tip, []);
+      leaveOut(root, touched, [], notes);
+      for (const raw of touched.keys()) {
+        // The index still names a file that was renamed without git. A link in its place, or in that of its folder, is not the file.
+        const found = paths.has(shown(raw)) || !there.has(raw) || linked(raw) ? null : open(raw);
+        if ((only !== undefined && !only.has(raw)) || (to !== null && found !== null) || typeof found === "number") touched.delete(raw);
+        else here.set(shown(raw), found === null ? null : side(found));
+      }
+      const theirs = new Map(load(root, touched, []).changes.map((c) => [c.path, c]));
       // After a move to another branch, files that only the first one had are not renamed: they are not here.
-      const lost = [...theirs.values()].filter((t) => !paths.has(t.path) && (to === null || t.old !== null));
-      changes = [...changes, ...lost.map(({ path }): Change => ({ path, old: null, now: null, elsewhere: true }))].map((c) => {
+      const lost = [...theirs.values()].filter((t) => !paths.has(t.path) && (to === null || t.old !== null) && here.get(t.path)?.text !== null);
+      changes = [...changes, ...lost.map(({ path }): Change => ({ path, old: here.get(path) ?? null, now: here.get(path) ?? null, elsewhere: true }))].map((c) => {
         const t = theirs.get(c.path);
-        const old = t === undefined ? null : credited(c.old, t.old, t.now, c.now);
+        const old = t === undefined ? null : credited(c.old, t.old, t.now, c.now, to === null);
         return t === undefined ? c : { ...c, old: old === null ? null : { ...old, versions: [...(c.old?.versions ?? [c.old]), t.now] } };
       }).filter(differs);
     };
