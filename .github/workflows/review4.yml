@@ -1,0 +1,21 @@
+# temporary: third-review and fourth-review checks on a Windows computer that is thrown away
+name: review4
+on:
+  push:
+    branches: [review/check-skills-4]
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [windows3, windows4]
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings review/check-skills-4/${{ matrix.script }}.mjs src/adapt
