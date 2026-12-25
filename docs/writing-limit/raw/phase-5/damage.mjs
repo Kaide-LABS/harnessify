@@ -55,7 +55,7 @@ const run = (dir, file) =>
   });
 let noticed = 0;
 const lines = [];
-const todo = DAMAGE.map((d, i) => [i, ...d]);
+const todo = DAMAGE.map((d, i) => [i, ...d]).filter(([, , name]) => new RegExp(process.env.ONLY ?? "").test(name));
 await Promise.all([1, 2, 3, 4].map(async () => {
   for (let next = todo.shift(); next !== undefined; next = todo.shift()) {
     const [i, file, name, from, to] = next;
@@ -72,5 +72,5 @@ await Promise.all([1, 2, 3, 4].map(async () => {
     lines.push(`${!fits ? "NOT APPLIED" : by === undefined ? "NOT NOTICED" : "noticed"} | ${file} | ${name}${by === undefined ? "" : ` | ${by}`}`);
   }
 }));
-console.log(`${noticed} of ${DAMAGE.length} noticed`);
+console.log(`${noticed} of ${lines.length} noticed`);
 console.log(lines.sort().join("\n"));

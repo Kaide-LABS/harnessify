@@ -29,7 +29,8 @@ const tool = (d: Desk, name: string, tool_input: object, session = SESSION): Sai
 /** Asks as Claude Code does, and writes if it may. */
 function writes(d: Desk, name: string, content: string): string {
   const said = tool(d, "Write", { file_path: join(d.dir, name), content })?.hookSpecificOutput;
-  if (said?.permissionDecision === undefined) put(d.dir, { [name]: content });
+  assert.ok([undefined, "deny"].includes(said?.permissionDecision));
+  if (said === undefined) put(d.dir, { [name]: content });
   return said?.permissionDecisionReason ?? "";
 }
 const plan = (d: Desk, n: number, session = SESSION): string =>
@@ -42,6 +43,7 @@ test("R-S1, R-H5: where the limit is off, and for input that is none, nothing is
   d.env.HFY_LIMIT = "";
   for (const event of ["UserPromptSubmit", "SessionStart", "PreToolUse", "Stop", "SubagentStop", "SessionEnd", "Unknown"])
     assert.equal(send(d, event, { source: "compact", tool_name: "Write", tool_input: { file_path: join(d.dir, "b.ts"), content: units(9000) } }), null);
+  assert.equal(tool(d, "Bash", { command: "hfy-limit status" }), null);
   d.env.HFY_LIMIT = "1";
   for (const input of ["", "no JSON", "null", "[]", '{"hook_event_name":"Stop"}', JSON.stringify({ session_id: "s", cwd: join(d.dir, "gone"), hook_event_name: "UserPromptSubmit" })]) {
     const r = raw(d, input);
@@ -105,6 +107,7 @@ test("writes are added up without a count until they reach the line; then the fi
   put(d.dir, { "shell.ts": units(1000, "s") });
   assert.equal(writes(d, "f.ts", units(100, "f")), ""); // not seen yet
   assert.match(writes(d, "g.ts", units(500, "g")), /It would add 500 units to 3,600\. Budget 1,500; refused above 3,000\./);
+  assert.equal(tasks(d)[0].most, 3600); // what was refused is not in the sum
   // Removing is never refused, nor is code that git ignores, a test, or a file of another place.
   assert.equal(writes(d, "e.ts", units(100, "e")), "");
   put(d.dir, { ".gitignore": "/out/\n" });
@@ -156,6 +159,9 @@ test("R-E3, R-B4 with hooks: a write that only takes away passes far above the l
   const edit = tool(d, "Edit", { file_path: join(d.dir, "b.ts"), old_string: "let v0 = 0;\n", new_string: "let $& = 0;\nlet w = 1;\n", replace_all: false });
   assert.match(edit?.hookSpecificOutput?.permissionDecisionReason as string, /It would add 6 units to 2,000/);
   assert.equal(tool(d, "Edit", { file_path: join(d.dir, "b.ts"), old_string: "not there", new_string: units(5000) }), null);
+  // Claude Code gives the text of an edit with plain line ends, whatever the file has.
+  put(d.dir, { "crlf.ts": "a();\r\nb();\r\n" });
+  assert.match(tool(d, "Edit", { file_path: join(d.dir, "crlf.ts"), old_string: "a();\nb();\n", new_string: units(100, "z") })?.hookSpecificOutput?.permissionDecisionReason ?? "", /It would add/);
 });
 
 test("with after_refusals ask, the write after the last refusal is put to the person", () => {
@@ -176,9 +182,28 @@ test("the task of a session: another cannot plan for it or close it, and neither
   assert.equal(plan(d, 5, "third"), "");
   send(d, "SessionEnd", { reason: "clear" }, "other");
   assert.deepEqual(tasks(d).map((t) => t.closed), [false, true]);
+  assert.equal(plan(d, 5, "third"), ""); // also where only one is open
   const agent = { ...d, env: { ...d.env, CLAUDE_CODE_SESSION_ID: SESSION } };
   for (const args of [["close"], ["check"], ["start", "--task", "mine"], ["raise", "--units", "9", "--reason", "x"]])
     assert.equal(spawnSync(process.execPath, ["--no-warnings", join(ROOT, "src/limit/cli.ts"), ...args, "--repo", d.dir], { encoding: "utf8", env: agent.env }).stderr, "This command is for the person or the host.\n", args[0]);
+});
+
+test("too large at the end: sent back once, then accepted as it stands", () => {
+  const d = desk(undefined, usual);
+  prompt(d);
+  plan(d, 2000);
+  put(d.dir, { "b.ts": units(5000) });
+  assert.match(stop(d)?.hookSpecificOutput?.additionalContext ?? "", /^Size check: this task added 5,000 units/);
+  assert.match(stop(d)?.systemMessage ?? "", /5,000 units of code .* Sent back once\./);
+});
+
+test("without git: an agent in a folder below means the same task, and files outside are free", () => {
+  const d = { ...desk(null, usual) };
+  prompt(d);
+  mkdirSync(join(d.dir, "below"));
+  assert.match(plan({ ...d, dir: join(d.dir, "below") }, 1000), /^Budget: 750 units/);
+  assert.equal(tool(d, "Write", { file_path: join(d.home, "x.ts"), content: units(9000) }), null);
+  assert.match(writes(d, "below/x.ts", units(2000)), /It would add 2,000 units to 0/);
 });
 
 test("a failure lets every write through, is said once, and the limit rests for the session", () => {
@@ -222,7 +247,8 @@ test("nothing in a project takes the place of the hook program or of git", () =>
   put(dir, { ...Object.fromEntries(names.flatMap((n) => [[n, bait], [`bin/${n}`, bait]])), "node_modules/.bin/git": bait, "hook.ts": "throw 1;\n", "package.json": '{"type":"commonjs","imports":{"#x":"./hook.ts"}}', "tsconfig.json": "{" });
   if (process.platform !== "win32") for (const n of names) for (const f of [n, `bin/${n}`]) chmodSync(join(dir, f), 0o755);
   const d = { ...desk(undefined, usual), dir };
-  d.env.PATH = [".", "", "bin", dir, join(dir, "bin"), join(dir, "node_modules/.bin"), d.env.PATH].join(delimiter);
+  const name = Object.keys(d.env).find((k) => k.toUpperCase() === "PATH") as string; // "Path" on Windows
+  d.env[name] = [".", "", "bin", dir, join(dir, "bin"), join(dir, "node_modules/.bin"), d.env[name]].join(delimiter);
   d.env.CLAUDE_CONFIG_DIR = join(d.home, "claude");
   assert.equal(spawnSync(process.execPath, ["--no-warnings", join(ROOT, "src/limit/cli.ts"), "on", "--repo", dir], { env: d.env }).status, 0);
   const { hooks } = JSON.parse(readFileSync(join(d.home, "claude/skills/hfy-limit/hooks/hooks.json"), "utf8"));

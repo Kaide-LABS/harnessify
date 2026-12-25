@@ -126,6 +126,6 @@ test("killed at any step: the files of the person are whole, and what is there o
 });
 
 test("a full disk: on leaves nothing half done, and off works all the same", async () => {
-  await faults("on", "FULL_AT", (d, r) => assert.deepEqual([r.status === 0, /ENOSPC/.test(r.stderr)], [sound(d), !sound(d)]));
+  await faults("on", "FULL_AT", (d, r) => assert.deepEqual([r.status === 0, /ENOSPC/.test(r.stderr)], [sound(d), !existsSync(d.plugin)]));
   await faults("off", "FULL_AT", (d, r) => assert.deepEqual([r.status, sound(d)], [0, false]));
 });
