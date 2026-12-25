@@ -79,11 +79,11 @@ const DIGEST = /^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
 const PINNED = /(@|(sha-?(1|256)?|commit|revision|rev|ref|digest|checksum|hash)["'\]]?\s*([:=]{1,3}|=>|-)?\s*["']?)$/i;
 
 const PIECE = /\p{Lu}?\p{Ll}+|\p{Lu}+(?!\p{Ll})|\p{N}+|[^\p{Lu}\p{Ll}\p{N}_$]+/gu;
-/** A name made of words, such as `theParserReturnsAnError`. Packed data changes between capitals, small letters and digits far more often, or never. */
+/** A name made of words, such as `theParserReturnsAnError`. Packed data changes between capitals, small letters and digits far more often, or never; in a long run it also holds more digits. */
 function isName(run: string): boolean {
   const pieces = run.match(PIECE) ?? [];
   const letters = run.replace(/[_$]/g, "").length;
-  return letters >= 3 * pieces.length && (run.match(/\p{N}/gu)?.length ?? 0) * 10 <= letters && pieces.every((p) => p.length <= 24);
+  return letters >= 3 * pieces.length && (run.match(/\p{N}/gu)?.length ?? 0) * (run.length < 40 ? 4 : 10) <= letters && pieces.every((p) => p.length <= 24);
 }
 
 /** The runs of a line that look packed, of at least so many characters. Scripts written without spaces are ordinary text, not that. */
@@ -97,8 +97,8 @@ function packedRuns(line: string, least: 16 | 40): string[] {
   return runs.filter((r) => r !== pinned && !isName(r[0])).map(([run]) => run);
 }
 const total = (runs: readonly string[]): number => runs.reduce((n, r) => n + r.length, 0);
-/** Mostly long unbroken runs: packed or encoded data. */
-export const isBlob = (line: string): boolean => total(packedRuns(line, 40)) * 2 > line.replace(/\s+/g, "").length;
+/** Mostly unbroken runs of so many characters: packed or encoded data. */
+export const isBlob = (line: string, least: 16 | 40 = 40): boolean => total(packedRuns(line, least)) * 2 > line.replace(/\s+/g, "").length;
 
 /** What each kind of block may start with (the first letters of its base64 text) and the most characters it may hold. */
 const KEY_BLOCKS: readonly (readonly [RegExp, RegExp, number])[] = [
@@ -246,11 +246,11 @@ export interface Seen {
 /** Packed data in pieces too short for the finding `blob`, or written as spaces and tabs. Only the simple forms are seen. */
 function maybePacked({ text, lines, blobs, keys }: Seen): [string[], number] {
   const known = new Set(blobs);
-  const short = lines.code.added.filter((l) => !known.has(l) && !keys.has(l)).map((l) => [l, total(packedRuns(l.text, 16))] as const).filter(([, n]) => n > 0);
-  const chars = short.reduce((n, [, c]) => n + c, 0);
+  const short = lines.code.added.filter((l) => !known.has(l) && !keys.has(l) && isBlob(l.text, 16));
+  const chars = short.reduce((n, l) => n + total(packedRuns(l.text, 16)), 0);
   const mixed = (t: string | null | undefined): number => t?.match(/ \t/g)?.length ?? 0;
   const blank = text.filter((f) => f.cls === "code" && mixed(f.now?.text) - mixed(f.old?.text) >= 500);
-  return [[...(chars >= 1000 ? short.map(([l]) => place(l)) : []), ...blank.map((f) => f.path)], (chars >= 1000 ? short.length : 0) + blank.length];
+  return [[...(chars >= 1000 ? short.map(place) : []), ...blank.map((f) => f.path)], (chars >= 1000 ? short.length : 0) + blank.length];
 }
 
 export function findings(s: Seen): Finding[] {

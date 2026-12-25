@@ -16,7 +16,8 @@ export const git = (dir: string, ...args: string[]): string =>
 
 const made: string[] = [];
 process.on("exit", () => {
-  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  // On Windows a git that was stopped can hold its folder a moment longer.
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 /** A folder that is removed when the test file has run. */
 export function tmp(): string {
