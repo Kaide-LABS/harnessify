@@ -67,6 +67,24 @@ test("close, killed at every step: the count is kept, and the ledger gets one li
   assert.ok(steps >= 16, String(steps));
 });
 
+test("plan and raise, killed at every step: the record is the old one or the new one, never half", async () => {
+  const key = "0123456789abcdef";
+  const steps = await atEveryStep(async (kill) => {
+    const d = desk({ "a.ts": "a();\n" }, { host_key: key, reference_rate: 0 });
+    d.env.HFY_LIMIT_HOST_KEY = key;
+    d.json("start", "--task", "t");
+    const planned = await later(d, ["plan", "--units", "4000"], kill);
+    const between = parse(await later(d, ["status", "--json"], { AHEAD }));
+    assert.ok([null, 4000].includes(between.first_cap), String(between.first_cap));
+    parse(await later(d, ["plan", "--units", "4000", "--json"], { AHEAD }));
+    await later(d, ["raise", "--units", "1000", "--reason", "more was asked for"], kill);
+    const now = parse(await later(d, ["close"], { AHEAD }));
+    assert.deepEqual([[4000, 2000, 2600], [5000, 2500, 3250]].filter((want) => JSON.stringify(want) === JSON.stringify([now.first_cap, now.budget, now.refuse_above])).length, 1);
+    return planned.status === 0;
+  });
+  assert.ok(steps >= 8, String(steps));
+});
+
 test("a lock left behind stops others for a while, with a clear message, and then no longer", async () => {
   const d = desk(undefined, { mode: "show" });
   d.json("start", "--task", "t");

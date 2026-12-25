@@ -4,8 +4,8 @@ import { CLASSES, MAX_TEXT_BYTES, classOf, commentLines, isSource } from "./clas
 import type { Class, PathFacts } from "./classify.ts";
 import { newDependencies } from "./deps.ts";
 import type { Dependency } from "./deps.ts";
-import { findings, codeInData, isBlob, testImports } from "./findings.ts";
-import type { Finding } from "./findings.ts";
+import { codeInData, evidence, findings, isBlob, testImports } from "./findings.ts";
+import type { Evidence, Finding } from "./findings.ts";
 import type { Change, Changes, Side } from "./tree.ts";
 import { points, units } from "./units.ts";
 
@@ -140,7 +140,10 @@ function uncommented(f: Classed): Classed {
   return { ...f, old: blank(f.old), now: blank(f.now) };
 }
 
-export function measure({ changes: read, notes: seen }: Changes, options: Options = {}): Measure {
+export type { Evidence };
+export const measure = (changes: Changes, options: Options = {}): Measure => weigh(changes, options).measure;
+/** The measure, and what a claim is judged by. */
+export function weigh({ changes: read, notes: seen }: Changes, options: Options = {}): { measure: Measure; evidence: () => Evidence } {
   const notes = [...seen];
   const text: Classed[] = [];
   const binary: Change[] = [];
@@ -189,7 +192,7 @@ export function measure({ changes: read, notes: seen }: Changes, options: Option
     blobs: blobSizes.reduce((n, c) => n + c, 0) >= BLOB_CHARS ? blobs.reduce((n, l, i) => n + (blobSizes[i] as number) - paid(l), 0) : 0,
   };
   const counted = code_nc + Math.max(0, comments - Math.round((options.allowance ?? COMMENT_ALLOWANCE) * code_nc)) + Object.values(charges).reduce((a, b) => a + b, 0);
-  return {
+  const measured: Measure = {
     v: 1,
     size,
     counted,
@@ -201,4 +204,5 @@ export function measure({ changes: read, notes: seen }: Changes, options: Option
     new_dependencies: dependencies,
     notes: [...new Set(notes)].sort(),
   };
+  return { measure: measured, evidence: () => evidence(of("code"), lines.code.added) };
 }

@@ -21,6 +21,14 @@ const cost = (s: Side): number => {
 /** Longest list of paths taken from git: over a million files. */
 const MAX_LIST_BYTES = 1 << 27;
 const BATCH_BYTES = 1 << 26;
+const SMALL_BYTES = 1 << 23;
+const TOO_LARGE = "the change is too large to measure";
+/** Git gave more than there was room for. */
+class TooLarge extends Error {
+  constructor() {
+    super(TOO_LARGE);
+  }
+}
 
 type Settings = readonly (readonly [string, string])[];
 /** Runs git without a shell. Settings go through the environment, where a name may hold any character. */
@@ -34,7 +42,7 @@ function git(dir: string, args: readonly string[], input = "", settings: Setting
     return execFileSync("git", ["--no-pager", "--no-replace-objects", ...args], { cwd: dir, env, input, maxBuffer, stdio: ["pipe", "pipe", "pipe"] });
   } catch (e) {
     const { code, stderr } = e as { code?: string; stderr?: Buffer };
-    if (code === "ENOBUFS") throw new Error("the change is too large to measure");
+    if (code === "ENOBUFS") throw new TooLarge();
     const why = String(stderr ?? "").trim().split("\n")[0];
     throw new Error(`git ${args[0]} failed: ${why !== "" ? why : (code ?? "no message")}`);
   }
@@ -136,20 +144,40 @@ function workEntries(root: string, base: string, notes: string[]): { entries: Ma
 const bytesPath = (root: string, raw: string): Buffer => Buffer.concat([Buffer.from(`${root}/`), Buffer.from(raw, "latin1")]);
 const side = (bytes: Buffer): Side => (isBinary(bytes) ? { text: null, bytes: bytes.length, behindZeros: textBehindZeros(bytes) } : { text: bytes.toString("utf8"), bytes: bytes.length });
 
-/** Reads the objects a change names. Sizes come first, so a huge object is never unpacked. */
+/** Reads the objects a change names. Most changes are small and take one start of git. For the others sizes come first, so that no huge object is read. */
 function readObjects(dir: string, oids: readonly string[], spend: (amount: number) => void): Map<string, Side> {
   const got = new Map<string, Side>();
   const uses = new Map<string, number>();
   for (const o of oids) uses.set(o, (uses.get(o) ?? 0) + 1);
-  const batches: string[][] = [];
-  let room = 0;
   const all = [...uses.keys()];
   if (all.length === 0) return got;
+  const missing = (oid: string): Error => new Error(`object ${oid} is not here (a partial or shallow clone?)`);
+  const read = (batch: readonly string[], room: number): void => {
+    const out = git(dir, ["cat-file", "--batch"], `${batch.join("\n")}\n`, [], room);
+    let at = 0;
+    for (const oid of batch) {
+      const head = out.indexOf(10, at);
+      const [, type, size] = out.toString("latin1", at, head).split(" ");
+      if (type !== "blob") throw missing(oid);
+      const s = side(out.subarray(head + 1, head + 1 + Number(size)));
+      spend(cost(s) * (uses.get(oid) as number));
+      got.set(oid, s);
+      at = head + Number(size) + 2;
+    }
+  };
+  try {
+    read(all, SMALL_BYTES);
+    return got;
+  } catch (e) {
+    if (!(e instanceof TooLarge)) throw e;
+  }
+  const batches: string[][] = [];
+  let room = 0;
   const sizes = one(git(dir, ["cat-file", "--batch-check"], `${all.join("\n")}\n`)).split(/\r?\n/);
   all.forEach((oid, i) => {
     const [, type, size] = (sizes[i] ?? "").split(" ");
     const bytes = Number(size);
-    if (type !== "blob") throw new Error(`object ${oid} is not here (a partial or shallow clone?)`);
+    if (type !== "blob") throw missing(oid);
     if (bytes > MAX_TEXT_BYTES) return void got.set(oid, { text: null, bytes });
     if (batches.length === 0 || bytes > room) {
       batches.push([]);
@@ -158,18 +186,7 @@ function readObjects(dir: string, oids: readonly string[], spend: (amount: numbe
     room -= bytes;
     (batches[batches.length - 1] as string[]).push(oid);
   });
-  for (const batch of batches) {
-    const out = git(dir, ["cat-file", "--batch"], `${batch.join("\n")}\n`, [], 2 * BATCH_BYTES + batch.length * 100);
-    let at = 0;
-    for (const oid of batch) {
-      const head = out.indexOf(10, at);
-      const size = Number(out.toString("latin1", at, head).split(" ")[2]);
-      const s = side(out.subarray(head + 1, head + 1 + size));
-      spend(cost(s) * (uses.get(oid) as number));
-      got.set(oid, s);
-      at = head + size + 2;
-    }
-  }
+  for (const batch of batches) read(batch, 2 * BATCH_BYTES + batch.length * 100);
   return got;
 }
 
@@ -200,7 +217,7 @@ function load(dir: string, entries: ReadonlyMap<string, Entry>, notes: string[],
   let left = MAX_TOTAL;
   const spend = (amount: number): void => {
     left -= amount;
-    if (left < 0) throw new Error("the change is too large to measure");
+    if (left < 0) throw new Error(TOO_LARGE);
   };
   for (const s of kept.values()) if (s !== null) spend(cost(s));
   const oids = [...entries].flatMap(([raw, e]) => (kept.has(raw) ? [e.now] : [e.old, e.now])).flatMap((s) => (s !== null && s !== "file" ? [s.oid] : []));

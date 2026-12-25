@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { measure } from "./measure.ts";
+import { measure, weigh } from "./measure.ts";
 import type { Measure, Options } from "./measure.ts";
 import { readChanges } from "./tree.ts";
 
@@ -52,7 +52,9 @@ export function change(before: Files, after: Files, options?: Options): Measure 
 export function memory(before: Record<string, string>, after: Record<string, string>, options?: Options): Measure {
   const side = (t: string | undefined) => (t === undefined ? null : { text: t, bytes: t.length });
   const paths = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
-  return measure({ changes: paths.map((path) => ({ path, old: side(before[path]), now: side(after[path]) })), notes: [] }, options);
+  const w = weigh({ changes: paths.map((path) => ({ path, old: side(before[path]), now: side(after[path]) })), notes: [] }, options);
+  w.evidence(); // so that whatever is fed to one is fed to the other
+  return w.measure;
 }
 
 export const cli = (...args: string[]) => spawnSync(process.execPath, ["--no-warnings", join(ROOT, "src/limit/cli.ts"), ...args], { encoding: "utf8", maxBuffer: 1 << 28 });

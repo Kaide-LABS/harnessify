@@ -137,12 +137,30 @@ export interface Task {
   /** Set while the start is being recorded: which command does it. */
   starting: string | null;
   baseline: Baseline | null;
+  /** The settings as they were at the start. Of the host's key only the hash is kept. */
+  settings: Settings;
   /** Why there is no count, if there is none. */
   unmeasured: string | null;
-  settings: Settings;
-  /** The task was started with the host's key, so the host's commands ask for it. */
-  hosted: boolean;
   reference: boolean;
+  plan: { units: number; kind: Kind; source: "agent" | "host" | "default"; at: string; chained: boolean | null } | null;
+  first_cap: number | null;
+  cap: number | null;
+  budget: number | null;
+  refuse_above: number | null;
+  send_back_above: number | null;
+  replan: { from: number; to: number; reason: string } | null;
+  exception: { reason: string } | null;
+  exception_claims: number;
+  raised: number;
+  raises: { units: number; reason: string }[];
+  plan_refused: boolean;
+  refusals: number;
+  refused_units: number;
+  /** Units of writes that went ahead after the last refusal. */
+  units_after_cap: number;
+  send_backs_used: number;
+  shown: number;
+  writes: { tool: number; shell: number };
   counted: number | null;
   counted_at: string | null;
   forgiven: string[];
@@ -153,6 +171,16 @@ export interface Task {
   /** The ledger line of a closed task until it is written. */
   pending: LedgerBody | null;
   last: object | null;
+}
+
+export function newTask(task: string, settings: Settings, starting: string | null = null): Task {
+  const now = new Date().toISOString();
+  return {
+    v: 1, task, agent: null, agent_version: null, created: now, updated: now, starting, baseline: null, settings, unmeasured: null, reference: false,
+    plan: null, first_cap: null, cap: null, budget: null, refuse_above: null, send_back_above: null, replan: null, exception: null, exception_claims: 0, raised: 0, raises: [],
+    plan_refused: false, refusals: 0, refused_units: 0, units_after_cap: 0, send_backs_used: 0, shown: 0, writes: { tool: 0, shell: 0 },
+    counted: null, counted_at: null, forgiven: [], notes: [], checked: false, closed: false, closed_at: null, pending: null, last: null,
+  };
 }
 
 export const folderOf = (root: string): string => join(stateHome(), hash(root).slice(0, 16));
@@ -339,7 +367,7 @@ export const dropCopies = (box: Box, id: string): void => patient(() => rmSync(j
 
 /** What a ledger line holds at the least. */
 export interface LedgerBody { v: 1; task: string; verdict: string | null; closed_at: string; notes: readonly string[] }
-interface Line { task?: string; closed_at?: string; reference?: boolean; notes?: string[]; seal: string }
+export interface Line { task?: string; closed_at?: string; reference?: boolean; notes?: string[]; seal: string }
 /** The lines of the ledger that can be read. The rest of one cut short by a crash is passed over; its task writes it again. */
 export function ledger(box: Box): Line[] {
   return (textOf(join(box.dir, "ledger.jsonl")) ?? "").split("\n").flatMap((l) => {
@@ -395,6 +423,8 @@ export function logError(dir: string, message: string): void {
   appendFileSync(join(dir, "errors.log"), `${new Date().toISOString()} ${message.split("\n")[0]}\n`, { mode: 0o600 });
 }
 
+/** Records that the person has looked at the lists of paths in this file. */
+export const saveTrust = (box: Box, sha256: string): void => box.save("trust.json", { v: 1, sha256, at: new Date().toISOString() });
 const REPO_FILE = ".hfy-limit.json";
 /** The repository's own lists of paths. They count only while the file is the one the person trusted. */
 export function repoPaths(root: string, dir: string): { hash: string | null; lists: Partial<Settings>; trusted: boolean } {

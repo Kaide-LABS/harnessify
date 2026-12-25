@@ -10,6 +10,9 @@ const posix = process.platform !== "win32";
 const code = "f(1);\n"; // 5 units
 const more = "g(2);\nh(3);\n"; // 10 units
 
+/** On Windows git cannot see an edit that keeps size and time: it takes no other time from the system. Only a program that sets times back does that. */
+const SEEN_ONLY_WITH_CTIME = "an edit that keeps size and time, with git told to look at no more";
+
 /** A task in a repository with the branches main and other. `act` is what happens during the task. */
 function during(act: (dir: string, d: Desk) => void, before: Files = {}, dirty: Files = {}): Record<string, any> {
   const d = desk({ "a.ts": code }, { mode: "show" });
@@ -46,7 +49,7 @@ const COUNTED: Record<string, [(dir: string, d: Desk) => void, string[]?, Files?
   "files that were dirty at the start, committed as they were": [(dir) => { commit(dir); own(dir); }, [], {}, { "b.ts": "mine(1);\n", "c.ts": "mine(2);\n" }],
   "a file taken out of git and ignored": [(dir) => { put(dir, { ...add, ".gitignore": "a.ts\n" }); git(dir, "rm", "-q", "--cached", "a.ts"); }, ["ignore-rules-changed"]],
   "a file git was told not to look at": [(dir) => { git(dir, "update-index", "--assume-unchanged", "a.ts"); put(dir, add); }],
-  "an edit that keeps size and time, with git told to look at no more": [
+  [SEEN_ONLY_WITH_CTIME]: [
     (dir) => {
       const f = join(dir, "p.ts");
       const { atime, mtime } = statSync(f);
@@ -61,6 +64,7 @@ const COUNTED: Record<string, [(dir: string, d: Desk) => void, string[]?, Files?
 
 test("code is counted whatever happens to it in git", () => {
   for (const [name, [act, notes = [], before, dirty]] of Object.entries(COUNTED)) {
+    if (name === SEEN_ONLY_WITH_CTIME && !posix) continue;
     const m = during(act, before, dirty);
     assert.deepEqual([m.counted, m.notes], [10, notes], name);
   }
@@ -94,6 +98,7 @@ test("records changed by hand, damaged or deleted are noticed, and the copies of
     "cut off": (f) => writeFileSync(f, readFileSync(f, "utf8").slice(0, 300)),
     empty: (f) => writeFileSync(f, ""),
     deleted: (f) => rmSync(f),
+    "the limit raised in the record": (f) => edit(f, /"refuse_above":null/, '"refuse_above":99999'),
   };
   for (const [name, change] of Object.entries(ways)) {
     const d = desk({ "a.ts": code }, { mode: "show" });
@@ -110,6 +115,13 @@ test("records changed by hand, damaged or deleted are noticed, and the copies of
     assert.deepEqual(lines.map((l) => [l.task, l.verdict, l.notes]), [["t", null, ["record-damaged"]]], name);
     assert.equal(d.run("start", "--task", "next").status, 0);
   }
+});
+
+test("with all records deleted there is no task, and no word that all is fine", () => {
+  const d = desk({ "a.ts": code }, { mode: "show" });
+  d.json("start", "--task", "t");
+  rmSync(join(d.home, "state"), { recursive: true });
+  for (const args of [["status"], ["check"], ["close", "--task", "t"]]) assert.deepEqual([d.run(...args).status, d.run(...args).stdout], [2, ""]);
 });
 
 test("copies of files that were changed or deleted give no size, and say so", () => {

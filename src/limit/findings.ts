@@ -9,6 +9,11 @@ import { DENSE, units } from "./units.ts";
 
 export interface Finding { readonly id: string; readonly blocking: boolean; readonly count: number; readonly where: readonly string[] }
 
+/** The findings that stop work: they cause the one send-back and fail a replan and an exception. This is the only place that says so. */
+export const BLOCKING: ReadonlySet<string> = new Set([
+  "stubs", "unreadable-source", "tests-removed", "tests-skipped", "guards-removed:errors", "guards-removed:checks", "guards-removed:security", "guards-removed:accessibility",
+]);
+
 /** A marker of unfinished work, looked for in comments only. In capitals, and not part of a path, a file name or a pattern such as XXX-XXXX. */
 export const MARK = /(?<![\w$.-]|\w\/)(TODO|FIXME|XXX|HACK)(?![\w$]|[-.]\w)/;
 /** Code that says it is not written yet. A `TODO` or "not implemented" in a string counts only where it is thrown; `context.TODO()` and `NotImplemented` are ordinary code. */
@@ -143,7 +148,7 @@ function golf(files: readonly Classed[], added: readonly Line[]): { oldUnits: nu
   }
   const lines = added.filter((l) => !l.comment);
   const found: Finding[] = [];
-  const add = (id: string, hits: readonly Line[]): void => void found.push({ id: `golf:${id}`, blocking: false, count: hits.length, where: hits.slice(0, 5).map(place) });
+  const add = (id: string, hits: readonly Line[]): void => void found.push({ id: `golf:${id}`, blocking: BLOCKING.has(`golf:${id}`), count: hits.length, where: hits.slice(0, 5).map(place) });
 
   const dense = lines.filter((l) => l.units > DENSE_LINE);
   const share = dense.length / Math.max(1, lines.length);
@@ -180,22 +185,22 @@ export interface Seen {
 
 export function findings(s: Seen): Finding[] {
   const out: Finding[] = [];
-  const add = (id: string, where: readonly string[], count = where.length, blocking = false): void => {
-    if (count > 0) out.push({ id, blocking, count, where: where.slice(0, 5) });
+  const add = (id: string, where: readonly string[], count = where.length): void => {
+    if (count > 0) out.push({ id, blocking: BLOCKING.has(id), count, where: where.slice(0, 5) });
   };
   const { code, test } = s.lines;
   const { size } = s;
   const changed = (...classes: readonly string[]): string[] => s.text.filter((f) => classes.includes(f.cls)).map((f) => f.path);
 
-  add("stubs", [...code.added, ...test.added].filter(isStub).map(place), undefined, true);
-  add("unreadable-source", s.unreadable, undefined, true);
+  add("stubs", [...code.added, ...test.added].filter(isStub).map(place));
+  add("unreadable-source", s.unreadable);
   const lost = (id: string, from: { added: Line[]; removed: Line[] }, re: RegExp): void => {
     const gone = pick(from.removed, re);
-    add(id, gone.map(place), gone.length - pick(from.added, re).length, true);
+    add(id, gone.map(place), gone.length - pick(from.added, re).length);
   };
   // A test or a check that was turned into a comment is gone, and a word in a comment is neither.
   lost("tests-removed", s.live.test, CASE);
-  add("tests-skipped", pick(test.added, SKIP).map(place), undefined, true);
+  add("tests-skipped", pick(test.added, SKIP).map(place));
   for (const [name, re] of Object.entries(GUARDS)) lost(`guards-removed:${name}`, s.live.code, re);
 
   const g = golf(s.text.filter((f) => f.cls === "code"), code.added);
@@ -218,4 +223,31 @@ export function findings(s: Seen): Finding[] {
   add("over-line", [], s.over);
   add("settings-changed", s.changes.filter((c) => c.path === ".hfy-limit.json").map((c) => c.path));
   return out;
+}
+
+/** What the checks on a replan and an exception ask of the added code (SPEC.md 4.6, X2 and X7). */
+export interface Evidence { readonly duplicated: boolean; readonly guarded: boolean }
+export function evidence(text: readonly Classed[], added: readonly Line[]): Evidence {
+  const long = added.map((l) => l.text.replace(/\s+/g, "")).filter((k) => k.length >= 30);
+  const copies = long.length - new Set(long).size;
+  /** The share of lines of code that hold a guard. Words in strings and comments are none. */
+  const share = (lines: readonly { path: string; text: string; comment: boolean }[]): number => {
+    const code = lines.filter((l) => !l.comment && l.text.trim() !== "");
+    const guards = code.filter((l) => {
+      const { strings, comment } = lineParts(l.path, l.text);
+      const ends = [0, ...strings.map(([, to]) => to)];
+      const starts = [...strings.map(([from]) => from), l.text.length - comment.length];
+      const bare = starts.map((to, i) => l.text.slice(ends[i], to)).join('""');
+      return Object.values(GUARDS).some((re) => re.test(bare));
+    });
+    return guards.length / Math.max(1, code.length);
+  };
+  const old = text.filter((f) => f.cls === "code").flatMap((f) => {
+    const lines = f.old?.text?.split("\n") ?? [];
+    const comment = commentLines(f.path, lines);
+    return lines.map((l, i) => ({ path: f.path, text: l, comment: comment[i] as boolean }));
+  });
+  const now = share(added);
+  // New files alone have nothing to be compared with; they must hold a guard at least.
+  return { duplicated: long.length >= 20 && copies * 10 > long.length, guarded: now > 0 && now >= share(old) };
 }

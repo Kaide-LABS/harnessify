@@ -22,12 +22,15 @@ test("R-M11: a file not changed since the start adds 0, whether it was clean, di
 });
 
 test("R-M12 and R-S2: no command changes a file in the tree or in .git, or adds a ref", () => {
-  const d = desk({ "a.ts": "a();\n", "b.ts": "b();\n" }, show);
-  put(d.dir, { "a.ts": "c();\n", "n.ts": "d();\n" });
+  const key = "0123456789abcdef";
+  const d = desk({ "a.ts": "a();\n", "b.ts": "b();\n" }, { host_key: key, reference_rate: 0 });
+  d.env.HFY_LIMIT_HOST_KEY = key;
+  put(d.dir, { "a.ts": "c();\n", "n.ts": "d();\n", ".hfy-limit.json": "{}" });
   utimesSync(join(d.dir, "b.ts"), 1, 1); // git would like to write down the new time
   const all = (): unknown => [print(d.dir), git(d.dir, "for-each-ref")];
   const before = all();
-  for (const args of [["start", "--task", "t"], ["status"], ["status", "--json"], ["close"]]) {
+  const why = ["--reason", "a reason of twenty characters"];
+  for (const args of [["start", "--task", "t"], ["plan", "--units", "400"], ["replan", "--units", "400", ...why], ["except", ...why], ["raise", "--units", "9", ...why], ["forgive", "--paths", "x"], ["trust"], ["status"], ["status", "--json"], ["check"], ["close"]]) {
     assert.equal(d.run(...args).status, 0);
     assert.deepEqual(all(), before, args.join(" "));
   }

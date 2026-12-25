@@ -176,6 +176,7 @@ test("R-X1 to R-X3: the feature stands alone, names no network or model, and add
   for (const f of product) {
     const text = readFileSync(join(here, f), "utf8");
     for (const [, from] of text.matchAll(/\bfrom "([^"]+)"/g)) assert.match(from as string, /^(node:|\.\/)/, f);
+    for (const [, late] of text.matchAll(/createRequire\([^)]*\)\(([^)]*)\)/g)) assert.match(late as string, /^"\.\/\w+\.ts"$/, f);
     assert.doesNotMatch(text, /fetch\(|\bhttps?\b|\bnet\b|anthropic|openai|tiktoken|\bimport\(|\brequire\(/, f);
   }
   for (const f of readdirSync(join(ROOT, "src")).filter((x) => x.endsWith(".ts"))) assert.doesNotMatch(readFileSync(join(ROOT, "src", f), "utf8"), /from "[^"]*limit\//, f);
