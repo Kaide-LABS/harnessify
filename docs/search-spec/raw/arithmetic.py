@@ -69,6 +69,9 @@ for name, tok in (("notice of switched-off items, 60 tokens", 60), ("pointer blo
     u = usd_of_tokens(tok, REQ_MID - 1)
     p(f"  {name}: ${u:.4f} = {pct(u):.2f}%")
 p(f"  one cache write equals {W1H / READ:.0f} cache reads (one-hour) or {W5M / READ:.0f} (five-minute)")
+INVALIDATION = 60_000 * (W1H - READ) / 1e6
+p(f"  one mid-session change that makes the agent rewrite its cache at 60,000 tokens of context: ${INVALIDATION:.3f} = {pct(INVALIDATION):.0f}% of a session;")
+p(f"    that is the likely Part A saving of {INVALIDATION / (0.1432 * MEAN):.1f} sessions (likely saving taken from section 3)")
 p()
 
 # ---------------------------------------------------------------- Part A

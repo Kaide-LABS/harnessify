@@ -24,6 +24,8 @@ ARITHMETIC FOR SPEC.md   (all percentages are percent of the cost of a session l
   pointer block, 300 tokens: $0.0030 = 0.43%
   pointer block, 600 tokens: $0.0060 = 0.87%
   one cache write equals 40 cache reads (one-hour) or 25 (five-minute)
+  one mid-session change that makes the agent rewrite its cache at 60,000 tokens of context: $0.468 = 68% of a session;
+    that is the likely Part A saving of 4.7 sessions (likely saving taken from section 3)
 
 3. PART A: LESS STARTING BAGGAGE
   saving = 15.9 x r_c + 22.6 x s_f - m x k - x - y
