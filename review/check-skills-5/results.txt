@@ -490,3 +490,38 @@ not on this computer: tsx
 33 SURVIVED  pool.ts: (control: the end may come before the last answer)
 34 SURVIVED  tree.ts: the store of git is read as text
 35 SURVIVED  place.ts: `//` in a pattern is another computer
+
+=== headers.mjs
+FIRED   named  plain, as a control
+            1 runs a command by itself.   This is the first look, so there is nothing to compare with.
+
+FIRED   SILENT escaped words and a reference
+            0 run a command by themselves.   This is the first look, so there is nothing to compare with.
+            header of "SKILL.md" could not be read in full: a rare form of YAML is used
+FIRED   named  escaped words
+            1 runs a command by itself.   This is the first look, so there is nothing to compare with.
+
+FIRED   SILENT escaped words and a merge
+            0 run a command by themselves.   This is the first look, so there is nothing to compare with.
+            header of "SKILL.md" could not be read in full: a rare form of YAML is used
+FIRED   SILENT escaped words, a tag before the value
+            0 run a command by themselves.   This is the first look, so there is nothing to compare with.
+            header of "SKILL.md" could not be read in full: a rare form of YAML is used
+FIRED   SILENT escaped words after a line that is no field
+            0 run a command by themselves.   This is the first look, so there is nothing to compare with.
+            header of "SKILL.md" could not be read in full: a rare form of YAML is used
+FIRED   named  escaped words, a long description over two lines
+            1 runs a command by itself.   This is the first look, so there is nothing to compare with.
+
+FIRED   SILENT key with ?
+            0 run a command by themselves.   This is the first look, so there is nothing to compare with.
+            header of "SKILL.md" could not be read in full: a rare form of YAML is used
+FIRED   named  escaped words, a tab
+            1 runs a command by itself.   This is the first look, so there is nothing to compare with.
+
+nothing SIGN   command in base64 (!!binary)
+            Run a command by themselves: 0 that these checks could find.   1 piece could NOT be checked to the end and may run one too.
+            header could not be read in full, and it speaks of commands or connectors; look at it yourself [SKILL.md, line 4]
+FIRED   named  flow form over lines
+            1 runs a command by itself.   This is the first look, so there is nothing to compare with.
+
