@@ -166,3 +166,8 @@ planted that ran: []
 "hfy-limit status \u0000id"                        -> "<tool_use_error>InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"command\"\n    ],\n    \"message\": \"command contains control characters that would be h"
 "hfy-limit replan --lines 9 --reason 'cost; id'"   -> "This command requires approval"
 
+### a longer line that the person allowed (2.3 s)
+cd . && hfy-limit status -> planted RAN; PLANTED
+hfy-limit status 2>&1 -> planted RAN; PLANTED
+hfy-limit replan --lines 9 --reason "more; than was known before" -> planted RAN; PLANTED
+

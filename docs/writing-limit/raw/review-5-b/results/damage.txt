@@ -1,0 +1,22 @@
+noticed     | hook   | B1: a bracket or brace is let through | the command that needs no question is started by the full path of ours, whatever the PATH holds, and
+noticed     | hook   | B1: raise needs no question | only our own commands, alone in the line, need no question to the person
+NOT NOTICED | hook   | B1: any blank before the command, or none (the repair of this review) | 
+NOT NOTICED | hook   | B1: a line may follow | 
+NOT NOTICED | switch | B2: an unreadable file counts as ours | 
+noticed     | switch | B2: on goes ahead beside foreign files | what is not ours in a folder of that name is never removed, and off says so
+NOT NOTICED | switch | B2: a very large file with the sentence is ours | 
+NOT NOTICED | switch | B2: a folder of the person below ours is emptied too | 
+NOT NOTICED | switch | off that fails says nothing of the reason | 
+noticed     | switch | S6: the prompt waits a minute for a hanging program | what Claude Code is told to start, when, how long it waits, and that a failure holds nothing up
+noticed     | hook   | S1: a write has 5 seconds too | a git that hangs costs its wait once
+NOT NOTICED | state  | S1: a lock is waited for beyond the time of the hook | 
+NOT NOTICED | hook   | S1: after a failure the limit goes on | 
+noticed     | hook   | S5: the note of an old copy at every task | R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with
+noticed     | copy   | S5: a new file in the repository is not seen | a copy that no longer matches the repository says so once in a session, until on is typed again
+noticed     | cli    | S2: status is open in a session | inside a session the commands without a question reach no other folder and no other task
+NOT NOTICED | hook   | S3: two writes at once after the last line are a failure | 
+NOT NOTICED | text   | B3: with refusals before a second session it still says nothing was limited | 
+noticed     | budget | B3: over its estimate without a plan | R-B5: without a plan 300 units pass, the next write is refused once, and then 700 is assumed
+NOT NOTICED | text   | B3: the send-back names an estimate nobody gave | 
+noticed     | task   | worktree: the line in the record comes with each prompt | worktrees are not limited, and the record says so: a session in one, and a write into one
+noticed     | text   | lines and units mixed up in the reply to a plan | R-H1: every message is word for word that of the spec

@@ -41,4 +41,10 @@ all["stretching"] = async () => {
   const s = await run(d, [...LINES.map((l) => [bash(l)]), [say("x")]], { allowed: "", mode: "default" });
   return ["planted that ran: " + JSON.stringify(d.ran()), ...LINES.map((l, i) => `${JSON.stringify(l).padEnd(50)} -> ${JSON.stringify((results(s)[i] ?? "").slice(0, 170))}`)].join("\n");
 };
+// The person has said yes to hfy-limit themselves; the line is not one of the simple ones, so our hook does not touch it.
+all["a longer line that the person allowed"] = async () => {
+  const lines = ["cd . && hfy-limit status", "hfy-limit status 2>&1", 'hfy-limit replan --lines 9 --reason "more; than was known before"']; const out = [];
+  for (const l of lines) { const d = planted(); const s = await run(d, [[bash(l)], [say("x")]], { allowed: "Bash(hfy-limit:*)", mode: "default" }); out.push(`${l} -> planted ${d.ran().length ? "RAN" : "no"}; ${(results(s)[0] ?? "").slice(0, 80)}`); }
+  return out.join("\n");
+};
 await scenarios(all, win ? 2 : 3);
