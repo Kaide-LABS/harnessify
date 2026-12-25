@@ -236,7 +236,7 @@ test("two switches at once take turns", async () => {
 function moved(): Home & { readonly source: string; at(name: string): Ran; prompt(session: string): any } {
   const d = home({});
   const source = join(tmp(), process.platform === "win32" ? "it's a $b `c`" : `it's a "b" $c \`d\``);
-  cpSync(join(ROOT, "src/limit"), join(source, "src/limit"), { recursive: true });
+  for (const f of ["src/limit", "src/git.ts"]) cpSync(join(ROOT, f), join(source, f), { recursive: true });
   put(source, { "package.json": '{"type":"module"}' });
   const claude = join(d.home, "it's $mine");
   Object.assign(d.env, { CLAUDE_CONFIG_DIR: claude });

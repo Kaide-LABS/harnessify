@@ -334,7 +334,7 @@ test("a session in a worktree is told so, and recorded as not limited", options,
 
 test("the repository was changed since: the person is told, and the older copy works on, also when the repository is gone", options, async () => {
   const source = tmp();
-  cpSync(join(ROOT, "src/limit"), join(source, "src/limit"), { recursive: true });
+  for (const f of ["src/limit", "src/git.ts"]) cpSync(join(ROOT, f), join(source, f), { recursive: true });
   put(source, { "package.json": '{"type":"module"}' });
   const d = desk({}, undefined, {}, undefined, join(source, "src/limit/cli.ts"));
   put(source, { "src/limit/hook.ts": "throw 1;\n" });
