@@ -2,6 +2,10 @@
 
 Inputs and results of one spec-only run for the scout and index layer.
 
+- `SPEC.md`: the finished specification.
+- `FINAL_REPORT.md`: two pages for the owner (added last).
+- `raw/arithmetic.py`, `raw/arithmetic_output.txt`, `raw/check_arithmetic.py`: all sums of the spec, their printed result, and the check. `raw/run_record.txt`: stages, models, tokens and cost of the KStack run.
+- `../../runs/fab7a3ae-5cf0-45a9-8a85-4f05792c59d9/`: what the KStack run wrote (locked plan, research report, brief).
 - `REQUEST.md`: the request given to the run, word for word.
 - `EVIDENCE.md`: the evidence given to the run, word for word.
 - `EARLIER_SEARCH_SPEC.md`, `EARLIER_SEARCH_REPORT.md`: copies of `docs/search-spec/SPEC.md` and `FINAL_REPORT.md` from branch `plan/search-spec-final`.

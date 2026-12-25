@@ -1,0 +1,30 @@
+KStack run fab7a3ae-5cf0-45a9-8a85-4f05792c59d9, 2026-12-25 08:56:45 to 09:55:21 UTC (58 min 36 s). Exit: FINISHED OK.
+Token use and cost at list price, summed from the session records of the Claude Code sessions the run started
+(one line per model; msgs = model responses; in = uncached input; read = read from cache; w1h = stored for one hour):
+claude-sonnet-5-6: msgs=384 in=768 out=619188 read=22286176 w5m=0 w1h=3447535 $22.21
+claude-fable-5-2: msgs=13 in=26 out=79074 read=1200239 w5m=0 w1h=380813 $9.50
+claude-opus-5-6: msgs=16 in=32 out=54154 read=2516826 w5m=0 w1h=910505 $8.87
+TOTAL $40.58
+
+KStack's own estimate (token-totals.json; it does not see cache reads inside the provider): total 3,053,746 tokens:
+research_input 2,287,533; spec_prd 496,904; model_output 250,165; file_exploration 19,144.
+
+Stages and models, from KStack's event record (purpose, model, calls, minutes of model time):
+  architecture-decision    claude-fable-5-2       1 calls    0.3 min
+  github-lookup-summary    claude-sonnet-5-6      1 calls    0.3 min
+  implication              claude-fable-5-2       1 calls    2.8 min
+  intake                   claude-fable-5-2       2 calls    5.2 min
+  lateral-architecture     claude-opus-5-6        2 calls    1.2 min
+  red-team                 claude-opus-5-6        2 calls    2.6 min
+  research                 claude-sonnet-5-6     33 calls   97.6 min
+  research-crosscheck      claude-opus-5-6        1 calls    4.6 min
+  spec                     claude-fable-5-2       1 calls    5.4 min
+academic_query events: 16; results from arXiv: 0; from OpenAlex: 0 (both sites are blocked in this environment)
+  github_lookup {"queries": 10, "reposFound": 20, "reposInspected": 3, "authenticated": false, "tokenRejected": true, "summarised": true, "droppedIrrelevant": 1, "truncatedDescriptions": 1}
+  research_docs_checked {"sources": 199, "covered": 15, "uncovered": [], "required": true}
+  research_crosscheck {"researcher": "claude-code", "reviewer": "claude-code", "verdict": "issues", "claimsChecked": 59, "supportedClaimsDropped": 0, "unsupported": 3, "contradicted": 7, "unverifiable": 9, "degraded": false, "plantedInstructions": 10}
+  lateral_arch_done {"provider": "claude-code", "alternatives": 2, "leaning": "keep-planned", "model": "claude-opus-5-6", "independence": "different-model", "sharesPlannerProvider": true}
+  implication_done {"provider": "claude-code", "consequences": 18, "material": 16, "acceptanceAdded": 14, "outOfScopeAdded": 2}
+  red_team_done {"provider": "claude-code", "findings": 14, "critical": 2, "high": 11, "acceptanceAdded": 14, "outOfScopeAdded": 0, "customTemplate": false}
+
+Before the run: one probe call to claude-fable-5-2 (answered by claude-fable-5-2, $0.19).
