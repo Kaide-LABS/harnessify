@@ -152,7 +152,7 @@ export async function visit(way: Way): Promise<Seen> {
       // a slow computer can lose the key: it is pressed again until the prompt has arrived
       else if (typed > 0 && now - Math.max(typed, sent) > (sent === 0 ? 1000 : 3000) && asked === askedBefore) c.stdin?.write("\r"), (sent = now);
       // everything expected has fired: a little longer for what is not expected. The window does not end by itself
-      if (ready === 0 && way.window === true && sent > 0 && way.fires.length > 0 && way.fires.every((m) => marks().includes(m))) ready = now;
+      if (ready === 0 && way.window === true && (sent > 0 || asked !== askedBefore) && way.fires.length > 0 && way.fires.every((m) => marks().includes(m))) ready = now;
       if ((ready > 0 && now - ready > 2500) || now - began > LIMIT) end();
     }
     end();
