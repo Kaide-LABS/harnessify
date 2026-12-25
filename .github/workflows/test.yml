@@ -23,6 +23,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: TEMPORARY timing of the command before and after the fixes
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/old" && git archive cb10e13 src/limit | tar x -C "$RUNNER_TEMP/old"
+          now() { date +%s%N; }
+          for round in 1 2 3; do for cli in "$RUNNER_TEMP/old/src/limit/cli.ts" src/limit/cli.ts; do
+            t=$(now); for s in $(git log --no-merges -20 --format=%H c1e1351); do node --no-warnings "$cli" measure --repo . --base "$s^" --head "$s" > /dev/null; done
+            echo "BENCH $round $cli $(( ($(now)-t)/1000000 )) ms"
+          done; done
+          t=$(now); for i in $(seq 20); do node -e 0; done; echo "BENCH 20 node starts $(( ($(now)-t)/1000000 )) ms"
+          t=$(now); for i in $(seq 140); do git rev-parse HEAD > /dev/null; done; echo "BENCH 140 git starts $(( ($(now)-t)/1000000 )) ms"
+          GIT_TRACE2_PERF="$RUNNER_TEMP/trace" node --no-warnings src/limit/cli.ts measure --repo . --base c1e1351^ --head c1e1351 > /dev/null || true
       # One file at a time: the speed test has a fixed mark, and process starts are slow here while other files keep the machine busy.
       - run: node --no-warnings --test --test-concurrency=1 "src/limit/*.test.ts"
   limit-types:
