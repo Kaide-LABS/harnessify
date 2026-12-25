@@ -16,10 +16,11 @@ import { idOf } from "./seal.ts";
 import { full, homeOf, LARGEST, newId, replaceFile, same, Store, WHERE } from "./store.ts";
 import type { Config, Project } from "./store.ts";
 import type { Envelope, Source } from "./types.ts";
+import { forgetLayer, readerStatus, run as layer } from "../layer/screens.ts";
 
 
 const USAGE = `adapt records how you work with Claude Code, on this computer only, and counts how often you correct it.
-It sends nothing anywhere, asks no AI model, and changes nothing about how Claude Code behaves.
+It changes nothing about how Claude Code behaves. Only "adapt read" sends anything anywhere, and only after your own yes.
 
   adapt on                 the sources there are, and what each one collects
   adapt on SOURCE          switch one source on, for this project
@@ -34,6 +35,9 @@ It sends nothing anywhere, asks no AI model, and changes nothing about how Claud
   adapt ask                three questions about you (source: about)
   adapt forget EVENT       one event; or: forget project, forget everything
 
+  adapt read --once        ask a small model what you keep saying; shows everything first, sends after your yes
+  adapt sends [N]          what was sent
+
   --project DIR            another folder than the one you are in; for off and forget also the old
                            path of a project that was moved or deleted
 `;
@@ -44,8 +48,8 @@ const words: string[] = [];
 const flags = new Map<string, string>();
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i] as string;
-  if (["--project", "--seed", "--last"].includes(a)) flags.set(a, argv[++i] ?? "");
-  else if (["--list", "--aa", "--settle", "--label", "--compare", "--yes", "--help", "-h"].includes(a)) flags.set(a, "");
+  if (["--project", "--seed", "--last", "--daily"].includes(a)) flags.set(a, argv[++i] ?? "");
+  else if (["--list", "--aa", "--settle", "--label", "--compare", "--once", "--yes", "--help", "-h"].includes(a)) flags.set(a, "");
   else if (a.startsWith("-")) flags.set("unknown", a);
   else words.push(a);
 }
@@ -273,6 +277,7 @@ const orNull = <T>(work: () => T): T | null => {
   }
 };
 function status(): void {
+  for (const line of readerStatus(process.env)) say(line);
   const { c, why } = anySettings();
   const connected = connections().some(plugged);
   if (c === null) {
@@ -326,9 +331,9 @@ const plainWords = (r: Envelope): string => {
     case "outcome.edit_rewritten":
       return `an edit by Claude was ${r.kind === "outcome.edit_reverted" ? "undone" : "mostly rewritten"} after ${one(Number(b.minutes), "minute")}: ${b.surviving} of ${one(Number(b.lines), "line")} left${b.unsure === true ? " (not sure that it was you)" : ""}`;
     case "action.turn":
-      return `the turn took ${b.seconds} seconds, ${b.output} tokens written, with ${b.model}${b.asked === true ? "; it ended with a question" : ""}`;
+      return `a turn: ${b.output} tokens written, with ${b.model}${b.asked === true ? "; it ended with a question" : ""}`;
     case "session.setup":
-      return `the setting: time zone ${b.time_zone}, and fingerprints of branch, commit and instructions`;
+      return `the setting: fingerprints of branch, commit and instructions`;
     default:
       return `${r.kind}, written by ${r.author}: ${r.text === null ? JSON.stringify(b) : JSON.stringify(r.text)}`;
   }
@@ -526,6 +531,7 @@ const BUSY = "A session is writing just now. Run the command again in ten second
 async function forget(what: string | undefined): Promise<void> {
   if (what === undefined) throw new Problem("Say what: the number of an event (sig_...), project, or everything.");
   if (what === "everything") return forgetEverything();
+  forgetLayer(process.env, false); // the log of what was sent holds typed words of every project
   const { c, why } = anySettings();
   if (what === "project") return forgetProject(c, why);
   if (!/^sig_[0-9a-f]{20}$/.test(what)) throw new Problem("That is not the number of an event. `adapt show` lists them.");
@@ -581,6 +587,7 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
 async function forgetEverything(): Promise<void> {
   await sure("All records, for all projects, your list of words, and all switches will be removed.");
   const left = connections().flatMap((claude) => orNull(() => unplug(claude)) ?? [pluginFolder(claude)]);
+  forgetLayer(process.env, true);
   const ids = store.projects();
   const there = isThere(store.home);
   // first the settings, so that whoever waits for a lock or is still reading finds nothing switched on
@@ -624,6 +631,7 @@ async function main(): Promise<void> {
   if (command === "count") return flags.has("--label") ? label() : flags.has("--settle") ? settle() : count();
   if (command === "ask") return ask();
   if (command === "forget") return forget(word);
+  if (command === "read" || command === "sends") return layer(command, word, flags, { say, question, env: process.env, keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined });
   throw new Problem(`Unknown command "${command.slice(0, 40)}". adapt --help shows what there is.`);
 }
 

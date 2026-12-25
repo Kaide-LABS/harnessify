@@ -1,0 +1,213 @@
+// `adapt read --once` and `adapt sends`: what the person sees, and the one yes before anything leaves. It changes nothing but Adapt's own log, spend and numbers.
+
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
+import { onlyMine } from "../collect/access.ts";
+import { homeOf, replaceFile, same, Store } from "../collect/store.ts";
+import { find, route } from "./hosts/claude.ts";
+import { batches, CAP, firstPass, MODEL, PER_CALL, priceOf, send, sends, spent, systemOf, TOTAL, worst } from "./reader.ts";
+import type { Price } from "./reader.ts";
+import { admit, DAYS, extra, history, rootOf } from "./turns.ts";
+import type { Turn } from "./turns.ts";
+import { formOf, repeated, screened, sessionsOf, tokens } from "./vet.ts";
+import type { Candidate } from "./vet.ts";
+
+export interface Desk {
+  say(text?: string): void;
+  /** Null: the input has ended. */
+  question(text: string): Promise<string | null>;
+  /** A person at a terminal, not a program and not a session of an agent. */
+  readonly keyboard: boolean;
+  readonly env: NodeJS.ProcessEnv;
+}
+
+/** ~/.adapt, beside the recorder's folder. */
+export const layerHome = (env: NodeJS.ProcessEnv): string => dirname(homeOf(env));
+const OWN = ["sends.jsonl", "lastread.json", "measurement.txt"];
+/** For `forget`: the log holds typed words of every project, so it goes as a whole. */
+export function forgetLayer(env: NodeJS.ProcessEnv, everything: boolean): void {
+  for (const f of everything ? [...OWN, "spent.json", "prices.json"] : OWN) rmSync(join(layerHome(env), f), { force: true });
+}
+const count = (all: Readonly<Record<string, number>>): number => Object.values(all).reduce((a, b) => a + b, 0);
+const listed = (all: Readonly<Record<string, number>>): string => Object.entries(all).map(([k, v]) => `${k} ${v}`).join(", ");
+/** For `status`: numbers and the names of shapes only. */
+export function readerStatus(env: NodeJS.ProcessEnv): string[] {
+  try {
+    const l = JSON.parse(readFileSync(join(layerHome(env), "lastread.json"), "utf8")) as { at: string; all: number; sent: number; left: Record<string, number> };
+    return [`Reader, last looked ${l.at.slice(0, 10)}: ${l.all} prompts, ${l.sent} could be sent, ${count(l.left)} not admitted.`, ...Object.entries(l.left).map(([why, n]) => `  ${n}  ${why}`)];
+  } catch {
+    return [];
+  }
+}
+
+const cents = (usd: number): string => (usd < 0.01 ? "under 1 cent" : `about ${Math.ceil(usd * 100)} cents`);
+/** Likely cost: a start of about 1,000 tokens, the text at 2.5 characters a token, 3,000 out; a quarter more for the second pass. */
+function estimate(p: Price, texts: readonly string[]): number {
+  return 1.25 * texts.reduce((n, t) => n + ((1000 + (t.length + systemOf(1).length) / 2.5) * p.input * 2 + 3000 * p.output) / 1e6, 0);
+}
+
+function numbers(answer: string, most: number): number[] {
+  const out = new Set<number>();
+  for (const part of answer.split(/[,\s]+/).filter((p) => p !== "")) {
+    if (part === "all") for (let i = 1; i <= most; i++) out.add(i);
+    const m = /^(\d+)(?:-(\d+))?$/.exec(part);
+    if (m !== null) for (let i = Number(m[1]); i <= Math.min(most, Number(m[2] ?? m[1])); i++) if (i >= 1) out.add(i);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+/** Text of the person or of a model, with nothing in it that could steer the terminal. */
+const safe = (s: string): string => s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ");
+
+const FORMS = ["", "a check: the agent is stopped when it does this", "a command that you call by name", "a text the agent gets only where it matters", "an output style", "one sentence at the start of a session"];
+
+function offer(d: Desk, c: Candidate, i: number, turns: ReadonlyMap<number, Turn>, again: readonly Turn[] | undefined): void {
+  const form = formOf(c);
+  d.say(`\n--- ${i} ---`);
+  d.say(`do:    ${safe(c.do)}`);
+  if (c.when !== "") d.say(`when:  ${safe(c.when)}`);
+  d.say(`where: ${c.command === true ? "project" : c.where}`);
+  d.say("your words:");
+  for (const t of again ?? []) d.say(`  ${t.at.slice(0, 10)}  ${safe(t.text)}`);
+  for (const q of c.quotes) {
+    const t = turns.get(q.n) as Turn;
+    const whole = safe(t.text).replace(/\s+/g, " ");
+    const quote = safe(q.text).replace(/\s+/g, " ").trim();
+    d.say(`  ${t.at.slice(0, 10)}  ${whole.replace(quote, () => `>>${quote}<<`)}`);
+  }
+  const chars = c.do.length;
+  d.say(`form:  ${form}, ${FORMS[form]}${c.check === null ? "" : ` (${c.check.kind} ${safe(JSON.stringify(c.check.data))})`}`);
+  d.say(`adds:  ${form === 1 || form === 2 ? "nothing while idle" : `${chars} characters, about ${tokens(c.do)} tokens${form === 3 ? ", when it matches" : ", in every session"}`}`);
+  if (form >= 3) d.say("       This adds text. After 30 days of use with nothing to show it would be switched off, unless you pin it.");
+  if (c.command !== true && !screened(c)) d.say("       not screened in this language");
+}
+
+function measurement(all: number, sent: number, left: Readonly<Record<string, number>>, o: { dropped: Record<string, number>; proposed: number; calls: number; usd: number; stopped: string | null }, offers: readonly Candidate[], real: readonly boolean[], projects: number): string {
+  const fit = (c: Candidate): boolean => formOf(c) <= 3;
+  const share = (n: number, of: number): string => (of === 0 ? "0%" : `${Math.round((100 * n) / of)}%`);
+  const forms = [1, 2, 3, 4, 5].map((f) => `${f}: ${offers.filter((c) => formOf(c) === f).length}`).join(", ");
+  const kinds: Record<string, number> = {};
+  for (const c of offers) kinds[c.check?.kind ?? (c.command === true ? "none, a command" : "none, text")] = (kinds[c.check?.kind ?? (c.command === true ? "none, a command" : "none, text")] ?? 0) + 1;
+  const first = offers.slice(0, real.length);
+  return [
+    "Measurement of phase 1 (numbers only, no content; it can be shared)",
+    `projects chosen: ${projects}`,
+    `prompts of the last ${DAYS} days: ${all}`,
+    `turns sent: ${sent}`,
+    `not admitted: ${count(left)} (${share(count(left), all)})${count(left) === 0 ? "" : `: ${listed(left)}`}`,
+    `calls: ${o.calls}; cost: $${o.usd.toFixed(4)}${o.stopped === null ? "" : `; STOPPED EARLY: ${o.stopped}`}`,
+    `candidates of the reader: ${o.proposed}; dropped: ${count(o.dropped) === 0 ? "none" : listed(o.dropped)}`,
+    `rules found: ${offers.length}`,
+    `by form: ${forms}`,
+    `by kind of check: ${Object.entries(kinds).map(([k, n]) => `${k} ${n} (${share(n, offers.length)})`).join(", ") || "none"}`,
+    `fit forms 1 to 3, of all found: ${offers.filter(fit).length} of ${offers.length}`,
+    `asked "is this real?": ${real.length}; called real: ${real.filter(Boolean).length}; of those fit forms 1 to 3: ${first.filter((c, i) => real[i] && fit(c)).length}`,
+  ].join("\n");
+}
+
+export async function read(d: Desk): Promise<void> {
+  const { say, env } = d;
+  if (!d.keyboard) throw new Error("`adapt read` sends words that you typed, and only after your own yes. Run it yourself in a terminal (on Windows: PowerShell or Windows Terminal), not through a pipe and not inside Claude Code");
+  const home = layerHome(env);
+  const store = new Store(homeOf(env));
+  let settings: { claude: string } | null = null;
+  try {
+    settings = store.config();
+  } catch {
+    // the usual place then
+  }
+  const claude = resolve(env.CLAUDE_CONFIG_DIR || settings?.claude || join(homedir(), ".claude"));
+  say("Looking at the prompts that Claude Code has kept of the last 30 days. Nothing leaves this computer until you say yes.");
+  const others = await extra(store);
+  const prompts = [...history(claude), ...others.prompts];
+  const typed = new Map<string, number>();
+  for (const p of prompts) typed.set(p.project, (typed.get(p.project) ?? 0) + (p.person ? 1 : 0));
+  const projects = [...typed].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  if (projects.length === 0) return say("No prompt that you typed was found.");
+  say("\nYour projects with prompts that you typed:");
+  projects.forEach(([p, n], i) => say(`${String(i + 1).padStart(3)}  ${n} prompts  ${safe(p)}`));
+  const picked = numbers((await d.question('Which take part? Numbers such as 1,3-5 (or "all"; empty: none): ')) ?? "", projects.length);
+  if (picked.length === 0) return say("No project chosen. Nothing was sent.");
+  const chosen = new Set(picked.map((i) => (projects[i - 1] as [string, number])[0]));
+
+  // never a claude that lies in one of the projects, or in the one we are in
+  const near = [...chosen, rootOf(process.cwd())].filter((p) => !same(homedir() + sep).startsWith(same(p + sep)));
+  const host = find((folder) => near.some((p) => same(resolve(folder) + sep).startsWith(same(p + sep))), env);
+  if (host === null) throw new Error("Claude Code (claude) was not found on the PATH. Nothing was sent");
+  const where = route(host, claude, env);
+  if (!where.known) return say(`Nothing was sent: ${where.why}.`);
+  say(`\nThe account in use now: ${safe(where.account)}`);
+  say("The session files do not say which account they were under.");
+  const answer = ((await d.question(`Were all sessions of these projects in the last ${DAYS} days under this account? "all", "none", or the day since when (YYYY-MM-DD): `)) ?? "").toLowerCase();
+  const since = answer === "all" ? "" : /^\d{4}-\d\d-\d\d$/.test(answer) && !Number.isNaN(Date.parse(answer)) ? new Date(`${answer}T00:00:00`).toISOString() : null;
+  if (since === null) return say("Then nothing from your history is sent.");
+
+  const { turns, repeatable, all, left } = admit(prompts, chosen, since, store.names());
+  onlyMine(home);
+  replaceFile(join(home, "lastread.json"), JSON.stringify({ at: new Date().toISOString(), all, sent: turns.length, left }));
+  say(`\nPrompts in these projects: ${all}. To be sent: ${turns.length}. Left out: ${count(left)}.`);
+  for (const [why, n] of Object.entries(left)) say(`  ${String(n).padStart(6)}  ${why}`);
+  say("The filter knows common shapes of secrets only; others can get through.");
+  if (turns.length === 0) return say("There is nothing to send.");
+  if (turns.length < 40) say("That is little to go on.");
+  const price = priceOf(home);
+  if (price === null) return say(`There is no price for ${MODEL}, so it is not called. Nothing was sent.`);
+  const texts = batches(turns, PER_CALL).map((b) => firstPass(b, others.collects));
+  const before = spent(home);
+  if (worst(price, systemOf(1).length + (texts[0] as string).length) > Math.min(CAP, TOTAL - before)) return say(`The cap of ${TOTAL.toFixed(2)} dollars for all sends together is used up ($${before.toFixed(4)} spent). Nothing was sent.`);
+  say(`\nDestination: Anthropic, through your own Claude Code, model ${MODEL}, under the account named above.`);
+  say(`Estimate: ${cents(estimate(price, texts))} (prices of ${price.date}), never above ${Math.min(CAP, TOTAL - before).toFixed(2)} dollars; spent so far: $${before.toFixed(4)} of ${TOTAL.toFixed(2)}.`);
+  say("This makes a new copy of these sentences with the provider.");
+  for (;;) {
+    const a = await d.question('\n"p" shows the exact text, "yes" sends it, anything else stops: ');
+    if (a === "p") {
+      say(`\n# instructions of the first pass\n${systemOf(1)}`);
+      for (const t of texts) say(t);
+      say(`\nLater requests also carry the one-line wishes found so far. The second pass, with these instructions, carries quoted turns from above again:\n${systemOf(2)}\n\`adapt sends\` shows afterwards what was sent.`);
+    } else if (a === "yes") break;
+    else return say("Nothing was sent.");
+  }
+
+  const result = send({ home, host, env, turns, collects: others.collects, progress: (line) => say(line) });
+  if (result.stopped !== null) say(`\nStopped early: ${result.stopped}. Nothing is repeated by itself.`);
+  const byNumber = new Map(turns.map((t) => [t.n, t]));
+  const again = repeated(repeatable);
+  const times = new Map<Candidate, number>([...result.offers.map((c): [Candidate, number] => [c, sessionsOf(c, byNumber)]), ...again.map((r): [Candidate, number] => [r.candidate, new Set(r.turns.map((t) => t.session)).size])]);
+  const offers = [...times.keys()].sort((a, b) => (times.get(b) as number) - (times.get(a) as number) || b.quotes.length - a.quotes.length);
+  say(offers.length === 0 ? "\nNo offer: nothing was found that you said more than once or for good." : `\n${offers.length} offers. Nothing is changed by any of them; this build places no rule.`);
+  offers.forEach((c, i) => offer(d, c, i + 1, byNumber, again.find((r) => r.candidate === c)?.turns.slice(-5)));
+  const real: boolean[] = [];
+  if (offers.length > 0) say("");
+  for (const [i] of offers.slice(0, 10).entries()) {
+    let a: string | null;
+    do a = await d.question(`${i + 1}: is this real? y/n (q stops): `);
+    while (a !== null && !/^[ynq]$/i.test(a));
+    if (a === null || a.toLowerCase() === "q") break;
+    real.push(a.toLowerCase() === "y");
+  }
+  const report = measurement(all, turns.length, left, result, offers, real, chosen.size);
+  replaceFile(join(home, "measurement.txt"), `${report}\n`);
+  say(`\n${report}\n\nAlso written to ${join(home, "measurement.txt")}`);
+}
+
+export function showSends(d: Desk, which: string | undefined): void {
+  const all = sends(layerHome(d.env));
+  if (all.length === 0) return d.say("Nothing was sent in the last 30 days.");
+  if (which !== undefined) {
+    const s = all[Number(which) - 1];
+    if (s === undefined) throw new Error("There is no such send; `adapt sends` lists them");
+    return d.say(`# instructions\n${s.system}\n# request\n${s.text}`);
+  }
+  all.forEach((s, i) => d.say(`${String(i + 1).padStart(3)}  ${s.at.slice(0, 16).replace("T", " ")}  ${s.model}  pass ${s.pass}  ${s.turns} turns`));
+  d.say(`\`adapt sends N\` shows the exact text. It lies in ${join(layerHome(d.env), "sends.jsonl")}${existsSync(join(layerHome(d.env), "sends.jsonl")) ? "" : " (now empty)"}.`);
+}
+
+export async function run(command: string, word: string | undefined, flags: ReadonlyMap<string, string>, d: Desk): Promise<void> {
+  if (command === "sends") return showSends(d, word);
+  if (flags.has("--daily")) {
+    if (flags.get("--daily") === "off") return d.say("Daily reading is not built: nothing is ever sent on its own. Each send needs its own yes.");
+    throw new Error("Daily reading is not built. Each send needs its own yes: `adapt read --once`");
+  }
+  if (word !== undefined) throw new Error("Too many words. adapt --help shows what there is");
+  return read(d);
+}
