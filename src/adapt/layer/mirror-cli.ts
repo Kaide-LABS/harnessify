@@ -106,7 +106,7 @@ async function start(p: Places, io: Io): Promise<void> {
   if (existsSync(managedFile())) throw new Refused("Your organisation manages this agent. Adapt does not start.");
   if (!io.keyboard) throw new Refused(`${NOT_HERE} To only look at the figures: adapt start --numbers`);
   io.say("adapt start looks at what each request here costs before your first word, and what could go.");
-  io.say("  Read: the session files that Claude Code keeps for this project (for the sizes, and which skills were called), your rule files, and the names and descriptions of your skills.");
+  io.say("  Read: the session files that Claude Code keeps for this project (for the sizes, and which skills were called), your rule files, the names and descriptions of your skills, and what your settings files say about skills.");
   io.say("  Not kept: anything you typed, any answer, any code. Nothing is sent anywhere and no model is asked. Nothing changes without your yes.");
   io.say("  Claude Code has a memory of its own, which Adapt does not control.");
   io.say(`  What Adapt keeps is one list of changes, ledger.jsonl in your .adapt folder, with a copy of the settings file from before each. \`adapt undo\` puts it back; then delete the folder.`);
