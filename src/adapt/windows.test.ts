@@ -21,7 +21,8 @@ test("windows: a place on another computer that a project names is not asked for
   symlinkSync(far, join(put(w.places.project, {}), "tools"), "dir");
   symlinkSync(join(far, "x.ps1"), join(w.places.project, "one.ps1"), "file");
   const near = put(temp(), { "x.ps1": "echo 1\n" });
-  const forms = [`${far}\\x.ps1`, `${far.replaceAll("\\", "/")}/x.ps1`, `\\\\?\\UNC\\${far.slice(2)}\\x.ps1`, `file:${far.replaceAll("\\", "/")}/x.ps1`, "tools\\x.ps1", "one.ps1"];
+  // `localhost` in a file: address means "here, not on the network", so that one form needs the number
+  const forms = [`${far}\\x.ps1`, `${far.replaceAll("\\", "/")}/x.ps1`, `\\\\?\\UNC\\${far.slice(2)}\\x.ps1`, `file:${far.replaceAll("\\", "/").replace("localhost", "127.0.0.1")}/x.ps1`, "tools\\x.ps1", "one.ps1"];
   for (const form of forms) {
     put(w.places.project, { ".claude/settings.json": hook(`powershell -File '${form}'`) });
     const run = piece(await look(w), "settings.json").runsByItself[0];
