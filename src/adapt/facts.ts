@@ -220,7 +220,7 @@ const WHEN: Record<string, string> = {
 const NO_FILTER = /^(?:UserPromptSubmit|PostToolBatch|Stop|TeammateIdle|TaskCreated|TaskCompleted|WorktreeCreate|WorktreeRemove|MessageDisplay|CwdChanged)$/;
 const HOOK: Shape = {
   types: { command: ["", "command", "args"], http: ["sends the event to ", "url"], prompt: ["asks a model: ", "prompt"], agent: ["asks an assistant of its own, which can use tools: ", "prompt"], mcp_tool: ["calls the connector tool ", "server", "tool", "input"] },
-  plain: /^(?:matcher|if|timeout|statusMessage|once|async|asyncRewake|onFailure|model|continueOnBlock|description|allowedEnvVars|hooks)$/, known: /^(?:headers|shell)$/,
+  plain: /^(?:matcher|if|timeout|statusMessage|once|async|asyncRewake|onFailure|model|continueOnBlock|description|allowedEnvVars|hooks)$/, known: /^(?:headers|shell|rewakeMessage|rewakeSummary)$/,
 };
 /** A filter in the words of the file. In quotes when it is more than a name, so that it cannot be read as our own words. */
 const filter = (event: string, m: string): string => (m === "" || m === "*" ? "" : NO_FILTER.test(event) ? ` (every time: this event has no filter, although one is written there: ${JSON.stringify(brief(m))})` : ` (${/^[\w|*.]+$/.test(m) ? brief(m) : JSON.stringify(brief(m))})`);
@@ -497,8 +497,9 @@ export function textFileFacts(src: string, file: string, role: TextRole, r: Repo
   /** Whatever is not fully understood is said, and never ends as "nothing was found": when the unread part speaks of commands, that alone is a finding. */
   const doubt = (why: string, raw: string): void => {
     if (!matters) return;
-    r.unfinished(`the header of ${name} could not be read in full: ${why}`);
     const at = NAMES_COMMANDS.exec(raw);
+    // the part that was not understood may hold a hook, so the first lines may not say a plain 0
+    r.unfinished(`the header of ${name} could not be read in full: ${why}`, at === null ? undefined : true);
     if (at !== null) r.find(1, "MEDIUM", "its header could not be read in full, and it speaks of commands or connectors; look at it yourself", file, src.slice(0, Math.max(0, src.indexOf(raw)) + at.index).split("\n").length, raw.slice(Math.max(0, at.index - 40), at.index + 160));
   };
   try {

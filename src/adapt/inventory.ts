@@ -441,6 +441,11 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     if (all.length === 0 && helper !== undefined) all.push({ marketplaceHeadersHelper: helper });
     return all.length === 0 ? undefined : canonical(all.length === 1 ? all[0] : all);
   };
+  /** The folders that an entry of a list can mean: its place, counted from the folder of the list, and for a name alone also from `metadata.pluginRoot`. */
+  const placesOf = (at: string, listed: ReturnType<typeof marketEntries>, e: Obj): string[] => {
+    if (typeof e.source !== "string" || closed(e.source)) return [];
+    return [...new Set([resolve(at, e.source), ...(listed.under === undefined || /[\\/]/.test(e.source) || closed(listed.under) ? [] : [resolve(at, listed.under, e.source)])])];
+  };
   for (const store of stores)
     for (const [id, value] of Object.entries(store.installed)) {
       const [name, market] = halves(id);
@@ -452,8 +457,8 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
         const listed = marketEntries(from, name, readJson, closed);
         const entry = listed.entries[0] ?? null;
         // from a list in a folder on this computer the host runs the plug-in where it lies, and not the copy that the record names (tried out)
-        const inPlace = /^(?:directory|file)$/.test(String(obj(from.source).source)) && listed.entries.length === 1 && typeof entry?.source === "string" && entry.source.startsWith(".") && !closed(entry.source) ? resolve(listRoot(String(from.installLocation)), entry.source) : "";
-        const path = inPlace !== "" && what(inPlace) === "folder" ? inPlace : recorded;
+        const inPlace = /^(?:directory|file)$/.test(String(obj(from.source).source)) && typeof from.installLocation === "string" ? listed.entries.flatMap((e) => placesOf(listRoot(from.installLocation as string), listed, e)).filter((p) => what(p) === "folder") : [];
+        const path = inPlace[0] ?? recorded;
         const base = { kind: "plugin" as const, name: id, scope: (i.scope === "managed" ? "managed" : i.scope === "project" || i.scope === "local" ? "project" : "personal") as Scope, path: path === "" ? join(store.at, id) : path, shape: "folder" as const, on: enabled.get(id) ?? true };
         const away = path !== "" && closed(path);
         const w = path !== "" && !away ? what(path) : "none";
@@ -469,7 +474,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
             add({ ...base, blocked: "its marketplace entry is nested too deeply" });
             continue;
           }
-          add({ ...base, publicSource: known, ...(listed.problem === undefined ? {} : { gap: listed.problem }), ...(extra === undefined ? {} : { extra }) });
+          for (const p of new Set([path, ...inPlace])) add({ ...base, path: p, publicSource: known, ...(listed.problem === undefined ? {} : { gap: listed.problem }), ...(extra === undefined ? {} : { extra }) });
         } else if (w === "link") link("plugin", base.scope, path, id);
         else if (found.has(id)) add({ ...base, blocked: away ? "its folder lies on another computer, which was not contacted" : "its folder is missing or could not be read" });
       }
@@ -515,7 +520,6 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     const look = (listed: ReturnType<typeof marketEntries>, at: string | null): void => {
       for (const e of listed.entries) {
         if (typeof e.source === "string" && at !== null) {
-          if (closed(e.source)) continue;
           let extra: string | undefined;
           let gap: string | undefined;
           try {
@@ -523,10 +527,10 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
           } catch {
             gap = "its marketplace entry is nested too deeply";
           }
-          for (const p of new Set([resolve(at, e.source), ...(listed.under === undefined || /[\\/]/.test(e.source) || closed(listed.under) ? [] : [resolve(at, listed.under, e.source)])])) take(p, extra, gap);
+          for (const p of placesOf(at, listed, e)) take(p, extra, gap);
         } else if (isObj(e.source)) {
           addresses.add(addressOf(e.source));
-          if (Object.keys(partsOf(e, undefined)).length > 0) commands.push(partsOf(e, undefined));
+          if (Object.keys(partsOf(e, undefined)).length > 0) commands.push({ name, ...partsOf(e, undefined) });
         }
       }
     };

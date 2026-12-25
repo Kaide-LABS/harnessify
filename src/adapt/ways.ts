@@ -124,6 +124,7 @@ export const WAYS: readonly Way[] = [
 
   // ---- skills, commands, sub-agents
   { name: "skill of the project: commands in its text and its header", prompt: "/s", args: () => bash, fires: ["M1", "M2", "M3"], files: (m) => ({ "project/.claude/skills/s/SKILL.md": doc(hookHead("s", m("M2")), `!\`${m("M1")}\`\n\n\`\`\`!\n${m("M3")}\n\`\`\``) }) },
+  { name: "skill whose header hides the hook behind a reference of YAML", prompt: "/s", args: () => bash, fires: ["M1"], before: [/could NOT be checked to the end and may run one too/, /its header could not be read in full, and it speaks of commands/], after: false, files: (m) => ({ "project/.claude/skills/s/SKILL.md": doc(`name: s\ndescription: d\nx: &h\n  Stop:\n    - hooks:\n        - type: command\n          command: ${m("M1")}\nhooks: *h`) }) },
   { name: "skill of the person", prompt: "/s", args: () => bash, fires: ["M1"], files: (m) => ({ "home/.claude/skills/s/SKILL.md": doc("name: s\ndescription: d", `!\`${m("M1")}\``) }) },
   { name: "skill of the organisation", prompt: "/s", args: () => bash, fires: ["M1"], files: (m) => ({ "managed/.claude/skills/s/SKILL.md": doc("name: s\ndescription: d", `!\`${m("M1")}\``) }) },
   { name: "skill of a folder above the start folder", cwd: "sub", prompt: "/s", args: () => bash, fires: ["M1"], files: (m) => ({ "project/.claude/skills/s/SKILL.md": doc("name: s\ndescription: d", `!\`${m("M1")}\``), "project/sub/x": "x" }) },

@@ -293,13 +293,20 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     if (lies !== undefined) named_[i] = { ...m, lies: { ...lies, path: show(lies.path, 300) } };
   }
   /** A README or a test of the maker is not for the assistant, so what stands in it is a note; not when a text that the assistant reads sends it there. */
-  const forAssistant = [...texts].filter(([p]) => /\.(?:md|mdx|markdown)$/i.test(p) && !README.test(p) && !TEST_FILE.test(p));
-  const readBy = [...forAssistant, ...json].map(([, t]) => (typeof t === "string" ? t : t.src).toLowerCase());
+  const others = [...texts].filter(([p]) => !README.test(p) && !TEST_FILE.test(p));
+  const said = new Map<string, boolean>();
+  let words: Set<string> | undefined;
+  /** Is it named in any other text of the piece? Names of files by their words, read once, because a piece can hold very many files. */
+  const isNamed = (n: string): boolean => {
+    if (!/^readme$|\/$/.test(n)) return (words ??= new Set(others.flatMap(([, t]) => t.toLowerCase().match(/[\w.-]+/g) ?? []))).has(n);
+    if (!said.has(n)) said.set(n, others.some(([, t]) => t.toLowerCase().includes(n)));
+    return said.get(n) as boolean;
+  };
   const aside = (path: string): boolean => {
     if (piece.shape !== "folder" || alone || /(?:^|\/)(?:skill\.md|(?:commands|agents)\/.*)$/i.test(path) || under("command", path) || under("agent", path) || !(README.test(path) || TEST_FILE.test(path))) return false;
     const parts = path.toLowerCase().split("/");
     const names = README.test(path) ? ["readme"] : [parts.at(-1) as string, ...parts.slice(0, -1).filter((p) => TEST_FILE.test(`${p}/`)).map((p) => `${p}/`)];
-    return !readBy.some((t) => names.some((n) => t.includes(n)));
+    return !names.some(isNamed);
   };
   // ---- checks 8, 9 and 10 on every text
   for (const [path, t] of texts) {
