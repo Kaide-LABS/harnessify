@@ -7,7 +7,7 @@ import { setup, renderDetails, renderShort } from "./output.ts";
 import { recordPath } from "./record.ts";
 import { show } from "./text.ts";
 
-const USAGE = `adapt check-skills [FOLDER]    look at everything Claude Code loads here, or only at one folder or file
+const USAGE = `adapt check-skills [FOLDER]    look at what Claude Code loads here, as far as these checks know the places, or only at one folder or file
 
   --details            everything about each piece, with the marks of the findings
   --json               the same for programs

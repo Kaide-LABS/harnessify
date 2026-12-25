@@ -92,7 +92,7 @@ test("1: after it was fetched it is shown, also when no record names it", async 
 
 test("1: folders named by variables, of the process and of the settings of the person or the organisation; a project's own file names none", async () => {
   const seed = (at: string): Files => ({ ...list(`${at}/marketplaces/mk`), ...plugin(`${at}/cache/mk/p/1.0.0`, "touch seed") });
-  const files: Files = { ...plugin("one", "touch one"), ...plugin("many/a", "touch a"), ...plugin("many/b", "touch b"), ...seed("seed"), "cfg/settings.json": hook("touch cfg"), ...plugin("cfg/skills/pl", "touch pl"), "p.zip": "PK" };
+  const files: Files = { ...plugin("one", "touch one"), ...plugin("many/a", "touch a"), "many/b/.claude-plugin/plugin.json": { name: "b", hooks: "./h/own.txt" }, "many/b/h/own.txt": hook("touch b"), ...seed("seed"), "cfg/settings.json": hook("touch cfg"), ...plugin("cfg/skills/pl", "touch pl"), "p.zip": "PK" };
   const run = async (w: World): Promise<string[]> => (await look(w)).pieces.flatMap((p) => p.runsByItself.map((r) => r.command)).sort();
   const cases: readonly [string, (r: string) => string, readonly string[]][] = [
     ["CLAUDE_CODE_PLUGIN_DIRS", (r) => join(r, "one"), ["touch one"]], ["CLAUDE_CODE_PLUGIN_DIRS", (r) => join(r, "many"), ["touch a", "touch b"]], ["CLAUDE_CODE_PLUGIN_SEED_DIR", (r) => join(r, "seed"), ["touch seed"]],

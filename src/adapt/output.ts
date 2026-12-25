@@ -44,10 +44,13 @@ const byName = (command: string, x: string): boolean => /^what docker starts, /.
 
 /** What stands beside a command: the rest of its entry, what is hidden, and the files it starts. `all`: for the details. */
 function behind(p: SeenPiece, r: Shown, all: boolean): string[] {
-  const beside = (r.also ?? []).filter((x) => all || !QUIET_FIELD.test(x));
+  // a field that only says the moment once more says nothing
+  const beside = (r.also ?? []).filter((x) => all || !(QUIET_FIELD.test(x) || (/^event: [\w-]+ \(/.test(x) && r.when.includes(JSON.stringify(x.split(" ")[1])))));
   const unchecked = (r.unchecked ?? []).filter((x) => all || !byName(r.command, x));
   const most = all ? Infinity : 4;
-  const out: string[] = beside.slice(0, most).map((x) => `beside it: ${x}`);
+  const near = beside.slice(0, most).map((x) => `beside it: ${all ? x : cut(x, 300)}`);
+  // on the short screen in one line, each one cut by itself, so that a long one cannot push another out
+  const out: string[] = all || near.length === 0 ? near : [near.join("; ")];
   if (beside.length > most) out.push(`beside it: ${beside.length - most} more fields (--details)`);
   if (r.hidden === true) out.push(`a part of it looks like a secret and is hidden here; to read it: ${placeOf(p, r)}`);
   // the script stands in the command already
@@ -95,8 +98,8 @@ const KINDS: Record<SeenPiece["kind"], string> = { skill: "skills", command: "co
 /** Up to `most` of them, and how many more there are. */
 const some = (all: readonly string[], most: number, sign = ", "): string => `${all.slice(0, most).join(sign)}${all.length > most ? ` and ${all.length - most} more (--details)` : ""}`;
 const MAX_BLOCKS = 25;
-const MAX_COMMANDS = 8;
-const MAX_MEDIUM = 6;
+const MAX_COMMANDS = 6;
+const MAX_MEDIUM = 5;
 /** After so many signs no further command of this piece is shown. */
 const MAX_SIGNS = 1500;
 
@@ -119,7 +122,7 @@ function runningText(running: readonly SeenPiece[], given: boolean): string[] {
     // one command at several moments is shown once, and so is one moment with several commands
     const cells = new Map<string, { readonly lines: string[]; readonly whens: string[]; n: number; readonly entries: Entry[] }>();
     for (const e of [...es].sort((a, b) => grave(b.r) - grave(a.r) || Number(b.r.isNew) - Number(a.r.isNew))) {
-      const lines = [`      ${cut(e.r.command, 300)}`, ...behind(e.p, e.r, false).map((t) => `      (${cut(t, 400)})`), ...(e.named && !ownName && pieces.length > 1 ? [`      (each with its own name where ${JSON.stringify(e.p.name)} stands)`] : [])];
+      const lines = [`      ${cut(e.r.command, 300)}`, ...behind(e.p, e.r, false).map((t) => `      (${t.startsWith("beside it: ") ? t : cut(t, 400)})`), ...(e.named && !ownName && pieces.length > 1 ? [`      (each with its own name where ${JSON.stringify(e.p.name)} stands)`] : [])];
       const key = JSON.stringify([lines, e.r.isNew, /… (?:\(cut: |\[\d+ characters left out)/.test(lines[0] as string) ? e.r.command : ""]);
       const c = cells.get(key) ?? { lines, whens: [], n: 0, entries: [] };
       if (!c.whens.includes(e.r.when)) c.whens.push(e.r.when);

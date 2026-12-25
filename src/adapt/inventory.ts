@@ -1,4 +1,4 @@
-// Finds what Claude Code would load, from the places its documentation names (read on 2026-12-24; the table is in docs/CHECK_SKILLS.md). Only reads.
+// Finds what Claude Code loads, from the places its documentation names and that are known here (read on 2026-12-24; the table is in docs/CHECK_SKILLS.md). Only reads.
 // Links are listed and not followed. Whatever cannot be read becomes a notice or a piece that says so, never a silent gap.
 
 // Every place goes through the door of place.ts first, because a project can name one on another computer.
