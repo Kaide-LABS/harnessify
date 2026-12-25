@@ -1,0 +1,10 @@
+NOT NOTICED | a merged line can be taken twice | 
+noticed | one line too many is called moved | C1: own code is not free after a merge: what both sides had added, what two merged branche
+NOT NOTICED | a binary file that is still there is taken in | 
+noticed | a changed file is read a second time and not credited | B2: what a merge or a rebase brings in from commits that were there at the start is not co
+NOT NOTICED | a wanted line can be taken twice | 
+NOT NOTICED | a line moved with another indentation is not known | 
+NOT NOTICED | a file too large to read is not left out | 
+NOT NOTICED | surplus lines of the task count too in what lacks | 
+noticed | a file that is still there has an empty old side | C1: a part of what a merge brought in is not the task's when it is moved to another file; 
+noticed | after a move to another branch every file counts as lost | N6: a file that is not here has no new name: nobody is asked about its tests, and its code

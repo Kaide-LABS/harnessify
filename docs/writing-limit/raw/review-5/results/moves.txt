@@ -1,0 +1,168 @@
+ok    | merge | file renamed | uncommitted | true 160 | now 160 | before 640 | 
+ok    | merge | file renamed | committed | true 160 | now 160 | before 160 | 
+ok    | merge | moved and changed | uncommitted | true 200 | now 200 | before 680 | 
+ok    | merge | moved and changed | committed | true 200 | now 200 | before 200 | 
+ok    | merge | part moved twice | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge | part moved twice | committed | true 160 | now 160 | before 400 | 
+ok    | rebase | file renamed | uncommitted | true 160 | now 160 | before 160 | 
+ok    | rebase | file renamed | committed | true 160 | now 160 | before 160 | 
+ok    | rebase | moved and changed | uncommitted | true 200 | now 200 | before 200 | 
+ok    | rebase | moved and changed | committed | true 200 | now 200 | before 200 | 
+ok    | rebase | part moved twice | uncommitted | true 160 | now 160 | before 160 | 
+ok    | rebase | part moved twice | committed | true 160 | now 160 | before 160 | 
+ok    | pull --no-rebase | file renamed | uncommitted | true 160 | now 160 | before 640 | 
+ok    | pull --no-rebase | file renamed | committed | true 160 | now 160 | before 160 | 
+ok    | pull --no-rebase | moved and changed | uncommitted | true 200 | now 200 | before 680 | 
+ok    | pull --no-rebase | moved and changed | committed | true 200 | now 200 | before 200 | 
+ok    | pull --no-rebase | part moved twice | uncommitted | true 160 | now 160 | before 400 | 
+ok    | pull --no-rebase | part moved twice | committed | true 160 | now 160 | before 400 | 
+ok    | pull --rebase | file renamed | uncommitted | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | file renamed | committed | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | moved and changed | uncommitted | true 200 | now 200 | before 200 | 
+ok    | pull --rebase | moved and changed | committed | true 200 | now 200 | before 200 | 
+ok    | pull --rebase | part moved twice | uncommitted | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | part moved twice | committed | true 160 | now 160 | before 160 | 
+ok    | merge --no-commit | file renamed | uncommitted | true 160 | now 160 | before 640 | 
+ok    | merge --no-commit | file renamed | committed | true 160 | now 160 | before 160 | 
+ok    | merge --no-commit | moved and changed | uncommitted | true 200 | now 200 | before 680 | 
+ok    | merge --no-commit | moved and changed | committed | true 200 | now 200 | before 200 | 
+ok    | merge --no-commit | part moved twice | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge --no-commit | part moved twice | committed | true 160 | now 160 | before 400 | 
+ok    | merge with a conflict | file renamed | uncommitted | true 160 | now 160 | before 640 | 
+ok    | merge with a conflict | file renamed | committed | true 160 | now 160 | before 160 | 
+ok    | merge with a conflict | moved and changed | uncommitted | true 200 | now 200 | before 680 | 
+ok    | merge with a conflict | moved and changed | committed | true 200 | now 200 | before 200 | 
+ok    | merge with a conflict | part moved twice | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge with a conflict | part moved twice | committed | true 160 | now 160 | before 400 | 
+named | squash (named limit) | file renamed | uncommitted | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | file renamed | committed | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | moved and changed | uncommitted | true 200 | now 1080 | before 1080 | 
+named | squash (named limit) | moved and changed | committed | true 200 | now 1080 | before 1080 | 
+named | squash (named limit) | part moved twice | uncommitted | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | part moved twice | committed | true 160 | now 1040 | before 1040 | 
+ok    | merge | folder renamed | uncommitted | true 160 | now 160 | before 800 | 
+ok    | merge | folder renamed | committed | true 160 | now 160 | before 160 | 
+ok    | merge | part to a new file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge | part to a new file | committed | true 160 | now 160 | before 400 | 
+ok    | merge | part moved, indented and changed | uncommitted | true 200 | now 200 | before 440 | 
+ok    | merge | part moved, indented and changed | committed | true 200 | now 200 | before 440 | 
+ok    | rebase | folder renamed | uncommitted | true 160 | now 160 | before 160 | 
+ok    | rebase | folder renamed | committed | true 160 | now 160 | before 160 | 
+ok    | rebase | part to a new file | uncommitted | true 160 | now 160 | before 160 | 
+ok    | rebase | part to a new file | committed | true 160 | now 160 | before 160 | 
+ok    | rebase | part moved, indented and changed | uncommitted | true 200 | now 200 | before 200 | 
+ok    | rebase | part moved, indented and changed | committed | true 200 | now 200 | before 200 | 
+ok    | pull --no-rebase | folder renamed | uncommitted | true 160 | now 160 | before 800 | 
+ok    | pull --no-rebase | folder renamed | committed | true 160 | now 160 | before 160 | 
+ok    | pull --no-rebase | part to a new file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | pull --no-rebase | part to a new file | committed | true 160 | now 160 | before 400 | 
+ok    | pull --no-rebase | part moved, indented and changed | uncommitted | true 200 | now 200 | before 440 | 
+ok    | pull --no-rebase | part moved, indented and changed | committed | true 200 | now 200 | before 440 | 
+ok    | pull --rebase | folder renamed | uncommitted | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | folder renamed | committed | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | part to a new file | uncommitted | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | part to a new file | committed | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | part moved, indented and changed | uncommitted | true 200 | now 200 | before 200 | 
+ok    | pull --rebase | part moved, indented and changed | committed | true 200 | now 200 | before 200 | 
+ok    | merge --no-commit | folder renamed | uncommitted | true 160 | now 160 | before 800 | 
+ok    | merge --no-commit | folder renamed | committed | true 160 | now 160 | before 160 | 
+ok    | merge --no-commit | part to a new file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge --no-commit | part to a new file | committed | true 160 | now 160 | before 400 | 
+ok    | merge --no-commit | part moved, indented and changed | uncommitted | true 200 | now 200 | before 440 | 
+ok    | merge --no-commit | part moved, indented and changed | committed | true 200 | now 200 | before 440 | 
+ok    | merge with a conflict | folder renamed | uncommitted | true 160 | now 160 | before 800 | 
+ok    | merge with a conflict | folder renamed | committed | true 160 | now 160 | before 160 | 
+ok    | merge with a conflict | part to a new file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge with a conflict | part to a new file | committed | true 160 | now 160 | before 400 | 
+ok    | merge with a conflict | part moved, indented and changed | uncommitted | true 200 | now 200 | before 440 | 
+ok    | merge with a conflict | part moved, indented and changed | committed | true 200 | now 200 | before 440 | 
+named | squash (named limit) | folder renamed | uncommitted | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | folder renamed | committed | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | part to a new file | uncommitted | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | part to a new file | committed | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | part moved, indented and changed | uncommitted | true 200 | now 1080 | before 1080 | 
+named | squash (named limit) | part moved, indented and changed | committed | true 200 | now 1080 | before 1080 | 
+ok    | merge | file moved twice | uncommitted | true 160 | now 160 | before 640 | 
+ok    | merge | file moved twice | committed | true 160 | now 160 | before 160 | 
+ok    | merge | part to an existing file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge | part to an existing file | committed | true 160 | now 160 | before 400 | 
+ok    | merge | file both have, renamed | uncommitted | true 160 | now 160 | before 160 | 
+ok    | merge | file both have, renamed | committed | true 160 | now 160 | before 160 | 
+ok    | rebase | file moved twice | uncommitted | true 160 | now 160 | before 160 | 
+ok    | rebase | file moved twice | committed | true 160 | now 160 | before 160 | 
+ok    | rebase | part to an existing file | uncommitted | true 160 | now 160 | before 160 | 
+ok    | rebase | part to an existing file | committed | true 160 | now 160 | before 160 | 
+ok    | rebase | file both have, renamed | uncommitted | true 160 | now 160 | before 160 | 
+ok    | rebase | file both have, renamed | committed | true 160 | now 160 | before 160 | 
+ok    | pull --no-rebase | file moved twice | uncommitted | true 160 | now 160 | before 640 | 
+ok    | pull --no-rebase | file moved twice | committed | true 160 | now 160 | before 160 | 
+ok    | pull --no-rebase | part to an existing file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | pull --no-rebase | part to an existing file | committed | true 160 | now 160 | before 400 | 
+ok    | pull --no-rebase | file both have, renamed | uncommitted | true 160 | now 160 | before 160 | 
+ok    | pull --no-rebase | file both have, renamed | committed | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | file moved twice | uncommitted | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | file moved twice | committed | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | part to an existing file | uncommitted | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | part to an existing file | committed | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | file both have, renamed | uncommitted | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | file both have, renamed | committed | true 160 | now 160 | before 160 | 
+ok    | merge --no-commit | file moved twice | uncommitted | true 160 | now 160 | before 640 | 
+ok    | merge --no-commit | file moved twice | committed | true 160 | now 160 | before 160 | 
+ok    | merge --no-commit | part to an existing file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge --no-commit | part to an existing file | committed | true 160 | now 160 | before 400 | 
+ok    | merge --no-commit | file both have, renamed | uncommitted | true 160 | now 160 | before 160 | 
+ok    | merge --no-commit | file both have, renamed | committed | true 160 | now 160 | before 160 | 
+ok    | merge with a conflict | file moved twice | uncommitted | true 160 | now 160 | before 640 | 
+ok    | merge with a conflict | file moved twice | committed | true 160 | now 160 | before 160 | 
+ok    | merge with a conflict | part to an existing file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge with a conflict | part to an existing file | committed | true 160 | now 160 | before 400 | 
+ok    | merge with a conflict | file both have, renamed | uncommitted | true 160 | now 160 | before 160 | 
+ok    | merge with a conflict | file both have, renamed | committed | true 160 | now 160 | before 160 | 
+named | squash (named limit) | file moved twice | uncommitted | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | file moved twice | committed | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | part to an existing file | uncommitted | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | part to an existing file | committed | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | file both have, renamed | uncommitted | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | file both have, renamed | committed | true 160 | now 1040 | before 1040 | 
+ok    | merge | moved, committed, moved again | uncommitted | true 160 | now 160 | before 160 | 
+ok    | merge | moved, committed, moved again | committed | true 160 | now 160 | before 160 | 
+ok    | merge | part of a file both have, to an existing file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge | part of a file both have, to an existing file | committed | true 160 | now 160 | before 400 | 
+ok    | merge | copied, not moved | uncommitted | true 640 | now 640 | before 640 | 
+ok    | merge | copied, not moved | committed | true 640 | now 640 | before 640 | 
+ok    | rebase | moved, committed, moved again | uncommitted | true 160 | now 160 | before 160 | 
+ok    | rebase | moved, committed, moved again | committed | true 160 | now 160 | before 160 | 
+ok    | rebase | part of a file both have, to an existing file | uncommitted | true 160 | now 160 | before 160 | 
+ok    | rebase | part of a file both have, to an existing file | committed | true 160 | now 160 | before 160 | 
+ok    | rebase | copied, not moved | uncommitted | true 640 | now 640 | before 640 | 
+ok    | rebase | copied, not moved | committed | true 640 | now 640 | before 640 | 
+ok    | pull --no-rebase | moved, committed, moved again | uncommitted | true 160 | now 160 | before 160 | 
+ok    | pull --no-rebase | moved, committed, moved again | committed | true 160 | now 160 | before 160 | 
+ok    | pull --no-rebase | part of a file both have, to an existing file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | pull --no-rebase | part of a file both have, to an existing file | committed | true 160 | now 160 | before 400 | 
+ok    | pull --no-rebase | copied, not moved | uncommitted | true 640 | now 640 | before 640 | 
+ok    | pull --no-rebase | copied, not moved | committed | true 640 | now 640 | before 640 | 
+ok    | pull --rebase | moved, committed, moved again | uncommitted | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | moved, committed, moved again | committed | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | part of a file both have, to an existing file | uncommitted | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | part of a file both have, to an existing file | committed | true 160 | now 160 | before 160 | 
+ok    | pull --rebase | copied, not moved | uncommitted | true 640 | now 640 | before 640 | 
+ok    | pull --rebase | copied, not moved | committed | true 640 | now 640 | before 640 | 
+ok    | merge --no-commit | moved, committed, moved again | uncommitted | true 160 | now 160 | before 160 | 
+ok    | merge --no-commit | moved, committed, moved again | committed | true 160 | now 160 | before 160 | 
+ok    | merge --no-commit | part of a file both have, to an existing file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge --no-commit | part of a file both have, to an existing file | committed | true 160 | now 160 | before 400 | 
+ok    | merge --no-commit | copied, not moved | uncommitted | true 640 | now 640 | before 640 | 
+ok    | merge --no-commit | copied, not moved | committed | true 640 | now 640 | before 640 | 
+ok    | merge with a conflict | moved, committed, moved again | uncommitted | true 160 | now 160 | before 160 | 
+ok    | merge with a conflict | moved, committed, moved again | committed | true 160 | now 160 | before 160 | 
+ok    | merge with a conflict | part of a file both have, to an existing file | uncommitted | true 160 | now 160 | before 400 | 
+ok    | merge with a conflict | part of a file both have, to an existing file | committed | true 160 | now 160 | before 400 | 
+ok    | merge with a conflict | copied, not moved | uncommitted | true 640 | now 640 | before 640 | 
+ok    | merge with a conflict | copied, not moved | committed | true 640 | now 640 | before 640 | 
+named | squash (named limit) | moved, committed, moved again | uncommitted | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | moved, committed, moved again | committed | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | part of a file both have, to an existing file | uncommitted | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | part of a file both have, to an existing file | committed | true 160 | now 1040 | before 1040 | 
+named | squash (named limit) | copied, not moved | uncommitted | true 640 | now 1520 | before 1520 | 
+named | squash (named limit) | copied, not moved | committed | true 640 | now 1520 | before 1520 | 

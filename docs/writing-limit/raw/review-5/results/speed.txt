@@ -1,0 +1,6 @@
+6000 files | merged, own file | now | 955, 970, 961 ms | [160,["merged"]]
+6000 files | merged, own file | before | 978, 1044, 1081 ms | [160,["merged"]]
+6000 files | one folder renamed with mv | now | 1079, 1192, 1085 ms | [160,["merged"]]
+6000 files | one folder renamed with mv | before | 1158, 1012, 1219 ms | [19360,["merged"]]
+6000 files | every file renamed with mv | now | 6838, 7002, 6704 ms | [160,["merged"]]
+6000 files | every file renamed with mv | before | 6380, 5774, 6893 ms | [1920160,["merged","over-line","over-estimate"]]

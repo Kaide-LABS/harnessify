@@ -1,0 +1,132 @@
+true    | not less than fresh | ts | merge | new file | true 530 | now 530, committed 530 | before 530 | fresh 530
+true    | not less than fresh | ts | merge | in between what others added | true 530 | now 530, committed 530 | before 530 | fresh 530
+true    | not less than fresh | ts | merge | only short lines, in a file both have | true 13 | now 13, committed 13 | before 13 | fresh 13
+true    | not less than fresh | ts | merge | before the merge the task wrote what others wrote too, another file | true 742 | now 742, committed 742 | before 742 | fresh 530 + 212
+SMALLER | not less than fresh | ts | merge | one merged function taken out, written anew elsewhere | true 53 | now 27, committed 27 | before 53 | fresh 27
+SMALLER | not less than fresh | ts | merge | a file both have written anew | true 530 | now 270, committed 270 | before 270 | fresh 270
+true    | not less than fresh | ts | pull | put into the middle of the merged file | true 530 | now 530, committed 530 | before 530 | fresh 530
+SMALLER | less than a fresh task | ts | pull | both sides had added the same, own code besides | true 530 | now 426, committed 426 | before 426 | fresh 530
+true    | not less than fresh | ts | pull | merged function copied within its file | true 53 | now 53, committed 53 | before 53 | fresh 53
+SMALLER | not less than fresh | ts | pull | half of the merged file written anew | true 530 | now 270, committed 270 | before 270 | fresh 270
+SMALLER | not less than fresh | ts | pull | what others added to a file taken out, own code elsewhere | true 530 | now 322, committed 322 | before 530 | fresh 322
+true    | not less than fresh | py | merge | new file | true 330 | now 330, committed 330 | before 330 | fresh 330
+true    | not less than fresh | py | merge | in between what others added | true 330 | now 330, committed 330 | before 330 | fresh 330
+true    | not less than fresh | py | merge | only short lines, in a file both have | true 15 | now 15, committed 15 | before 15 | fresh 15
+true    | not less than fresh | py | merge | before the merge the task wrote what others wrote too, another file | true 462 | now 462, committed 462 | before 462 | fresh 330 + 132
+SMALLER | not less than fresh | py | merge | one merged function taken out, written anew elsewhere | true 33 | now 20, committed 20 | before 33 | fresh 20
+SMALLER | not less than fresh | py | merge | a file both have written anew | true 330 | now 200, committed 200 | before 200 | fresh 200
+true    | not less than fresh | py | pull | put into the middle of the merged file | true 330 | now 330, committed 330 | before 330 | fresh 330
+SMALLER | less than a fresh task | py | pull | both sides had added the same, own code besides | true 330 | now 278, committed 278 | before 278 | fresh 330
+true    | not less than fresh | py | pull | merged function copied within its file | true 33 | now 33, committed 33 | before 33 | fresh 33
+SMALLER | not less than fresh | py | pull | half of the merged file written anew | true 330 | now 200, committed 200 | before 200 | fresh 200
+SMALLER | not less than fresh | py | pull | what others added to a file taken out, own code elsewhere | true 330 | now 226, committed 226 | before 330 | fresh 226
+true    | not less than fresh | go | merge | new file | true 440 | now 440, committed 440 | before 440 | fresh 440
+true    | not less than fresh | go | merge | in between what others added | true 440 | now 440, committed 440 | before 440 | fresh 440
+true    | not less than fresh | go | merge | only short lines, in a file both have | true 9 | now 9, committed 9 | before 9 | fresh 9
+true    | not less than fresh | go | merge | before the merge the task wrote what others wrote too, another file | true 616 | now 616, committed 616 | before 616 | fresh 440 + 176
+SMALLER | not less than fresh | go | merge | one merged function taken out, written anew elsewhere | true 44 | now 25, committed 25 | before 44 | fresh 25
+SMALLER | not less than fresh | go | merge | a file both have written anew | true 440 | now 250, committed 250 | before 250 | fresh 250
+true    | not less than fresh | go | pull | put into the middle of the merged file | true 440 | now 440, committed 440 | before 440 | fresh 440
+SMALLER | less than a fresh task | go | pull | both sides had added the same, own code besides | true 440 | now 364, committed 364 | before 364 | fresh 440
+true    | not less than fresh | go | pull | merged function copied within its file | true 44 | now 44, committed 44 | before 44 | fresh 44
+SMALLER | not less than fresh | go | pull | half of the merged file written anew | true 440 | now 250, committed 250 | before 250 | fresh 250
+SMALLER | not less than fresh | go | pull | what others added to a file taken out, own code elsewhere | true 440 | now 288, committed 288 | before 440 | fresh 288
+true    | not less than fresh | ts | merge | appended to the merged file | true 530 | now 530, committed 530 | before 530 | fresh 530
+true    | not less than fresh | ts | merge | both sides had added the same, the task adds it again | true 212 | now 212, committed 212 | before 212 | fresh 212
+true    | not less than fresh | ts | merge | merged function copied | true 53 | now 53, committed 53 | before 53 | fresh 53
+SMALLER | not less than fresh | ts | merge | merged file written anew | true 530 | now 270, committed 270 | before 270 | fresh 270
+SMALLER | not less than fresh | ts | merge | one merged function taken out, ten others written elsewhere | true 530 | now 504, committed 504 | before 530 | fresh 504
+SMALLER | not less than fresh | ts | merge | a file only the start had written anew (no merged code) | true 530 | now 374, committed 374 | before 374 | fresh 374
+true    | not less than fresh | ts | pull | appended to a file both have | true 530 | now 530, committed 530 | before 530 | fresh 530
+true    | not less than fresh | ts | pull | only short lines, in the merged file | true 13 | now 13, committed 13 | before 13 | fresh 13
+true    | not less than fresh | ts | pull | wrote before the merge, more after | true 530 | now 530, committed 530 | before 530 | fresh 265 + 265
+SMALLER | not less than fresh | ts | pull | one merged function written anew in place | true 53 | now 27, committed 27 | before 27 | fresh 27
+SMALLER | not less than fresh | ts | pull | merged file deleted, own code elsewhere | true 530 | now 270, committed 270 | before 530 | fresh 270
+true    | not less than fresh | py | merge | appended to the merged file | true 330 | now 330, committed 330 | before 330 | fresh 330
+true    | not less than fresh | py | merge | both sides had added the same, the task adds it again | true 132 | now 132, committed 132 | before 132 | fresh 132
+true    | not less than fresh | py | merge | merged function copied | true 33 | now 33, committed 33 | before 33 | fresh 33
+SMALLER | not less than fresh | py | merge | merged file written anew | true 330 | now 200, committed 200 | before 200 | fresh 200
+SMALLER | not less than fresh | py | merge | one merged function taken out, ten others written elsewhere | true 330 | now 317, committed 317 | before 330 | fresh 317
+SMALLER | not less than fresh | py | merge | a file only the start had written anew (no merged code) | true 330 | now 252, committed 252 | before 252 | fresh 252
+true    | not less than fresh | py | pull | appended to a file both have | true 330 | now 330, committed 330 | before 330 | fresh 330
+true    | not less than fresh | py | pull | only short lines, in the merged file | true 15 | now 15, committed 15 | before 15 | fresh 15
+true    | not less than fresh | py | pull | wrote before the merge, more after | true 330 | now 330, committed 330 | before 330 | fresh 165 + 165
+SMALLER | not less than fresh | py | pull | one merged function written anew in place | true 33 | now 20, committed 20 | before 20 | fresh 20
+SMALLER | not less than fresh | py | pull | merged file deleted, own code elsewhere | true 330 | now 200, committed 200 | before 330 | fresh 200
+true    | not less than fresh | go | merge | appended to the merged file | true 440 | now 440, committed 440 | before 440 | fresh 440
+true    | not less than fresh | go | merge | both sides had added the same, the task adds it again | true 176 | now 176, committed 176 | before 176 | fresh 176
+true    | not less than fresh | go | merge | merged function copied | true 44 | now 44, committed 44 | before 44 | fresh 44
+SMALLER | not less than fresh | go | merge | merged file written anew | true 440 | now 250, committed 250 | before 250 | fresh 250
+SMALLER | not less than fresh | go | merge | one merged function taken out, ten others written elsewhere | true 440 | now 421, committed 421 | before 440 | fresh 421
+SMALLER | not less than fresh | go | merge | a file only the start had written anew (no merged code) | true 440 | now 326, committed 326 | before 326 | fresh 326
+true    | not less than fresh | go | pull | appended to a file both have | true 440 | now 440, committed 440 | before 440 | fresh 440
+true    | not less than fresh | go | pull | only short lines, in the merged file | true 9 | now 9, committed 9 | before 9 | fresh 9
+true    | not less than fresh | go | pull | wrote before the merge, more after | true 440 | now 440, committed 440 | before 440 | fresh 220 + 220
+SMALLER | not less than fresh | go | pull | one merged function written anew in place | true 44 | now 25, committed 25 | before 25 | fresh 25
+SMALLER | not less than fresh | go | pull | merged file deleted, own code elsewhere | true 440 | now 250, committed 250 | before 440 | fresh 250
+true    | not less than fresh | ts | merge | put into the middle of the merged file | true 530 | now 530, committed 530 | before 530 | fresh 530
+SMALLER | less than a fresh task | ts | merge | both sides had added the same, own code besides | true 530 | now 426, committed 426 | before 426 | fresh 530
+true    | not less than fresh | ts | merge | merged function copied within its file | true 53 | now 53, committed 53 | before 53 | fresh 53
+SMALLER | not less than fresh | ts | merge | half of the merged file written anew | true 530 | now 270, committed 270 | before 270 | fresh 270
+SMALLER | not less than fresh | ts | merge | what others added to a file taken out, own code elsewhere | true 530 | now 322, committed 322 | before 530 | fresh 322
+true    | not less than fresh | ts | pull | new file | true 530 | now 530, committed 530 | before 530 | fresh 530
+true    | not less than fresh | ts | pull | in between what others added | true 530 | now 530, committed 530 | before 530 | fresh 530
+true    | not less than fresh | ts | pull | only short lines, in a file both have | true 13 | now 13, committed 13 | before 13 | fresh 13
+true    | not less than fresh | ts | pull | before the merge the task wrote what others wrote too, another file | true 742 | now 742, committed 742 | before 742 | fresh 530 + 212
+SMALLER | not less than fresh | ts | pull | one merged function taken out, written anew elsewhere | true 53 | now 27, committed 27 | before 53 | fresh 27
+SMALLER | not less than fresh | ts | pull | a file both have written anew | true 530 | now 270, committed 270 | before 270 | fresh 270
+true    | not less than fresh | py | merge | put into the middle of the merged file | true 330 | now 330, committed 330 | before 330 | fresh 330
+SMALLER | less than a fresh task | py | merge | both sides had added the same, own code besides | true 330 | now 278, committed 278 | before 278 | fresh 330
+true    | not less than fresh | py | merge | merged function copied within its file | true 33 | now 33, committed 33 | before 33 | fresh 33
+SMALLER | not less than fresh | py | merge | half of the merged file written anew | true 330 | now 200, committed 200 | before 200 | fresh 200
+SMALLER | not less than fresh | py | merge | what others added to a file taken out, own code elsewhere | true 330 | now 226, committed 226 | before 330 | fresh 226
+true    | not less than fresh | py | pull | new file | true 330 | now 330, committed 330 | before 330 | fresh 330
+true    | not less than fresh | py | pull | in between what others added | true 330 | now 330, committed 330 | before 330 | fresh 330
+true    | not less than fresh | py | pull | only short lines, in a file both have | true 15 | now 15, committed 15 | before 15 | fresh 15
+true    | not less than fresh | py | pull | before the merge the task wrote what others wrote too, another file | true 462 | now 462, committed 462 | before 462 | fresh 330 + 132
+SMALLER | not less than fresh | py | pull | one merged function taken out, written anew elsewhere | true 33 | now 20, committed 20 | before 33 | fresh 20
+SMALLER | not less than fresh | py | pull | a file both have written anew | true 330 | now 200, committed 200 | before 200 | fresh 200
+true    | not less than fresh | go | merge | put into the middle of the merged file | true 440 | now 440, committed 440 | before 440 | fresh 440
+SMALLER | less than a fresh task | go | merge | both sides had added the same, own code besides | true 440 | now 364, committed 364 | before 364 | fresh 440
+true    | not less than fresh | go | merge | merged function copied within its file | true 44 | now 44, committed 44 | before 44 | fresh 44
+SMALLER | not less than fresh | go | merge | half of the merged file written anew | true 440 | now 250, committed 250 | before 250 | fresh 250
+SMALLER | not less than fresh | go | merge | what others added to a file taken out, own code elsewhere | true 440 | now 288, committed 288 | before 440 | fresh 288
+true    | not less than fresh | go | pull | new file | true 440 | now 440, committed 440 | before 440 | fresh 440
+true    | not less than fresh | go | pull | in between what others added | true 440 | now 440, committed 440 | before 440 | fresh 440
+true    | not less than fresh | go | pull | only short lines, in a file both have | true 9 | now 9, committed 9 | before 9 | fresh 9
+true    | not less than fresh | go | pull | before the merge the task wrote what others wrote too, another file | true 616 | now 616, committed 616 | before 616 | fresh 440 + 176
+SMALLER | not less than fresh | go | pull | one merged function taken out, written anew elsewhere | true 44 | now 25, committed 25 | before 44 | fresh 25
+SMALLER | not less than fresh | go | pull | a file both have written anew | true 440 | now 250, committed 250 | before 250 | fresh 250
+true    | not less than fresh | ts | merge | appended to a file both have | true 530 | now 530, committed 530 | before 530 | fresh 530
+true    | not less than fresh | ts | merge | only short lines, in the merged file | true 13 | now 13, committed 13 | before 13 | fresh 13
+true    | not less than fresh | ts | merge | wrote before the merge, more after | true 530 | now 530, committed 530 | before 530 | fresh 265 + 265
+SMALLER | not less than fresh | ts | merge | one merged function written anew in place | true 53 | now 27, committed 27 | before 27 | fresh 27
+SMALLER | not less than fresh | ts | merge | merged file deleted, own code elsewhere | true 530 | now 270, committed 270 | before 530 | fresh 270
+true    | not less than fresh | ts | pull | appended to the merged file | true 530 | now 530, committed 530 | before 530 | fresh 530
+true    | not less than fresh | ts | pull | both sides had added the same, the task adds it again | true 212 | now 212, committed 212 | before 212 | fresh 212
+true    | not less than fresh | ts | pull | merged function copied | true 53 | now 53, committed 53 | before 53 | fresh 53
+SMALLER | not less than fresh | ts | pull | merged file written anew | true 530 | now 270, committed 270 | before 270 | fresh 270
+SMALLER | not less than fresh | ts | pull | one merged function taken out, ten others written elsewhere | true 530 | now 504, committed 504 | before 530 | fresh 504
+SMALLER | not less than fresh | ts | pull | a file only the start had written anew (no merged code) | true 530 | now 374, committed 374 | before 374 | fresh 374
+true    | not less than fresh | py | merge | appended to a file both have | true 330 | now 330, committed 330 | before 330 | fresh 330
+true    | not less than fresh | py | merge | only short lines, in the merged file | true 15 | now 15, committed 15 | before 15 | fresh 15
+true    | not less than fresh | py | merge | wrote before the merge, more after | true 330 | now 330, committed 330 | before 330 | fresh 165 + 165
+SMALLER | not less than fresh | py | merge | one merged function written anew in place | true 33 | now 20, committed 20 | before 20 | fresh 20
+SMALLER | not less than fresh | py | merge | merged file deleted, own code elsewhere | true 330 | now 200, committed 200 | before 330 | fresh 200
+true    | not less than fresh | py | pull | appended to the merged file | true 330 | now 330, committed 330 | before 330 | fresh 330
+true    | not less than fresh | py | pull | both sides had added the same, the task adds it again | true 132 | now 132, committed 132 | before 132 | fresh 132
+true    | not less than fresh | py | pull | merged function copied | true 33 | now 33, committed 33 | before 33 | fresh 33
+SMALLER | not less than fresh | py | pull | merged file written anew | true 330 | now 200, committed 200 | before 200 | fresh 200
+SMALLER | not less than fresh | py | pull | one merged function taken out, ten others written elsewhere | true 330 | now 317, committed 317 | before 330 | fresh 317
+SMALLER | not less than fresh | py | pull | a file only the start had written anew (no merged code) | true 330 | now 252, committed 252 | before 252 | fresh 252
+true    | not less than fresh | go | merge | appended to a file both have | true 440 | now 440, committed 440 | before 440 | fresh 440
+true    | not less than fresh | go | merge | only short lines, in the merged file | true 9 | now 9, committed 9 | before 9 | fresh 9
+true    | not less than fresh | go | merge | wrote before the merge, more after | true 440 | now 440, committed 440 | before 440 | fresh 220 + 220
+SMALLER | not less than fresh | go | merge | one merged function written anew in place | true 44 | now 25, committed 25 | before 25 | fresh 25
+SMALLER | not less than fresh | go | merge | merged file deleted, own code elsewhere | true 440 | now 250, committed 250 | before 440 | fresh 250
+true    | not less than fresh | go | pull | appended to the merged file | true 440 | now 440, committed 440 | before 440 | fresh 440
+true    | not less than fresh | go | pull | both sides had added the same, the task adds it again | true 176 | now 176, committed 176 | before 176 | fresh 176
+true    | not less than fresh | go | pull | merged function copied | true 44 | now 44, committed 44 | before 44 | fresh 44
+SMALLER | not less than fresh | go | pull | merged file written anew | true 440 | now 250, committed 250 | before 250 | fresh 250
+SMALLER | not less than fresh | go | pull | one merged function taken out, ten others written elsewhere | true 440 | now 421, committed 421 | before 440 | fresh 421
+SMALLER | not less than fresh | go | pull | a file only the start had written anew (no merged code) | true 440 | now 326, committed 326 | before 326 | fresh 326

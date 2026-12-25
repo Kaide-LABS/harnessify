@@ -1,0 +1,4 @@
+stopped with an error | a folder called git | null hfy-limit: spawnSync /tmp/rd-9E0n0L/out/isdir/git EACCES
+stopped with an error | a folder called git | null hfy-limit: spawnSync /tmp/rd-9E0n0L/out/isdir/git EACCES
+new: 14 of 16 right, no planted program started unless named above
+joined: 16 of 16 right, no planted program started unless named above
