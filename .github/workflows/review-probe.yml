@@ -1,4 +1,4 @@
-# Temporary, on the review branch only: see docs/writing-limit/raw/review-1/windows-probe.ps1
+# Temporary, on the review branch only: see docs/writing-limit/raw/review-1/windows-probe-2.ps1
 name: review probe
 on:
   push:
@@ -9,8 +9,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: ./docs/writing-limit/raw/review-1/windows-probe.ps1
+      - run: ./docs/writing-limit/raw/review-1/windows-probe-2.ps1
         shell: pwsh
