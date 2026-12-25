@@ -1,0 +1,4 @@
+// Does a label for a secret hide the program that a command runs? `npx` and `uvx` run the first plain word; an option that takes no value does not change that.
+import { join } from "node:path"; const { show } = await import(join(process.env.ADAPT, "text.ts"));
+for (const c of ["npx --no-auth MARK-package", "npx --yes --no-token MARK-package run", "npx -p basic MARK-package-name", "uvx --with basic MARK-package-name", "uvx --no-auth MARK-package", "bash -u a:MARK.sh", "npx -p x --no-password MARK-package", "bunx --no-token MARK-package", "MARK-program --auth abcdefgh", "sudo -u basic MARK-program-name", "docker run --no-token MARK-image", "sudo -u:x MARK-program", "ssh -o PasswordAuthentication=no MARK-host", "X_AUTH=1 MARK-program", "pass: MARK-program", "npx Ab3dEf6hIj9kLmN0pQrSt5vWxYz1-MARK"])
+  console.log(`${/MARK/.test(show(c)) ? "visible" : "HIDDEN "}  ${c}   ->   ${show(c)}`);
