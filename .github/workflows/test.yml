@@ -23,7 +23,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --no-warnings --test "src/limit/*.test.ts"
+      # One file at a time: the speed test has a fixed mark, and process starts are slow here while other files keep the machine busy.
+      - run: node --no-warnings --test --test-concurrency=1 "src/limit/*.test.ts"
   limit-types:
     runs-on: ubuntu-latest
     steps:
