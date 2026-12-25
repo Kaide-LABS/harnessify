@@ -61,7 +61,7 @@ The tests need Node 22.18 or newer. The comparison needs Python 3; without it, t
 
 ```
 npm test                                   # includes the tests of hfy cost and the comparison with Python
-node bench/cost_damage.mjs                 # ten deliberate damages; each must be noticed
+node bench/cost_damage.mjs                 # deliberate damages; each must be noticed
 python3 bench/cost_check.py DIR            # the same figures, computed a second way
 python3 bench/cost_check.py DIR --compare cost.json   # prints each figure that differs from the --json output
 ```

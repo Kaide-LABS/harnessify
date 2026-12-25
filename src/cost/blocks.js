@@ -67,8 +67,9 @@ export function resultTokens(v) {
     return pdfTokens(source.data);
   }
   if (v.type === "base64" || v.type === "audio") return encoded(v.media_type ?? v.mimeType, v.data);
-  const media = v.mimeType ?? v.media_type;
-  if (media !== undefined && typeof v.data === "string") return encoded(media, v.data);
-  if (media !== undefined && typeof v.blob === "string") return encoded(media, v.blob);
+  // a blob is always base64; `data` is where a media type, even an empty one, is named beside it
+  const typed = "mimeType" in v || "media_type" in v;
+  const data = typed && typeof v.data === "string" ? v.data : v.blob;
+  if (typeof data === "string") return encoded(v.mimeType ?? v.media_type, data);
   return Object.values(v).reduce((n, x) => n + resultTokens(x), 0);
 }

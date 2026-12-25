@@ -26,7 +26,7 @@ Data sent as base64 is never counted by its length. Going through `content`:
 - an object with `type` = `image`: a *picture*, its data is `source.data`, else `data`.
 - an object with `type` = `document`: `source.type` = `text`: the tokens of `source.data`; `content`: the tokens of `source.content`; anything else: a *PDF*, its data is `source.data`.
 - an object with `type` = `base64` or `audio`: *encoded*, media type `media_type` (else `mimeType`), data `data`.
-- an object with a `mimeType` (else `media_type`) and a string `data`, else a string `blob`: *encoded* with that.
+- an object that has a `mimeType` or `media_type` field (whatever it holds) and a string `data` or `blob`, or that has a string `blob` alone: *encoded*; media type `mimeType` (else `media_type`), data `data` if it is a string, else `blob`. A `blob` is always base64.
 - any other object: the sum of the tokens of its values.
 
 *Encoded*: media type `application/pdf` (any case): a PDF. Media type starting `image/`: a picture. Anything else: 1,600.

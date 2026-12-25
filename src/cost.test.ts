@@ -7,10 +7,9 @@ import { spawnSync } from "node:child_process";
 import { readRecords, shellLooksOnly, listFiles, readFile } from "./cost/records.js";
 import { loadPrices, printable } from "./cost/prices.js";
 import { report } from "./cost/report.js";
-import { summary } from "./cost/text.js";
 import { helperCost, HELPER } from "./cost/owner.js";
 import { watchLine } from "./cost/watch.js";
-import { answer, at, call, madeUp, result, said, T0, write } from "./cost.fixtures.ts";
+import { answer, call, madeUp, result, said, T0, write } from "./cost.fixtures.ts";
 
 const prices = loadPrices();
 const folder = () => mkdtempSync(join(tmpdir(), "hfy-cost-"));
@@ -105,7 +104,7 @@ test("restart, keep-alive and typist replays, worked by hand", async () => {
   // one pause of 2 hours: 2 cheap reads of 200,000 tokens (0.0402 each) instead of 1.56 more for storing
   assert.equal(r.all.pauses.count, 1);
   near(r.all.pauses.cost, 1.6);
-  assert.equal(r.pauses[0].reads, 2);
+  assert.equal(r.pauses[0]!.reads, 2);
   near(r.all.keep.good, 1.56 - 2 * 0.0402, "keep, good");
   near(r.all.keep.likely, 1.56 - 2 * 0.0402 - 3 * 0.0406, "keep, likely");
   near(r.all.keep.bad, 1.56 - 2 * 0.0402 - 10 * 0.0406, "keep, bad");
@@ -120,7 +119,7 @@ test("restart, keep-alive and typist replays, worked by hand", async () => {
 test("a break of five hours: too long for three reads, so they are paid for nothing", async () => {
   const r = await reportOf([answer("a", 0, { w1: 200000 }), answer("b", 18000, { w1: 200000 })]);
   const read = 0.0402; // 200,000 tokens and an answer of 10
-  assert.equal(r.pauses[0].reads, 5);
+  assert.equal(r.pauses[0]!.reads, 5);
   near(r.all.keep.bad, -(5 + 10) * read, "bad: five in the break, ten after the last message");
   near(r.all.keep.likely, -(3 + 3) * read, "likely");
   near(r.all.keep.good, 1.56 - 5 * read, "good");

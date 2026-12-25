@@ -79,6 +79,8 @@ export function madeUp(root: string, seed: number, marker = "") {
       { type: "document", source: { type: "content", content: [{ type: "text", text: word() }] } },
       { type: "resource", resource: { mimeType: pick(["application/pdf", "Image/GIF", "application/zip"]), blob: pick([pages(2), shot()]) } },
       { type: "audio", mimeType: "audio/wav", data: shot() },
+      { type: "resource", resource: { uri: word(), blob: shot() } },
+      { media_type: null, data: shot() },
       { type: "base64", media_type: "image/webp", data: shot() },
       [word(), { n: 3, deep: [word().repeat(40)] }, null],
     ]);

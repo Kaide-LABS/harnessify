@@ -137,7 +137,7 @@ export function summary(r, section = "all") {
   line("\nBY PROJECT (names replaced by random labels)");
   for (const p of r.byProject.slice(0, 10)) line(`  ${p.project}  ${money(p.cost).padStart(10)}`);
   if (r.byProject.length > 10) line(`  and ${r.byProject.length - 10} more (--json lists all, and each session)`);
-  line(`\nPictures are counted by their size in pixels (${whole(UNKNOWN_PICTURE)} tokens if it cannot be read), PDF files at ${whole(PAGE)} tokens a page.`);
+  line(`\nPictures are counted by their size in pixels (${whole(UNKNOWN_PICTURE)} tokens if it cannot be read), PDF files at ${whole(PAGE)} tokens a page (at least that; maybe more).`);
   line("\nNo AI was asked, nothing was sent anywhere, and nothing was changed on this computer.");
   return `${out.join("\n")}\n`;
 }

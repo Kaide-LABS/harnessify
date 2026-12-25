@@ -25,6 +25,7 @@ export const KEYS = [
   "pauses.count", "pauses.cost",
 ];
 
+/** @returns {any} the sums as nested objects, one level for each dot in a key */
 function nest(flat) {
   const out = {};
   for (const [key, value] of Object.entries(flat)) {

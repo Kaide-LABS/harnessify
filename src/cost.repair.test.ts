@@ -45,6 +45,14 @@ test("pictures and files are counted by size, never by the length of their data"
   assert.equal(resultTokens({ type: "document", source: { type: "text", data: "abcd".repeat(100) } }), 100);
 });
 
+test("base64 without a media type, or with an empty one, is not counted by its length either", () => {
+  const data = "A".repeat(400_000);
+  // a tool server's resource: the media type is optional. 1,600 for the data; "file:x" is 6 / 4 and "resource" 8 / 4
+  assert.equal(resultTokens({ type: "resource", resource: { uri: "file:x", blob: data } }), 1600 + 2);
+  assert.equal(resultTokens({ data, media_type: null }), 1600);
+  assert.equal(resultTokens({ data, mimeType: null }), 1600);
+});
+
 test("a helper row of two screenshot reads, by hand", async () => {
   // each picture 1,521 tokens; the conversation grows by the 100 written and the picture
   const r = await reportOf([
@@ -212,7 +220,7 @@ test("a tool result that stands twice in a file is counted once", async () => {
   const root = folder();
   write(root, "p/s1.jsonl", [...records, answer("z", 90, { read: 52000, w1: 3000 })]);
   const all = await readRecords(root);
-  assert.deepEqual(all.chains[0]!.requests.map((q) => q.resultTokens), [1000, 1000, 1000, 0]);
+  assert.deepEqual(all.chains[0]!.requests.map((q: { resultTokens: number }) => q.resultTokens), [1000, 1000, 1000, 0]);
   assert.equal(report(all, prices).all.r2.runCost, 0);
   rmSync(root, { recursive: true, force: true });
 });

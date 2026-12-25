@@ -139,11 +139,11 @@ def tokens_of(v):
         return pdf(source.get("data"))
     if kind in ("base64", "audio"):
         return encoded(first("media_type", "mimeType"), v.get("data"))
-    media = first("mimeType", "media_type")
-    if media is not None:
-        for field in ("data", "blob"):
-            if isinstance(v.get(field), str):
-                return encoded(media, v[field])
+    typed = "mimeType" in v or "media_type" in v
+    fields = ("data", "blob") if typed else ("blob",)
+    for field in fields:
+        if isinstance(v.get(field), str):
+            return encoded(first("mimeType", "media_type"), v[field])
     return sum(tokens_of(x) for x in v.values())
 
 
