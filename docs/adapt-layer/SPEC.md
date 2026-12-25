@@ -1,6 +1,7 @@
 # Adapt layer: specification
 
 2026-12-25. Draft by Claude Fable 5.2, final form by Claude Opus 5.6 after one KStack run (spec only, full research; section 20 says what the run changed). **This is the only document to build from.** Where [CRITIQUE.md](CRITIQUE.md), [REQUEST.md](REQUEST.md), [EVIDENCE.md](EVIDENCE.md) or `runs/` say something else, this file wins; section 20 gives the reasons. Nothing here is built except what section 17 names. Every person is invented. A figure marked *guess* is a guess; numbers inside the story of section 1 are invented too.
+Servers (MCP) and ways of working are added in [SPEC_ADDITION.md](SPEC_ADDITION.md), sections 21 to 30; phases 0 and 1 are not changed by it.
 
 **In one sentence.** Adapt learns rules for the agent from what one person typed, puts each rule in the cheapest form that works, keeps a price and a count for every change, and removes by itself what does not earn its place.
 

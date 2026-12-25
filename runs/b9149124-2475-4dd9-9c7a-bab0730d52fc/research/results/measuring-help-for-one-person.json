@@ -1,0 +1,119 @@
+{
+  "summary": "The cheapest honest design is a paired replay: fixed past jobs from the person's own repository, run with and without the whole way, in the same environment, with the number of jobs fixed in advance. With 6 to 12 jobs it can show only large cost changes (about 1.4x to 2.2x or more) and gross breakage, not a modest change in success rate or anything about a single rule [uncertain: my calculation]. Trials on one person's live, differently sized jobs are weaker still, so learning that a way helped mostly cannot be shown for one person; the document should say \"a fixed table and your own choice\" and report only the smaller facts: what text was added, whether the step actually ran, and what each job cost. A 12-job, 24-run test would cost very roughly 20 to 150 USD at API list price [uncertain: guess].",
+  "key_findings": [
+    "MEASURED (tokens): the authors, arXiv 2604.22750 v4 (10 Dec 2026), used four runs per task with OpenHands. The most expensive successful run is typically about twice the cheapest (median 2.03x, mean 2.39x). Repeated runs account for 25.2% of the variance in log tokens and the task for 29.8%. Median per-task log-SD on SWE-bench Verified is 0.23 to 0.26 (log base not stated). The often-quoted 'up to 30x' is in the v2 abstract; the v4 abstract instead says typically twice. Cite the later wording.",
+    "MEASURED (pass/fail noise): an independent author's repository (2026; SWE-rebench and Terminal-Bench 2.0, five attempts per agent and task) reports that 28-36% of (agent, task) pairs are flaky and that pass@5 exceeds pass@1 by 13 to 18 points. CLAIMED by the same author: on about 100 tasks, telling two harness variants apart by 3 points takes 12 to 15 runs of each. The README does not state the alpha, power or pairing behind this.",
+    "MEASURED (paired design, one run per task per arm): the authors, arXiv 2602.11988 v3, tested context files on 300 SWE-bench Lite and 138 new tasks with Sonnet 4.5, GPT-5.2, GPT-5.1 mini and Qwen3-30B (2025 models). Success-rate differences were not significant (p=0.87, 0.37, 0.21 against no file). Cost increases of about 20% were significant. So even hundreds of tasks did not resolve a few points of success, while cost effects did show.",
+    "MEASURED (paired, cost and time): the authors, arXiv 2601.20404 v2 (Mar 2026), ran 124 pull requests from 10 repositories once with and once without AGENTS.md (gpt-5.2-codex, Wilcoxon signed-rank). Median output tokens fell 16.58% and wall time 28.64%; median total tokens barely moved (223,707 to 226,582). Output quality was not fully evaluated.",
+    "CALCULATED, not measured [uncertain]: pairs of jobs needed to detect a cost ratio (two-sided 0.05, power 0.8, one run per arm, within-task SD of ln cost assumed 0.25 to 0.40, no job-by-way interaction, so optimistic): 1.1x needs about 105-280; 1.2x about 30-80; 1.5x about 8-18; 2x about 6-8. Read the other way, 6 pairs see about 1.6-2.2x or more and 12 pairs about 1.4-1.7x or more.",
+    "CALCULATED [uncertain]: for pass/fail with an exact paired test, at least 6 discordant pairs all in one direction are needed (two-sided p=0.031; 5 gives 0.0625). Assuming 25% discordant pairs, a +10 point effect needs about 190 pairs and +20 points about 47. With 12 pairs and a real effect of about +25 points (30% of jobs flip to pass, 5% flip to fail), the chance of seeing it is only about 8%.",
+    "Arithmetic from a 2026 methods paper (arXiv 2605.30315): at pass rates 0.65 vs 0.60 and within-pair correlation 0.30, the paired McNemar requirement is 1,028 paired items at 80% power. The paper covers one score per item and does not treat repeated runs.",
+    "Single-person trials on live work add job-size spread on top of run noise. Assuming an SD of ln cost across one person's jobs of 1.0 [uncertain: guess], an unpaired on/off comparison needs about 33 jobs per arm for a 2x cost change and about 96 per arm for 1.5x. Success on live jobs also has no fixed grader.",
+    "MEASURED: METR (24 Feb 2026; 57 developers, 143 repos, 800+ tasks, random AI allowed or disallowed per issue) judged its newer data an unreliable signal because developers chose which tasks and whether to take part. The interval for returning developers was -38% to +9%. Self-chosen on/off use by one person has the same selection problem.",
+    "MEASURED: environment alone moved Terminal-Bench 2.0 scores by 6 points between the least and most resourced setups (Anthropic, 5 Feb 2026). Both arms must run in the same environment, preferably interleaved in time.",
+    "Replay of past jobs is already implemented by others (claimed by their READMEs, not run here). The check is: the commit changed code and tests, the tests fail before and pass after, the agent starts at the parent commit, and tests are hidden or reset before grading. groundhog (Apache-2.0) uses an exact McNemar test and says 30 to 50 tasks catch a real regression. whichagent (MIT) uses a paired sign test, 95% intervals, a cost estimate with confirmation and --max-cost. Public recent commits can still be found online or be in training data.",
+    "Replay covers a biased slice of jobs: groundhog's filter is 3 to 200 changed lines and at most five files, with failing tests. Large, new-project or test-less jobs, where plans, specifications and multiple agents are most at issue, are mostly not covered. Claude Code removes session data older than cleanupPeriodDays (30 days by default), so the person's original words for older jobs may be gone.",
+    "Vendor guidance (Anthropic, 9 Jan 2026): '20-50 simple tasks drawn from real failures is a great start', multiple trials per task, and each trial from a clean environment. This is advice for product evals, not a power result.",
+    "Price inputs (official page, read 25 Dec 2026), per million [redacted:a credential assignment] 5.6 2 USD input, 10 output, 0.10 cache read; Haiku 5.5 (prompts up to 100k) 0.10 and 0.50; Opus 5.6 4 and 20. Measured run cost: about 0.85 USD per resolved SWE-bench task for Sonnet 5 under OpenHands (2604.22750). Claude Code's docs give about 13 USD per developer per active day across enterprise deployments, and about 7x tokens for agent teams whose teammates run in plan mode.",
+    "Price of the cheapest test [uncertain: guess from the figures above, assuming 0.85-3 USD per plain run and 1-3x for the way]: 6 jobs x 2 arms = 12 runs, about 10-75 USD; 12 jobs x 2 arms = 24 runs, about 20-150 USD. Detecting a 1.2x cost change (about 30-80 pairs, 60-160 runs) would be about 50-950 USD. Large jobs or several-agent ways can exceed these.",
+    "None of the six candidate paper leads supplied was relevant to this item (surveys, safety and agent-architecture work), judging by the abstracts shown; none is cited."
+  ],
+  "recommendations": [
+    "State in the document: \"For one person, that a way raised success cannot be shown with the number of jobs you have; use a fixed table and your own choice.\" Do not turn small samples into a percentage gain or a confidence claim.",
+    "Name the smaller things that can be shown, all from code with no model calls: tokens of added text; whether the step happened (for example a plan produced before the first edit, or a test failing before the code change); tokens, cost and wall time per job; and how often the person kept, changed or undid the way. Label before/after figures descriptive, not an effect.",
+    "Offer the paired replay only as a command the person starts, after showing the job count, run count, estimated price and a hard money cap. Suggested shape: 12 jobs, spread over small and medium sizes, one run per arm, with arm order randomised and interleaved. Compare the whole way (the package of rules), never one rule.",
+    "Fix the job list, number of runs, measure and stop line before the first run. Do not look early and add jobs until the result turns out well. Stop at the money cap and report 'not enough to say' as a normal result.",
+    "Primary outcome: paired ratio of cost (log tokens or USD), with the interval and a sign or signed-rank test. Secondary: counts of pass/fail flips (b and c), used only as a harm signal, for example 'the way broke jobs that plain work passed'. Do not give a success-rate verdict below 6 discordant pairs.",
+    "Prefer more distinct jobs over more repeats of the same job. Add repeats only to see whether a flip is stable. If money allows, run a few jobs twice without the way (A/A) so the person sees their own noise beside the result.",
+    "Run the replay on the same model, provider, effort and host version the person actually uses, and record them with the result. A result on a cheap model should not be carried over to another model. Mark results stale when the model or host changes.",
+    "Guard against leakage and contamination: start from an export of the parent commit without later history, hide or reset tests before grading, give every run a clean copy, keep it on the person's machine, and drop jobs whose tests are flaky. Treat groundhog and whichagent as ideas only; Adapt fetches and runs neither.",
+    "Say which job kinds the test cannot speak for (large, new-project, no tests), and keep those table cells as 'guess' or 'person's choice'.",
+    "Avoid: hidden off sessions, comparing sessions with a way against sessions without it on self-chosen work as if it were an experiment, verdicts on single rules, and borrowing public-benchmark deltas as the person's own expected gain.",
+    "Testable requirements for the spec: the test command refuses to start without a confirmed job count, run count, price estimate and cap; with fewer than 6 discordant pairs the report prints no success verdict; every figure in the report carries measured, claimed or guessed."
+  ],
+  "as_of": "2026-12-25 (pricing and Claude Code docs as read that day; papers: 2604.22750 v4 of 10 Dec 2026, 2602.11988 v3 of 29 Sep 2026, 2601.20404 v2; repositories as read that day)",
+  "sources": [
+    {
+      "title": "How Do AI Agents Spend Your Money? (the authors, v4)",
+      "url": "https://arxiv.org/html/2604.22750v4",
+      "type": "paper",
+      "quote": "it is roughly twice as large on SWE-bench Verified (median log-SD 0.23–0.26) as elsewhere (0.10–0.14)."
+    },
+    {
+      "title": "How Do AI Agents Spend Your Money? (v2 abstract)",
+      "url": "https://arxiv.org/abs/2604.22750v2",
+      "type": "paper",
+      "quote": "runs on the same task can differ by up to 30x in total tokens."
+    },
+    {
+      "title": "coding-agent-variance (paper, code and data repository)",
+      "url": "https://github.com/name-removed/coding-agent-variance",
+      "type": "repo",
+      "quote": "On a benchmark of about 100 tasks, telling two harness variants apart by 3 points takes 12 to 15 runs of each."
+    },
+    {
+      "title": "Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents? (v3)",
+      "url": "https://arxiv.org/html/2602.11988v3",
+      "type": "paper",
+      "quote": "sample[s] completions for each agent once"
+    },
+    {
+      "title": "On the Impact of AGENTS.md Files on the Efficiency of AI Coding Agents (v2)",
+      "url": "https://arxiv.org/html/2601.20404v2",
+      "type": "paper",
+      "quote": "paired within-task design that controls for repository, task, and codebase state"
+    },
+    {
+      "title": "Resolution Diagnostics for Paired LLM Evaluation",
+      "url": "https://arxiv.org/html/2605.30315",
+      "type": "paper",
+      "quote": "agrees asymptotically with the χ²₁ McNemar test on the discordant counts."
+    },
+    {
+      "title": "METR: We are Changing our Developer Productivity Experiment Design",
+      "url": "https://metr.org/blog/2026-02-24-uplift-update/",
+      "type": "article",
+      "quote": "the data from our new experiment gives us an unreliable signal of the current productivity effect of AI tools."
+    },
+    {
+      "title": "Anthropic Engineering: Quantifying infrastructure noise in agentic coding evals",
+      "url": "https://www.anthropic.com/engineering/infrastructure-noise",
+      "type": "article",
+      "quote": "gap between the most- and least-resourced setups"
+    },
+    {
+      "title": "Anthropic Engineering: Demystifying evals for AI agents",
+      "url": "https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents",
+      "type": "article",
+      "quote": "20-50 simple tasks drawn from real failures is a great start."
+    },
+    {
+      "title": "groundhog: replay your git history as a regression test for coding agents",
+      "url": "https://github.com/name-removed/groundhog",
+      "type": "repo",
+      "quote": "30 to 50 tasks are enough to catch a real regression"
+    },
+    {
+      "title": "whichagent",
+      "url": "https://github.com/name-removed/whichagent",
+      "type": "repo",
+      "quote": "It keeps a commit only if its tests fail before the fix and pass after it, on two consecutive runs."
+    },
+    {
+      "title": "Claude Platform Docs: Pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "| Claude Sonnet 5.6 | $2 / MTok | $2.50 / MTok | $4 / MTok | $0.10 / MTok | $10 / MTok |"
+    },
+    {
+      "title": "Claude Code Docs: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "the average cost is around $13 per developer per active day"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings"
+  ]
+}

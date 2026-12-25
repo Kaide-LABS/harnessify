@@ -1,0 +1,229 @@
+{
+  "summary": "GitHub Spec Kit's current stable version is 1.5.1 (2026-12-15). It is MIT-licensed, installed as the `specify-cli` Python tool, and enabled per project with `specify init ... --integration claude`, which adds `/speckit-*` skills. For this build, treat it as something the person installs and starts: it covers clarify, specification, plan, tasks, implement and consistency checks, and its documentation and templates as read describe no fresh-context review, other-model review or loop until tests pass. The evidence on quality and cost against plain work is weak: one self-published 2026 benchmark, two one-brief or add-on studies, and no independent measurement found.",
+  "key_findings": [
+    "Version: v1.5.1 was published 2026-12-15 (GitHub releases), and PyPI reports specify-cli 1.5.1 with requires_python >=3.11. 1.0.0 is dated 2026-08-21 in the changelog.",
+    "Licence: the v1.5.1 LICENSE file is MIT, Copyright GitHub, Inc. Text and templates may be copied or adapted if the copyright and permission notice are kept.",
+    "Prerequisites: Linux, macOS or Windows; uv (recommended) or pipx; Python 3.11+; a supported agent. Git is needed only for git+https installs or the optional Git extension.",
+    "On Claude Code, skills install to `.claude/skills/speckit-<command>/SKILL.md` and are called as `/speckit-<command>`. The reference pages also use `/speckit.<command>` notation.",
+    "By default the generated skills have `user-invocable: true` and `disable-model-invocation: false`. `--integration-options=\"--no-model-invocation\"` (added in 1.2.0, 2026-10-13) sets it to true on core command skills only; extension skills stay model-invocable.",
+    "The v1.5.1 Claude integration source sets no `model` key and no `context: fork` on any skill, and does not reference CLAUDE.md.",
+    "Documented order: constitution, specify, clarify, plan, checklist, tasks, analyze, implement, converge. The docs call clarify, checklist and analyze quality gates to add for work with meaningful ambiguity.",
+    "Clarifying questions: `/speckit.clarify` asks up to five targeted questions and writes the answers into the spec. The specify template allows at most 3 [NEEDS CLARIFICATION] markers and at most 3 self-validation iterations.",
+    "Test first: the tasks template says tests are OPTIONAL and are generated only if the specification asks for them or the user requests TDD. When test tasks exist, implement runs them before the matching implementation tasks.",
+    "Review and loops: `/speckit.analyze` is a read-only check of spec, plan and tasks, re-run until clean. `/speckit.converge` only appends missing tasks, and implement plus converge repeat until converged. This is a loop on gaps against the spec, not on passing tests.",
+    "Several agents: the pages read describe no sub-agent step. Tasks carry [P] markers and implement says parallel tasks \"can run together\". No review by a second model is described.",
+    "Files: the spec goes to `specs/NNN-name/spec.md` (or a timestamp prefix) with `checklists/requirements.md`; the active feature is recorded in `.specify/feature.json`; the constitution is `.specify/memory/constitution.md`.",
+    "Extension hooks in `.specify/extensions.yml` have before_ and after_ events for each core command. Mandatory ones (`optional: false`) tell the agent to invoke them; hooks with a non-empty condition are skipped; `auto_execute_hooks` is currently not consulted.",
+    "The `agent-context` extension is what writes a managed block (`` to ``) into context files such as CLAUDE.md. `specify init` does not install it.",
+    "A workflow engine exists: the built-in `speckit` workflow runs specify, plan, tasks, implement with review gates after spec and plan. On Claude it dispatches `claude -p`, adding `--model` if configured and `--effort` from `reasoning_effort`, with no permission-bypass flag.",
+    "Removal: `specify integration uninstall` removes unmodified manifest-tracked files (SHA-256 hashes) and keeps modified ones unless `--force`. The pages read document no command that removes Spec Kit from a whole project.",
+    "Self-published measurement (Uvik Software, run 2026-10-15, claude-sonnet-5, 50 private brownfield Python tickets, not independently checked): Spec Kit 1.0 merged 80% against 72% with no spec, within or near the author's own ±10-point noise band. Cost per merged ticket was $3.33 against $2.43 (about 1.4x), and median time to merge 44 against 29 minutes.",
+    "Same benchmark, [redacted:a credential assignment] spec phase 147,206 and build phase 286,138, against 331,936 build tokens with no spec. Adding the two medians gives about 1.3x plain work; that is our own rough derivation, not a reported total.",
+    "Author-run comparison by a competing tool's maker (December 2026, one CRM brief, 3 runs each, automated judge): Spec Kit 1.5.0 had a median of 10 of 26 stages straight, $2.53 and 16.1 minutes; Superpowers 7.1.0 had 7, $3.67 and 18.7; OpenSpec 2.4.0 had 11, $2.11 and 15.8. Plain Claude Code was not tested, and models were not fully named.",
+    "Paper known only from its abstract (arXiv 2604.05278, April 2026): adding repository-grounding hooks to a Spec Kit-style pipeline raised an LLM-judge score by 0.15 on a 1-5 scale (about 3%) over 128 runs. It does not measure Spec Kit against plain work, and the abstract names no models.",
+    "KStack: the integrations index page as read showed no KStack entry, so there is no confirmed built-in Spec Kit integration for the second host [uncertain].",
+    "Whether a plain `specify init --integration claude` with no extensions writes anything to `.claude/settings.json` was not established. The docs say only that native events are supported there and can be turned off with `--events false` [uncertain]."
+  ],
+  "recommendations": [
+    "Offer Spec Kit as it is and only when the person starts it. Adapt may show the install and init commands as text, but must not run, fetch or install them.",
+    "Do not have Adapt write Spec Kit files. `.claude/skills/`, `.specify/` and `specs/` are project files that are usually version-controlled, so init, upgrade and uninstall belong to the person.",
+    "When showing the Claude Code init command, include `--integration claude --integration-options=\"--no-model-invocation\"` so core commands run only when the person calls them. Say that extension skills are not covered, and that the flag should be left off if a mandatory extension hook runs a core command.",
+    "Add `--events false` to the same option string if the person wants no Spec Kit runtime event handlers, and have them check `.claude/settings.json` after init.",
+    "Never suggest the `agent-context` extension, because it writes into CLAUDE.md. If it is already installed, tell the person and offer `specify extension disable agent-context` as text for them to run.",
+    "For undo, say plainly that Adapt's one command reverses only what Adapt added. For Spec Kit, show `specify integration uninstall claude` and state that `.specify/`, `specs/` and modified files remain.",
+    "In the step table, mark clarify, specification and plan as present; test first as optional; several agents as only [P] markers; fresh-context review and other-model review as not found; rounds of review as analyze and converge re-runs; loop until tests pass as not found.",
+    "In the step contract, give one owner to the file of truth and the plan when Spec Kit is chosen: `specs/<feature>/spec.md`, `plan.md` and `tasks.md`. Do not join it with a second planner such as plan mode or another framework's plan.",
+    "Before joining it with another framework, check `.specify/extensions.yml` for mandatory hooks, since they can start a second review or loop inside a Spec Kit command.",
+    "Treat the cost figures as claimed (self-measured by interested publishers, one model or one brief), not as measured fact. Show the 1.3x token and 1.4x cost numbers with that label, and give no per-step token cost for Spec Kit as none was found.",
+    "Record the Spec Kit version beside any table entry and re-check it before use. Releases came several times within the first half of December 2026, and 1.5.1 announces a requirement change for the next minor release."
+  ],
+  "as_of": "2026-12-25 (Spec Kit v1.5.1, released 2026-12-15)",
+  "sources": [
+    {
+      "title": "github/spec-kit repository README",
+      "url": "https://github.com/github/spec-kit",
+      "type": "repo",
+      "quote": "uv tool install specify-cli"
+    },
+    {
+      "title": "Spec Kit documentation home",
+      "url": "https://github.github.com/spec-kit/",
+      "type": "official-docs",
+      "quote": "specify init my-project --integration copilot"
+    },
+    {
+      "title": "Spec Kit installation guide",
+      "url": "https://github.github.com/spec-kit/installation.html",
+      "type": "official-docs",
+      "quote": "specify init --here --force --non-interactive --integration claude"
+    },
+    {
+      "title": "Spec Kit agentic SDD command reference",
+      "url": "https://github.github.com/spec-kit/reference/agentic-sdd.html",
+      "type": "official-docs",
+      "quote": "The clarify, checklist, and analyze commands are quality gates you add for anything with meaningful ambiguity."
+    },
+    {
+      "title": "Spec Kit Claude Code integration",
+      "url": "https://github.github.com/spec-kit/integrations/claude.html",
+      "type": "official-docs",
+      "quote": "Use `--integration-options=\"--events false\"` to disable Spec Kit event handlers;"
+    },
+    {
+      "title": "Spec Kit integrations index",
+      "url": "https://github.github.com/spec-kit/integrations/index.html",
+      "type": "official-docs",
+      "quote": "specify init my-project --integration claude"
+    },
+    {
+      "title": "Spec Kit integration CLI reference",
+      "url": "https://github.github.com/spec-kit/integrations/cli.html",
+      "type": "official-docs",
+      "quote": "uninstall [<key>]"
+    },
+    {
+      "title": "Spec Kit core commands reference",
+      "url": "https://github.github.com/spec-kit/overview/core.html",
+      "type": "official-docs",
+      "quote": "specify extension add git"
+    },
+    {
+      "title": "Spec Kit upgrade guide",
+      "url": "https://github.github.com/spec-kit/upgrade.html",
+      "type": "official-docs",
+      "quote": "specify init --here --force --integration <agent>"
+    },
+    {
+      "title": "Spec Kit extensions overview",
+      "url": "https://github.github.com/spec-kit/extensions/overview.html",
+      "type": "official-docs",
+      "quote": "currently not consulted."
+    },
+    {
+      "title": "Spec Kit extensions CLI reference",
+      "url": "https://github.github.com/spec-kit/extensions/cli.html",
+      "type": "official-docs",
+      "quote": "Configuration files are backed up by default."
+    },
+    {
+      "title": "Spec Kit workflows overview",
+      "url": "https://github.github.com/spec-kit/workflows/overview.html",
+      "type": "official-docs",
+      "quote": "specify workflow run speckit --input spec=\"...\""
+    },
+    {
+      "title": "GitHub releases API for github/spec-kit",
+      "url": "https://api.github.com/repos/github/spec-kit/releases?per_page=8",
+      "type": "repo",
+      "quote": "v1.5.1 | 2026-12-15"
+    },
+    {
+      "title": "Spec Kit releases page",
+      "url": "https://github.com/github/spec-kit/releases",
+      "type": "repo",
+      "quote": "PowerShell 5.1 support is deprecated. The next minor release will require PowerShell 7 or later."
+    },
+    {
+      "title": "specify-cli on PyPI (JSON)",
+      "url": "https://pypi.org/pypi/specify-cli/json",
+      "type": "other",
+      "quote": "1.5.1"
+    },
+    {
+      "title": "Spec Kit CHANGELOG at v1.5.1",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/v1.5.1/CHANGELOG.md",
+      "type": "repo",
+      "quote": "feat!: remove legacy --ai, --ai-commands-dir, and --ai-skills flags (0.10.0) (#2872)"
+    },
+    {
+      "title": "Claude integration source at v1.5.1",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/v1.5.1/src/specify_cli/integrations/claude/__init__.py",
+      "type": "repo",
+      "quote": ".claude/settings.json"
+    },
+    {
+      "title": "agent-context extension README at v1.5.1",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/v1.5.1/extensions/agent-context/README.md",
+      "type": "repo",
+      "quote": ""
+    },
+    {
+      "title": "specify command template at v1.5.1",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/v1.5.1/templates/commands/specify.md",
+      "type": "repo",
+      "quote": "LIMIT: Maximum 3 [NEEDS CLARIFICATION] markers total."
+    },
+    {
+      "title": "tasks command template at v1.5.1",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/v1.5.1/templates/commands/tasks.md",
+      "type": "repo",
+      "quote": "Tests are OPTIONAL"
+    },
+    {
+      "title": "implement command template at v1.5.1",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/v1.5.1/templates/commands/implement.md",
+      "type": "repo",
+      "quote": "Treat checklist markers as a read-only gate"
+    },
+    {
+      "title": "Spec Kit LICENSE at v1.5.1",
+      "url": "https://raw.githubusercontent.com/github/spec-kit/v1.5.1/LICENSE",
+      "type": "repo",
+      "quote": "MIT License"
+    },
+    {
+      "title": "Uvik Software Spec-Driven Development Benchmark 2026",
+      "url": "https://uvik.net/blog/spec-driven-development-benchmark/",
+      "type": "article",
+      "quote": "80% (40/50)"
+    },
+    {
+      "title": "CodeMySpec: Claude Code Superpowers, what it is and how it works (2026)",
+      "url": "https://codemyspec.com/blog/claude-code-superpowers",
+      "type": "article",
+      "quote": "$2.53 ($2.09–$2.59)"
+    },
+    {
+      "title": "Spec Kit Agents: Context-Grounded Agentic Workflows (arXiv 2604.05278, abstract only)",
+      "url": "https://arxiv.org/abs/2604.05278",
+      "type": "paper",
+      "quote": "99.7-100%"
+    }
+  ],
+  "current_version": "1.5.1 (tag v1.5.1, published 2026-12-15; PyPI package specify-cli, Python >=3.11)",
+  "api_surface": [
+    "Install (the person runs it): `uv tool install specify-cli --from git+https://github.com/github/spec-kit.git@v1.5.1`, or `uv tool install specify-cli==1.5.1`, or `pipx install specify-cli`",
+    "Check: `specify version`, `specify check`, `specify self check`, `specify integration status --json` (read-only report of missing or modified managed files)",
+    "New project: `specify init <name> --integration claude`",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (governance)]",
+    "Options: `--integration-options=\"--no-model-invocation --events false\"`, `--script sh|ps|py`, `--non-interactive`, `--ignore-agent-tools`",
+    "Upgrade: `specify self upgrade`, `specify integration upgrade claude`, `specify extension update`",
+    "Remove: `specify integration uninstall claude` (`--force` also removes modified files)",
+    "Core skills on Claude Code: `/speckit-constitution`, `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-checklist`, `/speckit-tasks`, `/speckit-analyze`, `/speckit-implement`, `/speckit-converge`",
+    "Artifacts: `.specify/memory/constitution.md`, `.specify/feature.json`, `specs/NNN-name/spec.md`, `plan.md`, `tasks.md`, `checklists/requirements.md`",
+    "Config to read for conflicts: `.specify/extensions.yml` (hooks.before_* and hooks.after_*, `enabled`, `optional`), `.claude/skills/speckit-*/SKILL.md`, `.claude/settings.json`",
+    "Extensions: `specify extension add|remove|enable|disable <name>`",
+    "Optional workflow: `specify workflow add speckit`, `specify workflow run speckit --input spec=\"...\"`, `specify workflow status <run_id>`, `specify workflow resume <run_id>`"
+  ],
+  "pitfalls": [
+    "0.10.0 (2026-06-09) removed `--ai`, `--ai-commands-dir` and `--ai-skills`; use `--integration`. Older tutorials will fail.",
+    "0.10.0 also made the Git extension opt-in and removed `--no-git`.",
+    "1.3.0 (2026-11-03) removed `taskstoissues` from core; it now comes from the `github` extension.",
+    "`/constitution` no longer propagates edits into the plan, spec and task templates. The `constitution-sync` preset restores that. The upgrade page as read gave no version for this change.",
+    "PowerShell 5.1 is deprecated in 1.5.x, and the next minor release will require PowerShell 7+.",
+    "A non-interactive `specify init` without `--integration` defaults to Copilot, not Claude Code.",
+    "Generated skills are model-invocable by default, so their descriptions sit in Claude's context unless `--no-model-invocation` is used.",
+    "On `specify integration upgrade`, passing `--integration-options` replaces all stored options, so every wanted option must be repeated.",
+    "`integration upgrade` stops on locally modified managed files unless `--force`; back up customised `.specify/templates/` and `.specify/scripts/` first.",
+    "Disabling an extension can leave generated skills callable, and a failed native hook refresh can leave a stale hook running.",
+    "Mandatory extension hooks depend on the model actually invoking them, so they are not an enforced gate.",
+    "Test tasks are not created unless requested, so choosing Spec Kit does not by itself give test-first work.",
+    "`/speckit-implement` can create or edit ignore files such as `.gitignore`, which are usually under version control.",
+    "Old CLI versions cannot initialise current projects, and installing with a second tool can leave an older `specify` earlier on PATH.",
+    "Workflow, extension and preset catalog listing is not a code review; workflows can run shell steps.",
+    "Cost and quality figures are sensitive to model, version and job: both comparisons found are self-published by interested parties, and neither shows results across job kinds with an independent check."
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

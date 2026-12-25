@@ -1,0 +1,158 @@
+{
+  "summary": "Nothing I opened measures how well anyone, by plain code or a cheap model, can tell before the start which way of working a coding job needs, so the document should say this error rate is not known. The nearest evidence (success prediction, model routing, token forecasting) shows that request text alone is a weak to moderate signal. Exploring the code first helps in some studies, but signals taken early in a run barely separate runs of the same task that will fail from those that will succeed. The honest design is a fixed table plus the person's own choice, rechecked once files and diff size are visible, with any step up or down proposed to the person and not done automatically.",
+  "key_findings": [
+    "Request text only, routing between models: AUC 0.549 (gpt-5-mini to gemini-3-pro) and 0.627 (deepseek-v3.2 to gemini-3-pro) on SWE-bench Verified, where 0.5 is chance. After a few exploratory turns by the cheap model it rose to about 0.70-0.78 (arXiv 2607.00053, June 2026). These are learned predictors, not plain code, and they predict which model succeeds, not job size.",
+    "Success prediction on SWE-bench Verified (arXiv 2604.00594v2): knowing only which agent runs gives AUC 0.718; adding an LLM judge's reading of the problem statement gives 0.786; the combined predictor, which uses the gold solution, gives 0.841. Problem-statement-only values elsewhere: SWE-bench Pro 0.718, GSO 0.710, Terminal-Bench 2.0 0.789. The judges were strong models (Claude Opus 4.6 for the main features), not cheap ones. A real tool has no gold solution. Only AUC was seen, no error rate.",
+    "Predicting on an unseen benchmark is weaker. In the same paper the LLM judge, which there includes features a real tool may not have, reaches 0.696 on SWE-bench Pro (baseline 0.571) and 0.743 on GSO (baseline 0.637).",
+    "Repository size and structure (arXiv 2608.18280, ESEM 2026; 45,769 tasks, 1,553 repositories, Qwen3-Coder-480B): prompt features alone AUC 0.599, repository features alone 0.839, gold-patch features 0.846, all 0.863. The split is by task, and the page does not say repositories were kept apart. My inference: repository features may partly identify the repository. They also hardly differ between jobs inside one person's project.",
+    "Files named: across 433 SWE-bench Verified issues and 87 agents, naming a modified file went with higher odds of success (OR 2.33), a stack trace did not (OR 0.93, not significant), and longer reports did worse (OR 0.49 per SD). This is association only (arXiv 2607.07593, July 2026). In its SWE-bench Pro ablation, removing file references cut solve rate by 39.5 points (Qwen3.6-35B) and 28.6 points (Gemma-4-31B), measured against a 100% baseline on selected instances. It measures success, not size.",
+    "Project history: I found no study predicting job size or difficulty from one developer's or one project's past runs. The nearest item is a historical-average token baseline with bias 1.30 (input) and 1.22 (output) and no correlation reported (arXiv 2604.22750).",
+    "Token forecasting before the run (arXiv 2604.22750, v4 10 Dec 2026; Sonnet 5, Opus 5, GPT-6 Astra, Kimi K3): correlation for input/output tokens was 0.43/0.52 for a single-turn LLM call (overhead 0.1% of task tokens), 0.61/0.59 for the agent predicting itself (13% overhead), and 0.41/0.39 for ridge regression. These are after calibration for the LLM methods; the raw single-turn input-token bias was 0.11, a large underestimate. No cheap-class predictor was reported in what I read.",
+    "Same paper: human difficulty labels correlate weakly with tokens used (Kendall tau-b 0.36). The dearest successful run of a task is typically 2.03 times the cheapest. Repeated runs account for 25.2% of variance in log tokens, against 29.8% for the task itself. Size is therefore noisy even after the fact.",
+    "Vagueness detection is the nearest measured figure for a cheap model (Ambig-SWE, arXiv 2502.13069v3, 2025, older models). Best-prompt accuracy at spotting an underspecified issue was 0.89 for Claude Sonnet 4 (3% false alarms, 18% misses) and 0.63 for Claude Haiku 3.5 (6% false alarms, 66% misses). Llama 3.1 70B had 93% false alarms. This is not size detection.",
+    "Early signals during a run do not reliably say that this particular run is failing. Within-task AUROC of early monitors is about 0.50-0.55 (arXiv 2610.05572, Oct 2026). A second study found about 0.50 at 5k-20k tokens, and plain continuation beat restart policies in 216 of 224 budget settings (arXiv 2610.35971). Both used mostly open models.",
+    "Read from the abstract only: a difficulty score taken from how other models did on the same issue reaches 0.92 AUROC, against about 0.62 for trajectory-based predictors (arXiv 2611.08285). That difficulty score is not available before a new, never-run job.",
+    "Cost of guessing too light (model routing, not process): a timeout cascade from GLM-4.7-Flash to GLM-4.7 cut GPU-hours 16.4% and resolved 73.4% against 71.2% for large-only, but mean wall-clock rose from 41.6 to 65.5 min (30-min timeout) or 84.5 min (120-min). The small model alone resolved 2% of hard tasks against 36% for the large one (arXiv 2611.24324).",
+    "Cost of switching late (arXiv 2608.24358; Haiku 4.5 to Opus 4.7, GPT-5.6 Luna to Sol): escalating with the raw history recovered 47% of the quality gap for Claude at $1.61 against $0.72 for the strong model from the start, and 36% for GPT at $0.36 against $0.47. For Claude, restarting on the strong model ($0.90) was cheaper and more accurate than continuing. Stepping down kept 80% of the cheap model's cost advantage for Claude but only 14% for GPT.",
+    "Escalating is not always the right repair (arXiv 2607.19338; GPT-5.4-nano and GPT-5.4): of recoverable failures, 28% were solved only by cheap reflect/replan, 45% only by escalation and 27% by both. Always escalating cost 7.22 m$ per example at 0.686 solve rate; a learned router cost 5.51 m$ at 0.817.",
+    "Cost of guessing too heavy: I found no measured study of putting a heavy process (spec, plan, review) on a job that turned out small, within this item's searches. Claude Code docs claim without figures that subagents mostly cost tokens and can be slower, and that a reviewer asked to find problems always finds some, which can lead to over-engineering.",
+    "BMAD chooses by estimated size. Its bmad-build config on main has route = \"auto\", applied after planning, with the model-read instruction '100 lines or fewer: oneshot. Otherwise: full.' and a suggestion to consider full for more than five non-simple files. The thresholds are the authors' claim, with no measurement seen. BMAD v7.3.0 (23 Dec 2026) deprecates bmad-build in favour of /bmad-agent-dev, so these rules may move.",
+    "BMAD stepping up: its docs say that if recon shows the work needs more discovery or architecture, the agent says so and the person chooses between a specialist and one bounded slice. PR #2860 (merged 12 Sep 2026) says a run pinned to oneshot stops only on an intent gap, not on larger-than-expected work.",
+    "Claude Code (docs as of 2026-12-25) advises: press Esc when Claude drifts, and after two failed corrections run /clear and write a better prompt. Its opusplan alias uses Opus in plan mode and Sonnet in execution. Hooks can read the effort level and block a model switch, and I saw no hook output that sets model or effort [uncertain: hooks page read only in part].",
+    "None of the six supplied candidate papers addresses predicting job kind or size before the start, so none is cited."
+  ],
+  "recommendations": [
+    "State in the document, in these words, that how often plain code or a cheap model misjudges the kind or size of a person's job is not known. Do not convert AUC or correlation figures from benchmarks into an error rate for Adapt.",
+    "Use a fixed table and the person's own choice as the primary selector. Let the person's explicit words (for example 'just fix', 'plan first', 'no spec') override every inferred signal.",
+    "Judge the four signals as follows, marked as design judgement. Request words: weak, usable for explicit cues and stated kind (bug, feature, refactor, question). Files named: a clue that the job is located, not proof it is small. Repository size: background only, since it barely varies within one project. Project history: not found in research, so support only and never a rule by itself.",
+    "Keep the kinds and sizes few. A suggested starting set is small, not small, and unsure (a guess). No evidence I found supports telling finer sizes apart before the start.",
+    "When unsure, pick the lightest way that keeps a runnable check, say that it is unsure, and offer the heavier way as one choice the person calls. Mark this as a guess: the research gives no measured cost of over-process to set the default.",
+    "Recheck size once the code has been looked at or edited, using plain-code facts: distinct files touched, diff lines, and whether a test or check exists and passes. BMAD's 100 lines and 5 files can seed the thresholds only if marked as an author's claim, not measured.",
+    "On a crossed threshold, propose once and let the person decide. Never switch, restart or escalate automatically on early failure signals, since within-task discrimination is near chance.",
+    "When stepping up, offer to write down what is known and start the heavier way in a fresh context, keeping the file edits. Mark this as reasoning by analogy: the handoff results are about model switches, not workflow switches. Stepping down should just drop the remaining optional steps (guess).",
+    "Offer two recoveries, not one: a cheap retry with a new plan, or the heavier way. After two failed corrections, suggest a fresh start, following Claude Code's own advice (claimed, not measured).",
+    "Do not add a model call for classification by default. If the spec allows one, treat it as a capped proposal that code and the person can overrule, and say its accuracy for this use is unmeasured.",
+    "Record locally the guessed size against the observed files and diff lines, so the person can see how often the table was wrong for them. Report counts only, with no verdict on a single rule, and let this data support but never create a rule.",
+    "Write the cost of a wrong guess as two separate entries. Too light: wasted first attempt, extra time and switching overhead (measured only for model routing). Too heavy: extra tokens, time and possible over-engineering (claimed; process-level figure not found)."
+  ],
+  "as_of": "2026-12-25. Web pages as opened that day; BMAD v7.3.0; arXiv 2604.22750 v4 (10 Dec 2026). Long arXiv and Claude Code pages were read in part, and arXiv figures come from a page-reading tool's extraction, so check them against the tables before quoting.",
+  "sources": [
+    {
+      "title": "SWE-Router: Routing in Multi-turn Agentic Software Engineering Tasks",
+      "url": "https://arxiv.org/html/2607.00053v1",
+      "type": "paper",
+      "quote": "The K weak-model turns are paid up-front and counted in any escalated run's cost."
+    },
+    {
+      "title": "Agent Psychometrics: Task-Level Performance Prediction in Agentic Coding Benchmarks",
+      "url": "https://arxiv.org/html/2604.00594v2",
+      "type": "paper",
+      "quote": "Extracted table values, SWE-bench Verified: baseline 0.718, LLM-judge 0.840, combined 0.841; problem-statement-only judge 0.786."
+    },
+    {
+      "title": "What Makes Software Issue Resolution Tasks Difficult for Agents?",
+      "url": "https://arxiv.org/html/2608.18280",
+      "type": "paper",
+      "quote": "Extracted any_success AUC: patch only 0.846, repo only 0.839, prompt only 0.599, all features 0.863."
+    },
+    {
+      "title": "What Makes a Good Bug Report for an AI Agent?",
+      "url": "https://arxiv.org/html/2607.07593",
+      "type": "paper",
+      "quote": "Extracted odds ratios: names a modified file 2.33; stack trace 0.93 (not significant); report length 0.49 per SD."
+    },
+    {
+      "title": "How Do AI Agents Spend Your Money? Analyzing and Predicting Token Consumption in Agentic Coding Tasks",
+      "url": "https://arxiv.org/html/2604.22750",
+      "type": "paper",
+      "quote": "Extracted: single-turn LLM Pearson 0.43/0.52; self-prediction 0.61/0.59; Kendall tau-b with human difficulty 0.36."
+    },
+    {
+      "title": "Interactive Agents to Overcome Ambiguity in Software Engineering (Ambig-SWE)",
+      "url": "https://arxiv.org/html/2502.13069v3",
+      "type": "paper",
+      "quote": "Extracted: Claude Sonnet 4 accuracy 0.89, FPR 0.03, FNR 0.18; Claude Haiku 3.5 accuracy 0.63, FPR 0.06, FNR 0.66."
+    },
+    {
+      "title": "Disentangling Task Difficulty from Run-Level Failure in Agent Failure Prediction",
+      "url": "https://arxiv.org/html/2610.05572v1",
+      "type": "paper",
+      "quote": "Extracted: early monitors within-task AUROC roughly 0.50-0.55."
+    },
+    {
+      "title": "Continue or Restart? The Limits of Early Failure Prediction in Coding Agents",
+      "url": "https://arxiv.org/html/2610.35971",
+      "type": "paper",
+      "quote": "Extracted: continuation beats both restart policies in 216 of 224 budget-threshold configurations."
+    },
+    {
+      "title": "Hard Issue, Weak Model, or Bad Run? Rethinking Failure Prediction for Coding Agents (abstract only)",
+      "url": "https://arxiv.org/abs/2611.08285",
+      "type": "paper",
+      "quote": "Extracted from abstract: issue-difficulty reference 0.92 AUROC; trajectory predictors about 0.62."
+    },
+    {
+      "title": "Reducing Inference Cost of Coding Agents with Timeout Cascades",
+      "url": "https://arxiv.org/html/2611.24324v1",
+      "type": "paper",
+      "quote": "Extracted: 2,585 to 2,160 GPU-hours (16.4% reduction); wall-clock 41.6 min large-only, 84.5 min at 120-min timeout."
+    },
+    {
+      "title": "The Handoff Tax: Continuing Non-Native Trajectories in LLM Agents",
+      "url": "https://arxiv.org/html/2608.24358v1",
+      "type": "paper",
+      "quote": "Extracted: Claude raw escalation recovered 47% of the quality gap at $1.61 versus $0.72 for the strong model only."
+    },
+    {
+      "title": "CodeRescue: Budget-Calibrated Recovery Routing for Coding Agents",
+      "url": "https://arxiv.org/html/2607.19338v1",
+      "type": "paper",
+      "quote": "Extracted: always-escalate 0.686 solve at 7.22 m$; learned router 0.817 at 5.51 m$."
+    },
+    {
+      "title": "BMAD-METHOD bmad-build customize.toml (main branch)",
+      "url": "https://raw.githubusercontent.com/bmad-code-org/BMAD-METHOD/main/skills/method/bmad-build/customize.toml",
+      "type": "repo",
+      "quote": "100 lines or fewer: oneshot. Otherwise: full."
+    },
+    {
+      "title": "BMAD-METHOD PR #2860: add the route lever and route reporting",
+      "url": "https://github.com/bmad-code-org/BMAD-METHOD/pull/2860",
+      "type": "repo",
+      "quote": "Extracted: in a pinned oneshot run only an intent gap stops the run; merged 12 September 2026."
+    },
+    {
+      "title": "BMad docs: Build a Change",
+      "url": "https://docs.bmad-method.org/build/build-a-change/",
+      "type": "official-docs",
+      "quote": "Use the smallest amount of process that safely fits the change."
+    },
+    {
+      "title": "BMAD-METHOD releases",
+      "url": "https://github.com/bmad-code-org/BMAD-METHOD/releases",
+      "type": "repo",
+      "quote": "v7.3.0, 23 Dec: bmad-build and bmad-build-auto deprecated; use /bmad-agent-dev for new work."
+    },
+    {
+      "title": "Best practices for Claude Code",
+      "url": "https://code.claude.com/docs/en/best-practices",
+      "type": "official-docs",
+      "quote": "If you've corrected the same thing twice and it's still wrong, a third correction mostly adds to a conversation that already contains two failed attempts"
+    },
+    {
+      "title": "Claude Code: Model configuration",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "opusplan: Plan mode uses opus for reasoning and architecture; execution mode switches to sonnet."
+    },
+    {
+      "title": "Claude Code: Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "PreModelSwitch ... \"can block the switch.\""
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}
