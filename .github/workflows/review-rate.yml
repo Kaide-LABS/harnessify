@@ -26,3 +26,18 @@ jobs:
       - run: node --no-warnings --test src/adapt/collect/claude.test.ts
       - if: always()
         run: node --no-warnings docs/adapt/raw/review/rate.mjs 5
+  # Who can read our files on Windows, and the attacks there.
+  windows-attacks:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --no-warnings docs/adapt/raw/review/attacks.mjs "a folder above other projects, or a home folder that is in git" "forget everything while count reads" "forget an event: does a half-written copy keep it" "free words in fields that Claude Code or Claude fills" "broken store, no rights, full"
+      - run: |
+          $env:ADAPT_HOME = "$env:RUNNER_TEMP\ah"; $env:CLAUDE_CONFIG_DIR = "$env:RUNNER_TEMP\ch"
+          node --no-warnings src/adapt/collect/cli.ts on hooks
+          node --no-warnings src/adapt/collect/cli.ts on about
+          icacls "$env:RUNNER_TEMP\ah\collect" /T
+          icacls "$env:RUNNER_TEMP\ah"
