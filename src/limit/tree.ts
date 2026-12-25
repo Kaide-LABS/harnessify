@@ -3,7 +3,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
-import { delimiter, dirname, isAbsolute, join, posix, sep, win32 } from "node:path";
+import { delimiter, dirname, isAbsolute, join, posix, resolve, sep, win32 } from "node:path";
 import { MAX_TEXT_BYTES, isBinary, textBehindZeros } from "./classify.ts";
 
 /** One side of a changed file. `text` is null for a binary file, and `behindZeros` then holds what it says if it is text but for its zero bytes. */
@@ -31,16 +31,19 @@ function program(dir: string): string {
   let top = dir;
   while (!existsSync(join(top, ".git")) && dirname(top) !== top) top = dirname(top);
   if (dirname(top) === top) top = dir; // no repository: the folder itself
-  for (const folder of (process.env.PATH ?? "").split(delimiter)) {
-    const file = join(folder.replaceAll('"', ""), process.platform === "win32" ? "git.exe" : "git");
-    if (!isAbsolute(file) || lstatSync(file, { throwIfNoEntry: false }) === undefined) continue;
+  for (const entry of (process.env.PATH ?? "").replaceAll('"', "").split(delimiter)) {
+    const folder = resolve(dir, entry);
+    const file = join(folder, process.platform === "win32" ? "git.exe" : "git");
+    if (!isAbsolute(entry) || lstatSync(file, { throwIfNoEntry: false }) === undefined) continue;
     try {
       if (within(top, realpathSync.native(dirname(file))) || within(top, realpathSync.native(file))) continue;
     } catch {
       continue; // a link to nothing
     }
-    programs.set(dir, file);
-    return file;
+    // Git for Windows puts a small starter on the PATH. Stopping that would leave the git it started running, so the real one is started.
+    const real = ["mingw64", "clangarm64", "mingw32"].map((d) => join(dirname(folder), d, "bin", "git.exe")).find((f) => process.platform === "win32" && !within(top, f) && existsSync(f));
+    programs.set(dir, real ?? file);
+    return real ?? file;
   }
   throw new Error("git was not found on the PATH outside the measured project");
 }
