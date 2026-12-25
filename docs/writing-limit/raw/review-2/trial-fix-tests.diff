@@ -1,0 +1,13 @@
+diff --git a/src/limit/classify.ts b/src/limit/classify.ts
+index 6c113f8..12f390d 100644
+--- a/src/limit/classify.ts
++++ b/src/limit/classify.ts
+@@ -10,7 +10,7 @@ const LOCK = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-loc
+ const GENERATED = /\.min\.(js|css)$|\.map$|\.snap$|\.pb\.go$|_pb2(_grpc)?\.py$|\.generated\.[A-Za-z0-9]+$|(^|\/)(generated|__generated__|__snapshots__)\//;
+ const BY_NAME: readonly (readonly [Class, RegExp])[] = [
+   ["docs", /(?<!(^|\/)CMakeLists(?=\.txt$))\.(md|mdx|rst|txt|adoc)$|(^|\/)(LICENSE|NOTICE|COPYING|CHANGELOG|AUTHORS)[^\/.]*$/i],
+-  ["test", /(^|\/)(tests?|__tests__|specs?|e2e)\/|\.(test|spec)\.[A-Za-z0-9]+$|(^|\/)test_[^\/]+\.py$|_test\.(py|go|rb)$|(^|\/)conftest\.py$|Tests?\.(java|kt|cs)$/],
++  ["test", /(^|\/)(tests?|__tests__|specs?|e2e)\/|\.(test|spec)\.[A-Za-z0-9]+$|(^|\/)test_[^\/]+\.py$|_test\.(py|go|rb)$|(^|\/)conftest\.py$|Tests?\.(java|kt|cs)$|(^|\/)tests?\.[A-Za-z0-9]+$/],
+   ["data", /\.(csv|tsv|jsonl|ndjson|svg|ipynb|xml)$|(^|\/)(fixtures?|testdata)\//],
+   ["config", /\.(json|ya?ml|toml|ini|cfg|conf|properties|plist|env)$|(^|\/)(Dockerfile|Makefile|\.[^\/]+rc|\.gitignore|\.gitattributes|\.editorconfig)$|(^|\/)(go\.mod|go\.work|\.gitmodules|Pipfile|requirements[^\/]*\.in)$/],
+ ];

@@ -1,0 +1,16 @@
+## core.worktree set to another repository
+hfy-limit: the work tree lies outside the repository folder (exit 2)
+## .git gone or damaged during the task: can it be closed?
+gone: hfy-limit: git no longer works in this folder (exit 2); ledger lines 0
+index broken: hfy-limit: git diff-index failed: fatal: .git/index: index file smaller than expected (exit 2); ledger lines 0
+## forgive src/a: is src/ab.ts still counted?
+Size so far: 40 units of code. Budget 450; refused above 600. Left out of the count on request: src/a.
+## stash of work that lay there before the start, then pop
+Size so far: 5 units of code. Budget 450; refused above 600. Work put aside with git stash is not in this size.
+Size so far: 0 units of code. Budget 450; refused above 600.
+## person's uncommitted file is committed by the agent
+[pass] hfy-limit: 40 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+## tests moved from tests/ into the module (Rust habit)
+[send_back] Size check: this task added 36 units of non-test code, within the budget of 450. / Also found: 2 test cases removed (tests/t.rs:1, tests/t.rs:3). / One revision is asked for. After it the 
+## 1,000 branches made by others arrive by fetch
+2690 characters: hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Commits on tag v1.0 are not in this size. Commits on tag v1.1 are not in this size. Commits on tag v1.10 are not in this size. Commits on tag v1.11 are not

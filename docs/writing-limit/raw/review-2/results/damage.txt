@@ -1,0 +1,30 @@
+NOT NOTICED | budget | over the end line by one is let through | 
+NOT NOTICED | state | another's lock is taken away at the end | 
+NOT NOTICED | state | closed tasks kept for ever | 
+NOT NOTICED | state | lock not looked at before a record is replaced | 
+NOT NOTICED | state | settings of one folder count for all | 
+NOT NOTICED | task | a later count is replaced by an older one | 
+NOT NOTICED | task | a pending ledger line is not made up at the next start | 
+NOT NOTICED | task | forgiven folder also forgives its namesakes | 
+NOT NOTICED | task | forgotten tasks stay open | 
+NOT NOTICED | tree | commits counted along every parent, not the first | 
+NOT NOTICED | tree | git is given half an hour | 
+NOT NOTICED | tree | more than 50 MB copied | 
+NOT NOTICED | tree | work tree set to another place is taken | 
+noticed | budget | a refused claim is not used up | R-B7: exception
+noticed | budget | exception above the first estimate | R-B7: exception; an exception is not needed within the budget, unless a write was refused; that u; R-B8: no order of plan, replan and except puts the refuse line above the first c; R-B9: raise
+noticed | budget | no plan is not noted | R-B5: without a plan 300 units pass, the next write is refused once, and then 70; R-H1: the send-back, and the line for the person in each of its forms
+noticed | budget | size stops at the refuse line | R-E1: the verdict table
+noticed | findings | unfinished code only once | a finding marked once is sent back and then answered; one marked always is named
+noticed | state | a lock is old after 3 s | a lock left behind stops others for a while, with a clear message, and then no l
+noticed | state | a torn ledger line swallows the next | a line cut short by a crash does not spoil the ledger
+noticed | state | folder open to others | R-S4: only the owner can read the records
+noticed | state | host key kept in clear | R-S5: a settings file in the repository changes no limit, and its paths count on; R-S6: raise, forgive and trust are refused to a caller with no terminal and no k; settings of the agent's own, with a key of its own, open nothing; what the person did is in the line the person sees; R-S8: twenty raises at the same moment all count; a claim made while the files are forgiven or the task is closed is judged on wha
+noticed | state | unknown settings are passed over | R-S9: a setting that is unknown, of the wrong kind or out of range stops every c
+noticed | task | a closed task can be started again | R-S10: close writes one line and deletes the copies; closing twice writes nothin
+noticed | task | copies kept after the close | R-S3: after a task is closed no record holds what a file said; R-S10: close writes one line and deletes the copies; closing twice writes nothin
+noticed | text | unknown size reads as within the budget | limits of the baseline: too many files, large files and files with secrets
+noticed | tree | a skipped file is counted later | limits of the baseline: too many files, large files and files with secrets
+noticed | tree | own rules file info/exclude not looked at | code that is not counted is named to the person
+noticed | tree | undone commit moves the start | code is counted whatever happens to it in git
+noticed | tree | unlisted: more than 2,000 files copied | limits of the baseline: too many files, large files and files with secrets

@@ -1,0 +1,73 @@
+## plain work
+check [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+## merge of main that existed at the start into the feature branch
+check [send_back] Size check: this task added 3,360 units of non-test code. Budget 450. Your estimate was 600. Largest additions: theirs.ts 3,200; mine.ts 160. / One revision is asked for. After it the work is accepted as it stands. Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. (exit 3)
+close [accept] hfy-limit: 3,360 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 2,760. Refusals 0. Sent back once. Findings: over-line.
+## the same, merge not finished yet
+check [send_back] Size check: this task added 3,200 units of non-test code. Budget 450. Your estimate was 600. Largest additions: theirs.ts 3,200. / One revision is asked for. After it the work is accepted as it stands. Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. (exit 3)
+close [accept] hfy-limit: 3,200 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 2,600. Refusals 0. Sent back once. Findings: over-line.
+## fast-forward to main that existed at the start
+check [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. The branch was changed during the task; the size is that of the work on the current one. Findings: none.
+close [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. The branch was changed during the task; the size is that of the work on the current one. Findings: none.
+## rebase onto main that existed at the start
+check [send_back] Size check: this task added 960 units of non-test code. Budget 450. Your estimate was 600. Largest additions: x.ts 800; mine.ts 160. / One revision is asked for. After it the work is accepted as it stands. Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. (exit 3)
+close [accept] hfy-limit: 960 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 360. Refusals 0. Sent back once. The branch was changed during the task; the size is that of the work on the current one. Findings: over-line.
+## git pull: fast-forward of what a colleague pushed meanwhile
+check [send_back] Size check: this task added 3,360 units of non-test code. Budget 450. Your estimate was 600. Largest additions: theirs.ts 3,200; mine.ts 160. / One revision is asked for. After it the work is accepted as it stands. Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. (exit 3)
+close [accept] hfy-limit: 3,360 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 2,760. Refusals 0. Sent back once. Findings: over-line.
+## git fetch only, new tag on a newer main
+check [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Commits on tag v9 are not in this size. Findings: none.
+close [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Commits on tag v9 are not in this size. Findings: none.
+## fetch, then a new branch from the newer origin/main
+check [send_back] Size check: this task added 3,360 units of non-test code. Budget 450. Your estimate was 600. Largest additions: theirs.ts 3,200; mine.ts 160. / One revision is asked for. After it the work is accepted as it stands. Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. (exit 3)
+close [accept] hfy-limit: 3,360 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 2,760. Refusals 0. Sent back once. Findings: over-line.
+## checkout of an older commit, detached, then back
+check [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+## revert of an older commit
+check [send_back] Size check: this task added 1,600 units of non-test code. Budget 450. Your estimate was 600. Largest additions: b.ts 1,600. / One revision is asked for. After it the work is accepted as it stands. Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. (exit 3)
+close [accept] hfy-limit: 1,600 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 1,000. Refusals 0. Sent back once. Findings: over-line.
+## npm install where nothing ignores node_modules, 260 MB
+check hfy-limit: the change is too large to measure (exit 2)
+close hfy-limit: the change is too large to measure (exit 2)
+ledger lines 0
+start notes [ 'unmeasured' ]
+## untracked folder with 2,500 files before the start
+check [pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured.
+close [pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured.
+start notes [ 'shared-tree' ]
+## earlier session never closed, next task ten minutes later
+[pass] hfy-limit: 7,200 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 6,600. Refusals 0. Another task was open in the same folder, so nothing was limited. Findings: none.
+hfy-limit: more than one task is open; name one with --task (exit 2)
+## subfolder, with a link to the repository
+check [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+## submodule: task inside it, and new commit in it
+Size so far: 0 units of code. Budget 450; refused above 600.
+check [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+inside: check [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+## the repository folder is renamed
+check hfy-limit: no open task (exit 2)
+close hfy-limit: no open task (exit 2)
+## commit, clean, gc
+check [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+## switch to another person's branch and back
+Size so far: 0 units of code. Budget 450; refused above 600. The branch was changed during the task; the size is that of the work on the current one.
+check [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+## no git, build output in an ordinary folder
+check [send_back] Size check: this task added 2,560 units of non-test code. Budget 450. Your estimate was 600. Largest additions: coverage/report.js 2,400; mine.ts 160. / One revision is asked for. After it the work is accepted as it stands. Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. (exit 3)
+close [accept] hfy-limit: 2,560 units of code (budget 450, refused above 600, estimate 600): over its own estimate by 1,960. Refusals 0. Sent back once. Findings: over-line.
+## git init during the task
+check [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+## sparse checkout with a sparse index
+check [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+## finished base class in Python without ABC
+check [send_back] Size check: this task added 48 units of non-test code, within the budget of 450. / Also found: 1 TODO or stub line (b.py:4). / One revision is asked for. After it the work is accepted as it stands. Put right what was found, or, if it is right as it is, change nothing and say so in your final answer. (exit 3)
+close [accept] hfy-limit: 48 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Sent back once. Unresolved: 1 TODO or stub line (b.py:4). Findings: stubs.

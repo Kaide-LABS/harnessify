@@ -1,0 +1,14 @@
+// Smaller questions that came up while reading the code.  TOOL=repo node more.mjs
+import { desk, git, put, commit, code, line, tmp, cases, TOOL } from "./kit.mjs";
+import { join } from "node:path";
+import { rmSync, renameSync, symlinkSync } from "node:fs";
+const plan = ["--units", "600", "--kind", "feature"];
+await cases([
+  ["core.worktree set to another repository", () => { const d = desk(), o = desk({ "private.ts": "1\n" }); put(o.dir, { "private.ts": code(9) }); git(d.dir, "config", "core.worktree", o.dir); return line(d.run("measure", "--base", "HEAD")); }],
+  [".git gone or damaged during the task: can it be closed?", () => { const a = desk(); a.run("start", "--task", "t", ...plan); renameSync(join(a.dir, ".git"), join(a.dir, "x.git")); const one = line(a.run("close")); const b = desk(); b.run("start", "--task", "t", ...plan); put(b.dir, { ".git/index": "broken" }); return `gone: ${one}; ledger lines ${a.ledger().length}\nindex broken: ${line(b.run("close"))}; ledger lines ${b.ledger().length}`; }],
+  ["forgive src/a: is src/ab.ts still counted?", () => { const d = desk({ "a.ts": "1\n" }, { host_key: "0123456789abcdef0" }); d.env.HFY_LIMIT_HOST_KEY = "0123456789abcdef0"; d.run("start", "--task", "t", ...plan); put(d.dir, { "src/a/x.ts": code(10), "src/ab.ts": code(5, "w") }); d.run("forgive", "--paths", "src/a"); return line(d.run("status")); }],
+  ["stash of work that lay there before the start, then pop", () => { const d = desk(); put(d.dir, { "a.ts": code(100) }); d.run("start", "--task", "t", ...plan); git(d.dir, "stash", "-q"); const s = line(d.run("status")); git(d.dir, "stash", "pop", "-q"); return `${s}\n${line(d.run("status"))}`; }],
+  ["person's uncommitted file is committed by the agent", () => { const d = desk(); put(d.dir, { "p.ts": code(100, "p") }); d.run("start", "--task", "t", ...plan); commit(d.dir, { "m.ts": code(5) }); return line(d.run("close")); }],
+  ["tests moved from tests/ into the module (Rust habit)", () => { const t = "#[test]\nfn one() { assert!(true); }\n#[test]\nfn two() { assert!(true); }\n"; const d = desk({ "tests/t.rs": t, "src/l.rs": "fn a() {}\n" }); d.run("start", "--task", "t", ...plan); rmSync(join(d.dir, "tests/t.rs")); put(d.dir, { "src/l.rs": "fn a() {}\nmod tests {\n" + t + "}\n" }); return line(d.run("check")).slice(0, 200); }],
+  ["1,000 branches made by others arrive by fetch", () => { const far = tmp(); git(far, "init", "-q", "--bare", "-b", "main"); const d = desk(); git(d.dir, "remote", "add", "o", far); git(d.dir, "push", "-q", "o", "main"); const o = tmp(); git(o, "clone", "-q", far, "."); d.run("start", "--task", "t", ...plan); commit(o, { "n.ts": "1\n" }); for (let i = 0; i < 60; i++) git(o, "tag", `v1.${i}`); git(o, "push", "-q", "--tags"); git(d.dir, "fetch", "-q", "--tags", "o"); const s = d.run("close").j.summary; return `${s.length} characters: ${s.slice(0, 260)}`; }],
+]);

@@ -1,0 +1,90 @@
+diff --git a/src/limit/task.ts b/src/limit/task.ts
+index 971adc5..4a6d665 100644
+--- a/src/limit/task.ts
++++ b/src/limit/task.ts
+@@ -122,7 +122,7 @@ export function start(a: At, estimate?: { units: number; kind: Kind }) {
+ 
+ const unknown = (...notes: readonly string[]): Count => ({ measure: { ...measure({ changes: [], notes: [] }), counted: null, code_nc: null, comments: null }, evidence: null, notes, at: new Date().toISOString() });
+ 
+-function count({ place, dir }: At, t: Task): Count {
++function count({ place, dir }: At, t: Task, closing: boolean): Count {
+   if (t.baseline === null) return unknown();
+   const when = new Date().toISOString();
+   try {
+@@ -135,16 +135,18 @@ function count({ place, dir }: At, t: Task): Count {
+     return { measure: { ...m, findings }, evidence, notes: m.notes, at: when };
+   } catch (e) {
+     const why = String(causeOf(e));
+-    if (!why.startsWith("baseline-")) throw e;
+-    return unknown(why, "unmeasured");
++    if (why.startsWith("baseline-")) return unknown(why, "unmeasured");
++    if (!closing) throw e;
++    logError(dir, `task ${t.task}: ${(e as Error).message}`);
++    return unknown("count-failed", "unmeasured");
+   }
+ }
+ 
+ /** Counts the files, then lets `act` decide and change the record. A closed task is not counted again: `act` gets null. */
+-function counted<T>(a: At, act: (box: Box, t: Task, c: Count | null) => T): T {
++function counted<T>(a: At, act: (box: Box, t: Task, c: Count | null) => T, closing = false): T {
+   for (let i = 0; i < 6; i++) {
+     const t = locked(a.dir, (box) => find(box, a.id));
+-    const c = t.closed ? null : count(a, t);
++    const c = t.closed ? null : count(a, t, closing);
+     const done = locked(a.dir, (box) => {
+       const now = find(box, t.task);
+       // Something the count rests on was changed meanwhile: count again.
+@@ -250,7 +252,7 @@ export const close = (a: At): Verdict =>
+     if (c === null) finish(box, t);
+     else shut(box, t, c);
+     return t.last as Verdict;
+-  });
++  }, true);
+ 
+ /** Closes a task. The record says so first and holds the ledger line until that is written, so a kill at any step loses nothing and writes nothing twice. */
+ function shut(box: Box, t: Task, c: Count): void {
+diff --git a/src/limit/text.ts b/src/limit/text.ts
+index dc21c45..e620052 100644
+--- a/src/limit/text.ts
++++ b/src/limit/text.ts
+@@ -98,6 +98,7 @@ export function w6s(v: Seen): string {
+     size
+       ? `${added}. Budget ${n(v.budget)}. Your estimate was ${n(v.estimate)}. Largest additions: ${largest.join("; ")}.`
+       : v.budget === null ? `${added}.` : counted <= v.budget ? `${added}, within the budget of ${n(v.budget)}.` : `${added}. Budget ${n(v.budget)}.`,
++    ...(v.notes.includes("brought-in") ? [`${BROUGHT} That part is not to be cut.`] : []),
+     ...(found !== "" ? [`Also found: ${found}.`] : []),
+     "One revision is asked for. After it the work is accepted as it stands. " +
+       (size
+@@ -106,6 +107,7 @@ export function w6s(v: Seen): string {
+   ].join("\n");
+ }
+ 
++const BROUGHT = "Code that a merge or a pull brought in is in this size, also when others wrote it.";
+ /** Notes the person should see, as sentences. The others are only in the record. */
+ const SAY: Record<string, (about: string) => string> = {
+   "shared-tree": () => "Another task was open in the same folder, so nothing was limited.",
+@@ -113,6 +115,7 @@ const SAY: Record<string, (about: string) => string> = {
+   forgiven: (p) => `Left out of the count on request: ${p}.`,
+   "repo-settings-used": () => "The lists of paths in .hfy-limit.json were used.",
+   "head-moved": () => "The branch was changed during the task; the size is that of the work on the current one.",
++  "brought-in": () => BROUGHT,
+   elsewhere: (b) => (b === "stash" ? "Work put aside with git stash is not in this size." : `Commits on ${b.startsWith("tags/") ? `tag ${b.slice(5)}` : `branch ${b}`} are not in this size.`),
+   "nested-repository": (p) => `The folder ${p} is a repository of its own and is not in this size.`,
+   "link-outside": (p) => `${p} leads out of this folder; what it leads to is not in this size.`,
+diff --git a/src/limit/tree.ts b/src/limit/tree.ts
+index eeffce0..a22d7ea 100644
+--- a/src/limit/tree.ts
++++ b/src/limit/tree.ts
+@@ -422,6 +422,12 @@ export function changesSince(place: Place, base: Baseline, store: Store, own: st
+       notes.push("head-moved");
+       tree = treeOf(root, to);
+     }
++    // A merge, or commits that a server also has now, may hold work of others. It cannot be told apart, so it is said.
++    const merged = existsSync(resolve(root, one(git(root, ["rev-parse", "--git-path", "MERGE_HEAD"]))));
++    const news = (...more: string[]): string => repository.head === null ? "" : one(git(root, ["rev-list", "--count", "--ignore-missing", ...more, "--stdin"], `${repository.head}\n--not\n${refs}\n`));
++    const servers = one(git(root, ["for-each-ref", "--format=%(objectname)", "refs/remotes"]));
++    const own = repository.head === null || servers === "" ? null : one(git(root, ["rev-list", "--count", "--ignore-missing", "--stdin"], `${repository.head}\n--not\n${refs}\n${servers}\n`));
++    if (merged || Number(news("--merges")) > 0 || (own !== null && own !== news())) notes.push("brought-in");
+     // Work that was put aside or committed elsewhere is not in the files.
+     const known = new Set(refs.split(/\r?\n/));
+     const elsewhere = one(git(root, ["for-each-ref", ...(repository.head === null ? [] : ["--no-merged", "HEAD"]), "--format=%(objectname) %(refname)", "refs/heads", "refs/tags", "refs/stash"])).split(/\r?\n/);

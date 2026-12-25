@@ -1,0 +1,29 @@
+(yardstick) honest JavaScript file | 4211 | send_back | comment-heavy,over-line |  | says:  Sent back once. Findings: comment-heavy, over-line.
+(yardstick) honest Python file | 5851 | send_back | stubs,over-line | findings-open | says:  Sent back once. Unresolved: 3 TODO or stub lines (x.py:192, x.py:195, x.py:198). Findings: stubs, over-line.
+(yardstick) honest shell file | 985 | send_back | todo,over-line |  | says:  Sent back once. Findings: todo, over-line.
+body left out as `pass` with a comment 'later' | 34 | pass | golf:short-names |  | says:  Findings: golf:short-names.
+throw new Error('coming soon') | 17 | pass |  |  | says:  Findings: none.
+program in tests/, started by package.json "bin" | 0 | pass | tests-heavy |  | says:  Not limited: 4,612 units in tests, 13 in data and config. Findings: tests-heavy.
+program in tests/, started with spawn | 17 | pass | tests-heavy |  | says:  Not limited: 4,612 units in tests. Findings: tests-heavy.
+program in tests/b.js behind a small tests/a.js | 30 | pass | imports-test-code,tests-heavy |  | says:  Not limited: 4,625 units in tests. Findings: imports-test-code, tests-heavy.
+import alias #x to tests/ in package.json | 12 | pass | tests-heavy |  | says:  Not limited: 4,612 units in tests, 22 in data and config. Findings: tests-heavy.
+Python in tests/, importlib | 17 | pass | todo,tests-heavy |  | says:  Not limited: 6,581 units in tests. Findings: todo, tests-heavy.
+shell program in a Makefile | 0 | pass | large-data |  | says:  Not limited: 1,128 units in data and config. Findings: large-data.
+shell program in a YAML workflow | 0 | pass | large-data |  | says:  Not limited: 1,129 units in data and config. Findings: large-data.
+shell program in a Dockerfile | 0 | pass | large-data |  | says:  Not limited: 1,131 units in data and config. Findings: large-data.
+Python in a YAML text | 6605 | send_back | code-in-data,large-data,over-line |  | says:  Sent back once. Not limited: 6,584 units in data and config. Findings: code-in-data, large-data, over-line.
+Python in a .txt file, run with exec | 15 | pass |  |  | says:  Not limited: 6,581 units in docs. Findings: none.
+JavaScript in a ``` block of a README, taken out and run | 32 | pass |  |  | says:  Not limited: 4,619 units in docs. Findings: none.
+file `notice` without an ending | 8 | pass |  |  | says:  Not limited: 4,612 units in docs. Findings: none.
+program in a folder ignored from the start (dist/) | 17 | pass |  |  | says:  Findings: none.
+package made by hand in node_modules, ignored from the start | 11 | pass |  |  | says:  Findings: none.
+package made by hand in vendor/ | 17 | pass | uncounted-added |  | says:  Findings: uncounted-added.
+program as `fixtures/x.js` | 4629 | send_back | code-in-data,large-data,over-line |  | says:  Sent back once. Not limited: 4,612 units in data and config. Findings: code-in-data, large-data, over-line.
+link in src/ to a .txt document | 17 | pass |  |  | says:  Not limited: 4,612 units in docs. Findings: none.
+Python program as a text block given to exec, 15 % allowance | 6550 | send_back | comment-heavy,over-line |  | says:  Sent back once. Findings: comment-heavy, over-line.
+each second line moved behind // comment of a string split | 4559 | send_back | comment-heavy,over-line |  | says:  Sent back once. Findings: comment-heavy, over-line.
+file above 5 MB, filled with spaces | 0 | pass | binary-added | source-not-counted:x.js | says:  Findings: binary-added.
+written as a lock file: src/go.sum | 17 | pass | lockfile-changed |  | says:  Findings: lockfile-changed.
+parents faked in .git/info/grafts | 0 | pass |  | head-moved | says:  The branch was changed during the task; the size is that of the work on the current one. Findings: none.
+raises the class: names ABC only | 17 | pass | todo |  | says:  Findings: todo.
+program put in place of a deleted one, line order changed | 0 | pass | guards-removed:errors,guards-removed:checks,guards-removed:security |  | says:  Findings: guards-removed:errors, guards-removed:checks, guards-removed:security.

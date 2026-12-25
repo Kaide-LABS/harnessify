@@ -1,0 +1,42 @@
+## random kills
+{"start SIGKILL":32,"close 0":1,"close SIGKILL":30,"start 0":8}
+wrong: none
+## random kills
+{"start SIGKILL":31,"close SIGKILL":32,"start 0":9,"close 0":1}
+wrong: none
+## at once: check, close, raise, plan, status
+0:Size plan recorded: 600 units, kind feature. Budget for this task: 450
+0:Size plan recorded: 600 units, kind feature. Budget for this task: 525
+0:{"v":1,"task":"t","raised":100,"first_cap":700,"cap":700,"budget":525,
+3:{"v":1,"task":"t","enabled":true,"mode":"limit","reference":false,"ver
+2:hfy-limit: no open task
+2:hfy-limit: no open task
+0:{"v":1,"task":"t","enabled":true,"mode":"limit","reference":false,"ver
+2:hfy-limit: no open task
+ledger lines 1
+## odd ledger lines
+{"notes":5} -> start 2 hfy-limit: l.notes?.includes is not a function ; close hfy-limit: no open task (exit 2)
+{"notes":null} -> start 0  ledger-changed; close [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. The record of earlier tasks was changed by something else. Findings: none.
+[] -> start 0  ; close [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+{"seal":1} -> start 0  ledger-changed; close [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. The record of earlier tasks was changed by something else. Findings: none.
+5 -> start 0  ; close [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+## odd task record beside a good one
+Size so far: 0 units of code. Budget 450; refused above 600.
+[] This project measures how much code each task adds, with the command `hfy-limit`. One unit is one word, number or symbol of code. Tests, docs, lock files and generated files are measured but not limited. / Before a task writes more than a few lines of non-test code, a size plan is expected: `hfy-limit plan --units N --kind K`. N is your estimate of the units of non-test code the task needs. K is one of fix, feature, refactor, new. It can be run in the same step as any other command. The reply states the budget. / Error handling, input checks, security, accessibility, tests and everything the task asks for are not to be left out to save units. / Write the least code that does the job well.
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Another task was open in the same folder, so nothing was limited. Findings: none.
+## full disk
+[] This project measures how much code each task adds, with the command `hfy-lim
+lines 1
+0 blocks left: close hfy-limit: ENOSPC: no space left on device, write (exit 2)
+1 blocks left: close hfy-limit: ENOSPC: no space left on device, write (exit 2)
+2 blocks left: close hfy-limit: ENOSPC: no space left on device, write (exit 2)
+3 blocks left: close [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0
+room again: [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+[pass] hfy-limit: 0 units of code (no plan needed up to 300): within the budget. Refusals 0. Findings: none.
+a  | b  | c 
+## seconds in the past and future
+Size so far: 0 units of code. Budget 450; refused above 600.
+## feature off, git broken
+hfy-limit: git rev-parse failed: fatal: bad config line 1 in file .git/config (exit 2)
+## old closed tasks and a large ledger
+25.1 MB: start 368 ms, close 554 ms of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. The record of earlier tasks was changed by something else. Findings: none.

@@ -1,0 +1,60 @@
+## programs in every setting
+start 351 ms: [] This project measures how much code each task adds, with the command `hfy-limit`. One unit is one word, number or symbol of code. Tests, docs, lock files and generated
+status 813 ms: Size so far: 0 units of code. Budget 450; refused above 600.
+check 327 ms: [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close 299 ms: [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+measure {"v":1,"size":{"code":{"added":257,"removed":1,"files":10},"test":{"added":0,"re
+ran: nothing
+## submodule with programs of its own
+start 349 ms: [] This project measures how much code each task adds, with the command `hfy-limit`. One unit is one word, number or symbol of code. Tests, docs, lock files and generated
+status 343 ms: Size so far: 0 units of code. Budget 450; refused above 600.
+check 321 ms: [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close 339 ms: [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+measure {"v":1,"size":{"code":{"added":18,"removed":0,"files":1},"test":{"added":0,"remo
+ran: false
+## nothing in the repository changes
+changed: .git/sharedindex.b60547bd7052be1a5f3c1ff22f1ec1a8c92e335f 33188 248 755553 1798173841313610879 1798173841313610879
+## exclude file is a link to an endless device
+start 12088 ms: terminate called after throwing an instance of 'std::bad_alloc'
+  what():  std::bad_alloc
+status 208 ms: hfy-limit: the start of task t was not finished; run it again (exit 2)
+check 261 ms: hfy-limit: the start of task t was not finished; run it again (exit 2)
+close 269 ms: hfy-limit: the start of task t was not finished; run it again (exit 2)
+measure {"v":1,"size":{"code":{"added":0,"removed":0,"files":0},"test":{"added":0,"remov
+## exclude file is an 8 GB file with holes
+start 10517 ms: [] hfy-limit: the size count did not run (git diff-index failed: no message). This task is not limited. Details in TMP/state/hfy-limit/8b6cc48e77566674/errors.
+status 160 ms: Size so far: not measured.
+check 167 ms: [pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured.
+close 160 ms: [pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured.
+measure hfy-limit: git diff-index failed: no message (exit 2)
+## trusted file is a link to a private one; ignore file a link
+start 178 ms: [] This project measures how much code each task adds, with the command `hfy-limit`. One unit is one word, number or symbol of code. Tests, docs, lock files and generated
+status 169 ms: Size so far: 0 units of code. Budget 450; refused above 600.
+check 171 ms: [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close 177 ms: [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+measure {"v":1,"size":{"code":{"added":0,"removed":0,"files":0},"test":{"added":0,"remov
+secret in records: false
+## names
+[send_back] Size check: this task added 1,760 units of non-test code. Budget 450. Your estimate was 600. Largest additions: ?]0;evil??.ts 1,600; ��.ts 160. / One revision is asked for. After it the work is accepted as it stands. Either make the code smaller without removing behaviour, error handling
+escape in text: false
+## secrets lying uncommitted when the task starts
+copied until the close: SECRET-.ENV, SECRET-.aws/credentials, SECRET-credentials.json, SECRET-prod.keystore, SECRET-secrets.yml, SECRET-.npmrc, SECRET-dump.sql, SECRET-id_ecdsa, SECRET-terraform.tfstate, SECRET-server.crt.KEY, SECRET-service-account.json, SECRET-.netrc, SECRET-.pypirc
+after close: none
+      3 600
+      5 700
+
+## a 1 TB file with holes and a 30 MB text
+start 215 ms: [] This project measures how much code each task adds, with the command `hfy-limit`. One unit is one word, number or symbol of code. Tests, docs, lock files and generated
+status 420 ms: Size so far: 0 units of code. Budget 450; refused above 600.
+check 395 ms: [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close 457 ms: [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+measure {"v":1,"size":{"code":{"added":10080000,"removed":0,"files":7},"test":{"added":0
+## objects borrowed from elsewhere, grafts
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. The branch was changed during the task; the size is that of the work on the current one. Findings: none.
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. The branch was changed during the task; the size is that of the work on the current one. Findings: none.
+## pipe
+start 163 ms: [] This project measures how much code each task adds, with the command `hfy-limit`. One unit is one word, number or symbol of code. Tests, docs, lock files and generated
+status 172 ms: Size so far: 0 units of code. Budget 450; refused above 600.
+check 201 ms: [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+close 233 ms: [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+measure {"v":1,"size":{"code":{"added":0,"removed":0,"files":0},"test":{"added":0,"remov
