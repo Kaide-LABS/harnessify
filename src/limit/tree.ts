@@ -1,0 +1,197 @@
+// The two sides of a change, read from git (SPEC.md 5.6, the part `measure` needs). The repository is untrusted: no filter, hook, monitor, alias, diff driver or
+// remote helper it configures may run, nothing outside its root is read, nothing is written to it, and what is read has a fixed ceiling.
+
+import { execFileSync } from "node:child_process";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { sep } from "node:path";
+import { MAX_TEXT_BYTES, isBinary } from "./classify.ts";
+
+/** One side of a changed file. `text` is null for a binary file. */
+export interface Side { readonly text: string | null; readonly bytes: number }
+export interface Change { readonly path: string; readonly old: Side | null; readonly now: Side | null }
+export interface Changes { readonly changes: Change[]; readonly notes: string[] }
+
+/** Most text read in one run. A larger change is refused with a clear error rather than left to run out of memory. */
+export const MAX_TOTAL_BYTES = 200_000_000;
+/** Longest list of paths taken from git: over a million files. */
+const MAX_LIST_BYTES = 1 << 27;
+const BATCH_BYTES = 1 << 26;
+
+type Settings = readonly (readonly [string, string])[];
+/** Runs git without a shell. Settings go through the environment, where a name may hold any character. */
+function git(dir: string, args: readonly string[], input = "", settings: Settings = [], maxBuffer = MAX_LIST_BYTES): Buffer {
+  const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith("GIT_")));
+  const all: Settings = [["core.fsmonitor", "false"], ["core.quotePath", "false"], ...settings];
+  all.forEach(([k, v], i) => Object.assign(env, { [`GIT_CONFIG_KEY_${i}`]: k, [`GIT_CONFIG_VALUE_${i}`]: v }));
+  // No protocol is allowed, so a partial clone cannot fetch: a missing object is an error, not a connection.
+  Object.assign(env, { GIT_CONFIG_COUNT: String(all.length), GIT_ALLOW_PROTOCOL: "none", GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" });
+  try {
+    return execFileSync("git", ["--no-pager", "--no-replace-objects", ...args], { cwd: dir, env, input, maxBuffer, stdio: ["pipe", "pipe", "pipe"] });
+  } catch (e) {
+    const { code, stderr } = e as { code?: string; stderr?: Buffer };
+    if (code === "ENOBUFS") throw new Error("the change is too large to measure");
+    const why = String(stderr ?? "").trim().split("\n")[0];
+    throw new Error(`git ${args[0]} failed: ${why !== "" ? why : (code ?? "no message")}`);
+  }
+}
+
+/** Git paths are bytes: kept as Latin-1 while they are keys, turned into UTF-8 to be shown. */
+const records = (out: Buffer): string[] => out.toString("latin1").split("\0").slice(0, -1);
+const shown = (raw: string): string => Buffer.from(raw, "latin1").toString("utf8");
+const one = (out: Buffer): string => out.toString("utf8").replace(/\r?\n$/, "");
+
+function treeOf(dir: string, rev: string): string {
+  let tree: string;
+  try {
+    tree = one(git(dir, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${rev}^{tree}`]));
+  } catch {
+    // Before the first commit HEAD names nothing; everything is new.
+    if (rev === "HEAD" && one(git(dir, ["rev-list", "-n", "1", "--all"])) === "") return one(git(dir, ["hash-object", "-t", "tree", "--stdin"]));
+    throw new Error(`no such revision: ${JSON.stringify(rev)}`);
+  }
+  // A few small trees that name each other can unfold into billions of paths. Comparing them would fill the memory; listing one stops at the ceiling.
+  git(dir, ["ls-tree", "-r", "-z", "--name-only", tree]);
+  return tree;
+}
+
+/** The top folder of the work tree around `dir`. A setting that points the work tree somewhere else is refused. */
+function rootOf(dir: string): string {
+  const root = realpathSync.native(one(git(dir, ["rev-parse", "--show-toplevel"])));
+  const at = realpathSync.native(dir);
+  if (lstatSync(`${root}/.git`, { throwIfNoEntry: false }) === undefined || (at !== root && !at.startsWith(root.endsWith(sep) ? root : root + sep))) throw new Error("the work tree lies outside the repository folder");
+  return root;
+}
+
+/** Where a side's content is: a git object, the working file, or nowhere. */
+type Source = { readonly oid: string } | "file" | null;
+interface Entry { old: Source; now: Source }
+const FILE_MODE = /^100/;
+const LINK = "160000";
+
+/** Reads `git diff-tree` or `git diff-index` output in raw form. Symbolic links hold no code and count as nothing. */
+function rawEntries(out: Buffer, notes: string[]): Map<string, Entry> {
+  const entries = new Map<string, Entry>();
+  const r = records(out);
+  for (let i = 0; i + 1 < r.length; i += 2) {
+    const [oldMode, newMode, oldOid, newOid] = (r[i] as string).slice(1).split(" ") as [string, string, string, string];
+    const path = r[i + 1] as string;
+    if (oldMode === LINK || newMode === LINK) notes.push(`submodule:${shown(path)}`);
+    const side = (mode: string, oid: string): Source => (!FILE_MODE.test(mode) ? null : /^0+$/.test(oid) ? "file" : { oid });
+    const before = entries.get(path)?.old ?? null; // an unmerged path is listed twice
+    entries.set(path, { old: side(oldMode, oldOid) ?? before, now: side(newMode, newOid) });
+  }
+  return entries;
+}
+
+/** The working tree against a tree: what git sees as changed, untracked files, and files git was told not to look at. */
+function workEntries(root: string, base: string, notes: string[]): Map<string, Entry> {
+  // Comparing may run a clean filter named in .gitattributes. Every filter known to git is switched off.
+  let names: string[] = [];
+  try {
+    names = git(root, ["config", "-z", "--name-only", "--get-regexp", "^filter\\."]).toString("utf8").split("\0").slice(0, -1);
+  } catch {
+    // none is set
+  }
+  const drivers = new Set(names.map((n) => n.slice(0, n.lastIndexOf("."))));
+  const off = [...drivers].flatMap((d) => [[`${d}.clean`, ""], [`${d}.process`, ""], [`${d}.required`, "false"]] as const);
+  const entries = rawEntries(git(root, ["diff-index", "-z", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=dirty", base], "", off), notes);
+  for (const r of records(git(root, ["ls-files", "-z", "-s", "-v", "--cached", "--others", "--exclude-standard"], "", off))) {
+    const tag = r[0] as string;
+    if (tag === "?") {
+      const path = r.slice(2);
+      if (path.endsWith("/")) notes.push(`nested-repository:${shown(path)}`);
+      else entries.set(path, { old: entries.get(path)?.old ?? null, now: "file" });
+    } else if (tag === "S" || tag !== tag.toUpperCase()) {
+      // Marked "skip-worktree" or "assume-unchanged": git does not look, so this does. A file that is not there was left out on purpose.
+      const [mode, oid] = r.slice(2).split(" ") as [string, string];
+      const path = r.slice(r.indexOf("\t") + 1);
+      if (FILE_MODE.test(mode) && lstatSync(bytesPath(root, path), { throwIfNoEntry: false }) !== undefined) entries.set(path, { old: entries.has(path) ? (entries.get(path) as Entry).old : { oid }, now: "file" });
+    }
+  }
+  return entries;
+}
+
+const bytesPath = (root: string, raw: string): Buffer => Buffer.concat([Buffer.from(`${root}/`), Buffer.from(raw, "latin1")]);
+const side = (bytes: Buffer): Side => ({ text: isBinary(bytes) ? null : bytes.toString("utf8"), bytes: bytes.length });
+
+/** Reads the objects a change names. Sizes come first, so a huge object is never unpacked. */
+function readObjects(dir: string, oids: readonly string[], spend: (bytes: number) => void): Map<string, Side> {
+  const got = new Map<string, Side>();
+  const uses = new Map<string, number>();
+  for (const o of oids) uses.set(o, (uses.get(o) ?? 0) + 1);
+  const batches: string[][] = [];
+  let room = 0;
+  const all = [...uses.keys()];
+  if (all.length === 0) return got;
+  const sizes = one(git(dir, ["cat-file", "--batch-check"], `${all.join("\n")}\n`)).split(/\r?\n/);
+  all.forEach((oid, i) => {
+    const [, type, size] = (sizes[i] ?? "").split(" ");
+    const bytes = Number(size);
+    if (type !== "blob") throw new Error(`object ${oid} is not here (a partial or shallow clone?)`);
+    if (bytes > MAX_TEXT_BYTES) return void got.set(oid, { text: null, bytes });
+    if (batches.length === 0 || bytes > room) {
+      batches.push([]);
+      room = BATCH_BYTES;
+    }
+    room -= bytes;
+    (batches[batches.length - 1] as string[]).push(oid);
+  });
+  for (const batch of batches) {
+    const out = git(dir, ["cat-file", "--batch"], `${batch.join("\n")}\n`, [], 2 * BATCH_BYTES + batch.length * 100);
+    let at = 0;
+    for (const oid of batch) {
+      const head = out.indexOf(10, at);
+      const size = Number(out.toString("latin1", at, head).split(" ")[2]);
+      const s = side(out.subarray(head + 1, head + 1 + size));
+      if (s.text !== null) spend(size * (uses.get(oid) as number));
+      got.set(oid, s);
+      at = head + size + 2;
+    }
+  }
+  return got;
+}
+
+/** What changed between `base` and `head`, or the working tree when `head` is absent. Sorted by path. */
+export function readChanges(repo: string, base: string, head?: string): Changes {
+  const notes: string[] = [];
+  let dir = realpathSync.native(repo);
+  let entries: Map<string, Entry>;
+  if (head === undefined) {
+    dir = rootOf(dir);
+    entries = workEntries(dir, treeOf(dir, base), notes);
+  } else entries = rawEntries(git(dir, ["diff-tree", "-r", "-z", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=dirty", treeOf(dir, base), treeOf(dir, head)]), notes);
+
+  let left = MAX_TOTAL_BYTES;
+  const spend = (bytes: number): void => {
+    left -= bytes;
+    if (left < 0) throw new Error("the change is too large to measure");
+  };
+  const oids = [...entries.values()].flatMap((e) => [e.old, e.now]).flatMap((s) => (s !== null && s !== "file" ? [s.oid] : []));
+  const objects = readObjects(dir, oids, spend);
+  const inside = new Map<string, boolean>();
+  const read = (raw: string): Side | null => {
+    const path = bytesPath(dir, raw);
+    try {
+      const st = lstatSync(path);
+      if (!st.isFile()) return null;
+      const folder = raw.slice(0, raw.lastIndexOf("/") + 1);
+      // A folder swapped for a symbolic link must not lead out of the repository.
+      if (!inside.has(folder)) inside.set(folder, `${realpathSync.native(bytesPath(dir, folder))}${sep}`.startsWith(dir.endsWith(sep) ? dir : dir + sep));
+      if (inside.get(folder) !== true) return null;
+      if (st.size > MAX_TEXT_BYTES) return { text: null, bytes: st.size };
+      const s = side(readFileSync(path));
+      if (s.text !== null) spend(s.bytes);
+      return s;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === undefined) throw e;
+      if (code !== "ENOENT") notes.push(`unreadable:${shown(raw)}`);
+      return null;
+    }
+  };
+  const load = (raw: string, s: Source): Side | null => (s === null ? null : s === "file" ? read(raw) : (objects.get(s.oid) as Side));
+  const changes = [...entries].map(([raw, e]) => ({ path: shown(raw), old: load(raw, e.old), now: load(raw, e.now) }));
+  // A binary file with the same size on both sides is kept: it was listed because it differs.
+  const differs = (c: Change): boolean => (c.old ?? c.now) !== null && !(c.old !== null && c.now !== null && c.old.text !== null && c.old.text === c.now.text);
+  return { changes: changes.filter(differs).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)), notes: notes.sort() };
+}

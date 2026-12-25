@@ -7,8 +7,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the writing limit is checked against this repository's own history
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: node --version
       - run: npm test
+  limit-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings --test "src/limit/*.test.ts"
+  limit-types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Only here: the package itself has no dependencies.
+      - run: npm install --no-save --no-package-lock typescript@6.0.3 @types/node@22
+      - run: npx tsc -p src/limit

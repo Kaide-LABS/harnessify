@@ -1,0 +1,113 @@
+// What a path is (SPEC.md 5.2) and which lines are comments (5.5). Nothing here trusts what a file says about itself.
+
+export const CLASSES = ["code", "test", "docs", "config", "data", "generated", "vendored", "lock", "uncounted"] as const;
+export type Class = (typeof CLASSES)[number];
+
+const VENDORED = /(^|\/)(node_modules|vendor|third_party)\//;
+const LOCK = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|go\.sum|Gemfile\.lock|composer\.lock)$/;
+const GENERATED = /\.min\.(js|css)$|\.map$|\.snap$|\.pb\.go$|_pb2(_grpc)?\.py$|\.generated\.[A-Za-z0-9]+$|(^|\/)(generated|__generated__|__snapshots__)\//;
+const BY_NAME: readonly (readonly [Class, RegExp])[] = [
+  ["docs", /\.(md|mdx|rst|txt|adoc)$|(^|\/)(LICENSE|NOTICE|COPYING|CHANGELOG|AUTHORS)[^\/]*$/i],
+  ["test", /(^|\/)(tests?|__tests__|specs?|e2e)\/|\.(test|spec)\.[A-Za-z0-9]+$|(^|\/)test_[^\/]+\.py$|_test\.(py|go|rb)$|(^|\/)conftest\.py$|Tests?\.(java|kt|cs)$/],
+  ["data", /\.(csv|tsv|jsonl|ndjson|svg|ipynb|xml)$|(^|\/)(fixtures?|testdata)\//],
+  ["config", /\.(json|ya?ml|toml|ini|cfg|conf|properties|plist|env)$|(^|\/)(Dockerfile|Makefile|\.[^\/]+rc|\.gitignore|\.gitattributes|\.editorconfig)$/],
+];
+
+export interface PathFacts {
+  /** The path was there before the change. A new file in a generated-looking place is code. */
+  readonly existed?: boolean;
+  /** The agent wrote this file itself: never vendored, lock or generated. */
+  readonly written?: boolean;
+  readonly counted?: readonly string[];
+  readonly uncounted?: readonly string[];
+  readonly generated?: readonly string[];
+}
+
+const under = (path: string, entries: readonly string[] = []): boolean => entries.some((e) => path === e || path.startsWith(e.endsWith("/") ? e : `${e}/`));
+
+/** The class of a root-relative path with `/` separators. First match wins. */
+export function classOf(path: string, facts: PathFacts = {}): Class {
+  if (under(path, facts.counted)) return "code";
+  if (under(path, facts.uncounted)) return "uncounted";
+  if (facts.written !== true) {
+    if (VENDORED.test(path)) return "vendored";
+    if (LOCK.test(path)) return "lock";
+    if (GENERATED.test(path) && (facts.existed === true || under(path, facts.generated))) return "generated";
+  }
+  return BY_NAME.find(([, re]) => re.test(path))?.[0] ?? "code";
+}
+
+/** Larger files are binary, whatever they hold. */
+export const MAX_TEXT_BYTES = 5_000_000;
+export const isBinary = (bytes: Uint8Array): boolean => bytes.length > MAX_TEXT_BYTES || bytes.subarray(0, 8000).includes(0);
+
+interface Family { readonly files: RegExp; readonly line?: string; readonly blocks: readonly (readonly [string, string])[] }
+const C_LIKE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|java|kt|kts|swift|c|h|cc|cpp|hpp|cs|go|rs|scala|php|css|scss|less|dart|zig|proto)$/;
+const PYTHON = /\.pyi?$/;
+const FAMILIES: readonly Family[] = [
+  { files: C_LIKE, line: "//", blocks: [["/*", "*/"]] },
+  { files: PYTHON, line: "#", blocks: [['"""', '"""'], ["'''", "'''"]] },
+  { files: /\.(rb|sh|bash|zsh|pl|r|ex|exs|ya?ml|toml|tf|ps1)$|(^|\/)(Dockerfile|Makefile)$/, line: "#", blocks: [] },
+  { files: /\.(sql|lua|hs|elm)$/, line: "--", blocks: [] },
+  { files: /\.(html|htm|vue|svelte|xml)$/, blocks: [["<!--", "-->"]] },
+];
+export const isCLike = (path: string): boolean => C_LIKE.test(path);
+/** Is this a source file of a language known here? */
+export const isSource = (path: string): boolean => FAMILIES.some((f) => f.files.test(path));
+
+/** Python only: the triple quote that a line of code leaves open, if any. Without it, the end of a long string would read as the start of a comment. */
+const PY_TOKEN = /"""|'''|"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|#.*/g;
+function leftOpen(line: string): string | null {
+  let open: string | null = null;
+  for (let at = 0; at < line.length; ) {
+    if (open !== null) {
+      const end = line.indexOf(open, at);
+      if (end < 0) return open;
+      at = end + 3;
+      open = null;
+      continue;
+    }
+    PY_TOKEN.lastIndex = at;
+    const t = PY_TOKEN.exec(line)?.[0];
+    if (t === undefined) return null;
+    at = PY_TOKEN.lastIndex;
+    if (t === '"""' || t === "'''") open = t;
+  }
+  return open;
+}
+
+/** For each line of a file: is the whole line comment? Code on the same line, before or after, makes it code. */
+export function commentLines(path: string, lines: readonly string[]): boolean[] {
+  const family = FAMILIES.find((f) => f.files.test(path));
+  if (family === undefined) return lines.map(() => false);
+  const python = family.files === PYTHON;
+  let close: string | null = null;
+  let inString = false; // the open block is a string that began after code on its line, so its lines are code
+  return lines.map((raw, i) => {
+    let rest = raw.trim();
+    if (rest === "" && close === null) return false;
+    if (i === 0 && rest.startsWith("#!")) return false;
+    for (;;) {
+      if (close !== null) {
+        const end = rest.indexOf(close);
+        if (end < 0) return !inString;
+        rest = rest.slice(end + close.length).trimStart();
+        close = null;
+        if (rest === "" && !inString) return true;
+      }
+      if (!inString) {
+        if (family.line !== undefined && rest.startsWith(family.line)) return true;
+        const block = family.blocks.find(([open]) => rest.startsWith(open));
+        if (block !== undefined) {
+          rest = rest.slice(block[0].length);
+          close = block[1];
+          continue;
+        }
+      }
+      // Code. In Python it may open a string that runs on.
+      close = python ? leftOpen(rest) : null;
+      inString = close !== null;
+      return false;
+    }
+  });
+}
