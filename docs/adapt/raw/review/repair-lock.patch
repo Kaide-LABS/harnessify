@@ -1,0 +1,66 @@
+diff --git a/src/adapt/collect/store.ts b/src/adapt/collect/store.ts
+index fb1f28e..b8c8946 100644
+--- a/src/adapt/collect/store.ts
++++ b/src/adapt/collect/store.ts
+@@ -2,7 +2,7 @@
+ // them out, and then the file is written anew without them.
+ 
+ import { randomBytes, randomUUID } from "node:crypto";
+-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync, writeSync } from "node:fs";
++import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+ import { homedir } from "node:os";
+ import { dirname, isAbsolute, join, sep } from "node:path";
+ import type { Envelope } from "./types.ts";
+@@ -39,6 +39,25 @@ export function replaceFile(file: string, text: string): void {
+   }
+ }
+ 
++/** Claude Code kills our hooks in the background when it ends, also in the middle of their work. A lock whose owner is dead is free at once. Only the one who takes away the owner's own mark may take away the lock, so nobody takes a new one by mistake. */
++function abandoned(lock: string): boolean {
++  try {
++    const owner = readdirSync(lock)[0];
++    if (owner === undefined || !/^\d+$/.test(owner)) return false;
++    try {
++      process.kill(Number(owner), 0);
++      return false;
++    } catch (e) {
++      if ((e as NodeJS.ErrnoException).code !== "ESRCH") return false;
++    }
++    unlinkSync(join(lock, owner));
++    rmdirSync(lock);
++    return true;
++  } catch {
++    return false; // somebody else was quicker
++  }
++}
++
+ export class Store {
+   readonly home: string;
+   constructor(home: string) {
+@@ -77,14 +96,17 @@ export class Store {
+   alone<T>(name: string, wait: number, work: () => T): T | null {
+     mkdirSync(this.home, { recursive: true, mode: 0o700 });
+     const lock = join(this.home, `${name}.lock`);
++    const mine = join(lock, String(process.pid));
+     for (const until = Date.now() + wait; ; pause(15)) {
+       try {
+         mkdirSync(lock);
++        writeFileSync(mine, "", { mode: 0o600 });
+         break;
+       } catch (e) {
+         // Windows says "not allowed" for a moment while another one takes its lock away
+         const code = (e as NodeJS.ErrnoException).code ?? "";
+         if (code !== "EEXIST" && !(process.platform === "win32" && ["EPERM", "EACCES"].includes(code) && Date.now() <= until)) throw e;
++        if (code === "EEXIST" && abandoned(lock)) continue;
+         if (Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > 10_000) rmSync(lock, { recursive: true, force: true });
+         if (Date.now() > until) return null;
+       }
+@@ -93,7 +115,7 @@ export class Store {
+       return work();
+     } finally {
+       // after more than ten seconds somebody else may have taken it for abandoned: then it is not there any more. What both wrote is still right, as the same event counts once
+-      patient(() => existsSync(lock) && rmdirSync(lock));
++      patient(() => existsSync(mine) && (rmSync(mine, { force: true }), rmdirSync(lock)));
+     }
+   }
+ 
