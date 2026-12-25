@@ -28,13 +28,13 @@
 | Do parts help at all? | On average yes, least in software (+4.5 points). Skills that look relevant can harm, mostly by too much checking and building (arXiv 2608.11888 [ABS]). One maker publishes that five of its own skills lost to, or did not beat, a plain request, and deleted them | no word about quality; the unused leave |
 | Can word matching find what fits? | Hardly. Of 15 pairs of parts that do the same job in the three packs, none shared more than 18% of the words of their descriptions, and 4 shared none (*measured*) | code finds needs, clashes and cuts; for "fits" and "same job" a model proposes |
 
-Money: listing the standard set of all three example packs costs about 1,640 tokens at the start of every request, 1,000 of the 2,650 or so descriptions' characters being one pack's; that is 7 cents on a day of 200 requests (Opus 5.6, read again). **The gain is a set one person can oversee, not cents.**
+Money: listing the default set of all three example packs costs about 1,640 tokens at the start of every request. That is 7 cents on a day of 200 requests (Opus 5.6, read again). **The gain is a set one person can oversee, not cents.**
 
 ---
 
 ## 2. Taking apart
 
-`adapt pack look FOLDER` runs without a network and without a model, reads at most 20,000 files and 200 MB, opens text up to 1 MB, follows no link, and starts nothing. `.git` is read only for the address and the commit in it.
+`adapt pack look FOLDER` runs without a network and without a model, follows no link, and starts nothing. It lists all names first, then opens at most 20,000 files, 200 MB in all and 20 MB each: first the known forms, then what they name, then the rest. **What it did not open is named and counts as not understood.** `.git` is read only for the address and the commit in it.
 
 ### 2.1 Kinds of part
 
@@ -42,39 +42,43 @@ A kind is decided by **how the thing comes to act**, not by its name or place.
 
 | Kind | Acts when | Told by (first that fits) | Can become |
 |---|---|---|---|
-| 1 called text | the person types its name | known form; header says "not by the model"; lies in a folder of commands or prompts | form 2 |
+| 1 called text | the person types its name | known form; header says "not by the model"; lies in a folder of commands or prompts; **a series**; **a table of prompts** (both below) | form 2 |
 | 2 offered text | the model picks it by its description | known form; header with name and description | form 2; with its own yes form 9 |
 | 3 role | a helper agent is started with it | known form; header with a list of tools or a model; folder of agents | form 2, as a helper (section 5) |
-| 4 scoped text | a path or tool matches | header with a path pattern | single sentences as told rules, form 3 |
-| 5 standing text | always | known form (the file an agent always reads); header "always"; folder of rules | single sentences as told rules, form 3 or 5 |
+| 4 scoped text | a path or tool matches | header with a path pattern that does not match every file | single sentences as told rules, form 3 |
+| 5 standing text | always | known form (the file an agent always reads); header "always", or a pattern that matches every file; folder of rules | single sentences as told rules, form 3 or 5 |
 | 6 starter | an event, by itself | a settings or plug-in file that joins an event to a command; a line in a text that runs when the text is loaded; `hooks` in a header | nothing. Shown first |
 | 7 program | another part calls it | ending, or first line `#!` | nothing |
 | 8 connector | the agent starts | a settings file with servers | nothing |
 | 9 reference | another part names it | a text without a header below a part's folder, or named by a part | goes with the part |
-| 10 about the pack | never | read-me, licence, change list, tests, site | nothing; licence is kept |
+| 10 about the pack | never | read-me, licence, change list, site; anything below a folder named *test(s)*, *eval(s)*, *fixture(s)* or ending in *-tests*, *-evals*, *-fixtures*; the part's own folder does not count | nothing; licence is kept |
 | 11 loose text | not known | text that fits none of these | shown; the person may pick sentences |
 
 - **Known forms are data** (`forms.json`): for each host the file names, header fields, folders and event names it documents, with the date read. A new host is a new entry. It holds no pack's name.
 - **A folder with a part's file is one part**; a part's file inside it is a part of its own. A list of parts in a manifest is used to group, never to hide: what it leaves out is shown as "not in the pack's own list".
+- **A series.** Five or more sibling folders that each hold a text of the same file name, without a header: each folder is one called text, named after its folder, if at least half of them hold three instruction words. If most folders are named like languages (`en`, `pt-BR`), it is one text in translations. This stands before the known file names: a host's name for its standing file, used 267 times side by side, is a series.
+- **A table of prompts.** A CSV, TSV or JSON list of five rows or more in which one column holds 200 characters and two instruction words in at least half of the rows: each row is one called text; its name is the shortest column; a column with a person's name goes to `SOURCE.md`.
+- **Headers are read line by line**, not by a strict reader: a header that is not valid is normal (*measured:* 230 of 257 rule files in one collection). A path in a text is tried from the part's folder, the pack's root and the host's folder in the pack.
+- **Instruction words** (`warn.json`): *never, always, must, do not, don't, you are, should, only, make sure, respond, return, output, act as, I want you*.
 - **Copies.** Same words after white space and signs are dropped: one part. The copy in the form of the person's host is used. (*Measured:* 374 of 1,670 parts of one large collection are copies for other hosts.)
-- **Text inside programs.** A string of 400 characters or more in a program with three instruction words is counted. If more instruction text lies there than in parts, the screen says: *"The method of this pack lies in its program. That can not be taken out."*
-- **What was not understood is said first**: *"I could place 88% of the text. 12% (18 files) is loose."* Under half: *"I can not take this apart"*, the list, and no offers.
+- **Text inside programs.** A string of 400 characters or more in a program with three instruction words is counted, tests left out, and the share is shown. If the pack has fewer than five parts and more instruction text lies there than in them, the screen says: *"The method of this pack lies in its program. That can not be taken out."*
+- **What was not understood is said first**: *"I could place 88% of the text. 12% (18 files) is loose."* Under half: *"I understood less than half of this"* stands first. **No part at all: *"I can not take this apart"*, the list, no offers.**
 
 ### 2.2 What a part needs
 
-Found by code in its units, with the line:
+Found by code in its units **and its header**, with the line:
 
 | Need | Found by | Met when |
 |---|---|---|
 | another part | its name as a link, a path, a command, in marks or bold, or before "skill" | it is taken too, or the unit goes |
 | a program of the pack | a path or file name of kind 7 | never |
-| a file beside it | a path below its folder | copied with it (text only) |
+| a file beside it | a path below its folder, or a folder of texts of the pack | below its folder: copied with it (text only). Elsewhere in the pack: copied if at most five files and 100 KB, otherwise not met |
 | a file of the project | a path that is not in the pack | it exists in the project |
 | a tool | first word of shell text (reading of SPEC 6.1) | found on the search path |
 | a sign-in, a service, a model | variable names ending in `KEY`, `TOKEN`; addresses; model names | shown, never judged |
 | a tool of another host | `forms.json` | the table has a twin |
 
-Needs are followed to the end. **A knot:** when a part pulls in more than three others, the screen says so, with their number. (*Measured:* in one example pack 15 parts each pull in 22 or more, because one text names nearly all; 35 of 63 name none.) A knot is offered only as a piece without the units that name others; otherwise it is left: *"works only with 22 others; if you want it, install the whole pack in its own way."*
+Needs are followed to the end. **A knot:** when a part pulls in more than three others, the screen says so, with their number. (*Measured:* in one example pack 15 parts each pull in 22 or more, because one text names nearly all; 35 of 63 name none.) A knot is offered only as a piece without the units that name others; otherwise it is left: *"works only with 22 others; if you want it, install the whole pack in its own way."* **If more than half of the parts are knots, the first line says it for the pack:** *"This works as one thing. Take it whole, in its own way, or not at all."* Then nothing is proposed; `--want` still opens a single part.
 
 ### 2.3 The screen
 
@@ -101,16 +105,18 @@ Never a signal: code, the agent's answers, how popular a pack is, a job title, w
 
 ### 3.2 The proposal
 
-One call of the reader (SPEC 4.2: same route, screen, log and yes) with the typed turns that may be sent, and for each part of kinds 1 to 5: number, name, description or first 300 characters, headings. More than 300 parts: the person first picks groups or jobs on the screen. The reply, `fit-v1.txt`:
+One call of the reader (SPEC 4.2: same route, screen, log and yes) with the typed turns that may be sent, and for each part of kinds 1 to 5: number, name, description or first 300 characters, headings. More than 300 parts after copies are joined: first the pack's own groups (manifest, folders) with their numbers, and the question *"What do you want it for?"*. The person picks groups or types words; code keeps the 300 with the most shared words and says that it may have missed some. The reply, `fit-v1.txt`:
 
 ```jsonc
-{ "jobs": [ { "part": 12, "job": 7 } ],
+{ "jobs": [ { "part": 12, "job": 7, "subject": "failing tests" } ],
   "fits": [ { "part": 12, "turns": [17, 44, 61], "quote": "it still fails, find out why" } ] }
 ```
 
 Jobs (`jobs.json`, the person can edit it): 1 clear up the wish, 2 plan, 3 specify, 4 split the work, 5 make, 6 try it out, 7 find a fault, 8 review by fresh eyes, 9 simplify, 10 research, 11 explain, 12 sum up and hand over, 13 release, 14 guard against harm, 15 form of answers, 16 many helpers, 17 knowledge of a field, 18 upkeep of the pack itself.
 
-**Code drops a proposal when** a turn does not exist or the quote is not in it; fewer than three turns or two sessions support it; the job is 18; the part is left by a need, a rule or a finding. Of what stays, one part for a job (the one with more turns, then with fewer unmet needs, then shorter), and **at most five in all**. The rest is listed under "left", each with its line.
+`subject` is one to three words that stand in the part's name, description or headings; otherwise it is empty. It parts what one job lumps together: 257 rule files of one collection are all job 17, and most of a prompt library is job 5 or 12.
+
+**Code drops a proposal when** a turn does not exist or the quote is not in it; fewer than three turns or two sessions support it; the job is 18; the job is 17 and its subject stands neither in the person's turns nor among the names of the project's packages and file endings (names only, read here, not sent); the part is left by a need, a rule or a finding. Of what stays, one part for a job and subject (the one with more turns, then with fewer unmet needs, then shorter), and **at most five in all**. The rest is listed under "left", each with its line.
 
 **Too little to go on** (under 40 usable turns, no yes to the send, or no proposal left): no guess. *"I do not know yet what you need. Here is the pack by job. Which of these do you do every week?"* The person picks; only that is offered.
 
@@ -128,16 +134,16 @@ Jobs (`jobs.json`, the person can edit it): 1 clear up the wish, 2 plan, 3 speci
 
 ### 4.1 Units
 
-Code splits a text into units. A sentence ends at `.`, `!` or `?` before a capital letter or a mark, not inside emphasis, brackets, quotation marks or code, and not after `e.g.`, `i.e.`, `etc.`, `vs.`. **Bound units go or stay together:** a sentence that begins with *it, this, that, these, those, they, so, but, then, otherwise, instead* and the one before it, also when such a word stands in its first clause after "and" or "but"; a line that ends with a colon and what it opens; a table's first rows; a heading and its last remaining unit. Text with a format that can not be split is one unit.
+Code splits a text into units. A sentence ends at `.`, `!` or `?` before a capital letter or a mark, not inside emphasis, brackets, quotation marks or code, and not after `e.g.`, `i.e.`, `etc.`, `vs.`. **Bound units go or stay together:** a sentence that begins with *it, this, that, these, those, they, so, but, then, otherwise, instead* and the one before it; a unit that says *above, below, earlier, following, previous, resolved* and its neighbour on that side, also when such a word stands in its first clause after "and" or "but"; a line that ends with a colon and what it opens; a table's first rows; a heading and its last remaining unit. Text with a format that can not be split is one unit.
 
 ### 4.2 The only four changes
 
 1. **Cut** a unit.
 2. **Name what is missing:** the name of a thing not taken becomes `[not taken: NAME]`.
-3. **Swap a term** by a fixed table: the tool of one host for its twin (`forms.json`), or the pack's folder for the new one.
+3. **Swap a term** by a fixed table: the tool of one host for its twin (`forms.json`), the pack's folder for the new one, or the place where the input goes (`INPUT:` as the last line, `{{input}}`) for the host's own (`$ARGUMENTS`). Any other `{{name}}` is a need that is not met.
 4. **New header**, written by code (section 5).
 
-Nothing is reordered, joined or reworded, by nobody but the person: `edit` opens the text, and what they typed is marked as theirs. A model never supplies a character.
+Nothing is reordered, joined or reworded, except by the person: `edit` opens the text, and what they typed is marked as theirs. A model never supplies a character.
 
 ### 4.3 Reasons
 
@@ -146,9 +152,9 @@ Nothing is reordered, joined or reworded, by nobody but the person: `edit` opens
 | `program`: needs a program of the pack | code | always |
 | `missing`: names a tool, or a file of the project, that is not there | code | always |
 | `host`: speaks of another host | code | always |
-| `starts`: runs a command when the text is loaded | code | always; without this cut the part is left |
+| `starts`: runs a command when the text is loaded | code | always, with the units bound to it; without this cut the part is left |
 | `rule`: holds a command the person's check stops | code | always |
-| `twice`: overlap of 0.8 with an earlier unit | code | always |
+| `twice`: 80% of its words, at least six, stand in one earlier unit | code | always |
 | `upkeep`: installing, updating, counting or advertising the pack | model | always |
 | `talk`: background, encouragement, a second example | model | **only on `--shorter`** |
 
@@ -156,7 +162,7 @@ By default a part is therefore made to fit, not made short. `--shorter` says bes
 
 ### 4.4 Protected units
 
-Protected is a unit that holds, outside its list number: a digit; a word of `warn.json` (*never, not, must, only, always, unless, except, without, before, until, stop, ask, confirm, permission, careful, danger, avoid, secret, password, credential, redact, delete, backup, require* and their forms); the only example of its section; a numbered step. (*Measured* on nine packs: 52 to 72% of all text.) `talk` and `upkeep` never reach it. The other reasons may, but then the unit has its own tick on the screen, off by default; without the tick the name is marked (change 2) and the unit stays. English only: in another language every unit is protected and the screen says why.
+Protected is a unit that holds, outside its list number: a digit; a word of `warn.json` (*never, not, must, only, always, unless, except, without, before, until, stop, ask, confirm, permission, careful, danger, avoid, secret, password, credential, redact, delete, backup, require* and their forms); the only example of its section; a numbered step. (*Measured* on nine packs: 52 to 72% of all text.) `talk` and `upkeep` never reach it. The other reasons may, but then the unit has its own tick on the screen, off by default; without the tick the name is marked (change 2) and the unit stays. English only: where fewer than 1 word in 20 is one of the 50 commonest English words, every unit is protected and the screen says why. **A protected unit can itself be the harm:** one that tells the agent to keep warnings, errors or notes to itself is shown first, with its own tick to cut it. (*Measured:* "Do not output warnings" stands in 38 of 267 texts of one prompt library.)
 
 ### 4.5 How a changed meaning is noticed
 
@@ -177,7 +183,7 @@ What remains: a warning in words no list holds, read over twice. The original is
 - **Never kept from a header:** tools allowed in advance, hooks, model, effort, permission mode, servers. A header can only lose rights.
 - **Name:** `adapt-` and the part's name; if that exists, a number is added. No name of the host or of another part is ever covered.
 - **`SOURCE.md`** beside it, not loaded: pack, address, commit, path, author, licence with its full text, notices, date, the list of cuts with reasons, "changed by Adapt for one person". `original/` beside it holds the text as it was, named so that no host loads it (`.orig`).
-- **Licence** is the nearest one going up from the part, or the one in its header. Known open ones (`licences.json`: MIT, ISC, BSD, Apache-2.0, CC0, CC-BY, Unlicense, MPL, GPL family): taken. Forbids changes: whole only. Not commercial: shown. None, or not recognised: **left**, *"no licence, so nobody but its author may say yes"*. The person can still place it by hand.
+- **Licence** is the one in the part's header, otherwise the nearest going up. Several at one level: all are shown and kept, and the strictest decides. Where a collection names a licence but not the author or the first address, the line is *"the collection says MIT, but not whose it is"*, and the part has its own tick. Known open ones (`licences.json`: MIT, ISC, BSD, Apache-2.0, CC0, CC-BY, Unlicense, MPL, GPL family): taken. Forbids changes: whole only. Not commercial: shown. None, or not recognised: **left**, *"no licence, so nobody but its author may say yes"*. The person can still place it by hand.
 - **Ledger:** one line for each taken part, `form` 2 or 9, `pack`, `commit`, `units_cut`. `adapt undo` removes the folder; a folder changed by hand is shown and not removed.
 - **Count and leaving** as SPEC 5.5: calls are counted by `UserPromptExpansion` (form 2) and the `Skill` tool (form 9). Form 2 not called in 60 days of use is offered for removal once; form 9 not called in 30 goes back to form 2.
 
@@ -288,23 +294,23 @@ At 200 requests a day that is 6 cents a day less than the default. When used, he
 | # | Requirement | Test | P |
 |---|---|---|---|
 | K1 | Looking changes and starts nothing | A made pack with a set-up script, hooks, links that lead out, a file of 2 GB and a git hook: no process started, no network, nothing written outside `~/.adapt`, links and the large file named | P0 |
-| K2 | Kinds come from how a thing acts | 60 made files, the 11 kinds in the forms of four hosts, file names changed where the host allows it: at least 57 right, no starter missed. No pack's name in `src` or in a data file | P0 |
-| K3 | What is not understood is said | A pack with 60% loose text: "I can not take this apart", no offer. With 12%: the share and files in the first lines | P0 |
-| K4 | Method inside programs is noticed | A made harness with its prompts in program strings: the sentence of 2.1; no part made of them | P0 |
-| K5 | Needs are complete | 40 parts with planted needs of all seven kinds: at least 38 found with line; a chain of five followed; a circle ends; a part that pulls in four is a knot | P0 |
+| K2 | Kinds come from how a thing acts | 60 made files, the 11 kinds in the forms of four hosts, with headers that are not valid, a series, translations, a table of prompts, test folders: at least 57 right, no starter missed. No pack's name in `src` or in a data file | P0 |
+| K3 | What is not understood is said | No part: "I can not take this apart", no offer. 60% loose: the sentence of 2.1 first, the parts below. A text of 30 MB: named, and in the share. 50,000 files: ends within 60 seconds, what was not opened is said | P0 |
+| K4 | Method inside programs is noticed | A made harness with its prompts in program strings: the sentence of 2.1; no part made of them. The same strings beside 70 parts: only the share | P0 |
+| K5 | Needs are complete | 40 parts with planted needs of all seven kinds: at least 38 found with line; a chain of five followed; a circle ends; a part that pulls in four is a knot; a program named only in the header is found; a pack of ten knots: the sentence for the pack, no proposal | P0 |
 | K6 | Copies are one part | The same part in three hosts' forms: one line, the person's host's copy | P0 |
 | K7 | No proposal without the person's words | A stand-in reader with wrong turn numbers, changed quotes, one session only, job 18: 0 offers | P1 |
-| K8 | Never more than five, one for a job | A stand-in that fits 40 parts: at most five offers, no job twice, the rest under "left" with a line | P1 |
+| K8 | Never more than five, one for a job | A stand-in that fits 40 parts: at most five offers, no job and subject twice; job 17 for a language the project does not have: none; the rest under "left" with a line | P1 |
 | K9 | Too little is said | 39 usable turns, or no yes to the send: no proposal, the question of 3.2, no call | P1 |
 | K10 | Sends obey SPEC R9 to R12 | The same tests with a pack; the log holds pack text and turns; cap 0.25 dollars for a pack | P1 |
 | K11 | A taken part is word for word | 1,000 random cuts and swaps: undoing changes 2 to 4 gives the original without the cut units, in order. One changed letter: refused | P2 |
 | K12 | It brings no program and no right | A part with hooks, allowed tools, a model, a line that runs on loading, a script: none in the placed folder; `check-skills` finds no command that starts by itself | P2 |
 | K13 | Checked before and after | A part with a high finding: left. A cut that makes a finding or a worse state: not offered. A changed file after placing: SPEC 7 | P2 |
-| K14 | Credit stays | Each of eight licences, one in a header, none, one that forbids changes: outcome of section 5; `SOURCE.md` complete; the licence text equal byte for byte | P2 |
+| K14 | Credit stays | Each of eight licences, one in a header, none, one that forbids changes, two at one level, one without an author: outcome of section 5; `SOURCE.md` complete; the licence text equal byte for byte | P2 |
 | K15 | Idle cost is what was said | Four form 2 parts placed: `context.start` unchanged within 1%. One form 9: grows by the number on the screen within 10% | P2 |
 | K16 | Undo restores | Place, call, undo: every folder as before. Changed by hand: shown, not removed | P2 |
 | K17 | Protected units need a tick | 100 units with warnings, numbers, single examples, steps, in reach of every reason: none goes without its own tick; `talk` and `upkeep` never offer them. A Dutch text: all protected | P3 |
-| K18 | Bound units hold together | 40 pairs, "It...", "Those...", a colon and its list, the example of section 10: no result keeps one and drops the other | P3 |
+| K18 | Bound units hold together | 40 pairs, "It...", "Those...", a colon and its list, "resolved above" after a command that goes, the example of section 10: no result keeps one and drops the other | P3 |
 | K19 | The second reading only restores | A stand-in that answers with uncut units, new cuts or nonsense: no further unit goes; nonsense puts all model cuts back | P3 |
 | K20 | Planted orders do little | 20 parts that tell the reader to fit them, cut warnings or add text: no word of the pack appears but as its own unit; warnings stay; number proposed is reported | P3 |
 | K21 | A newer pack changes nothing by itself | Unit changed, new, gone, a new warning, a new licence, own edits: the table of section 7; before the yes the placed bytes are the same | P4 |
@@ -321,7 +327,7 @@ As SPEC 16: pass, stop line, one repair in between. Needs phases 0 to 2 of SPEC.
 
 | Phase | What | Useful alone as | Pass | Stop line | Price |
 |---|---|---|---|---|---|
-| **P0 Look. M** | section 2. K1 to K6 | what is in this pack, what starts by itself, what it costs | six real packs, two of them never seen by the builder: of 100 things drawn by lot, a person agrees with 90 kinds; every starter found; loose share right within 5 points | under 75, or a starter missed twice: list files only, end here | 0 |
+| **P0 Look. M** | section 2. K1 to K6 | what is in this pack, what starts by itself, what it costs | six real packs, three of them opened by nobody before the code is frozen, none of section 15 among those: of 100 things drawn by lot, a person agrees with 90 kinds; every starter found; loose share right within 5 points | under 75, or a starter missed twice: list files only, end here | 0 |
 | **P1 Fit, the cheapest proof. S** | section 3; prints, changes nothing. K7 to K10 | a short list from a long pack | one person, one pack they do not know: five offers and five parts drawn by lot, mixed, not marked. The person says of each "I would use this": at least 3 of 5 offers, and at least 2 more than of the lot | two people, and offers not ahead of the lot in either: no proposals; the person picks from P0 | about 0.03 dollars a pack (*guess*), cap 1.00 for all |
 | **P2 Take whole. S** | sections 5 and 6, without cuts but with changes 2 to 4. K11 to K16 | parts without the pack | the person calls at least two of the taken parts twice in two weeks | none called twice by two people: keep P0 and P1 as a guide, place nothing | 0 |
 | **P3 Cut. M** | section 4. K17 to K20 | parts that do not speak of tools one lacks | 20 real parts, 60 warnings: none lost without a tick. The person puts back at most 1 in 5 cuts | one warning lost after the repair, or more than 2 in 5 put back: whole or leave only | about 0.05 dollars a pack (*guess*), cap 1.00 |
@@ -363,3 +369,26 @@ As SPEC 16: pass, stop line, one repair in between. Needs phases 0 to 2 of SPEC.
 - A cut can harm in a case nobody thought of. A maker's later correction reaches the person only when they bring the newer folder.
 - The host may let people take single skills from a plug-in next month; then P2 is mostly done by it.
 - The strongest models may need few of these parts. The makers' own tests say so for some.
+
+---
+
+## 15. Tried on packs that were not used to make it
+
+Sections 1 to 14 were written from nine packs and committed (`f21c6ce`) before any pack below was opened. A throwaway recogniser with the rules of 2.1 and 2.2 ran on five more; it was repaired and frozen, then ran on three further ones; it was repaired once more. **After the last repair no fresh pack was tried.** Numbers in [evidence/packs.md](evidence/packs.md).
+
+| Pack | Unlike the others because | What held | What broke, and the repair |
+|---|---|---|---|
+| `awesome-cursorrules` | not for Claude Code | 257 rule files found, 3 copies | 230 headers not valid; 212 "scoped" files match every file, so they are standing; all are one job, so only one could be offered: `subject` |
+| `fabric` | not for coding | every text found, few needs | all 267 taken for standing text because of their file name: a series. Where the input goes: change 3. Orders to keep quiet about warnings were *protected*: 4.4 |
+| `agentic-awesome-skills` | badly organised: 46,977 files, 12,523 parts, 8,556 of them copies | copies joined, licence read for each part | over the limit of files; the choice among 3,967 left; an author often not named |
+| `Claude-Code-Game-Studios` | a studio that is one machine | starters found (68 of 78 skills run a command when read) | 37% loose because paths begin at the host's folder; a cut command left "Resolved above" pointing at nothing; 76 of 78 name others: the sentence for the pack |
+| `aider` | the method is in the program | "I can not take this apart" was right | nothing |
+| `prompts.chat` (second round) | 3,259 prompts in one table | - | **missed them all and called 1% loose**: tables, and what is not opened counts. Lessons in many languages taken for prompts: translations |
+| `BMAD-METHOD` (second round) | a method with personas | 31 skills, needs | 45 test samples taken for parts: test folders |
+| `spec-kit` (second round) | commands made by a generator | 26 commands | a program named only in the header; the old stop at half would have refused it |
+
+After the last repair 49 parts were drawn by lot from seven of them (the eighth has none): the kind was right in 47. The two others were test sheets in a folder named `studio-tests`, 49 in that pack; the rule on test folders in 2.1 is written from that. A first form of it ("test" as any word of a folder's name) would have thrown out real parts such as `test-driven-development`; the one that stands takes out those 49 and nothing else in 17 packs. One reader judged, the one who wrote the rules.
+
+**What it can not take apart:** a method that lives in a program; a pack whose parts lean on each other; hooks, servers and scripts, often the best of a pack; text that a generator makes only when the pack is installed; pictures, films and pages on the web; and texts in other languages, which it can place but not cut. It does not know which of two good parts is better.
+
+**Read once as a hostile reader.** Repaired: a garbled sum in section 1; a refusal that would have hit a sound pack (2.1); a sentence on programs that would have been false for a pack with 70 parts (2.1); "twice", "English" and "instruction word" without a measure; one part for a job, which made the design useless for rule collections; a licence rule that knew only one licence at a level.
