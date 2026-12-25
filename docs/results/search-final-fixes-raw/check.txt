@@ -1,0 +1,30 @@
+Alamofire 573 files {'no certain call': 226, 'none found': 213, 'calls': 77, 'no word about callers': 34, 'place where the exact name does not stand (other spelling)': 3}
+Alamofire {'asked twice': 150, 'second answer differs': 0, 'at least': 47}
+Polly 1027 files {'none found': 230, 'no certain call': 235, 'calls': 85, 'place where the exact name does not stand (other spelling)': 14}
+Polly {'asked twice': 150, 'second answer differs': 0, 'at least': 53}
+big-forem 8288 files {'no certain call': 442, 'seen in one place only': 116, 'calls': 52, 'no word about callers': 56, 'place where the exact name does not stand (other spelling)': 10}
+big-forem {'asked twice': 150, 'second answer differs': 0, 'at least': 116, 'exact': 2}
+big-gitea 6891 files {'no certain call': 357, 'calls': 88, 'none found': 104, 'place where the exact name does not stand (other spelling)': 10, 'no word about callers': 1}
+big-gitea {'asked twice': 150, 'second answer differs': 0, 'at least': 164}
+big-mastodon 10164 files {'no certain call': 493, 'seen in one place only': 92, 'calls': 57, 'place where the exact name does not stand (other spelling)': 6}
+big-mastodon {'asked twice': 150, 'second answer differs': 0, 'at least': 120}
+big-phpmyadmin 3075 files {'no certain call': 319, 'none found': 140, 'calls': 91, 'place where the exact name does not stand (other spelling)': 8}
+big-phpmyadmin {'asked twice': 150, 'second answer differs': 0, 'at least': 177}
+big-redmine 2266 files {'none found': 222, 'no certain call': 220, 'no word about callers': 65, 'calls': 43, 'place where the exact name does not stand (other spelling)': 2}
+big-redmine {'asked twice': 150, 'second answer differs': 0, 'at least': 65, 'exact': 4}
+jekyll 815 files {'no certain call': 424, 'seen in one place only': 68, 'place where the exact name does not stand (other spelling)': 23, 'calls': 103, 'no word about callers': 23}
+jekyll {'asked twice': 150, 'second answer differs': 0, 'at least': 112, 'exact': 2}
+junit5 2479 files {'no certain call': 222, 'none found': 238, 'calls': 90, 'place where the exact name does not stand (other spelling)': 1}
+   NOT TRUE: number of calls or shown: 1
+       (0, 'TesT', 'calls of TesT: 1488 found, 47 shown, 1441 NOT shown; 173 other places with "TesT(" not counted as calls: 124 in a string (jupiter-tests/src/test/java/org/junit/jupiter/api/DisplayNameGenerationTests.java:53,54,68,82,102, and 119 more), 49 in a comment; calls inside a definition of TesT itself, not shown: junit-platform-testkit/src/main/java/org/junit/platform/testkit/engine/EventConditions.java:92,109,127, and 4 more')
+junit5 {'asked twice': 150, 'second answer differs': 0, 'at least': 46, 'exact': 1}
+koin 811 files {'none found': 150, 'calls': 146, 'no certain call': 254, 'place where the exact name does not stand (other spelling)': 11}
+koin {'asked twice': 150, 'second answer differs': 0, 'at least': 89, 'exact': 2}
+monolog 267 files {'none found': 206, 'no certain call': 232, 'calls': 112, 'place where the exact name does not stand (other spelling)': 1}
+monolog {'asked twice': 150, 'second answer differs': 0, 'at least': 86}
+ripgrep 231 files {'calls': 157, 'none found': 224, 'no certain call': 169, 'place where the exact name does not stand (other spelling)': 9}
+ripgrep {'asked twice': 150, 'second answer differs': 0, 'at least': 66}
+sinatra 292 files {'no certain call': 405, 'none found': 81, 'place where the exact name does not stand (other spelling)': 26, 'calls': 64}
+sinatra {'asked twice': 150, 'second answer differs': 0, 'at least': 140}
+xl-kubernetes 32132 files {'no certain call': 281, 'no word about callers': 221, 'seen in one place only': 101, 'calls': 48, 'place where the exact name does not stand (other spelling)': 11}
+xl-kubernetes {'asked twice': 150, 'second answer differs': 0, 'at least': 67, 'exact': 1}

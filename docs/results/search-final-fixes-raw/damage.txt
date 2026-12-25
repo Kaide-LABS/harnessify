@@ -1,0 +1,24 @@
+noticed | 1: 'one place only' beside other places | 6 tests | not ok 17 - finding 1: a template that uses the name is named the first time and the second, beside a file tha
+noticed | 1: the search ends at the first thing that can not be looked at | 6 tests | not ok 17 - finding 1: a template that uses the name is named the first time and the second, beside a file tha
+noticed | 1: packed and ignored files are not named beside other sentences | 4 tests | not ok 32 - every sentence is true, whatever could not be looked at and wherever the name stands, the first ti
+noticed | 2: it is not said that only indexed files were searched | 6 tests | not ok 18 - finding 2: where only the indexed files were asked, the answer says so
+noticed | 2: a number of indexed files only is given as exact | 6 tests | not ok 18 - finding 2: where only the indexed files were asked, the answer says so
+noticed | 2: only the first line of a file counts | 6 tests | not ok 17 - finding 1: a template that uses the name is named the first time and the second, beside a file tha
+noticed | 1: an indexed file that is gone is not named | 2 tests | not ok 10 - fourth review, gaps in the tests: words of a file that changed, a file that can not be read any mo
+noticed | 3: files with the single words are read each time | 2 tests | not ok 20 - finding 3: a file that holds the single words of a name is not read again for each question
+noticed | 3: pairs after a backslash are lost | 1 tests | not ok 21 - finding 3: the words that are kept of a text never miss a name that stands in it
+noticed | 4: a tar is read as text | 4 tests | not ok 22 - finding 4: a tar and programs are named and not read as text, and other files with zero bytes have
+noticed | 4: a program is read as text | 4 tests | not ok 22 - finding 4: a tar and programs are named and not read as text, and other files with zero bytes have
+noticed | 4: no limit for zero bytes on the first question | 1 tests | not ok 22 - finding 4: a tar and programs are named and not read as text, and other files with zero bytes have
+noticed | 4: the sum for zero bytes is not kept | 1 tests | not ok 22 - finding 4: a tar and programs are named and not read as text, and other files with zero bytes have
+noticed | 5: git may fetch | 1 tests | not ok 23 - finding 5: git starts no program of the project to fetch an object that is missing
+noticed | 6: an unfinished wipe is not finished | 1 tests | not ok 24 - finding 6: if the process dies between the two steps of the wipe, the next update finishes it
+noticed | files whose names start like the index | 1 tests | not ok 31 - only the index itself counts as the index, not a file whose name starts like it
+noticed | review: a git in the project around a subfolder | 1 tests | not ok 25 - guard: asked in a folder of the project, a git elsewhere in the project is not started, nor one th
+noticed | review: a link on the PATH to a git in the project | 1 tests | not ok 25 - guard: asked in a folder of the project, a git elsewhere in the project is not started, nor one th
+noticed | review: no wipe if only words of a secret go | 1 tests | not ok 27 - guard: when only the words of a file with the name of a secret go, the index is wiped too
+noticed | review: the format number is not raised | 1 tests | not ok 28 - guard: an index of any earlier format is built again, also the last one, which kept fewer words
+noticed | review: words after -- are lost | 1 tests | not ok 29 - guard: words after -- belong to the question
+noticed | guard: a picture is read | 4 tests | not ok 1 - decision 1: 'none found' names what git ignores and packed files in the same sentence, and counts t
+noticed | review: a text that starts like a picture counts as one | 1 tests | not ok 30 - guard: a text that starts like a picture is read
+noticed | 9: a replaced file is called a submodule | 4 tests | not ok 11 - decision 1: a submodule that is not checked out is named

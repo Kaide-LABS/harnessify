@@ -1,0 +1,13 @@
+0
+calls of f1: none found outside m1.py:1, the only place of the name in the 301 files that 
+before: 1
+calls of f1: none found outside m1.py:1, the only place of the name in the 301 files that 
+after the kill: 0
+calls of f1: none found outside m1.py:1, the only place of the name in the 301 files that 
+after question 1: 0
+calls of f1: none found outside m1.py:1, the only place of the name in the 301 files that 
+after question 2: 0
+calls of f1: none found outside m1.py:1, the only place of the name in the 301 files that 
+after question 3: 0
+calls of f1: none found outside m1.py:1, the only place of the name in the 301 files that 
+after a change in another file: 0
