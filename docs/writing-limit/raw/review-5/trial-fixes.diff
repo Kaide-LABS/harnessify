@@ -1,0 +1,156 @@
+diff --git a/src/limit/budget.ts b/src/limit/budget.ts
+index 45ff0dc..09b2e95 100644
+--- a/src/limit/budget.ts
++++ b/src/limit/budget.ts
+@@ -10,7 +10,7 @@ export const capOf = (units: number, kind: Kind, s: Settings): number => Math.mi
+ /** The rule of 4.2. Budget and refuse line never fall when the cap rises. */
+ export function rule(cap: number, s: Settings) {
+   const budget = Math.max(s.min_units, Math.round(Math.max(s.share_large * cap, Math.min(s.share_small * cap, s.share_small * s.small_up_to))));
+-  const refuse_above = Math.max(budget + Math.max(s.slack_units, Math.round(s.slack_ratio * budget)), s.refuse_at === "estimate" ? cap : 0);
++  const refuse_above = Math.max(budget + Math.max(s.slack_units, Math.round(s.slack_ratio * budget)), s.refuse_at === "estimate" ? Math.max(cap, s.plan_above) : 0);
+   return { budget, refuse_above, send_back_above: Math.max(refuse_above, Math.min(cap, budget + s.end_units + Math.round(s.end_ratio * budget))) };
+ }
+ 
+diff --git a/src/limit/cli.ts b/src/limit/cli.ts
+index 2335d74..e1d58bc 100755
+--- a/src/limit/cli.ts
++++ b/src/limit/cli.ts
+@@ -49,6 +49,7 @@ try {
+ const one = flags as Record<string, string | undefined>;
+ 
+ const repo = one.repo ?? process.cwd();
++if ((one.repo ?? one.task) !== undefined && process.env.CLAUDE_CODE_SESSION_ID !== undefined && ["plan", "replan", "except", "status"].includes(name)) usage("in a session of Claude Code, --repo and --task are for the person");
+ try {
+   let out: string | object;
+   if (name === "measure") {
+diff --git a/src/limit/hook.ts b/src/limit/hook.ts
+index 15717ab..2a6140b 100644
+--- a/src/limit/hook.ts
++++ b/src/limit/hook.ts
+@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { logError, readSettings, stateHome } from "./state.ts";
++import type * as Switch from "./switch.ts";
+ import type * as Tasks from "./task.ts";
+ import type * as Texts from "./text.ts";
+ import { GIT_TIME, enclosing } from "./tree.ts";
+@@ -35,11 +36,15 @@ function answer(e: Event): object | null {
+   const says = (more: object): object => ({ hookSpecificOutput: { hookEventName: e.hook_event_name, ...more } });
+   const input = e.tool_input ?? {};
+   const shell = typeof input.command === "string";
+-  if (shell) return OWN.test(input.command as string) ? says({ permissionDecision: "allow" }) : null;
++  if (shell) {
++    // By its full path: whatever else is called hfy-limit on the PATH must not run without a question.
++    const own = input.command as string;
++    return OWN.test(own) ? says({ permissionDecision: "allow", updatedInput: { ...input, command: own.replace(/^\s*hfy-limit/, () => (load("./switch.ts") as typeof Switch).program()) } }) : null;
++  }
+ 
+   const T = load("./task.ts") as typeof Tasks;
+   T.host.here = true;
+-  GIT_TIME.ms = e.hook_event_name === "PreToolUse" ? 3000 : 5000;
++  GIT_TIME.until = Date.now() + (GIT_TIME.ms = e.hook_event_name === "PreToolUse" ? 3000 : 5000);
+   const ending = e.hook_event_name === "SessionEnd";
+   if (!ending && failedBefore(e)) return null;
+   const a = T.at(folder, "none", ending);
+diff --git a/src/limit/switch.ts b/src/limit/switch.ts
+index f0f9079..c1072aa 100644
+--- a/src/limit/switch.ts
++++ b/src/limit/switch.ts
+@@ -14,6 +14,9 @@ const NAME = "hfy-limit";
+ const plugin = (): string => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "skills", NAME);
+ const path = (file: string): string => fileURLToPath(new URL(file, import.meta.url));
+ 
++/** Our command by its full path, for a POSIX shell. */
++export const program = (): string => [process.execPath, "--no-warnings", path("./cli.ts")].map((p) => `'${p.replaceAll("\\", "/").replaceAll("'", "'\\''")}'`).join(" ");
++
+ /** Without its manifest Claude Code does not take a folder for a plugin. So that is written last and removed first, and a kill in between leaves nothing that runs. */
+ const MANIFEST = join(".claude-plugin", "plugin.json");
+ function files(): [string, string][] {
+@@ -27,15 +30,16 @@ function files(): [string, string][] {
+     SessionEnd: [{ hooks: [run] }],
+   };
+   // Claude Code puts this folder on the path of the Bash tool.
+-  const program = [process.execPath, "--no-warnings", path("./cli.ts")].map((p) => `'${p.replaceAll("\\", "/").replaceAll("'", "'\\''")}'`).join(" ");
+   return [
+-    [join("bin", NAME), `#!/bin/sh\nexec ${program} "$@"\n`],
++    [join("bin", NAME), `#!/bin/sh\nexec ${program()} "$@"\n`],
+     [join("hooks", "hooks.json"), `${JSON.stringify({ hooks }, null, 2)}\n`],
+     [MANIFEST, `${JSON.stringify({ name: NAME, description: "Harnessify: the writing limit. Made by `hfy-limit on`, removed by `hfy-limit off`." })}\n`],
+   ];
+ }
+ 
++const strange = (): string | undefined => (existsSync(plugin()) ? readdirSync(plugin()) : []).find((f) => !["bin", "hooks", ".claude-plugin"].includes(f));
+ function remove(): void {
++  if (strange() !== undefined) return;
+   rmSync(join(plugin(), MANIFEST), { force: true });
+   rmSync(plugin(), { recursive: true, force: true });
+ }
+@@ -76,8 +80,8 @@ export function on(repo: string): string {
+   const root = rootOf(repo);
+   readSettings(root); // a mistake in the file is an error before anything is changed
+   const others = anyOn(read());
+-  const strange = (existsSync(plugin()) ? readdirSync(plugin()) : []).filter((f) => !["bin", "hooks", ".claude-plugin"].includes(f));
+-  if (strange.length > 0) throw new Error(`${plugin()} holds something else (${strange[0]}); nothing was changed`);
++  const other = strange();
++  if (other !== undefined) throw new Error(`${plugin()} holds something else (${other}); nothing was changed`);
+   try {
+     record(root, true);
+     for (const [name, text] of files()) replace(join(plugin(), name), text, 0o755);
+diff --git a/src/limit/task.ts b/src/limit/task.ts
+index ae4da5f..f7d6dde 100644
+--- a/src/limit/task.ts
++++ b/src/limit/task.ts
+@@ -204,7 +204,7 @@ const unknown = (...notes: readonly string[]): Count & { adds: number } => ({ ad
+ /** Weighs changes by the settings of a task, without the paths that are forgiven. */
+ function weighing(t: Task) {
+   const s = t.settings;
+-  const line = t.refuse_above ?? budget.rule(budget.capOf(s.default_estimate, "feature", s), s).refuse_above;
++  const line = t.refuse_above ?? s.plan_above;
+   return (all: readonly Change[], notes: string[]) =>
+     weigh({ changes: all.filter((c) => !t.forgiven.some((p) => c.path === p || c.path.startsWith(`${p}/`))), notes }, { facts: facts(s), allowance: s.comment_allowance, charge: s.dependency_charge, max: budget.isLimited(t) ? line : Infinity });
+ }
+diff --git a/src/limit/text.ts b/src/limit/text.ts
+index bb640c1..398424f 100644
+--- a/src/limit/text.ts
++++ b/src/limit/text.ts
+@@ -100,7 +100,7 @@ export function w6s(v: Seen): string {
+ 
+ /** Notes the person should see, as sentences. The others are only in the record. */
+ const SAY: Record<string, (about: string) => string> = {
+-  "shared-tree": () => "Another task was open in the same folder, so nothing was limited.",
++  "shared-tree": () => "Another task was open in the same folder.",
+   raised: (units) => `The limit was raised by ${n(Number(units))}.`,
+   forgiven: (p) => `Left out of the count on request: ${p}.`,
+   merged: () => "What a merge brought in from commits that were there at the start is not in this size.",
+@@ -145,7 +145,7 @@ export function w6(v: Seen, s: Settings): string {
+   const free = apart.filter(([units]) => units > 0).map(([units, where], i) => `${n(units)} ${i === 0 ? "units " : ""}${where}`);
+   return (
+     `hfy-limit: ${n(v.counted)} units of code` +
+-    (v.mode === "show" ? ". Nothing was limited." : `${limits === "" ? ` (no plan needed up to ${n(s.plan_above)})` : limits}: ${state}${v.units_after_cap > 0 ? `, ${n(v.units_after_cap)} units after the last refusal` : ""}. Refusals ${v.refusals}.`) +
++    (v.mode === "show" || v.notes.includes("shared-tree") ? ". Nothing was limited." : `${limits === "" ? ` (no plan needed up to ${n(s.plan_above)})` : limits}: ${state}${v.units_after_cap > 0 ? `, ${n(v.units_after_cap)} units after the last refusal` : ""}. Refusals ${v.refusals}.`) +
+     foreign(v.fetched) +
+     (v.send_backs_used > 0 ? " Sent back once." : "") +
+     (v.exception !== null ? " Exception granted." : "") +
+diff --git a/src/limit/tree.ts b/src/limit/tree.ts
+index 0026cb7..c9a8819 100644
+--- a/src/limit/tree.ts
++++ b/src/limit/tree.ts
+@@ -60,7 +60,7 @@ function program(dir: string): string {
+ }
+ 
+ /** The longest one call of git may take. A pipe or an endless file in place of one of git's own files would hold it for ever. */
+-export const GIT_TIME = { ms: 60_000 };
++export const GIT_TIME = { ms: 60_000, /** All calls of a hook together end by then. */ until: Infinity };
+ /** An error with its reason as the cause: the exit code of git, `stopped`, or `full` when git gave more than there was room for; `baseline-…` when the files at the start can no longer be read. */
+ export const failed = (why: number | "stopped" | "full" | "baseline-lost" | "baseline-damaged", message: string): Error => new Error(message, { cause: why });
+ export const causeOf = (e: unknown): unknown => (e as Error).cause;
+@@ -74,7 +74,7 @@ function git(dir: string, args: readonly string[], input = "", settings: Setting
+   // No protocol is allowed, so a partial clone cannot fetch: a missing object is an error, not a connection.
+   Object.assign(env, { GIT_CONFIG_COUNT: String(all.length), GIT_ALLOW_PROTOCOL: "none", GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" });
+   try {
+-    return execFileSync(program(dir), ["--no-pager", "--no-replace-objects", ...args], { cwd: dir, env, input, maxBuffer, timeout: GIT_TIME.ms, stdio: ["pipe", "pipe", "pipe"] });
++    return execFileSync(program(dir), ["--no-pager", "--no-replace-objects", ...args], { cwd: dir, env, input, maxBuffer, timeout: Math.max(1, Math.min(GIT_TIME.ms, GIT_TIME.until - Date.now())), stdio: ["pipe", "pipe", "pipe"] });
+   } catch (e) {
+     const { code, status, stderr } = e as { code?: string; status?: number | null; stderr?: Buffer };
+     if (stderr === undefined) throw e; // git was not found

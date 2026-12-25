@@ -1,0 +1,29 @@
+name: review 5 (temporary)
+on: { push: { branches: [review/writing-limit-5] } }
+jobs:
+  time:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest, windows-latest-b], include: [{ os: windows-latest-b, on: windows-latest }] } }
+    runs-on: ${{ matrix.on || matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --prefix ../es --no-audit --no-fund esbuild@0.25.0
+      - run: node --no-warnings docs/writing-limit/raw/review-5/time.mjs
+        env: { ESBUILD: "${{ github.workspace }}/../es" }
+  windows-claude:
+    strategy: { fail-fast: false, matrix: { fixes: [without, with] } }
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env: { HFY_CLAUDE: "${{ github.workspace }}/../claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe" }
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --prefix ../claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+      - if: matrix.fixes == 'with'
+        run: git apply docs/writing-limit/raw/review-5/trial-fixes.diff
+      - run: node docs/writing-limit/raw/review-5/a-first.mjs
+      - run: node docs/writing-limit/raw/review-5/c-failures.mjs "during a session"
+      - run: node docs/writing-limit/raw/review-5/f-switch.mjs "folder"
