@@ -53,6 +53,12 @@ export class Checker {
         finish({ ...early, unfinished: [...new Set([...early.unfinished, why])], cut: true }, true);
       };
       const timer = setTimeout(() => fail(`the checks took longer than ${Math.round(this.limitMs / 1000)} seconds`), this.limitMs);
+      // the usual channel does for small answers
+      child.on("message", (m: Answer) => {
+        if (m.n !== n) return;
+        if (m.early !== undefined) last = JSON.stringify(m);
+        if (m.result !== undefined) finish(m.result, false);
+      });
       child.stdout?.on("data", (b: Buffer) => {
         for (let at = b.indexOf(10); at !== -1; at = b.indexOf(10)) {
           const line = Buffer.concat([...parts, b.subarray(0, at)]).toString("utf8");
