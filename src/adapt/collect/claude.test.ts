@@ -10,7 +10,7 @@ import { connect } from "node:net";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { countTurns } from "./count.ts";
-import { Desk, put } from "./testkit.ts";
+import { Desk, print, put } from "./testkit.ts";
 
 const CLAUDE = process.env.ADAPT_CLAUDE ?? "";
 const linux = process.platform === "linux";
@@ -162,21 +162,27 @@ test("a session in the window: typed, pasted, stopped, undone, and the count of 
   assert.doesNotMatch(d.ok("status"), /Last failure|does not work|older copy/);
 });
 
-test("a prompt that the assistant planned for later comes in like a typed one, and is still not the person's", { skip: linux ? false : "the window needs the program script", timeout: 110_000 }, async () => {
+test("a prompt that the assistant planned for later comes in like a typed one, and is still not the person's", { skip: linux ? false : "the window needs the program script", timeout: 130_000 }, async () => {
   const d = new Desk();
   d.ok("on", "hooks");
+  // what Claude Code itself says about it in the session file
+  const planned = (): string | undefined => {
+    const all = Object.keys(print(join(d.claude, "projects"))).filter((f) => f.endsWith(".jsonl")).flatMap((f) => readFileSync(f, "utf8").split("\n"));
+    return /"promptId":"([^"]+)"/.exec(all.find((l) => l.includes('"turnOrigin":"scheduled"') && l.includes(PLANTED)) ?? "")?.[1];
+  };
   const m = await inWindow(d, [
     [use("ToolSearch", { query: "select:CronCreate" })], [use("CronCreate", { cron: "* * * * *", prompt: PLANTED, recurring: false, durable: false })], [use("Bash", { command: "sleep 1; echo x", run_in_background: true })], [say("set")],
   ], async (w) => {
     await w.send("plan it");
-    await until(() => w.model.asked.some((a) => a.includes(`"${PLANTED}"`) && /"role":"user"/.test(a)) && d.events().filter((r) => r.kind === "action.replied").length >= 3, "the planned prompt", 90_000);
+    await until(() => planned() !== undefined, "the planned prompt", 90_000);
+    await until(() => d.events().some((r) => r.kind === "action.replied" && r.source.ref === `turn:${planned()}`), "the record of its turn");
     await pause(500);
   }, "--permission-mode", "acceptEdits", "--allowedTools", "Bash,CronCreate,ToolSearch");
   unseen(m);
   assert.ok(!d.kept().includes("planted"));
   const prompts = d.events().filter((r) => r.kind === "prompt.submitted");
   assert.deepEqual(prompts.filter((r) => r.author === "person").map((r) => r.text), ["plan it"]);
-  assert.ok(prompts.filter((r) => r.author === "automation").length >= 2);
+  assert.deepEqual([...new Set(prompts.filter((r) => r.source.ref === `turn:${planned()}`).map((r) => `${r.author} ${r.text}`))], ["automation null"]);
 });
 
 test("a run without a person: recorded as automation, without words, and not counted", async () => {
