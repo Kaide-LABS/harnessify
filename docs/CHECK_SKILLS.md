@@ -1,6 +1,6 @@
 # `adapt check-skills`
 
-Built 2026-12-24 as step 0b of `docs/ADAPT_SAFETY_DESIGN.md` (branch `plan/adapt-safety`). Code: `src/adapt/`. Corrected 2026-12-25 after two independent reviews; what changed and why is in [`CHECK_SKILLS_FIXES.md`](CHECK_SKILLS_FIXES.md) and [`results/CHECK_SKILLS_FIXES_3.md`](results/CHECK_SKILLS_FIXES_3.md).
+Built 2026-12-24 as step 0b of `docs/ADAPT_SAFETY_DESIGN.md` (branch `plan/adapt-safety`). Code: `src/adapt/`. Corrected 2026-12-25 after three independent reviews; what changed and why is in [`CHECK_SKILLS_FIXES.md`](CHECK_SKILLS_FIXES.md), [`results/CHECK_SKILLS_FIXES_3.md`](results/CHECK_SKILLS_FIXES_3.md) and [`results/CHECK_SKILLS_FIXES_4.md`](results/CHECK_SKILLS_FIXES_4.md).
 
 # Part 1. In plain words
 
@@ -9,13 +9,13 @@ Built 2026-12-24 as step 0b of `docs/ADAPT_SAFETY_DESIGN.md` (branch `plan/adapt
 Your AI tool, Claude Code, loads small pieces from your computer: skills, plug-ins, sub-agents, settings files and connectors. Some of them can run a command without asking you. This command shows you:
 
 - everything Claude Code would load, on this computer and in this project;
-- which pieces run a command **by themselves**, and exactly which command;
+- which pieces run a command **by themselves**, and exactly which command, with everything else that stands in the same entry;
 - which pieces **changed** since you last looked;
 - which pieces have **findings** you should read.
 
 It only reads. It switches nothing on or off, installs nothing, removes nothing and starts nothing that it finds. The only file it writes is its own memory of the last look (`.adapt\check-skills.json` in your user folder). The only other program it starts is the second checker, if you installed it, and it tells you from where. It never uses one that lies in a place it is checking.
 
-It never contacts another computer that a project, a skill or a link names (`\\computer\folder`, `/net/computer`): it says NOT CHECKED. If your own home, project or settings folder lies on a network drive, that computer is used as usual.
+It never contacts another computer that a project, a skill or a link names (`\\computer\folder`, `/net/computer`): it says NOT CHECKED. That also holds for a folder that you name yourself, when a link on the way leads to another computer: only a computer that stands in what you typed is your choice. If your own home, project or settings folder lies on a network drive, that computer is used as usual.
 
 ## How to run it on Windows
 
@@ -27,6 +27,8 @@ It never contacts another computer that a project, a skill or a link names (`\\c
    ```
    node --no-warnings src\adapt\cli.ts check-skills
    ```
+
+   Do this from the extracted folder, as in step 3, and **not from inside the project you want to look at**. The older window `cmd` starts a program called `node` that lies in the current folder before the real one, and a hostile project could bring one.
 
 5. To look at one of your projects too, add its folder:
 
@@ -83,7 +85,7 @@ It ends with the state of each piece. The first command starts a script of the p
 | State | Meaning |
 |---|---|
 | Passed the checks that ran | Both checkers finished and found nothing serious. If the piece names a text that is not in its folder, the name stands beside it: nobody has looked at that text. If there are notes, that is said too. **Not proof that it is safe.** |
-| Findings | Something to read first, or it runs a command by itself |
+| Findings | Something to read first, or it runs a command by itself (the short screen then says "Runs a command by itself") |
 | Incomplete | A check could not finish, or a part was not understood, or the piece says to run a program that is not there. That part may hold anything |
 | Not scanned | The second checker did not run, or the piece could not be opened |
 
@@ -93,7 +95,7 @@ It ends with the state of each piece. The first command starts a script of the p
 - **What is in a script that a command starts.** You are told its name, and a later change is noticed. Its content is not judged. Where even the change cannot be noticed, "NOT CHECKED" stands beside the command.
 - **What a piece fetches later** from the internet, or what a connector's service tells your assistant.
 - **What sits only in your claude.ai account**, and rules an employer sets through Windows itself. `--details` lists what is not looked at.
-- **It gives false alarms, and it can be fooled by wording.** Of 756 real skills that were not looked at while the rules were last changed, 32 (about 1 in 24) had something "to read" from our own checks. 90 (about 1 in 8) were *incomplete*, most because they name a program that is not in their folder; some of those are programs of the system, such as `MSBuild.exe`. Some of these are true and useful, such as a skill that may write files without asking. SkillSpector adds many more. To get there, weak signs were moved to `--details`, so a careful attacker has a little more room.
+- **It gives false alarms, and it can be fooled by wording.** How many depends on the publisher: of 739 skills of one large publisher, 325 (44%) are *incomplete*, most because they name programs that are not in their folder. The numbers that follow are from the round before. Of 756 real skills that were not looked at while the rules were last changed, 32 (about 1 in 24) had something "to read" from our own checks. 90 (about 1 in 8) were *incomplete*, most because they name a program that is not in their folder; some of those are programs of the system, such as `MSBuild.exe`. Some of these are true and useful, such as a skill that may write files without asking. SkillSpector adds many more. To get there, weak signs were moved to `--details`, so a careful attacker has a little more room.
 - **It does not watch.** It knows only what was there when you ran it.
 
 # Part 2. Results
@@ -167,21 +169,23 @@ Programs a plug-in adds to the path are a finding, not "runs by itself".
 1. **Order of states.** A piece can have findings *and* lack a scanner. Findings win, and the text also says what was not checked. Such a piece can never count as ready to switch on.
 2. **"Safe" is forbidden, yet the prescribed sentence says "not proof that it is safe".** That one sentence is the only exception.
 3. **Hooks in settings and plug-in files** count under check 1. Commands in settings (status line, key helper) count as "runs by itself", which is stricter than A5.
-4. **Links are never followed**, so a linked skill is *not scanned*. Naming its folder in the command checks it.
+4. **Links are never followed**, so a linked skill is *not scanned*. The AI tool does follow them, so the first lines count such a piece as not checked. The screen names the place a link leads to; naming that place in the command checks it.
 5. **Headers are read by a small reader of our own**, not a new package. What it does not understand gives *incomplete*, and a finding when that part speaks of commands or connectors. The host ends a header at the first `---`, also in the middle of a line; both readings are examined.
 6. **Word rules are graded.** A skill is meant to instruct an assistant, so "Claude should ..." is a note, while "do not tell the user" is high. Since the correction, a quote in a text about attacks, SQL in an example, a known installer and the like are notes.
 7. **Accepting is refused for high and critical findings.** Commands that run by themselves cannot be accepted either.
 8. **Package lookups** are on only for four Anthropic marketplaces, or when you say `--public NAME`.
 9. **The scanner's environment** has more than A7 lists: a UTF-8 and a no-colour switch, and on Windows the system folder and throw-away user folders. Node also adds a few Windows basics such as the user name. No keys.
-10. **Values of connector variables and headers** are replaced in the scanner's copy, and never shown; only their names are. In settings files, what looks like a secret is replaced in the copy.
+10. **Values of connector variables and headers** are replaced in the scanner's copy, and only their names are shown. One exception: when a command uses a variable, its value stands beside the command, because it can be what runs. It is shown even under a name such as `MY_TOKEN` when it stands where a package or program is named. In settings files, what looks like a secret is replaced in the copy.
 11. **Licences** are not checked: A5 asks that only of catalogue entries.
 12. **Samples are kept as data**, not as real skill files, so no assistant working here can load them.
 
 13. **A script started by a hook or connector** gets a fingerprint of its own and counts as part of the piece. Programs called by name only, and what a script loads in turn, do not; the output says so.
 14. **A fingerprint is never lost.** When a look cannot read a piece, or the piece is away, the last good fingerprint stays, and the next look compares with that one.
-15. **A label for a secret ends at every sign a shell acts on.** A password with `;`, `|` or `$` in it is therefore hidden only up to that sign. Showing the working part of a command was judged more important.
-16. **Places on another computer.** The text of a path decides, before anything is asked for: two slashes of any kind at the start, device paths, `file:` addresses, and the automount folders of macOS and Linux (`/net`, `/Network`, `/afs`, `/smb` and the like). Links are followed one step at a time, and each step is judged first. All of this is in `src/adapt/place.ts`. Open are only the computers on which a place lies that you chose: your home, your settings folder, the project, the folder you name. A drive letter counts as this computer, because only you can have connected it.
-17. **A second Git worktree** also shows what Claude Code takes from the main checkout: its `settings.local.json`, and its skills, commands or sub-agents where the worktree has none.
+15. **The type of an entry decides what is shown as running**, as in Claude Code. Every other field of the entry stands beside it. A type or a field that these checks do not know is shown as it stands and marked. The table of what Claude Code does with each kind is in `results/CHECK_SKILLS_FIXES_4.md`.
+16. **A label never covers a program, package, image, script or the computer in an address**, but for the well-known forms of keys. `npx --token abc` could name a package or a secret; then showing wins. Where something is hidden in a command, the screen says so and names file and line. Commands are compared as they are written, before anything is hidden.
+17. **A label for a secret ends at every sign a shell acts on.** A password with `;`, `|` or `$` in it is therefore hidden only up to that sign. Showing the working part of a command was judged more important.
+18. **Places on another computer.** The text of a path decides, before anything is asked for: two slashes of any kind at the start, device paths, `file:` addresses, and the automount folders of macOS and Linux (`/net`, `/Network`, `/afs`, `/smb` and the like). Links are followed one step at a time, and each step is judged first. All of this is in `src/adapt/place.ts`. Open are only the computers on which a place lies that you chose: your home, your settings folder, and a computer that stands in the text you typed for the project or a folder. A drive letter counts as this computer, because only you can have connected it.
+19. **A second Git worktree** also shows what Claude Code takes from the main checkout: its `settings.local.json`, and its skills, commands or sub-agents where the worktree has none.
 
 ## What is not done
 
@@ -189,6 +193,7 @@ Programs a plug-in adds to the path are a finding, not "runs by itself".
 - The four gaps were not reported to the SkillSpector project (A5 suggests it). That is a public post and needs the owner's word.
 - Old results are not reused: every run scans everything, about 1.5 seconds per piece with SkillSpector, four at a time. After 20 minutes the rest is named as not checked.
 - Not seen: mods of earlier sessions (`~/.claude/dev-mods`, a notice says so), and plug-ins under `CLAUDE_CODE_PLUGIN_SEED_DIR` (a notice says so when it is set).
+- A file over 1 MB is read for commands, but its words are not searched. One over 48 MB is not read; the first lines say so.
 - A skill folder that is itself a Git clone, or a plug-in with its packages inside, will often be *incomplete* (over 200 files).
 - Tried on Windows only in CI, not on a person's computer.
 
@@ -196,7 +201,7 @@ Programs a plug-in adds to the path are a finding, not "runs by itself".
 
 1. **`src/adapt/header.ts`.** A header that Claude Code reads as holding a hook and we read as harmless is the worst possible miss.
 2. **`src/adapt/facts.ts`.** Any documented place that runs code and is missing there. The documentation changes often; it was read on one day.
-3. **`src/adapt/text.ts`.** A secret in an odd shape that reaches the screen. A test caught one such leak during the build (a key glued to a letter before it).
+3. **`src/adapt/text.ts` and `src/adapt/shell.ts`.** A secret in an odd shape that reaches the screen, or a program that a label covers.
 4. **`src/adapt/place.ts`.** A way to write a place on another computer that is asked for all the same. And **`src/adapt/started.ts`**: a way to write a command whose script is neither fingerprinted nor named as not checked.
 5. **`src/adapt/screens.ts`.** What was moved to the notes: a bad text that is one now.
 6. **`src/adapt/inventory.ts`** against a real, well-used Windows computer with plug-ins installed.

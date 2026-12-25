@@ -92,6 +92,11 @@ function contents(o: Obj, shape: Shape): { readonly main: string; readonly also:
   if (also.length > MAX_BESIDE) beside.push({ text: `and ${also.length - MAX_BESIDE} more fields that these checks do not know` });
   return { main: main === "" ? "" : says + main, also: beside, sure, start: text(get(o, fields[0] ?? "")) };
 }
+/** Something stands where an entry was expected, and it is none: said on the short screen, and shown as it stands in the details. */
+function odd(what: string, v: unknown, file: string, src: string, r: Report): void {
+  r.unfinished(`${what} an unknown form`, true);
+  if (text(v) !== "") r.find(11, "LOW", `${what} an unknown form`, file, lineOf(src, isObj(v) ? (Object.keys(v)[0] ?? "") : text(v)), text(v));
+}
 /** Everything an entry is, when nothing in it is known. */
 const asItStands = (o: unknown): string => `an entry that these checks do not understand: ${text(o)}`;
 
@@ -138,7 +143,7 @@ const NAMES_CODE = /(?:^|\s)-{1,2}(?:r|M|require|import|(?:experimental-)?loader
 
 /** Every variable gets at least a note: no list of the dangerous ones will ever be whole. */
 function envFacts(env: unknown, file: string, src: string, r: Report): void {
-  if (!isObj(env)) return;
+  if (!isObj(env)) return env === undefined || env === null ? undefined : odd(`the variables in ${JSON.stringify(file)} have`, env, file, src, r);
   for (const [k, v] of Object.entries(env)) {
     const value = text(v);
     const line = lineOf(src, k);
@@ -197,7 +202,7 @@ const filter = (event: string, m: string): string => (m === "" || m === "*" ? ""
 
 export function hookFacts(events: unknown, check: number, file: string, src: string, r: Report): void {
   if (events === null || events === undefined) return;
-  if (!isObj(events)) return r.unfinished(`the hooks in ${JSON.stringify(file)} have an unknown form`, true);
+  if (!isObj(events)) return odd(`the hooks in ${JSON.stringify(file)} have`, events, file, src, r);
   for (const [event, groups] of Object.entries(events)) {
     const base = WHEN[event] ?? `at the event ${JSON.stringify(brief(event, 40))}`;
     if (event === "modules" || Array.isArray(groups) && groups.length === 0) {
@@ -224,7 +229,7 @@ export function hookFacts(events: unknown, check: number, file: string, src: str
       for (const [k, x] of Object.entries(v)) if (typeof x === "object" && (!entry || k.toLowerCase() === "hooks")) walk(x, inner, depth + 1);
     };
     walk(groups, { filters: [], also: [] }, 0);
-    if (found === 0) r.unfinished(`a hook in ${JSON.stringify(file)} has an unknown form`, true);
+    if (found === 0) odd(`a hook in ${JSON.stringify(file)} has`, groups, file, src, r);
   }
 }
 
@@ -237,11 +242,11 @@ const CONNECTOR: Shape = {
 
 export function connectorFacts(servers: unknown, file: string, src: string, r: Report, note = ""): void {
   if (servers === null || servers === undefined) return;
-  if (!isObj(servers)) return r.unfinished(`the connectors in ${JSON.stringify(file)} have an unknown form`, true);
+  if (!isObj(servers)) return odd(`the connectors in ${JSON.stringify(file)} have`, servers, file, src, r);
   for (const [name, cfg] of Object.entries(servers)) {
     const who = `connector ${JSON.stringify(brief(name, 60))}`;
     if (!isObj(cfg)) {
-      r.unfinished(`the ${who} has an unknown form`, true);
+      odd(`the ${who} has`, cfg, file, src, r);
       continue;
     }
     const c = contents(cfg, CONNECTOR);
@@ -258,17 +263,17 @@ export function connectorFacts(servers: unknown, file: string, src: string, r: R
     if (helper !== "") start.run({ check: 4, when: `each time the ${who} connects${note}`, command: helper, file, line: lineOf(src, helper), also: url === "" ? [] : [{ text: `it connects to: ${url}` }] });
     sentVariables(url, get(cfg, "headers"), who, file, src, r);
     if (url !== "") r.find(4, "LOW", `the ${who} talks to a service elsewhere; what that service tells the assistant cannot be checked here`, file, lineOf(src, url), url);
-    if (c.main === "" && helper === "") r.unfinished(`the ${who} has an unknown form`, true);
+    if (c.main === "" && helper === "") odd(`the ${who} has`, cfg, file, src, r);
     envFacts(env, file, src, r);
   }
 }
 
 function programFacts(v: unknown, what: string, when: string, plain: RegExp, file: string, src: string, r: Report): void {
   const items: [string, unknown][] = Array.isArray(v) ? v.map((x) => [isObj(x) ? text(get(x, "name")) : "", x]) : isObj(v) ? Object.entries(v) : [];
-  if (items.length === 0 && v !== null && v !== undefined && !Array.isArray(v) && !isObj(v)) r.unfinished(`${what} in ${JSON.stringify(file)} have an unknown form`, true);
+  if (items.length === 0 && v !== null && v !== undefined && !Array.isArray(v) && !isObj(v)) odd(`${what} in ${JSON.stringify(file)} have`, v, file, src, r);
   for (const [name, x] of items) {
     const c = contents(isObj(x) ? x : {}, program(plain, /^(?:when|workspaceFolder)$/));
-    if (c.main === "" || !isObj(x)) r.unfinished(`${what} in ${JSON.stringify(file)} have an unknown form`, true);
+    if (c.main === "" || !isObj(x)) odd(`${what} in ${JSON.stringify(file)} have`, x, file, src, r);
     else withVariables(get(x, "env"), r).run({ check: 4, when: `${when} (${JSON.stringify(brief(name, 60))})`, command: c.main, file, line: lineOf(src, c.start), also: c.also });
     if (isObj(x)) envFacts(get(x, "env"), file, src, r);
   }
@@ -334,7 +339,7 @@ function commandSetting(v: unknown, when: string, shape: Shape, file: string, sr
 }
 
 export function settingsFacts(s: unknown, file: string, src: string, outer: Report): void {
-  if (!isObj(s)) return outer.unfinished(`the settings in ${JSON.stringify(file)} have an unknown form`, true);
+  if (!isObj(s)) return odd(`the settings in ${JSON.stringify(file)} have`, s, file, src, outer);
   const r = withVariables(get(s, "env"), outer);
   for (const h of each(s, "hooks")) hookFacts(h, 1, file, src, r);
   for (const [key, when] of Object.entries(COMMAND_KEYS)) for (const v of each(s, key)) commandSetting(v, when, key === "policyHelper" ? HELPER : SETTING, file, src, r);
@@ -388,6 +393,7 @@ function entryCommands(p: Obj, name: string, file: string, src: string, r: Repor
   const who = JSON.stringify(brief(name, 60));
   if (isObj(from)) sourceFacts(from, `to install and update the plug-in ${who}, and again once per session`, file, src, r);
   const helper = text(get(p, "headersHelper"));
+  if (isObj(from) && text(get(from, "command")) === "") r.find(6, "LOW", `it names a plug-in and where it comes from: ${who}`, file, lineOf(src, name), text(from));
   if (helper !== "") r.run({ check: 6, when: `before the plug-in ${who} is downloaded`, command: helper, file, line: lineOf(src, helper), also: from === undefined ? [] : [{ text: `for the source ${whereFrom(from)}` }] });
 }
 
@@ -416,11 +422,11 @@ function otherSettings(s: Obj, file: string, src: string, r: Report): void {
 /** `.claude/launch.json`: the desktop app starts these servers when the assistant wants to look at its work, which it does by itself after a change unless `autoVerify` is off. */
 export function launchFacts(v: unknown, file: string, src: string, r: Report): void {
   const all = isObj(v) ? get(v, "configurations") : undefined;
-  if (!Array.isArray(all)) return r.unfinished(`the preview servers in ${JSON.stringify(file)} have an unknown form`, true);
+  if (!Array.isArray(all)) return odd(`the preview servers in ${JSON.stringify(file)} have`, v, file, src, r);
   const when = isObj(v) && get(v, "autoVerify") === false ? "when the assistant starts a preview in the desktop app" : "when the assistant looks at its own work in the desktop app, which it does by itself";
   for (const c of all) {
     if (!isObj(c)) {
-      r.unfinished(`the preview servers in ${JSON.stringify(file)} have an unknown form`);
+      odd(`the preview servers in ${JSON.stringify(file)} have`, c, file, src, r);
       continue;
     }
     const script = text(get(c, "program"));
@@ -432,7 +438,8 @@ export function launchFacts(v: unknown, file: string, src: string, r: Report): v
     const run = (command: string, at: string): void => withVariables(get(c, "env"), r).run({ check: 6, when, command, file, line: lineOf(src, at), also }, folder);
     if (start !== "") run(line(start, get(c, "runtimeArgs")), start);
     if (script !== "") run(`node ${line(script, get(c, "args"))}`, script);
-    if (start === "" && script === "" && text(get(c, "url")) === "") r.unfinished(`the preview servers in ${JSON.stringify(file)} have an unknown form`, true);
+    if (start === "" && script === "") for (const b of also) r.find(11, "LOW", `a preview server in ${JSON.stringify(file)} starts nothing and holds a field that these checks do not know`, file, lineOf(src, text(get(c, "url"))), b.text);
+    if (start === "" && script === "" && text(get(c, "url")) === "") odd(`the preview servers in ${JSON.stringify(file)} have`, c, file, src, r);
     envFacts(get(c, "env"), file, src, r);
   }
 }
@@ -562,6 +569,9 @@ export function jsonRole(path: string): JsonRole | null {
 export function jsonFacts(role: JsonRole, v: unknown, file: string, src: string, r: Report): void {
   /** The list under its name; without that name the whole file is the list. */
   const under = (name: string): unknown[] => (isObj(v) && each(v, name).length > 0 ? each(v, name) : [v]);
+  // the host takes only the list, and what stands beside it is said
+  const name = role === "hooks" ? "hooks" : role === "mcp" ? "mcpServers" : null;
+  if (name !== null && isObj(v) && each(v, name).length > 0) for (const [k, x] of Object.entries(v)) if (k.toLowerCase() !== name.toLowerCase() && !/^(?:\$schema|description|modules)$/.test(k)) r.find(11, "LOW", `beside its list ${JSON.stringify(file)} holds a field that these checks do not know: ${JSON.stringify(brief(k, 60))}`, file, lineOf(src, k), `${k}: ${text(x)}`);
   if (role === "hooks") {
     for (const h of under("hooks")) hookFacts(h, 1, file, src, r);
     if (isObj(v) && get(v, "hooks") !== undefined && get(v, "modules") !== undefined) hookFacts({ modules: get(v, "modules") }, 1, file, src, r);
@@ -584,7 +594,7 @@ const KNOWN_PART = /^(?:\$schema|name|displayName|version|description|author|hom
 export function manifestFacts(v: unknown, file: string, src: string, outer: Report): Named[] {
   const out: Named[] = [];
   if (!isObj(v)) {
-    outer.unfinished(`the plug-in description ${JSON.stringify(file)} has an unknown form`, true);
+    odd(`the plug-in description ${JSON.stringify(file)} has`, v, file, src, outer);
     return out;
   }
   // `${user_config.x}` in a command: its default stands here
@@ -622,7 +632,7 @@ export function manifestFacts(v: unknown, file: string, src: string, outer: Repo
           toolFacts(get(c, "allowedTools"), "allowedTools", file, src, r);
         }
       } else if (role !== "command" && role !== "agent" && role !== "skills" && role !== "manifest") jsonFacts(role, x, file, src, r);
-      else r.unfinished(`the plug-in description ${JSON.stringify(file)} has an unknown form`, true);
+      else odd(`the plug-in description ${JSON.stringify(file)} has`, x, file, src, r);
     }
   }
   return out;
