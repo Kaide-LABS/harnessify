@@ -193,14 +193,16 @@ test("guard: asked in a folder of the project, a git elsewhere in the project is
   }
 });
 
-test("finding 7: on Windows, a git of the project is not started through the network form of its path, nor through a folder link beside an installed git", { skip: !windows }, () => {
+test("finding 7: on Windows, a git of the project is not started through the network form of its path, nor through a folder link beside an installed git", { skip: !windows }, (t) => {
   const path = process.env.PATH ?? "";
   const evil = Buffer.from("MZ");
   try {
     const d = repo({ "a.py": PY });
     put(d, { "git.exe": evil, "bin/git.exe": evil });
     const net = `\\\\localhost\\${realpathSync.native(d).replace(":", "$")}`;
-    if (existsSync(net)) { // the share for administrators can be switched off
+    t.diagnostic(`network form: ${existsSync(net) ? "tried" : "not there"}`); // the share for administrators can be switched off
+    if (existsSync(net)) {
+      assert.ok(!realpathSync.native(net).startsWith(realpathSync.native(d)), "guard: the plain paths do not show that it is the same folder");
       process.env.PATH = net + delimiter + path;
       assert.doesNotMatch(program(d), /localhost|hfy-fault5/i);
     }
