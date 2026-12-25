@@ -1,5 +1,5 @@
 #!/usr/bin/env -S node --no-warnings
-// hfy index | update | pack "<query>" --budget N | fetch E1a2b3c4d | fetch path:10-40 | stats
+// hfy index | update | pack "<query>" --budget N | fetch E1a2b3c4d | fetch path:10-40 | stats | cost
 import { HfyIndex } from "./index.ts";
 import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
@@ -11,11 +11,17 @@ const words: string[] = [];
 
 function usage(problem = ""): never {
   if (problem !== "") console.error(problem);
-  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | stats');
+  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | stats | cost --help (see docs/COST.md)');
   process.exit(2);
 }
 
 const argv = process.argv.slice(2);
+// `cost` reads session records, not this repository: it has its own options and needs no index.
+if (argv[0] === "cost") {
+  const { main } = await import("./cost/main.js");
+  await main(argv.slice(1));
+  process.exit();
+}
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i] as string;
   const name = a.slice(2);

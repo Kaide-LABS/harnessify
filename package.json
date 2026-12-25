@@ -8,6 +8,7 @@
   "engines": { "node": ">=22.18" },
   "bin": { "hfy": "src/cli.ts", "hfy-limit": "src/limit/cli.ts", "adapt": "src/adapt/cli.ts" },
   "scripts": {
+    "cost": "node src/cost/run.js",
     "test": "node --no-warnings --test \"src/**/*.test.ts\"",
     "test:check-skills": "node --no-warnings --test --test-reporter=spec \"src/adapt/*.test.ts\""
   }
