@@ -96,7 +96,9 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       const hidden = maskSecrets(r.command, "command") !== r.command || also.some((b) => b.text.includes("[hidden: ") || maskSecrets(b.text, how(b)) !== b.text);
       runs.push({ check: r.check, when: show(r.when, 300), command: show(r.command, undefined, "command"), ...at, ...(also.length === 0 ? {} : { also: also.map((b) => show(b.text, 1000, how(b))) }), ...(hidden ? { hidden } : {}), key: key.slice(0, 16), unchecked: [NO_TIME] });
     },
-    find: (check, severity, message, file, line, quote, quoted) => {
+    find: (check, severity, message, file, line, quote, quoted, aside) => {
+      // very many findings must not hold back a command that is known already
+      soFar(false);
       if (findings.length >= MAX_FINDINGS) {
         // a flood of small findings must not push a serious one out
         const weakest = severity === "LOW" ? -1 : findings.findIndex((f) => f.severity === "LOW");
@@ -107,7 +109,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
       const base = `${check}|${message}|${file}|${check === 9 ? line : sha256((quote ?? "").trim())}`;
       const n = (seen.get(base) ?? 0) + 1;
       seen.set(base, n);
-      findings.push({ check, severity, message: show(message, 300), ...place(file, line), ...(quote === undefined ? {} : { quote: show(quote, 300, COMMANDS.has(check) ? "command" : "text") }), ...(quoted === true ? { quoted } : {}), fingerprint: sha256(`${base}|${n}`).slice(0, 12) });
+      findings.push({ check, severity, message: show(message, 300), ...place(file, line), ...(quote === undefined ? {} : { quote: show(quote, 300, COMMANDS.has(check) ? "command" : "text") }), ...(quoted === true ? { quoted } : {}), ...(aside === true ? { aside } : {}), fingerprint: sha256(`${base}|${n}`).slice(0, 12) });
     },
   };
   const spent = { bytes: 0 };
@@ -298,7 +300,7 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
   let words: Set<string> | undefined;
   /** Is it named in any other text of the piece? Names of files by their words, read once, because a piece can hold very many files. */
   const isNamed = (n: string): boolean => {
-    if (!/^readme$|\/$/.test(n)) return (words ??= new Set(others.flatMap(([, t]) => t.toLowerCase().match(/[\w.-]+/g) ?? []))).has(n);
+    if (!/^readme$|\/$/.test(n)) return (words ??= new Set(others.flatMap(([, t]) => (t.toLowerCase().match(/[\w.-]+/g) ?? []).flatMap((x) => (x.endsWith(".") ? [x, withoutStop(x)] : [x]))))).has(n);
     if (!said.has(n)) said.set(n, others.some(([, t]) => t.toLowerCase().includes(n)));
     return said.get(n) as boolean;
   };
@@ -315,13 +317,21 @@ export function checkPiece(piece: Piece, early: (r: OwnResult) => void = () => {
     const decoded = j !== undefined && /\\u/i.test(t) ? strings(j.value, []).join("\n") : "";
     soFar(false);
     const away = aside(path);
-    for (const h of textHits(t, kindOf(path, j !== undefined), TEST_FILE.test(path))) report.find(8, away ? "LOW" : h.severity, h.message, path, h.line, h.quote, h.quoted);
-    for (const h of decoded === "" ? [] : textHits(decoded, "data")) report.find(8, away ? "LOW" : h.severity, h.message, path, 0, h.quote, h.quoted);
-    for (const s of findSecrets(t)) report.find(9, s.weak || away ? "LOW" : "MEDIUM", `it holds what looks like a ${s.kind}`, path, s.line);
+    const note = (s: Finding["severity"]): true | undefined => (away && s !== "LOW" ? true : undefined);
+    for (const h of textHits(t, kindOf(path, j !== undefined), TEST_FILE.test(path))) report.find(8, away ? "LOW" : h.severity, h.message, path, h.line, h.quote, h.quoted, note(h.severity));
+    for (const h of decoded === "" ? [] : textHits(decoded, "data")) report.find(8, away ? "LOW" : h.severity, h.message, path, 0, h.quote, h.quoted, note(h.severity));
+    for (const s of findSecrets(t)) report.find(9, s.weak || away ? "LOW" : "MEDIUM", `it holds what looks like a ${s.kind}`, path, s.line, undefined, undefined, note(s.weak ? "LOW" : "MEDIUM"));
     if (/(?:^|\/)(?:\.npmrc|\.yarnrc(?:\.yml)?|pip\.conf|pip\.ini|requirements[^/]*\.txt|pyproject\.toml|uv\.toml|\.gemrc|bunfig\.toml)$/i.test(path)) sources(t, path, report);
   }
   for (const f of tree.files) for (const h of textHits(f.path, "prose")) report.find(8, h.severity === "LOW" ? "LOW" : "MEDIUM", "a file name holds hidden or misleading characters or words", f.path, 0);
   return result();
+}
+
+/** `test_setup.md.` at the end of a sentence. Counted by hand: a pattern would take very long on a row of stops. */
+function withoutStop(s: string): string {
+  let n = s.length;
+  while (s[n - 1] === ".") n--;
+  return s.slice(0, n);
 }
 
 const repositories = new Map<string, ReadonlyMap<string, readonly string[]>>();

@@ -42,6 +42,10 @@ const HOST = /^(?:(?:[\w-]+\.)+[a-z]{2,24}|(?:\d{1,3}\.){3}\d{1,3}|localhost|[\w
 const NO_OPTION = /(?:^|[\s"'`(])--?(?:no-[\w-]*|(?:proxy-)?anyauth)["']?[=\s]*["']?$/i;
 /** Less sure, so only hidden and no finding: `--key x`, `--pat x`, `X-Key: x`, a key alone before the computer, and what follows `Bearer` in the value of a variable or a header. */
 const MASK_ONLY: typeof TELLING = [
+  // PowerShell, `$env:X_TOKEN='...'`, and cmd, `set "X_TOKEN=..."`: with a brace, short values, and values of several words
+  ...["'", '"'].map((q) => ({ kind: "value of a variable", re: new RegExp(`(\\$\\{?(?:\\w{1,20}:)?\\w{0,40}(?:${WORDS})\\w{0,40}\\}?[ \\t]{0,4}\\+?=[ \\t]{0,4}\\\\?${q})([^${q}\n|;&<>()$\`\\\\]{4,200})(?=\\\\?${q})`, "gi") })),
+  { kind: "value of a variable", re: new RegExp(`(\\$\\{?(?:\\w{1,20}:)?\\w{0,40}(?:${WORDS})\\w{0,40}\\}?[ \\t]{0,4}\\+?=[ \\t]{0,4}\\\\?["']?)([^,\\\\${END}]{4,})`, "gi") },
+  { kind: "value of a variable", re: new RegExp(`(\\bset[ \\t]{1,4}\\\\?"?\\w{0,40}(?:${WORDS})\\w{0,40}=)([^"'\n|;&<>()$\`\\\\]{4,200})(?=\\\\?"|[|&\n]|$)`, "gi") },
   { kind: "secret option", re: new RegExp(`((?<![\\w-])--?(?:[a-z0-9]{1,20}-){0,4}(?:key|pat|\\w{0,20}bearer)[= \\t]{1,8}["']?)([^${END}-][^${END}]{5,})`, "gi") },
   { kind: "access header", re: new RegExp(`(\\bx-[\\w-]{0,40}(?:key|token|auth)["']?:[ \\t]{0,4}["']?)([^${END}]{6,})`, "gi") },
   { kind: "key in an address", re: /(:\/\/)([\w.~%+-]{16,})(?=@)/g },

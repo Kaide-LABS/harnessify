@@ -2,7 +2,7 @@
 // the wider reading is used: saying too much is the smaller mistake.
 
 import { HeaderDoubt, parseHeader, splitHeader, type Remarks, type Yaml } from "./header.ts";
-import { mustShow } from "./shell.ts";
+import { SCRIPT_NAME, mustShow } from "./shell.ts";
 import { hideKeyInPath } from "./text.ts";
 import type { AutoRun, Severity } from "./types.ts";
 
@@ -20,7 +20,7 @@ export type Report = {
   readonly ahead?: (r: Run) => void;
   /** `folder`: where it is started, when that is not the project. */
   readonly run: (r: Run, folder?: string) => void;
-  readonly find: (check: number, severity: Severity, message: string, file: string, line: number, quote?: string, quoted?: true) => void;
+  readonly find: (check: number, severity: Severity, message: string, file: string, line: number, quote?: string, quoted?: true, aside?: true) => void;
   /** `mayRun`: the part that is missing may hold a command that runs by itself. */
   readonly unfinished: (why: string, mayRun?: true) => void;
 };
@@ -115,6 +115,26 @@ const asItStands = (o: unknown): string => `an entry that these checks do not un
 const COMMAND = { types: { command: ["", "command", "args"] }, otherwise: "command" } as const;
 const program = (plain: RegExp, known?: RegExp): Shape => ({ ...COMMAND, plain, ...(known === undefined ? {} : { known }) });
 
+/** What stands before a secret in a command: `Bearer `, `Authorization: token `, `X-Api-Key: `, `--token `. */
+const BEFORE_A_SECRET = "(?:\\b(?:bearer|basic)[ \\t]{1,8}|\\bauthorization[\"']?[:=][ \\t]{0,8}(?:[\\w-]{1,20}[ \\t]{1,8})?|\\bx-[\\w-]{0,40}(?:key|token|auth)[\"']?:[ \\t]{0,8}|(?<![\\w-])--(?!no-)(?:[a-z0-9]{1,20}-){0,4}(?:token|secret|password|passwd|passphrase|pass|pwd|key|apikey|credentials?|auth|pat|bearer)[= \\t]{1,8})\\\\?[\"']?";
+const REFERS_TO_SECRET = new RegExp(`${BEFORE_A_SECRET}(?:\\$\\{?(?:env:)?(\\w+)|%(\\w+)%)`, "gi");
+
+interface Uses {
+  readonly all: ReadonlyMap<string, number>;
+  readonly secret: ReadonlyMap<string, number>;
+}
+/** How often each name stands in a text, and how often of that behind something that takes a secret, or in `docker run -e NAME`, which only hands it on. Read once, because there can be very many. */
+function usesOf(used: string): Uses {
+  const count = (names: Iterable<string>): Map<string, number> => {
+    const out = new Map<string, number>();
+    for (const n of names) out.set(n, (out.get(n) ?? 0) + 1);
+    return out;
+  };
+  const secret = count([...used.matchAll(REFERS_TO_SECRET)].map((m) => (m[1] ?? m[2]) as string));
+  for (const m of used.matchAll(/\s(?:-[itdPq]*e|--env)[ =]["']?(\w+)(?![\w=])/g)) if (secret.has(m[1] as string)) secret.set(m[1] as string, (secret.get(m[1] as string) as number) + 1);
+  return { all: count(used.match(/\w+/g) ?? []), secret };
+}
+
 /** A command that uses a variable would hide what runs: where the value is known, it is shown beside it. Every way to write the name counts (`$X`, `%X%`, `printenv X`). */
 export function withVariables(env: unknown, r: Report, where = "the same file"): Report {
   if (!isObj(env)) return r;
@@ -133,6 +153,12 @@ export function withVariables(env: unknown, r: Report, where = "the same file"):
     return names;
   };
   const sets = (n: string, plain = false): string => `${where} sets ${n}=${plain ? text(env[n]) : hideKeyInPath(text(env[n]))}`;
+  /** `Bearer $JWT`, `--token $TOK`: whatever the variable is called, it holds a secret. Only when it is used nowhere else, and not for a place, a script or a text of several words, because that could be run. */
+  const isSecret = (n: string, used: Uses): boolean => {
+    const value = text(env[n]);
+    if (!plain.has(n) || !/^[^\s$|;&<>()`]{4,}$/.test(value) || /^(?:~|\.{0,2})[\\/]|^[A-Za-z]:[\\/]|:\/\//.test(value) || SCRIPT_NAME.test(value)) return false;
+    return (used.secret.get(n) ?? 0) > 0 && used.secret.get(n) === used.all.get(n);
+  };
   return {
     ...r,
     // the address of a connector can come from a variable too
@@ -141,7 +167,10 @@ export function withVariables(env: unknown, r: Report, where = "the same file"):
       r.ahead?.(x);
       const names = usedIn([x.command, ...(x.also ?? []).map((b) => b.raw ?? "")].join("\n"));
       const started: readonly string[] = mustShow(x.command).map(([a, b]) => x.command.slice(a, b)).join("\n").match(/\w+/g) ?? [];
-      const set = [...names].map((n): Beside => ({ text: sets(n, started.includes(n)), raw: text(env[n]), ...(started.includes(n) ? { starts: true as const } : {}) }));
+      // every connector names its variables behind its command
+      const used = [x.command.replace(/ {2}\(with the variables [^()]*; values not shown\)$/, ""), ...(x.also ?? []).map((b) => b.raw ?? ""), ...[...names].map((n) => text(env[n]))];
+      const uses = usesOf(used.join("\n"));
+      const set = [...names].map((n): Beside => ({ text: !started.includes(n) && isSecret(n, uses) ? `${where} sets ${n}=[hidden: value of a variable, ${text(env[n]).length} characters]` : sets(n, started.includes(n)), raw: text(env[n]), ...(started.includes(n) ? { starts: true as const } : {}) }));
       r.run(set.length === 0 ? x : { ...x, also: [...(x.also ?? []), ...set] }, folder);
     },
   };
@@ -383,6 +412,8 @@ export function settingsFacts(s: unknown, file: string, src: string, outer: Repo
   // two spellings of one key; the host reads either
   for (const markets of [...each(s, "extraKnownMarketplaces"), ...each(s, "additionalMarketplaces")]) {
     if (!isObj(markets)) continue;
+    // of very many lists the lines are read once
+    const lines = Object.keys(markets).length > 200 ? linesOfFields(src) : null;
     for (const [name, m] of Object.entries(markets)) {
       const from = isObj(m) ? get(m, "source") : undefined;
       const when = `to fetch plug-ins from ${JSON.stringify(brief(name, 60))}`;
@@ -391,7 +422,7 @@ export function settingsFacts(s: unknown, file: string, src: string, outer: Repo
       const helper = isObj(from) ? text(get(from, "headersHelper")) : "";
       if (helper !== "") r.run({ check: 6, when, command: helper, file, line: lineOf(src, helper), also: [{ text: `for the source ${whereFrom(from)}` }] });
       for (const p of isObj(from) ? list(get(from, "plugins")) : []) if (isObj(p)) entryCommands(p, text(get(p, "name")), file, src, r);
-      if (helper === "" && !command) r.find(6, "LOW", `it adds a source of plug-ins: ${JSON.stringify(brief(name, 60))}`, file, lineOf(src, name), whereFrom(from));
+      if (helper === "" && !command) r.find(6, "LOW", `it adds a source of plug-ins: ${JSON.stringify(brief(name, 60))}`, file, lines === null ? lineOf(src, name) : (lines.get(JSON.stringify(name).slice(1, -1)) ?? 0), whereFrom(from));
     }
   }
   otherSettings(s, file, src, r);
@@ -498,8 +529,8 @@ export function textFileFacts(src: string, file: string, role: TextRole, r: Repo
   const doubt = (why: string, raw: string): void => {
     if (!matters) return;
     const at = NAMES_COMMANDS.exec(raw);
-    // the part that was not understood may hold a hook, so the first lines may not say a plain 0
-    r.unfinished(`the header of ${name} could not be read in full: ${why}`, at === null ? undefined : true);
+    // the part that was not understood may hold a hook, also one whose name is written in escapes, so the first lines may not say a plain 0
+    r.unfinished(`the header of ${name} could not be read in full: ${why}`, at === null && !/\\[xuU\r\n]/.test(raw) ? undefined : true);
     if (at !== null) r.find(1, "MEDIUM", "its header could not be read in full, and it speaks of commands or connectors; look at it yourself", file, src.slice(0, Math.max(0, src.indexOf(raw)) + at.index).split("\n").length, raw.slice(Math.max(0, at.index - 40), at.index + 160));
   };
   try {

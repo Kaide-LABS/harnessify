@@ -88,6 +88,8 @@ export interface Finding {
   readonly quote?: string;
   /** It is only a note because the line stands in quotes in a text about attacks. */
   readonly quoted?: true;
+  /** It is only a note because it stands in a README or a test that no other text of the piece names. */
+  readonly aside?: true;
   /** Ties an acceptance to this finding. */
   readonly fingerprint: string;
 }

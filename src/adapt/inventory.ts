@@ -524,6 +524,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     const addresses = new Set<string>();
     const commands: Obj[] = [];
     let missing = "";
+    let unread = "";
     const take = (path: string, extra?: string, gap?: string): void => {
       const w = what(path);
       if (w === "link") link("plugin", scope, path, id);
@@ -556,7 +557,8 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
       if (w === "link") link("plugin", scope, at, id), found.add(id);
       else if (w !== "none") {
         const listed = marketEntries({ installLocation: at }, name, readJson, closed);
-        if (listed.problem !== undefined) missing ||= at;
+        if (listed.unread !== undefined) unread ||= `the file of its list in ${JSON.stringify(at)} ${listed.unread}`;
+        else if (listed.problem !== undefined) missing ||= at;
         look(listed, listRoot(at));
       } else missing ||= at;
     }
@@ -579,9 +581,10 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     if (addresses.size === 0 && missing === "" && market === "claude-plugins-official") addresses.add("https://github.com/anthropics/claude-plugins-official");
     const from = [...addresses].slice(0, 5).join(" and ");
     const why = from !== "" ? `it is switched on, and its files were not found on this computer. The AI tool may fetch it at the next start from ${from}, and then run what is in it. What that is cannot be seen from here`
+      : unread !== "" ? `it is switched on, and ${unread}, so nobody looked where its files are. The AI tool may read that list and run what is in the plug-in`
       : missing !== "" ? `it is switched on, and its files were looked for and not found at ${JSON.stringify(missing)}. When they are there, the AI tool runs what is in them`
       : `it is switched on, and its files were not found on this computer. Nothing that was read here says where its list ${JSON.stringify(market)} lies`;
-    const away = from || missing || `the list ${JSON.stringify(market)}`;
+    const away = from || missing || unread || `the list ${JSON.stringify(market)}`;
     // a source that is a command, or one that asks a command for a password, is shown although nothing is here yet
     let extra: string | undefined;
     try {
@@ -685,13 +688,13 @@ function partsOf(entry: Obj, marketHelper: unknown): Obj {
 }
 
 /** A plug-in's entries in the list of its marketplace: the host merges parts of them into the plug-in. More than one of the same name: all are looked at. */
-function marketEntries(from: Obj, name: string, readJson: (path: string) => { readonly value?: unknown }, closed: (path: string) => boolean): { readonly entries: readonly Obj[]; readonly problem?: string; /** `metadata.pluginRoot`: the folder for names without a path. */ readonly under?: string } {
+function marketEntries(from: Obj, name: string, readJson: (path: string) => { readonly value?: unknown; readonly problem?: string }, closed: (path: string) => boolean): { readonly entries: readonly Obj[]; readonly problem?: string; /** The file is there, and why it was not read. */ readonly unread?: string; /** `metadata.pluginRoot`: the folder for names without a path. */ readonly under?: string } {
   if (typeof from.installLocation !== "string" || !isAbsolute(from.installLocation)) return { entries: [] };
   const at = from.installLocation;
   if (closed(at)) return { entries: [], problem: "the list of the place it comes from lies on another computer, which was not contacted, and that list can add commands to it" };
   const j = readJson(/\.json$/i.test(at) ? at : join(at, ".claude-plugin", "marketplace.json"));
   const plugins = obj(j.value).plugins;
-  if (!Array.isArray(plugins)) return { entries: [], problem: "the list of the place it comes from could not be read, and that list can add commands to it" };
+  if (!Array.isArray(plugins)) return { entries: [], ...(j.problem === undefined ? {} : { unread: j.problem }), problem: "the list of the place it comes from could not be read, and that list can add commands to it" };
   const under = obj(obj(j.value).metadata).pluginRoot;
   return { entries: plugins.filter((p): p is Obj => isObj(p) && p.name === name), ...(typeof under === "string" ? { under } : {}) };
 }

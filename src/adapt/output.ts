@@ -217,7 +217,9 @@ function statesText(l: Look): string[] {
   const noted = opened.filter((p) => p.findings.some((f) => !aboveLow(f.severity)));
   const quoted = noted.flatMap((p) => p.findings.filter((f) => f.quoted === true).map((f) => ({ p, f })));
   const said = quoted.length === 0 ? "" : ` ${quoted.length === 1 ? "One of them would be a finding if it did not stand" : `${quoted.length} of them would be findings if they did not stand`} in quotes in a text about attacks: ${some(quoted.map((x) => `${named(x.p)}: ${x.f.message}${at(x.f)}`), 3, "; ")}.`;
-  if (noted.length > 0) out.push(`- There are notes on ${s(noted.length, "piece", "pieces")}: weaker signs, which stand only in the output with --details.${said}`);
+  const aside = noted.flatMap((p) => p.findings.filter((f) => f.aside === true).map((f) => ({ p, f })));
+  const elsewhere = aside.length === 0 ? "" : ` ${aside.length === 1 ? "One would be a finding if it did not stand" : `${aside.length} would be findings if they did not stand`} in a README or a test that no other text of the piece names: ${some(aside.map((x) => `${named(x.p)}: ${x.f.message}${at(x.f)}`), 3, "; ")}.`;
+  if (noted.length > 0) out.push(`- There are notes on ${s(noted.length, "piece", "pieces")}: weaker signs, which stand only in the output with --details.${said}${elsewhere}`);
   return out;
 }
 

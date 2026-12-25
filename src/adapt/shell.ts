@@ -149,19 +149,41 @@ export const SCRIPT_NAME = /\.(?:sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|js|mjs|cj
 const ENDS_THERE = /^(?:cargo|dotnet)$/i;
 const NAMES_LAUNCHER = /(?:^|[\s;&|(])(?:npx|pnpx|bunx|uvx|pipx|npm|pnpm|yarn|uv|docker|podman|python[\d.]*|node|deno|sudo|(?:ba|z)?sh)\s/i;
 
+/** PowerShell sets a variable: `$env:NAME=`, `${env:NAME} = `, `$name +=`, also right behind a brace. Group 1 is all that another shell would put a value in for. */
+const POWERSHELL_SETS = /(?:[\w-]*\{)?(\$\{?\w+)(?::(\w+))?\}?[ \t]*\+?=(?!=)[ \t]*/y;
+const HOLDS_SETS = /\$\{?\w+(?::\w+)?\}?[ \t]*\+?=(?!=)/;
+/** Their next word is run, also when a variable holds it. */
+const RUNS_NEXT = /^(?:\.|iex|invoke-expression|icm|invoke-command|saps|start-process|start|call)$/i;
+const REFERS = /^(?:\$\{?(?:env:)?(\w+)\}?|%(\w+)%)/i;
+/** Letters and digits that change places often, as in a key. */
+const isMixed = (word: string): boolean => (word.match(/[a-z](?=\d)|\d(?=[a-z])/gi) ?? []).length >= 3;
+/** Without quotes PowerShell takes what stands behind `=` for a program and starts it. A lone word with digits is a key that somebody forgot to quote. */
+const startsHere = (value: string, more: boolean): boolean =>
+  /^(?:~|\.{0,2})[\\/]|^[A-Za-z]:[\\/]/.test(value) || SCRIPT_NAME.test(value) || LAUNCHER.test(programName(value)) || /^[A-Za-z]+(?:-[A-Za-z]+)*$/.test(value) || (more && /^\w/.test(value) && !isMixed(value));
+/** A text of several words that begins with a program or names a script is a command, and no key. */
+const isCommand = (value: string): boolean => /\s/.test(value.trim()) && !isMixed(value.trim().split(/\s/, 1)[0] as string) && value.trim().split(/\s+/).some((x, i) => (i === 0 && LAUNCHER.test(programName(x))) || SCRIPT_NAME.test(x));
+
 export type Range = readonly [from: number, to: number];
 /** The words of a command that no label may cover: every program, and behind a program that starts others every word up to the one that is surely the name of what is started. An option such as
  * `--auth` may take the next word as its value or not (npx: not), and that cannot be told from here. So showing wins until the name is found, and behind it an option is taken at its word.
  * `sure`: the text is a command. Otherwise it is a text that may hold one, and only what stands behind a launcher counts. */
-export function mustShow(command: string, sure = true, base = 0, depth = 0): Range[] {
+export function mustShow(written: string, sure = true, base = 0, depth = 0): Range[] {
   const out: Range[] = [];
   if (depth > 4) return out;
+  // in quotes a line end stands as `\n`. Only where it surely is one: `C:\node` is a place
+  const command = depth === 0 ? written : written.replace(/(?<=["'};)])(?:\\r)?\\n|(?:\\r)?\\n(?=[ \t]*[$&{])/g, (x) => `${" ".repeat(x.length - 1)}\n`);
   let program = true; // the next word is a program
   let looking = false; // the name of what is started has not come yet
   let option = false; // the word before is an option that may take a value
   let code = false;
   let starter = ""; // the program that starts others
   let target = false;
+  let last = ""; // the word before
+  let sign = ""; // the sign before
+  let skip = 0; // up to here stands the value of a variable
+  let setTo = 0; // the same for `set` of cmd
+  const assigned: { readonly name: string; readonly from: number; readonly to: number }[] = [];
+  const run = new Map<string, number[]>(); // variables whose value is run, and where
   let variable = false; // the next word is the name of a variable that a container gets, or a secret
   /** A sign-in inside an address (`https://user:key@computer`) is no part of the name. */
   const keep = (from: number, end: number): void => {
@@ -173,11 +195,26 @@ export function mustShow(command: string, sure = true, base = 0, depth = 0): Ran
     if (key === null) return void out.push([base + from, base + to]);
     out.push([base + from, base + from + key.index], [base + from + key.index + key[0].length, base + to]);
   };
-  for (const w of words(command)) {
-    const raw = command.slice(w.from, w.to);
+  const noteRun = (text: string, at: number): void => {
+    const m = REFERS.exec(text);
+    if (m === null) return;
+    const name = ((m[1] ?? m[2]) as string).toLowerCase();
+    run.set(name, [...(run.get(name) ?? []).slice(-50), at]);
+  };
+  const all = words(command);
+  for (const [k, word] of all.entries()) {
+    let w = word;
+    let raw = command.slice(w.from, w.to);
     if (w.op) {
       if (/[<>]/.test(w.text)) target = true;
-      else [program, looking, option, code, target, variable] = [true, false, false, false, false, false];
+      else {
+        [program, looking, option, code, target, variable] = [true, false, false, false, false, false];
+        // `& ($x)` runs it as `& $x` does, and `a && $x` does not
+        if (w.text !== "(" || sign !== "&") sign = w.text === "&" && command[w.from - 1] === "&" ? "" : w.text;
+        // `$x | iex`
+        if (w.text === "|" && /^\s*(?:iex|invoke-expression)\b/i.test(command.slice(w.to, w.to + 60))) noteRun(last, w.from);
+        last = "";
+      }
       continue;
     }
     for (const i of inserted(raw)) out.push(...mustShow(i.text, true, base + w.from + i.at, depth + 1));
@@ -185,7 +222,58 @@ export function mustShow(command: string, sure = true, base = 0, depth = 0): Ran
       target = false;
       continue;
     }
-    if (/^[A-Za-z_]\w*\+?=/.test(w.text)) {
+    if (w.from < skip) continue;
+    const before = last;
+    last = w.text;
+    if (code || (program && sign === "&") || RUNS_NEXT.test(before) || (looking && !(option && FOR_A_SECRET.test(before))) || (program && w.text.startsWith("%"))) noteRun(w.text, w.from);
+    if (program || looking || code) {
+      POWERSHELL_SETS.lastIndex = w.from;
+      const m = POWERSHELL_SETS.exec(command);
+      if (m !== null) {
+        const from = POWERSHELL_SETS.lastIndex;
+        // another shell puts the value of the first name in here and may start it
+        out.push([base + w.from, base + w.from + m[0].indexOf(m[1] as string) + (m[1] as string).length]);
+        const quote = /^\\*["']/.exec(command.slice(from, from + 9))?.[0];
+        const at = [k, k + 1, k + 2].find((i) => (all[i]?.from ?? from + 1) <= from && from < (all[i] as Word).to);
+        const next = at === undefined ? undefined : all[at];
+        [option, variable, code] = [false, false, false];
+        if (quote !== undefined) {
+          const end = command.indexOf(quote, from + quote.length);
+          skip = end === -1 ? Math.max(from, w.to) : end + quote.length;
+          const [a, b] = [from + quote.length, end === -1 ? command.length : end];
+          assigned.push({ name: (m[2] ?? (m[1] as string).replace(/^\$\{?/, "")).toLowerCase(), from: a, to: b });
+          if (isCommand(command.slice(a, b))) keep(a, b);
+          continue;
+        }
+        if (at === undefined || next === undefined || next.op) continue;
+        const after = all[at + 1];
+        const value = command.slice(from, next.to);
+        if (!startsHere(value, after !== undefined && !after.op && !after.text.startsWith("}"))) {
+          skip = next.to;
+          assigned.push({ name: (m[2] ?? (m[1] as string).replace(/^\$\{?/, "")).toLowerCase(), from, to: next.to });
+          continue;
+        }
+        // the program behind `=` is read like any other
+        [program, skip] = [true, next.to];
+        w = { text: value, op: false, from, to: next.to };
+        raw = value;
+      }
+    }
+    if (/^set$/i.test(before) && !looking && w.from >= setTo) {
+      // cmd: everything up to the next sign, or in quotes. A second `set` in it is part of the value
+      const m = /^(\\*"|)(\w+)=/.exec(raw);
+      if (m !== null) {
+        const from = w.from + m[0].length;
+        const quote = m[1] as string;
+        const end = quote === "" ? (all.slice(k).find((x) => x.op)?.from ?? -1) : command.indexOf(quote, from);
+        const line = command.slice(from, end === -1 ? undefined : end).search(/\\r|\\n/);
+        const to = line !== -1 ? from + line : end === -1 ? command.length : end;
+        setTo = to;
+        assigned.push({ name: (m[2] as string).toLowerCase(), from, to });
+        if (isCommand(command.slice(from, to))) keep(from, to);
+      }
+    }
+    if (/^\{?[A-Za-z_]\w*\+?=/.test(w.text)) {
       [option, variable] = [false, false];
       continue;
     }
@@ -204,7 +292,7 @@ export function mustShow(command: string, sure = true, base = 0, depth = 0): Ran
     const step = STEP.test(w.text) ? WITH_STEPS.test(starter) : w.text === "tool" && /^(?:uv|dotnet)$/i.test(starter);
     // in `npm exec x` the word `exec` is a step of npm, and not the program of that name
     const launcher: boolean = LAUNCHER.test(name) && !(step && looking) && !/^\.{1,2}[\\/]/.test(w.text) && (program || looking || /^(?:npx|pnpx|bunx|uvx|pipx)$/i.test(name));
-    const several = /\s/.test(w.text) && !launcher;
+    const several = !launcher && (/\s/.test(w.text) || (/^["']/.test(raw) && HOLDS_SETS.test(w.text)));
     if (code || several) {
       // a command in quotes, and with it what it starts
       const quote = /^["']/.test(raw) ? 1 : 0;
@@ -215,6 +303,14 @@ export function mustShow(command: string, sure = true, base = 0, depth = 0): Ran
     looking = launcher || (looking && !code && !script && (option || step || /^\d+[smhd]?$/.test(w.text) || /:\/\//.test(w.text)));
     if (launcher) starter = name;
     [program, option, code] = [false, false, false];
+  }
+  // a value that is run later on is no key. One name can hold a key first and a program later: then what looks like a key is shown only when it is the last one before the place where it is run
+  const later = new Map<string, number>(); // where the next value of the same name begins
+  for (const a of assigned.reverse()) {
+    const until = later.get(a.name) ?? Infinity;
+    later.set(a.name, a.from);
+    const uses = run.get(a.name);
+    if (uses !== undefined && (!isMixed(command.slice(a.from, a.to)) || uses.some((u) => u >= a.to && u < until))) keep(a.from, a.to);
   }
   return out;
 }
