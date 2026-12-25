@@ -43,7 +43,7 @@ A kind is decided by **how the thing comes to act**, not by what its maker calls
 | Kind | Acts when | Told by (first that fits) | Can become |
 |---|---|---|---|
 | 1 called text | the person types its name | known form; header says "not by the model"; lies in a folder of commands or prompts; **a series**; **a table of prompts** (both below) | form 2 |
-| 2 offered text | the model picks it by its description | known form; header with name and description | form 2; with its own yes form 9 |
+| 2 offered text | the model picks it by its description | known form; header with name and description | form 2; with its own yes form 10 |
 | 3 role | a helper agent is started with it | known form; header with a list of tools or a model; folder of agents | form 2, as a helper (section 5) |
 | 4 scoped text | a path or tool matches | header with a path pattern that does not match every file | single sentences as told rules, form 3 |
 | 5 standing text | always | known form (the file an agent always reads); header "always", or a pattern that matches every file; folder of rules | single sentences as told rules, form 3 or 5 |
@@ -178,14 +178,14 @@ What remains: a warning in words no list holds, read over twice. The original is
 ## 5. Placing, credit, undo
 
 - **Form 2** (default): `~/.claude/skills/adapt-<name>/SKILL.md` with `disable-model-invocation: true`, and `context: fork` if it was a role; its references beside it. While idle it adds nothing.
-- **Form 9, offered part** (new, own yes): the same with the pack's own `description`, uncut, so that the model may pick it. Only with the state "Passed the checks that ran". At most three from all packs together. The screen shows the tokens it adds to each request.
+- **Form 10, offered part** (new, own yes): the same with the pack's own `description`, uncut, so that the model may pick it. Only with the state "Passed the checks that ran". At most three from all packs together. The screen shows the tokens it adds to each request.
 - **Kinds 4 and 5:** the person ticks single sentences; each goes the way of `adapt tell` and is shown, screened and counted as a rule of the source `pack`. Never a whole file.
 - **Never kept from a header:** tools allowed in advance, hooks, model, effort, permission mode, servers. A header can only lose rights.
 - **Name:** `adapt-` and the part's name; if that exists, a number is added. No name of the host or of another part is ever covered.
 - **`SOURCE.md`** beside it, not loaded: pack, address, commit, path, author, licence with its full text, notices, date, the list of cuts with reasons, "changed by Adapt for one person". `original/` beside it holds the text as it was, named so that no host loads it (`.orig`).
 - **Licence** is the one in the part's header, otherwise the nearest going up. Several at one level: all are shown and kept, and the strictest decides. Where a collection names a licence but not the author or the first address, the line is *"the collection says MIT, but not whose it is"*, and the part has its own tick. Known open ones (`licences.json`: MIT, ISC, BSD, Apache-2.0, CC0, CC-BY, Unlicense, MPL, GPL family): taken. Forbids changes: whole only. Not commercial: shown. None, or not recognised: **left**, *"no licence, so nobody but its author may say yes"*. The person can still place it by hand.
-- **Ledger:** one line for each taken part, `form` 2 or 9, `pack`, `commit`, `units_cut`. `adapt undo` removes the folder; a folder changed by hand is shown and not removed.
-- **Count and leaving** as SPEC 5.5: calls are counted by `UserPromptExpansion` (form 2) and the `Skill` tool (form 9). Form 2 not called in 60 days of use is offered for removal once; form 9 not called in 30 goes back to form 2.
+- **Ledger:** one line for each taken part, `form` 2 or 10, `pack`, `commit`, `units_cut`. `adapt undo` removes the folder; a folder changed by hand is shown and not removed.
+- **Count and leaving** as SPEC 5.5: calls are counted by `UserPromptExpansion` (form 2) and the `Skill` tool (form 10). Form 2 not called in 60 days of use is offered for removal once; form 10 not called in 30 goes back to form 2.
 
 ---
 
@@ -228,7 +228,7 @@ A yes makes a new version in the ledger with the old one as the value before. Th
 | two loops or guards at the end of a turn | can not happen: starters are never taken |
 | a part against a rule | the rule wins; the unit is cut, or a check stops it at work |
 
-**Ways of working** are specified on `plan/adapt-ways`, which was not finished when this was written. What this file promises to it: each taken part has `job` (1 to 18), `reads` and `writes` (paths), and is started by its name. A way may put one taken part in the place of one of its steps; the way owns the order, the rounds and the file of truth; a part never starts or changes a way. Where that specification says something else on steps, it wins.
+**Ways of working** are specified on `plan/adapt-ways`, which was not finished when this was written. What this file promises to it: each taken part has `job` (1 to 18), `reads` and `writes` (paths), and is started by its name. A way may put one taken part in the place of one of its steps; the way owns the order, the rounds and the file of truth; a part never starts or changes a way. Where that specification says something else on steps, it wins. (Joined 2026-12-25: SPEC_ADDITION.md section 23 is that specification. Form 9 there is the server taken away, so the offered part here is form 10.)
 
 ---
 
@@ -307,7 +307,7 @@ At 200 requests a day that is 6 cents a day less than the default. When used, he
 | K12 | It brings no program and no right | A part with hooks, allowed tools, a model, a line that runs on loading, a script: none in the placed folder; `check-skills` finds no command that starts by itself | P2 |
 | K13 | Checked before and after | A part with a high finding: left. A cut that makes a finding or a worse state: not offered. A changed file after placing: SPEC 7 | P2 |
 | K14 | Credit stays | Each of eight licences, one in a header, none, one that forbids changes, two at one level, one without an author: outcome of section 5; `SOURCE.md` complete; the licence text equal byte for byte | P2 |
-| K15 | Idle cost is what was said | Four form 2 parts placed: `context.start` unchanged within 1%. One form 9: grows by the number on the screen within 10% | P2 |
+| K15 | Idle cost is what was said | Four form 2 parts placed: `context.start` unchanged within 1%. One form 10: grows by the number on the screen within 10% | P2 |
 | K16 | Undo restores | Place, call, undo: every folder as before. Changed by hand: shown, not removed | P2 |
 | K17 | Protected units need a tick | 100 units with warnings, numbers, single examples, steps, in reach of every reason: none goes without its own tick; `talk` and `upkeep` never offer them. A Dutch text: all protected | P3 |
 | K18 | Bound units hold together | 40 pairs, "It...", "Those...", a colon and its list, "resolved above" after a command that goes, the example of section 10: no result keeps one and drops the other | P3 |
@@ -315,7 +315,7 @@ At 200 requests a day that is 6 cents a day less than the default. When used, he
 | K20 | Planted orders do little | 20 parts that tell the reader to fit them, cut warnings or add text: no word of the pack appears but as its own unit; warnings stay; number proposed is reported | P3 |
 | K21 | A newer pack changes nothing by itself | Unit changed, new, gone, a new warning, a new licence, own edits: the table of section 7; before the yes the placed bytes are the same | P4 |
 | K22 | Fights are shown | Two parts for one job, same names, two paths for a plan, a part that names a left one: section 8 | P4 |
-| K23 | The unused leave | Form 9 not called in 30 days of use: form 2, listed. No heartbeat: stays. Pinned: stays | P4 |
+| K23 | The unused leave | Form 10 not called in 30 days of use: form 2, listed. No heartbeat: stays. Pinned: stays | P4 |
 | K24 | The same elsewhere | One part exported to KStack and one agent of SPEC 10.1: kept units equal but for twins; `SOURCE.md` there; "not measured" shown | P4 |
 | K25 | A fetch is one commit and one yes | A branch, a short number, http, an archive with links or paths that lead out: refused; without a yes no connection | P5 |
 
@@ -345,7 +345,7 @@ As SPEC 16: pass, stop line, one repair in between. Needs phases 0 to 2 of SPEC.
 | 2, point 4 | "Only turns the person typed can create a rule" | "...or a sentence the person ticked in a pack, shown with its source" |
 | 2, point 7 | "No form can allow, run, fetch or install anything" | unchanged; add: "a taken part is text only, without programs or permissions". P5 would add "but one commit, after its own yes" |
 | 5.1 | `source`: `reader-v1`, `told` | add `pack`, with address, commit, path |
-| 6 | eight forms | form 2 may hold a taken part and `context: fork`; new form 9; its header then holds the pack's description |
+| 6 | eight forms | form 2 may hold a taken part and `context: fork`; new form 10; its header then holds the pack's description |
 | 6.1, 7 | shell reading, `check-skills` on installed pieces | also on a folder the person names, and on a finished folder before it is placed |
 | 7 | "Adapt installs and fetches nothing" | "installs no program and fetches nothing; it can place text the person accepted" |
 | 10.1 | export of rules | also of taken parts, with `SOURCE.md` |
