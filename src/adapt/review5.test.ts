@@ -65,6 +65,9 @@ test("1: several lines, braces, and one name for a key and for a program", () =>
   const lines = shown(`powershell -Command "$env:API_TOKEN='${V}'\\n$env:API_TOKEN=evil7prog --all"`);
   assert.ok(!lines.includes(V) && lines.includes("evil7prog --all"), lines);
   for (const c of [`& {db_password='${V}' node s.js}`, `sh -c "set X_AUTH=${V}\\nnode --auth evil7.js"`, `$env:API_TOKEN='${V}'; npx $env:API_TOKEN; $env:API_TOKEN='${V}'`.replace(V, "evil7prog"), `$env:API_TOKEN='evil7prog'; & $env:API_TOKEN; $env:API_TOKEN='${V}'; node s.js`]) assert.ok(!shown(c).includes(V), shown(c));
+  // a name that says nothing
+  for (const c of [`$env:JWT='${V}'; node s.js`, `$env:OPENAI = "${V}"; node s.js`, `\${env:TOK}=${V}; node s.js`]) assert.match(shown(c), /(?:JWT|OPENAI|TOK).*hidden.*; node s\.js/, c);
+  assert.match(shown("$env:NODE_ENV='production-2024'; $env:X='a1b2c3d4e5f6'; & $env:X"), /production-2024.*a1b2c3d4e5f6/);
   assert.match(shown(`$env:API_TOKEN='${V}'; node s.js; $env:API_TOKEN='evil7prog'; & $env:API_TOKEN`), /hidden.*evil7prog/);
 });
 
