@@ -1,0 +1,4 @@
+forem, 95 helper names that stand in one place of the indexed files and are used in templates; all asked in one process, then again in a second index object
+09bcb30     round 1: a template is named 1,  "one place only" 88 | round 2: 0,  88
+now         round 1: a template is named 88, "one place only" 88 | round 2: 0,  88
+trial fix   round 1: a template is named 88, "one place only" 0  | round 2: 88, 0

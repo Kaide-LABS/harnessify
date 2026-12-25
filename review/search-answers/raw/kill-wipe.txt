@@ -1,0 +1,3 @@
+{"files":3001,"chunks":36001,"added":0,"changed":0,"removed":60,"renamed":0,"unchanged":3001,"scanMs":63,"workMs":22,"totalMs":85,"bytesRead":0}
+whole update 292 ms
+killed 14; word left after the next question 0; damaged index 0; wrong answer 0

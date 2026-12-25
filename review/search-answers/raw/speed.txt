@@ -1,0 +1,7 @@
+Whole command, median, nothing else running, 4 cores. "fix" is trial-fix.py. kubernetes: one build only.
+sinatra | build | main 234 ms | now 303 | fix 306      junit5 | build | main 1068 | now 1455 | fix 1389      forem | build | main 4060 | now 5228 | fix 4853      kubernetes | build | main 18884 (523 MB) | now 24929 (459 MB)
+sinatra | first caller question | 153 | 241 | 240      junit5 | 216 | 477 | 471      forem | 269 (112 MB) | 9140 (398 MB) | 8895 (401 MB)      kubernetes | 607 (153 MB) | 5269 (306 MB)
+sinatra | later, name stands once | 144 | 202 | 196      junit5 | 211 | 296 | 294      forem | 252 | 394 | 472      kubernetes | 557 | 984
+sinatra | later, name with calls | 155 | 193 | 196      junit5 | 211 | 246 | 244      forem | 255 | 317 | 315      kubernetes | 540 | 699
+sinatra | later, other question | 144 | 174 | 174      junit5 | 189 | 226 | 230      forem | 262 | 325 | 309      kubernetes | 540 | 666
+20 binary files of 4.9 MB outside the index: first question 12.0 s, 386 MB; second 40 ms (binaries.mjs, inside one process)

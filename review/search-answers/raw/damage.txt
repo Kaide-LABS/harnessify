@@ -1,0 +1,31 @@
+NOT NOTICED | cli.ts: words after -- are lost | 
+NOT NOTICED | git.ts: a link on the PATH to a git in the project | 
+NOT NOTICED | git.ts: folders without git on the PATH are not passed over | 
+NOT NOTICED | git.ts: git may answer in another language | 
+NOT NOTICED | git.ts: only the asked folder, not the project around it, is refused | 
+NOT NOTICED | index.ts: no wipe if only words of a secret go | 
+NOT NOTICED | index.ts: the format number is not raised | 
+NOT NOTICED | words.ts: a text that starts like a picture counts as one | 
+noticed | callers.ts: 'none found' though something was not clear | not ok 10 - fourth review, gaps in the tests: words of a file that changed, a file that can not be r
+noticed | callers.ts: 'none found' though the name stands twice on known lines | not ok 16 - blocker 2: 'none found' is not said, and the place is listed: PHP, a property
+noticed | callers.ts: a long line is shown from its start, without the name | not ok 5 - the line that is shown is short and passes the guard, and the weaker answer calls nothing
+noticed | callers.ts: answers may name 80 places | not ok 12 - decision 2: a name that stands everywhere gets a short answer, in which every certain ca
+noticed | callers.ts: calls in tests do not count as a possible call | not ok 4 - 'none found' is true whatever the only place of the name is: nothing outside it, its line
+noticed | callers.ts: git is named where there is none | not ok 44 - blocker 2: 'none found' is still said where the name is only defined; an import is a pla
+noticed | callers.ts: one file too many is told | not ok 1 - decision 1: 'none found' names what git ignores and packed files in the same sentence, an
+noticed | callers.ts: only the last line of a file is named | not ok 12 - decision 2: a name that stands everywhere gets a short answer, in which every certain ca
+noticed | callers.ts: other spellings are not looked for | not ok 57 - rule 1: marks that a call can drop, and names that a call spells in another way
+noticed | callers.ts: the rest is not counted | not ok 12 - decision 2: a name that stands everywhere gets a short answer, in which every certain ca
+noticed | files.ts: a damaged repository inside another | not ok 63 - finding 2 and 3: a folder that a repository around it ignores, a damaged repository insi
+noticed | files.ts: a list that is cut off counts | not ok 47 - blocker 3: a list from git that can not be right counts as no answer
+noticed | files.ts: a warning of git while listing does not count | not ok 47 - blocker 3: a list from git that can not be right counts as no answer
+noticed | index.ts: words of files that are gone stay | not ok 3 - decision 1: with packed and ignored files about, everything else still weakens the answer
+noticed | words.ts: UTF-16 is not read | not ok 55 - rule 1: wherever else the name stands, in code, text or another kind of file, 'none foun
+noticed | words.ts: a file above 5 MB counts as empty | not ok 3 - decision 1: with packed and ignored files about, everything else still weakens the answer
+noticed | words.ts: a file that can not be read counts as empty | not ok 10 - fourth review, gaps in the tests: words of a file that changed, a file that can not be r
+noticed | words.ts: links that lead out are passed over | not ok 58 - rule 1: what was not looked at is named, and 'none found' is not said
+noticed | words.ts: old words of files outside the index are used | not ok 60 - rule 1: a file outside the index that changes is read again
+noticed | words.ts: only indexed files are counted | not ok 1 - decision 1: 'none found' names what git ignores and packed files in the same sentence, an
+noticed | words.ts: the sum for the limit is not kept | not ok 9 - fourth review, finding 8: all files outside the index together have a limit, the smallest
+noticed | words.ts: two names but 'N-3 more' | not ok 1 - decision 1: 'none found' names what git ignores and packed files in the same sentence, an
+noticed | words.ts: what was not looked at does not weaken | not ok 3 - decision 1: with packed and ignored files about, everything else still weakens the answer

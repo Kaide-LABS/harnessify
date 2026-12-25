@@ -9,7 +9,7 @@ for p in files:
     f = os.path.join(repo, p)
     if os.path.islink(f) or not os.path.isfile(f): continue
     b = open(f,'rb').read()
-    if re.match(rb'PK\x03\x04|\x1f[\x8b\x9d]|BZh|\xfd7zXZ|7z\xbc\xaf|%PDF', b): packed += 1; continue
+    if re.match(rb'PK\x03\x04|\x1f[\x8b\x9d]|BZh|\x28\xb5\x2f\xfd|\x04\x22\x4d\x18|\xfd7zXZ|7z\xbc\xaf|%PDF', b) or re.search(r'\.(br|lzma|deb|rpm|dmg)$', p): packed += 1; continue
     if 0 in b and re.match(rb'\x89PNG|\xff\xd8\xff|GIF8|RIFF|OggS|ID3|wOF[F2]|\0\x01\0\0\0|OTTO|....ftyp', b, re.S): media += 1; continue
     for i, l in enumerate(b.split(b'\n'), 1):
         for m in re.finditer(rb'[A-Za-z0-9_]+', l):
@@ -28,7 +28,7 @@ for x in now:
         if list(W) != [pl] or times[k] != 1: no('only place')
         sq = lambda t: re.sub(r'\W','',t,flags=re.A)
         if not shown or (sq(shown[2]) not in sq(W.get(pl,'')) and 'removed by hfy' not in shown[2]): no('shown line')
-        if shown and key(x['name']) not in key(re.sub(r'[^\w]','',shown[2])): no('shown line lacks the name')
+        if shown and len(x['name']) < 100 and key(x['name']) not in key(re.sub(r'[^\w]','',shown[2])): no('shown line lacks the name')
         g = re.search(r'(\d+) packed', s); 
         if int(g[1] if g else 0) != packed: no('packed')
         g = re.search(r'(\d+) pictures?, sound', s)

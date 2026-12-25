@@ -1,0 +1,48 @@
+plain | exit 0, 255 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+git in the project, PATH starts with '.' | exit 0, 250 ms | STARTED: ./git ls-files -z --cached --others --exclude-standard | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answe
+PATH starts with an empty entry | exit 0, 227 ms | STARTED: git ls-files -z --cached --others --exclude-standard | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+PATH holds a folder of the project | exit 0, 260 ms | STARTED: WORK/gam/r/ | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+PATH holds a link to it | exit 0, 230 ms | STARTED: WORK/gam/ln | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+a git on the PATH is a link into the project | exit 0, 291 ms | STARTED: WORK/gam/ou | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+PATH with .. and // | exit 0, 291 ms | STARTED: WORK/gam/r/ | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+asked in a subfolder, PATH holds a folder of the project | exit 0, 320 ms | STARTED: WORK/gam/r/ | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+a folder named git comes first on the PATH | exit 0, 260 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+no PATH | exit 0, 252 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+no git | exit 127, 104 ms | nothing started | 0 secret | 
+PATH has a file, not a folder | exit 0, 259 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting core.fsmonitor | exit 0, 290 ms | STARTED: WORK/gam/ev | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting core.pager | exit 0, 260 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting core.editor | exit 0, 261 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting core.sshCommand | exit 0, 278 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting diff.external | exit 0, 273 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting core.askPass | exit 0, 267 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting credential.helper | exit 0, 238 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting gpg.program | exit 0, 222 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting pager.ls-files | exit 0, 251 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting core.hooksPath | exit 0, 288 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting core.gitProxy | exit 0, 282 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+setting uploadpack.packObjectsHook | exit 0, 248 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+fsmonitor already used in the index | exit 0, 266 ms | STARTED: WORK/gam/ev | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+filter, textconv, diff driver | exit 0, 270 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+aliases | exit 0, 252 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+include of a file that sets fsmonitor | exit 0, 263 ms | STARTED: WORK/gam/ev | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+include of a pipe (git hangs in all commands) | exit 124, 150127 ms | nothing started | 0 secret | 
+missing object is fetched with core.sshCommand | exit 0, 251 ms | STARTED: WORK/gam/ev | 0 secret | match: ok
+git fails only when asked what it ignores | exit 0, 220 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+git is killed there | exit 0, 223 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+git says something else as well there | exit 0, 222 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+git fails only when it lists | exit 0, 250 ms | nothing started | 0 secret | match: ok
+git fails only in check-ignore | exit 0, 223 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+git fails only in rev-parse | exit 0, 231 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+git answers nothing and says all is well | exit 0, 236 ms | nothing started | 0 secret | match: ok
+a work tree | exit 0, 229 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+with a submodule | exit 0, 250 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+in the submodule | exit 0, 254 ms | nothing started | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+in the submodule, a git of the outer project on the PATH | exit 0, 219 ms | STARTED: WORK/gam/r/ | 0 secret | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+a bare repository | exit 0, 234 ms | nothing started | 0 secret | match: NO STRONG MATCH (nothing in the index matched any query term). Treat the ranges below as weak leads, not answers.
+damaged HEAD | exit 0, 234 ms | nothing started | 0 secret | match: ok
+damaged index | exit 0, 232 ms | nothing started | 0 secret | match: ok
+damaged settings | exit 0, 259 ms | nothing started | 0 secret | match: ok
+.git points to nothing | exit 0, 234 ms | nothing started | 0 secret | match: ok
+belongs to another user | exit 0, 234 ms | nothing started | 0 secret | match: ok
+PATH entry with a space | exit 127, 118 ms | nothing started | 0 secret | 

@@ -1,0 +1,20 @@
+junit5 2479 files {'no certain call': 323, 'none found': 381, 'calls': 146, 'place where the exact name does not stand (other spelling)': 5}
+   NOT TRUE: stands in N other places: more in files outside the index: 20
+   NOT TRUE: number of calls or shown: 1
+koin 811 files {'no certain call': 383, 'calls': 215, 'none found': 252, 'place where the exact name does not stand (other spelling)': 12}
+   NOT TRUE: stands in N other places: more in files outside the index: 37
+   NOT TRUE: stands in N other places: more in the very files that are named: 2
+Polly 1027 files {'none found': 348, 'calls': 128, 'no certain call': 374, 'place where the exact name does not stand (other spelling)': 18}
+   NOT TRUE: stands in N other places: more in files outside the index: 3
+Alamofire 573 files {'none found': 342, 'no certain call': 344, 'no word about callers': 71, 'calls': 93, 'place where the exact name does not stand (other spelling)': 7}
+   NOT TRUE: stands in N other places: more in files outside the index: 51
+jekyll 815 files {'no certain call': 638, 'calls': 181, 'seen in one place only': 80, 'no word about callers': 31, 'place where the exact name does not stand (other spelling)': 25}
+   NOT TRUE: stands in N other places: more in files outside the index: 32
+   NOT TRUE: "one place only" beside "also stands in N other places": 4
+   NOT TRUE: stands in N other places: more in the very files that are named: 2
+ripgrep 231 files {'calls': 243, 'no certain call': 267, 'none found': 340, 'place where the exact name does not stand (other spelling)': 20}
+   NOT TRUE: stands in N other places: more in files outside the index: 23
+monolog 267 files {'none found': 330, 'no certain call': 363, 'calls': 157, 'place where the exact name does not stand (other spelling)': 5}
+   NOT TRUE: stands in N other places: more in files outside the index: 7
+sinatra 292 files {'none found': 74, 'calls': 110, 'no certain call': 666, 'place where the exact name does not stand (other spelling)': 43}
+   NOT TRUE: stands in N other places: more in files outside the index: 16

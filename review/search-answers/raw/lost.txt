@@ -1,0 +1,12 @@
+koin: 400 names, 482 calls of main, not certain now: {"definition":53,"named as: string":10}; calls that only this version has: 74
+junit5: 401 names, 834 calls of main, not certain now: {"definition":64,"named as: declaration":29,"named as: string":2}; calls that only this version has: 11
+jekyll: 400 names, 349 calls of main, not certain now: {"definition":1,"named as: regex":1}; calls that only this version has: 99
+monolog: 401 names, 93 calls of main, not certain now: {}; calls that only this version has: 2
+ripgrep: 400 names, 2274 calls of main, not certain now: {"named as: comment":1}; calls that only this version has: 363
+sinatra: 400 names, 139 calls of main, not certain now: {"definition":5,"named as: string":1,"named as: regex":1}; calls that only this version has: 67
+big-redmine: 400 names, 166 calls of main, not certain now: {"named as: string":1,"definition":6,"named as: comment":2}; calls that only this version has: 58
+Polly: 400 names, 356 calls of main, not certain now: {"named as: declaration":42,"definition":6}; calls that only this version has: 14
+Alamofire: 400 names, 269 calls of main, not certain now: {"named as: string":1}; calls that only this version has: 34
+big-forem: 401 names, 611 calls of main, not certain now: {"named as: string":7,"definition":2}; calls that only this version has: 57
+big-gitea: 400 names, 1014 calls of main, not certain now: {"definition":1,"named as: string":2}; calls that only this version has: 13
+big-mastodon: 400 names, 525 calls of main, not certain now: {"definition":4}; calls that only this version has: 62

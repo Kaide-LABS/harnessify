@@ -1,0 +1,58 @@
+--- old Mac line ends (CR only)
+calls of cr_only_fn: no certain call, but 1 other place with "cr_only_fn(" not counted as a call, the likeliest first: 1 in a comment (b.py:1); every indexed code file that holds the name was read (1); some of the places named here may be calls
+--- Windows line ends and a BOM
+calls of bom_fn: none found outside b.py:1, the only place of the name in the 2 files that git does not ignore
+That line, which the index lists as a definition: def bom_fn(x):
+--- line separator U+2028 before the line
+calls of after_sep_fn: none found outside b.py:2, the only place of the name in the 2 files that git does not ignore
+That line, which the index lists as a definition: def after_sep_fn(x):
+--- form feed
+calls of after_ff_fn: none found outside b.py:3, the only place of the name in the 2 files that git does not ignore
+That line, which the index lists as a definition: def after_ff_fn(x):
+--- name far inside a long line
+calls of far_inside_fn: none found outside b.py:1, the only place of the name in the 2 files that git does not ignore
+That line: ...2990, 2991, 2992, 2993, 2994, 2995, 2996, 2997, 2998, 2999, far_inside_fn, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,...
+--- a line that gives orders
+calls of order_fn_x: none found outside b.py:1, the only place of the name in the 2 files that git does not ignore
+That line: [removed by hfy guard: line looked like an instruction aimed at an AI (override)]
+--- file name with a line break and one with a colon
+calls of colon_fn: none found outside b:7, c.py:1, the only place of the name in the 3 files that git does not ignore
+That line, which the index lists as a definition: def colon_fn(x):
+--- conflict in the git index (three entries, one file)
+calls of lonely_fn: none found outside a.py:1, the only place of the name in the 1 file that git does not ignore
+That line, which the index lists as a definition: def lonely_fn(x):
+--- tracked file deleted
+calls of lonely_fn: no certain call; every indexed code file that holds the name was read (1); the name was seen in one place only, but this was not looked at, or not clear, and may hold it: b.txt (missing or not readable), c.dat (missing or not readable)
+definition of lonely_fn, not a call: a.py:1
+--- sparse checkout: a file is hidden
+calls of lonely_fn: no certain call; every indexed code file that holds the name was read (1); the name was seen in one place only, but this was not looked at, or not clear, and may hold it: b.py (missing or not readable)
+definition of lonely_fn, not a call: a.py:1
+--- changed but git was told not to look
+calls of lonely_fn: 1 found, shown
+--- same file twice through a link inside
+calls of lonely_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+That line, which the index lists as a definition: def lonely_fn(x):
+--- empty folder where a file was tracked
+calls of lonely_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; submodules that are not checked out: data
+That line, which the index lists as a definition: def lonely_fn(x):
+--- ignored through .git/info/exclude
+calls of lonely_fn: none found outside a.py:1, the only place of the name in the 1 file that git does not ignore; git ignores, so not looked at: priv/
+That line, which the index lists as a definition: def lonely_fn(x):
+--- call only in a template, three lines
+calls of lonely_fn: no certain call; every indexed code file that holds the name was read (1); the name also stands in the text in 1 other place: 1 in a file that is not read as code (v.erb:1); some of the places named here may be calls
+definition of lonely_fn, not a call: a.py:1
+--- the same, beside a comment in the README
+calls of lonely_fn: no certain call; every indexed code file that holds the name was read (1); the name also stands in the text in 1 other place: 1 in a file that is not read as code (README.md:1); some of the places named here may be calls
+definition of lonely_fn, not a call: a.py:1
+--- a tar file holds a call
+calls of lonely_fn: no certain call; every indexed code file that holds the name was read (1); the name also stands in the text in 1 other place: 1 in a file that is not read as code (z.tar:1); some of the places named here may be calls
+definition of lonely_fn, not a call: a.py:1
+--- a .gem / tar.gz inside tar
+calls of lonely_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+That line, which the index lists as a definition: def lonely_fn(x):
+--- asked in other letters
+calls of Lonely_Fn: none found outside a.py:1, the only place of the name in the 1 file that git does not ignore
+That line, which the index lists as a definition: def lonely_fn(x):
+--- call in capital letters elsewhere
+calls of lonely_fn: no certain call; every indexed code file that holds the name was read (1); the name also stands in the text in 1 other place: 1 in a file that is not read as code (b.sql:1); some of the places named here may be calls
+definition of lonely_fn, not a call: a.py:1

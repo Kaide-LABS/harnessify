@@ -1,0 +1,39 @@
+now | plain | nothing started | no secret | no warning | 2150 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked at
+now | git.exe, com, cmd, bat in the project, which is the current folder | nothing started | no secret | no warning | 261 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 f
+now | the same, asked from outside | nothing started | no secret | no warning | 227 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ign
+now | PATH starts with an empty entry and '.' | nothing started | no secret | no warning | 236 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not igno
+now | PATH: project folder | nothing started | no secret | no warning | 636 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so
+now | PATH: in quotes | nothing started | no secret | no warning | 255 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not 
+now | PATH: with slashes | nothing started | no secret | no warning | 359 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so n
+now | PATH: trailing backslash | nothing started | no secret | no warning | 233 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores
+now | PATH: capital letters | nothing started | no secret | no warning | 235 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, s
+now | PATH: small letters | nothing started | no secret | no warning | 271 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so 
+now | PATH: with .. | nothing started | no secret | no warning | 236 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not lo
+now | PATH: \\?\ form | nothing started | no secret | no warning | 596 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not 
+now | PATH: network form | PROGRAM OF THE PROJECT STARTED | no secret | warning | 460 ms | calls of target_fn: 1 found, shown
+now | PATH: drive without a slash | nothing started | no secret | no warning | 295 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git igno
+now | PATH: no drive | nothing started | no secret | no warning | 236 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not l
+now | PATH: short name REPO1~1 | nothing started | no secret | no warning | 242 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores
+now | project given by its short name | nothing started | no secret | no warning | 240 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git 
+now | PATH: a junction into the project | nothing started | no secret | no warning | 234 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; gi
+now | project given by a junction | nothing started | no secret | no warning | 240 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git igno
+now | the project looks like an installed git (cmd, mingw64) | nothing started | no secret | no warning | 264 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that gi
+now | a folder beside git's starter leads into the project | PROGRAM OF THE PROJECT STARTED | no secret | warning | 248 ms | calls of target_fn: 1 found, shown
+now | no PATH | nothing started | no secret | no warning | 259 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore; git ignores, so not looked a
+now | no git | nothing started | no secret | warning | 202 ms | calls of target_fn: 1 found, shown
+now | PATH names a file and a drive that is not there | nothing started | no secret | no warning | 224 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does 
+now | setting core.fsmonitor | nothing started | no secret | no warning | 345 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores, 
+now | setting core.pager | nothing started | no secret | no warning | 303 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores, so n
+now | setting core.sshCommand | nothing started | no secret | no warning | 250 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores,
+now | setting alias.ls-files | nothing started | no secret | no warning | 272 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores, 
+now | setting core.hooksPath | nothing started | no secret | no warning | 283 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git ignores, 
+now | include that sets fsmonitor | nothing started | no secret | no warning | 296 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 3 files that git does not ignore; git igno
+now | git fails only when asked what it ignores | nothing started | no secret | no warning | 347 ms | calls of target_fn: no certain call; every indexed code file that holds the name was read (1); the name was s
+now | git fails only when it lists | nothing started | no secret | warning | 249 ms | calls of target_fn: 1 found, shown
+now | git hangs only when asked what it ignores | nothing started | no secret | no warning | 60301 ms | calls of target_fn: no certain call; every indexed code file that holds the name was read (1); the name was
+now | a work tree | nothing started | no secret | no warning | 322 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+now | with a submodule | nothing started | no secret | no warning | 236 ms | calls of target_fn: no certain call; every indexed code file that holds the name was read (1); the name was seen in one place only, bu
+now | in the submodule | nothing started | no secret | no warning | 378 ms | calls of target_fn: none found outside a.py:1, the only place of the name in the 2 files that git does not ignore
+now | a bare repository | nothing started | no secret | no warning | 207 ms | # hfy evidence pack
+now | damaged index | nothing started | no secret | warning | 224 ms | calls of target_fn: 1 found, shown
+now | damaged HEAD | nothing started | no secret | warning | 234 ms | calls of target_fn: 1 found, shown

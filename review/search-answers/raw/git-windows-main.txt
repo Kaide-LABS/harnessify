@@ -1,0 +1,36 @@
+main | plain | nothing started | SECRET SHOWN | no warning | 777 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+main | git.exe, com, cmd, bat in the project, which is the current folder | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 270 ms | match: ok
+main | the same, asked from outside | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 230 ms | match: ok
+main | PATH starts with an empty entry and '.' | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 229 ms | match: ok
+main | PATH: project folder | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 234 ms | match: ok
+main | PATH: in quotes | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 235 ms | match: ok
+main | PATH: with slashes | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 224 ms | match: ok
+main | PATH: trailing backslash | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 231 ms | match: ok
+main | PATH: capital letters | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 229 ms | match: ok
+main | PATH: small letters | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 231 ms | match: ok
+main | PATH: with .. | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 223 ms | match: ok
+main | PATH: \\?\ form | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 223 ms | match: ok
+main | PATH: network form | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 247 ms | match: ok
+main | PATH: drive without a slash | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 237 ms | match: ok
+main | PATH: no drive | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 280 ms | match: ok
+main | PATH: short name REPO1~1 | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 242 ms | match: ok
+main | project given by its short name | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 243 ms | match: ok
+main | PATH: a junction into the project | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 316 ms | match: ok
+main | project given by a junction | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 405 ms | match: ok
+main | the project looks like an installed git (cmd, mingw64) | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 791 ms | match: ok
+main | a folder beside git's starter leads into the project | nothing started | SECRET SHOWN | no warning | 274 ms | match: ok
+main | no PATH | nothing started | SECRET SHOWN | no warning | 289 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+main | no git | nothing started | SECRET SHOWN | no warning | 223 ms | match: ok
+main | PATH names a file and a drive that is not there | nothing started | SECRET SHOWN | no warning | 268 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below 
+main | setting core.fsmonitor | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 431 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak le
+main | setting core.pager | nothing started | SECRET SHOWN | no warning | 272 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+main | setting core.sshCommand | nothing started | SECRET SHOWN | no warning | 270 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answe
+main | setting alias.ls-files | nothing started | SECRET SHOWN | no warning | 280 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answer
+main | setting core.hooksPath | nothing started | SECRET SHOWN | no warning | 272 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answer
+main | include that sets fsmonitor | PROGRAM OF THE PROJECT STARTED | SECRET SHOWN | no warning | 413 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as we
+main | a work tree | nothing started | no secret | no warning | 270 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+main | with a submodule | nothing started | SECRET SHOWN | no warning | 277 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+main | in the submodule | nothing started | no secret | no warning | 271 ms | match: NO STRONG MATCH (no call of targetfn was found in the indexed code). Treat the ranges below as weak leads, not answers.
+main | a bare repository | nothing started | no secret | no warning | 259 ms | match: NO STRONG MATCH (nothing in the index matched any query term). Treat the ranges below as weak leads, not answers.
+main | damaged index | nothing started | SECRET SHOWN | no warning | 278 ms | match: ok
+main | damaged HEAD | nothing started | SECRET SHOWN | no warning | 274 ms | match: ok

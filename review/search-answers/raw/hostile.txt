@@ -1,0 +1,1 @@
+slowest: 716 ms, log the name after accents, 1.2 -> 4.9 MB

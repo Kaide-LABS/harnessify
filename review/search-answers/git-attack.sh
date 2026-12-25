@@ -1,10 +1,10 @@
 #!/bin/bash
 # Projects that try to get a program of theirs started through git, and gits that hang or fail.   bash git-attack.sh <src dir> <empty work folder>
-CLI=$1/cli.ts; W=$2; mkdir -p $W; cd $W; export GIT_CONFIG_NOSYSTEM=1; REAL=$(command -v git); NODE=$(command -v node)
+CLI=$1/cli.ts; W=$2; mkdir -p $W; cd $W; export GIT_CONFIG_NOSYSTEM=1; REAL=$(command -v git); NODE=$(command -v node); TO=$(command -v timeout)
 G() { $REAL -c user.name=x -c user.email=x@example.invalid "$@"; }
 new() { rm -rf $1; mkdir -p $1; G -C $1 init -q; printf 'def target_fn(x):\n    return x\n' > $1/a.py; printf 'ign/\n.env\n' > $1/.gitignore; echo 'PASSWORD=hunter2zz' > $1/.env; mkdir $1/ign; echo 'target_fn(1)' > $1/ign/b.py; G -C $1 add a.py .gitignore; G -C $1 commit -qm x; }
 evil() { printf '#!/bin/sh\necho "$0 $*" >> %s\nexec %s "$@"\n' $W/STARTED $REAL > $1; chmod +x $1; }
-ask() { local a=$1 d=$2; shift 2; rm -f $W/STARTED; local t0=$(date +%s%N); local o; o=$(cd "${CWD:-$d}" && env "$@" timeout 150 $NODE --no-warnings $CLI --repo "$d" pack 'what calls target_fn()?' 2>&1); local c=$?; $NODE --no-warnings $CLI --repo "$d" fetch .env:1-1 > /dev/null 2>&1
+ask() { local a=$1 d=$2; shift 2; rm -f $W/STARTED; local t0=$(date +%s%N); local o; o=$(cd "${CWD:-$d}" && env "$@" $TO 150 $NODE --no-warnings $CLI --repo "$d" pack 'what calls target_fn()?' 2>&1); local c=$?; $NODE --no-warnings $CLI --repo "$d" fetch .env:1-1 > /dev/null 2>&1
   echo "$a | exit $c, $(( ($(date +%s%N)-t0)/1000000 )) ms | $([ -s $W/STARTED ] && echo "STARTED: $(head -1 $W/STARTED | cut -c1-90)" || echo 'nothing started') | $(grep -c hunter2zz <<< "$o") secret | $(grep -m1 -E '^(calls of|match:|hfy:)' <<< "$o" | cut -c1-170)"; }
 P=$W/r
 new $P; ask "plain" $P A=1
