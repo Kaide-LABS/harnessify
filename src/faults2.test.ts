@@ -74,7 +74,7 @@ const HOSTILE: Record<string, [string, (n: number) => string]> = {
 };
 test("blocker 1: every hostile file is scanned in time that grows with its size", () => {
   // in a process of its own, because the old code does not come back. Two sizes, the best of three runs each.
-  const run = `import { lex } from ${JSON.stringify(join(HERE, "lexer.ts"))}; import { readFileSync } from "node:fs"; import { writeSync } from "node:fs";
+  const run = `import { lex } from ${JSON.stringify(new URL("./lexer.ts", import.meta.url).href)}; import { readFileSync } from "node:fs"; import { writeSync } from "node:fs";
     const time = (p, x) => Math.min(...[1, 2, 3].map(() => { const a = performance.now(); lex(p, x); return performance.now() - a; }));
     for (const [name, p, small, big] of JSON.parse(readFileSync(0, "utf8"))) { writeSync(1, name + "\\t"); writeSync(1, time(p, small) + "\\t" + time(p, big) + "\\n"); }`;
   const input = JSON.stringify(Object.entries(HOSTILE).map(([name, [p, make]]) => [name, p, make(64 * K), make(384 * K)]));

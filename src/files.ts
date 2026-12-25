@@ -6,6 +6,9 @@ import { dirname, join } from "node:path";
 import { INDEXED_EXTENSIONS, extensionOf, isCodeFile } from "./chunker.ts";
 import { askGit } from "./git.ts";
 
+/** As git writes it: on Windows a folder can also have a short name ("RUNNER~1"). */
+const real = realpathSync.native;
+
 /** Largest file indexed (bytes). Bigger files are almost always generated or data. */
 export const MAX_FILE_BYTES = 400_000;
 
@@ -48,10 +51,10 @@ function gitFolder(from: string): string | null {
 
 /** Git skips a damaged repository inside another one, and answers for the outer one. Asked only where one stands inside another. */
 function answersForAnother(repoDir: string): boolean {
-  const own = gitFolder(realpathSync(repoDir));
+  const own = gitFolder(real(repoDir));
   if (own === null || dirname(own) === own || gitFolder(dirname(own)) === null) return false;
   const top = askGit(repoDir, ["rev-parse", "--show-toplevel"]).out.replace(/\r?\n$/, "");
-  return top === "" || !existsSync(top) || realpathSync(top) !== own;
+  return top === "" || !existsSync(top) || real(top) !== own;
 }
 
 const LEFT_OUT = "Files whose names look like secrets are left out; others that git ignores may be shown";
@@ -61,7 +64,7 @@ export const NO_REPOSITORY = "this folder is in no git repository, so nothing sa
 
 /** Why git does not say which files are private, or "" if it does. */
 function doubt(repoDir: string, { paths, sure }: ReturnType<typeof gitLists>): string {
-  if (!sure || paths === null || answersForAnother(repoDir)) return gitFolder(realpathSync(repoDir)) !== null ? GIT_SILENT : NO_REPOSITORY;
+  if (!sure || paths === null || answersForAnother(repoDir)) return gitFolder(real(repoDir)) !== null ? GIT_SILENT : NO_REPOSITORY;
   if (paths.length > 0) return "";
   const { status } = askGit(repoDir, ["check-ignore", "-q", "."]);
   return status === 0 ? IGNORED_WHOLE : status === 1 ? "" : GIT_SILENT;
@@ -103,7 +106,7 @@ export function listFiles(repoDir: string): { files: string[]; warning: string }
 export const listCandidateFiles = (repoDir: string): string[] => listFiles(repoDir).files;
 
 /** Does the folder lie in a repository? */
-export const inRepository = (repoDir: string): boolean => gitFolder(realpathSync(repoDir)) !== null;
+export const inRepository = (repoDir: string): boolean => gitFolder(real(repoDir)) !== null;
 
 /** What git ignores and is there: files, and folders as one name that ends in "/". Null if git does not say, or not for certain. */
 export function gitIgnores(repoDir: string): string[] | null {

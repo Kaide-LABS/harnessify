@@ -1,0 +1,14 @@
+// What the caller sentence says about every called name and every defined, never called name. node say.mjs <src> <repo> <db> <truth> <json out>
+import { readFileSync, writeFileSync } from "node:fs"; import { pathToFileURL } from "node:url";
+const [src, repo, db, tf, out] = process.argv.slice(2), i = (f) => import(pathToFileURL(`${src}/${f}`).href);
+const { HfyIndex } = await i("index.ts"), { isTestFile, LiveFiles } = await i("search.ts"), { nameKey } = await i("tokenize.ts"), { findCallers, describeCallers } = await i("callers.ts"), { languageOf } = await i("lexer.ts");
+const ix = new HfyIndex(repo, db); ix.update(); const key = (n) => nameKey(n).replaceAll("$", "");
+const live = new LiveFiles(ix), known = new Set(ix.db.prepare("SELECT path FROM files").all().map((r) => r.path));
+const called = new Map(), any = new Set(); let unparsed = 0;
+for (const l of readFileSync(tf, "utf8").split("\n")) if (l) { const r = JSON.parse(l); if (r.length === 1) { unparsed++; continue; } if (!/^\w{2,}[?!]?$/.test(r[2])) continue; const k = key(r[2].replace(/[?!]$/, "")); any.add(k); if (isTestFile(r[0]) || !known.has(r[0])) continue; if (!called.has(k)) called.set(k, { name: r[2].replace(/[?!]$/, ""), at: `${r[0]}:${r[1]}` }); }
+const all = []; const ask = (name, k, isCalled, where) => { const c = findCallers(ix, (p) => live.get(p), name, k, isTestFile), t = describeCallers(c, 0); all.push({ name, called: isCalled, where, kind: /: none found/.test(t) ? "none" : /: no certain call/.test(t) ? "weak" : /not known/.test(t) ? "unknown" : "calls", n: c.calls.length, len: t.length, t }); };
+const t0 = performance.now(); for (const [k, n] of called) ask(n.name, k, true, n.at);
+for (const { name, path } of ix.db.prepare("SELECT s.name AS name, min(f.path) AS path FROM symbols s JOIN files f ON f.id=s.file_id GROUP BY s.lname").all()) { const k = key(name); if (languageOf(path) === null || any.has(k) || !/^\w{2,}$/.test(name) || isTestFile(path)) continue; ask(name, k, false, path); }
+const f = (c, k) => all.filter((x) => x.called === c && x.kind === k).length, L = (g) => { const l = all.filter(g).map((x) => x.len).sort((a, b) => a - b); return l.length ? `${l[l.length >> 1]}/${l[Math.floor(l.length * .95)]}/${l.at(-1)}` : "-"; };
+console.log(`${repo.split("/").pop()} | called ${called.size}: none ${f(true, "none")} weak ${f(true, "weak")} calls ${f(true, "calls")} unknown ${f(true, "unknown")} | never called ${all.filter((x) => !x.called).length}: none ${f(false, "none")} weak ${f(false, "weak")} | chars p50/p95/max: all ${L(() => true)}, calls ${L((x) => x.kind === "calls")}, weak ${L((x) => x.kind === "weak")}, none ${L((x) => x.kind === "none")} | ${((performance.now() - t0) / all.length).toFixed(1)} ms a name, unparsed ${unparsed}${all.filter((x) => x.called && x.kind === "none").slice(0, 5).map((x) => `\n   FALSE? ${x.name} ${x.where}`).join("")}`);
+writeFileSync(out, JSON.stringify(all)); process.exit(0);

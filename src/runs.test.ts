@@ -5,14 +5,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
-import { join } from "node:path";
 
-const HERE = import.meta.dirname;
 const LANGUAGES = ["js", "py", "go", "rs", "java", "kt", "swift", "cs", "cpp", "php", "rb"];
 
 /** Runs in a process of its own, because a quadratic scanner does not come back. Prints one line for each sample that is too slow, then the number of samples. */
 const SWEEP = `
-import { lex } from ${JSON.stringify(join(HERE, "lexer.ts"))}; import { chunkFile } from ${JSON.stringify(join(HERE, "chunker.ts"))}; import { writeSync } from "node:fs";
+import { lex } from ${JSON.stringify(new URL("./lexer.ts", import.meta.url).href)}; import { chunkFile } from ${JSON.stringify(new URL("./chunker.ts", import.meta.url).href)}; import { writeSync } from "node:fs";
 const CHARS = [..."!\\"#$%&'()*+,-./:;<=>?@[\\\\]^_\`{|}~aRu0 \\n\\t\\r\\u00e9"];
 const fill = (e, unit, size, tail = "") => (e === "php" ? "<?php " : "") + unit.repeat(size / unit.length) + tail;
 const time = (f, e, x) => { const t = performance.now(); f("a." + e, x); return performance.now() - t; };

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { describeCallers } from "./callers.ts";
@@ -69,12 +69,12 @@ test("decision 1: a tracked file in an ignored or generated folder is looked at"
   }
 });
 
-test("decision 1: with packed and ignored files about, everything else still weakens the answer", { skip: windows }, () => {
+test("decision 1: with packed and ignored files about, everything else still weakens the answer", () => {
   const CASES: [string, (d: string) => void, RegExp][] = [
     ["a file that is gone", (d) => rmSync(join(d, "b.py")), /b\.py \(missing or not readable\)/],
     ["a file that is too large", (d) => put(d, { "b.log": "x\n".repeat(3_000_000) }), /b\.log \(too large\)/],
     ["a repository inside", (d) => { put(d, { "in/b.py": "target_fn(1)\n" }); git(join(d, "in"), "init", "-q"); }, /in\/ \(a folder that is not searched\)/],
-    ["secret names left out", (d) => { put(d, { ".env": "x\n" }); rmSync(join(d, ".git"), { recursive: true }); }, /names look like secrets/],
+    ["secret names left out", (d) => { put(d, { ".env": "x\n" }); renameSync(join(d, ".git"), join(d, "../git")); }, /names look like secrets/],
   ];
   for (const [name, then, want] of CASES) {
     const d = repo({ "a.py": PY, "b.py": "x = 1\n", "c.jar": JAR, ".gitignore": "out/\n" }, { "out/b.js": "1\n" });
@@ -107,19 +107,23 @@ test("decision 2: a name that stands everywhere gets a short answer, in which ev
 
 // ---- 3: git ------------------------------------------------------------------------------------------------------------------------
 
-/** Programs named git that leave a mark when they are started, for each ending the system knows. As in the tests of the writing limit. */
-function plant(folder: string, mark: string): void {
+/** A program named git: a shell script, or on Windows C#, built with the compiler that every Windows has. */
+function make(folder: string, sh: string, cs: string): void {
   mkdirSync(folder, { recursive: true });
   if (!windows) {
-    writeFileSync(join(folder, "git"), `#!/bin/sh\necho x >> "${mark}"\nexit 1\n`);
+    writeFileSync(join(folder, "git"), `#!/bin/sh\n${sh}\n`);
     chmodSync(join(folder, "git"), 0o755);
     return;
   }
   const work = tmp();
-  writeFileSync(join(work, "p.cs"), `class P { static int Main() { System.IO.File.AppendAllText(@"${mark}", "x"); return 1; } }`);
+  writeFileSync(join(work, "p.cs"), `class P { static int Main() { ${cs} return 1; } }`);
   execFileSync(join(process.env.SystemRoot ?? "C:\\Windows", "Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"), ["/nologo", `/out:${join(work, "p.exe")}`, join(work, "p.cs")]);
   for (const end of ["exe", "com"]) writeFileSync(join(folder, `git.${end}`), readFileSync(join(work, "p.exe")));
-  for (const end of ["cmd", "bat"]) writeFileSync(join(folder, `git.${end}`), `@echo x>>"${mark}"\r\n@exit /b 1\r\n`);
+}
+/** Programs named git that leave a mark when they are started, for each ending the system knows. As in the tests of the writing limit. */
+function plant(folder: string, mark: string): void {
+  make(folder, `echo x >> "${mark}"\nexit 1`, `System.IO.File.AppendAllText(@"${mark}", "x");`);
+  if (windows) for (const end of ["cmd", "bat"]) writeFileSync(join(folder, `git.${end}`), `@echo x>>"${mark}"\r\n@exit /b 1\r\n`);
 }
 
 test("safe git: a program named git that lies in the project is never started, as the current folder or through the PATH", () => {
@@ -154,17 +158,16 @@ test("safe git: a monitor that the project names in the settings of its reposito
   assert.equal(existsSync(mark), false);
 });
 
-test("safe git: git is stopped after a time, asked only once more in vain, and never taken to say that nothing is ignored", { skip: windows }, () => {
+test("safe git: git is stopped after a time, not waited for again, and never taken to say that nothing is ignored", () => {
   const d = repo({ "a.py": PY, ".gitignore": "b.py\n.env\n" }, { "b.py": "x = 1\n", ".env": "TOKEN=hunter2\n" });
   const bin = tmp();
-  writeFileSync(join(bin, "git"), "#!/bin/sh\ntrap '' TERM\nsleep 20\n");
-  chmodSync(join(bin, "git"), 0o755);
+  make(bin, "trap '' TERM\nsleep 20", "System.Threading.Thread.Sleep(20000);");
   const [path, ms] = [process.env.PATH, GIT_TIME.ms];
   try {
     process.env.PATH = bin + delimiter + path;
     GIT_TIME.ms = 300;
     const start = performance.now();
-    assert.equal(program(d), join(bin, "git"));
+    assert.equal(program(d), join(bin, windows ? "git.exe" : "git"));
     assert.equal(gitIgnores(d), null);
     assert.match(listFiles(d).warning, /git gives no answer/);
     assert.ok(!listFiles(d).files.includes(".env"));
@@ -181,8 +184,7 @@ test("safe git: if git lists the files but fails, or warns, when it is asked wha
   for (const script of ["exit 1", "exit 128", "echo 'warning: could not open directory' >&2", "kill -9 $$"]) {
     const d = repo({ "a.py": PY, ".gitignore": "out/\n" }, { "out/b.py": "target_fn(1)\n" });
     const bin = tmp();
-    writeFileSync(join(bin, "git"), `#!/bin/sh\ncase "$*" in *--ignored*) ${script}; exit 0;; esac\nexec ${real} "$@"\n`);
-    chmodSync(join(bin, "git"), 0o755);
+    make(bin, `case "$*" in *--ignored*) ${script}; exit 0;; esac\nexec ${real} "$@"`, "");
     const path = process.env.PATH;
     try {
       process.env.PATH = bin + delimiter + path;

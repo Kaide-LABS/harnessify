@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { arg, workDir, writeResult } from "./work.ts";
 
 const runs0 = Number(arg("runs", "5"));
-const repos = arg("repos", "").split(",").filter(Boolean).map((s) => { const [n, rest] = s.split("=") as [string, string]; const [d, r] = rest.split(":"); return [n, d, r === undefined ? runs0 : Number(r)] as [string, string, number]; });
+const repos = arg("repos", "").split(",").filter(Boolean).map((s) => { const [n, rest] = s.split("=") as [string, string]; const [, d, r] = /^(.*?)(?::(\d+))?$/.exec(rest) as unknown as [string, string, string | undefined]; return [n, d, r === undefined ? runs0 : Number(r)] as [string, string, number]; });
 const med = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 export function slope(xs: number[], ys: number[]): number {
   const lx = xs.map(Math.log), ly = ys.map(Math.log);

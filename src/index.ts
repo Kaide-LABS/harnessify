@@ -83,7 +83,8 @@ export class HfyIndex {
     mkdirSync(dir, { recursive: true });
     if (basename(dir) === ".hfy") {
       try {
-        writeFileSync(join(dir, ".gitignore"), "*\n", { flag: "wx" }); // keep the index out of `git status`; "wx" makes a new file or fails, and follows no symlink
+        const file = join(dir, ".gitignore"); // keeps the index out of `git status`. "wx" makes a new file or fails; on Windows it would follow a symlink to nothing, so that is looked at first
+        if (lstatSync(file, { throwIfNoEntry: false }) === undefined) writeFileSync(file, "*\n", { flag: "wx" });
       } catch (e) {
         if ((e as { code?: string }).code !== "EEXIST") throw e;
       }
