@@ -114,12 +114,12 @@ Walk each chain with off = 0 (0 when shortened). Only strong requests: saving = 
 
 A **pause** is a priced request with cause `Pause1h` or `Pause5m` and again > 0. `pauses.count`, `pauses.cost` (= again × wp), and the `pauses` list (main chains, counted): minutes = gap / 60, tokens = again, storedAgain, reads = floor(gap / 3300), keptInstead = reads × read(prev.ctx) + read price × again, where read(size) = max(0, size) × read price + 10 × output price.
 
-Cases: at most 10 (bad), 3 (likely), any number (good) reads per pause. `keep` is alone. `keepAfter` is after (b) and (c): off = helper off + typist off as they were when that request was walked (before its own row or code was added), share = redo of the case for the second and later requests of a row, else 1 (`keep`: off 0, share 1). For each priced request of the chain:
+Cases: a pause of at most 3 reads is bridged (bad, likely), or any (good). In a longer pause up to `pays` reads are paid for nothing: 10 (bad), 3 (likely). So the bad case never saves more than the likely one on the same pauses. `keep` is alone. `keepAfter` is after (b) and (c): off = helper off + typist off as they were when that request was walked (before its own row or code was added), share = redo of the case for the second and later requests of a row, else 1 (`keep`: off 0, share 1). For each priced request of the chain:
 
-- if a pause: again' = share × max(0, again − max(0, off)); n = floor(gap / 3300); c = read(prev.ctx − off); restore = (wp − read price) × again'. good: max(0, restore − n × c). Else: restore − n × c if n ≤ cap, else −cap × c.
+- if a pause: again' = share × max(0, again − max(0, off)); n = floor(gap / 3300); c = read(prev.ctx − off); restore = (wp − read price) × again'. good: max(0, restore − n × c). Else: restore − n × c if n ≤ 3, else −min(n, pays) × c.
 - always: − 5m writes × (write1h − write5m price) (one-hour storing is needed).
 
-bad and likely also add, at the last request of the chain if it has a price, −cap × read(ctx − its off). good counts the chain only if the sum of all these values is above 0. Values on copies are not counted (they are part of that sum).
+bad and likely also add, at the last request of the chain if it has a price, −pays × read(ctx − its off). good counts the chain only if the sum of all these values is above 0. Values on copies are not counted (they are part of that sum).
 
 `combined.<case>` = helper + typist + keepAfter.
 

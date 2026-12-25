@@ -86,6 +86,7 @@ test("Haiku 5.5 is five times dearer above 100,000; a model without price is lis
   assert.equal(r.all.unpriced.tokens, 151005);
   assert.deepEqual(r.modelsWithoutPrice, ["unnamed-model-1", "claude-opus-9-9"]);
   assert.ok(!JSON.stringify(r).includes("acme"));
+  assert.equal(prices.price("constructor"), undefined);
   assert.ok(printable("claude-3-5-sonnet-20241022") && !printable("claude-secretproject"));
 });
 
@@ -113,6 +114,15 @@ test("restart, keep-alive and typist replays, worked by hand", async () => {
   near(r.all.typist.likely, 0.85 * 20e-6 * 0.65 * 500 + 8e-6 * 63.75 - (6175 * 0.1e-6 + 500 * 0.5e-6) + 63.75 * 0.2e-6, "typist");
   assert.equal(r.all.output.code, 500);
   assert.equal(r.all.output.thinking, 500);
+});
+
+test("a break of five hours: too long for three reads, so they are paid for nothing", async () => {
+  const r = await reportOf([answer("a", 0, { w1: 200000 }), answer("b", 18000, { w1: 200000 })]);
+  const read = 0.0402; // 200,000 tokens and an answer of 10
+  assert.equal(r.pauses[0].reads, 5);
+  near(r.all.keep.bad, -(5 + 10) * read, "bad: five in the break, ten after the last message");
+  near(r.all.keep.likely, -(3 + 3) * read, "likely");
+  near(r.all.keep.good, 1.56 - 5 * read, "good");
 });
 
 test("the helper: its own cost worked by hand, and a row of two looking steps", async () => {

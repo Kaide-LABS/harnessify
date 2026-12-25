@@ -23,7 +23,7 @@ RISKY = re.compile(r"auth|crypt|secret|password|payment|billing|migration|schema
 CASES = ("bad", "likely", "good")
 HELPER = {"bad": (20000, 1.5, .5, 500, 200), "likely": (10000, 1.2, .25, 300, 200), "good": (5000, 1.0, .1, 200, 200)}
 TYPIST = {"bad": (.5, .3, 1, 10000), "likely": (.35, .15, .5, 6000), "good": (.2, .05, 0, 3000)}
-CAPS = {"bad": 10, "likely": 3, "good": math.inf}
+PAYS = {"bad": 10, "likely": 3, "good": 0}  # reads paid in a pause that is too long, and after the last request
 ORIGINS = ("start", "person", "look", "run", "edit", "talk", "other")
 
 
@@ -580,7 +580,7 @@ def keep(chain, add, pauses):
                                    keptInstead=reads * read(x, x["prev"]["ctx"]) + x["rp"] * x["again"])))
     for field in ("keep", "keepAfter"):
         for case in CASES:
-            cap, values = CAPS[case], []
+            values = []
             for x in steps:
                 if not x["p"]:
                     continue
@@ -591,10 +591,10 @@ def keep(chain, add, pauses):
                     again = share * max(0, x["again"] - max(0, off))
                     n, c = int(x["gap"] // 3300), read(x, x["prev"]["ctx"] - off)
                     restore = (x["wp"] - x["rp"]) * again
-                    value = max(0, restore - n * c) if case == "good" else restore - n * c if n <= cap else -cap * c
+                    value = max(0, restore - n * c) if case == "good" else restore - n * c if n <= 3 else -min(n, PAYS[case]) * c
                 value -= x["w5"] * (x["p"]["write1h"] - x["p"]["write5m"]) / 1e6
                 if case != "good" and x is steps[-1]:
-                    value -= cap * read(x, x["ctx"] - off)
+                    value -= PAYS[case] * read(x, x["ctx"] - off)
                 values.append((x, value))
             if case == "good" and not sum(v for _, v in values) > 0:
                 continue

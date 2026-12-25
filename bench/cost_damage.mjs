@@ -9,11 +9,11 @@ const DAMAGES = [
   ["the first usage of an answer counts, not the last", "records.js", "req.usage = usage;", "req.usage ??= usage;"],
   ["a resumed session counts old messages again", "records.js", "const first = owned.get(req.id);", "const first = undefined;"],
   ["long prompts are not dearer", "prices.js", "? p.longTimes : 1", "? 1 : 1"],
-  ["a model without price gets a guessed one", "prices.js", "data.models[baseName(model)];", 'data.models[baseName(model)] ?? data.models["claude-opus-5-6"];'],
+  ["a model without price gets a guessed one", "prices.js", "data.models[baseName(model)] : undefined", 'data.models[baseName(model)] : data.models["claude-opus-5-6"]'],
   ["a half-written last line counts as broken", "records.js", "if (ended) file.broken++;", "if (ended || !ended) file.broken++;"],
   ["a clock going backwards looks like a long pause", "walk.js", "const gap = Math.max(0, since);", "const gap = Math.abs(since);"],
   ["a pause over one hour starts at six minutes", "walk.js", 'gap > 3600 ? "Pause1h"', 'gap > 360 ? "Pause1h"'],
-  ["one cheap read too many is allowed", "owner.js", "likely: 3, good", "likely: 4, good"],
+  ["one cheap read too many is allowed", "owner.js", "pays: 3 }", "pays: 4 }"],
   ["a helper's work is never done again", "owner.js", "was * (1 - c.redo)", "was * 1"],
   ["a project name is shown instead of a random label", "report.js", "labels.set(project, `P-${randomBytes(4).toString(\"hex\")}`)", "labels.set(project, project)"],
 ];

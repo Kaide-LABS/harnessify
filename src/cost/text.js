@@ -61,13 +61,13 @@ export function summary(r, section = "all") {
   cases((s) => s.typist);
   for (const c of CASES) line(`  (${c}: notes ${TYPIST[c].notes * 100}% as long as the code; ${TYPIST[c].fails * 100}% fail and are typed as before; ${TYPIST[c].readBack * 100}% of the code is read back)`);
 
-  head("3. KEEP THE CONVERSATION SAVED OVER BREAKS (a small read every 55 minutes)");
+  head("3. KEEP IT SAVED OVER BREAKS: A READ EACH 55 MIN");
   const minutes = r.pauses.map((p) => p.minutes);
   line(`  ${whole(a.pauses.count)} breaks led to saving it again, which cost ${money(a.pauses.cost)}. Their length:`);
   line(`  ${[[0, 60, "under 1 hour"], [60, 180, "1-3 hours"], [180, 720, "3-12 hours"], [720, Infinity, "longer"]]
     .map(([from, to, name]) => `${name}: ${minutes.filter((m) => m >= from && m < to).length}`).join(", ")}. (--json lists each one.)`);
   cases((s) => s.keep);
-  line(`  (bad, likely: up to ${KEEP.bad} and ${KEEP.likely} reads a break, also after your last message; good: only where it pays.`);
+  line(`  (likely: at most ${KEEP.likely.pays} reads a break, also after your last message; bad: up to ${KEEP.bad.pays}, but breaks of more than ${KEEP.bad.saves} are lost; good: only where it pays.`);
   line("   Below zero means it costs more than it saves. The dearer one-hour saving is counted where needed.)");
 
   head("ALL THREE TOGETHER (nothing counted twice)");

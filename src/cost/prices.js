@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 export function loadPrices(file = new URL("./prices.json", import.meta.url)) {
   const data = JSON.parse(readFileSync(file, "utf8"));
-  const price = (model) => data.models[baseName(model)];
+  const price = (model) => (Object.hasOwn(data.models, baseName(model)) ? data.models[baseName(model)] : undefined);
   const cheap = data.models[data.cheapModel];
   return {
     date: data.date,

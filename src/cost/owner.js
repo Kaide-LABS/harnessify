@@ -16,7 +16,9 @@ export const TYPIST = {
   likely: { notes: 0.35, fails: 0.15, readBack: 0.5, context: 6_000 },
   good: { notes: 0.2, fails: 0.05, readBack: 0, context: 3_000 },
 };
-export const KEEP = { bad: 10, likely: 3, good: Infinity }; // most cheap reads per pause; good knows who comes back
+// `saves`: the longest pause, in cheap reads, that is bridged. `pays`: the most reads paid in one pause. In the bad case
+// the reads go on for longer and still do not help. The good case knows who comes back.
+export const KEEP = { bad: { saves: 3, pays: 10 }, likely: { saves: 3, pays: 3 }, good: { saves: Infinity, pays: Infinity } };
 const EVERY = 3300; // seconds: a read each 55 minutes
 
 /** Cost of the helper: its own start, `steps` requests that bring in `results`, and the report. */
@@ -123,7 +125,8 @@ const ping = (s, size) => Math.max(0, size) * s.p.read + 10 * s.p.output;
 
 /** (d) Keeping the conversation stored, on what is left after `left(step)` has taken its part. */
 function keepAlive(list, name, left, key, tally) {
-  const cap = KEEP[name];
+  const { saves, pays } = KEEP[name];
+  const good = saves === Infinity;
   const entries = []; // [step, saving, what it needs]
   for (const s of list) {
     if (s.p === undefined) continue;
@@ -133,16 +136,16 @@ function keepAlive(list, name, left, key, tally) {
       const n = Math.floor(s.gap / EVERY);
       const reads = ping(s, s.prev.ctx - off);
       const restore = (s.writePrice - s.p.read) * again;
-      entries.push([s, cap === Infinity ? Math.max(0, restore - n * reads) : n <= cap ? restore - n * reads : -cap * reads]);
+      entries.push([s, good ? Math.max(0, restore - n * reads) : n <= saves ? restore - n * reads : -Math.min(n, pays) * reads]);
     }
     // storing for one hour instead of five minutes costs more, on everything stored
     entries.push([s, -s.req.usage.w5 * (s.p.write1h - s.p.write5m)]);
   }
   const last = list.at(-1);
   // a policy does not know that the person will not come back
-  if (cap !== Infinity && last?.p !== undefined) entries.push([last, -cap * ping(last, last.ctx - left(last).off)]);
+  if (!good && last?.p !== undefined) entries.push([last, -pays * ping(last, last.ctx - left(last).off)]);
   // the good case knows the whole conversation: it keeps it only where that pays
-  if (cap === Infinity && entries.reduce((n, [, v]) => n + v, 0) <= 0) return;
+  if (good && entries.reduce((n, [, v]) => n + v, 0) <= 0) return;
   for (const [s, v] of entries) if (!s.req.copy) tally.add(s.req.session, s.req.model, `${key}.${name}`, v);
 }
 

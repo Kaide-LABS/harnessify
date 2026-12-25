@@ -18,7 +18,7 @@ node src\cost\run.js --all
 node src\cost\run.js --all --json | Out-File -Encoding utf8 cost.json
 ```
 
-On macOS or Linux use `/` instead of `\`. On Node 22.18 or newer, `hfy cost` and `npm run cost -- --all` do the same.
+On macOS or Linux use `/` instead of `\`. On Node 22.18 or newer, `node src/cli.ts cost --all` (this is `hfy cost`) does the same.
 
 ## Options
 
@@ -51,8 +51,11 @@ All savings are paper sums with assumptions, printed beside them. In particular:
 
 ## Checks
 
+The tests need Node 22.18 or newer. The comparison needs Python 3; without it, that one test is skipped.
+
 ```
 npm test                                   # includes the tests of hfy cost and the comparison with Python
 node bench/cost_damage.mjs                 # ten deliberate damages; each must be noticed
 python3 bench/cost_check.py DIR            # the same figures, computed a second way
+python3 bench/cost_check.py DIR --compare cost.json   # prints each figure that differs from the --json output
 ```
