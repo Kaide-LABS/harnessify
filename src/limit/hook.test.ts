@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { capOf, rule } from "./budget.ts";
-import { DEFAULTS } from "./state.ts";
+import { DEFAULTS, locked, newTask, saveTask } from "./state.ts";
 import { at, host, latest, start, status, write } from "./task.ts";
 import { ROOT, commit, desk, git, print, put, random, repo, tmp } from "./testkit.ts";
 import type { Desk } from "./testkit.ts";
@@ -56,8 +56,38 @@ test("only our own commands, alone in the line, need no question to the person",
   const d = desk();
   const asks = (command: string): string | undefined => tool(d, "Bash", { command })?.hookSpecificOutput?.permissionDecision;
   for (const command of ["hfy-limit plan --units 4000 --kind feature", "hfy-limit status", 'hfy-limit except --reason "the old form must be read, too"']) assert.equal(asks(command), "allow", command);
-  for (const command of ["hfy-limit off", "hfy-limit raise --units 9 --reason x", "hfy-limit close", "hfy-limit plan --units 1; rm -rf x", "hfy-limit status && ls", "hfy-limit status | sh", "hfy-limit status > a.ts", "hfy-limit plan --units $(id)", "hfy-limit status\nrm x", "hfy-limit status & x", "hfy-limit statusx", "x hfy-limit status"])
+  for (const command of ["hfy-limit off", "hfy-limit raise --units 9 --reason x", "hfy-limit close", "hfy-limit plan --units 1; rm -rf x", "hfy-limit status && ls", "hfy-limit status | sh", "hfy-limit status > a.ts", "hfy-limit plan --units $(id)", "hfy-limit status\nrm x", "hfy-limit status x\nid", "hfy-limit status --json\n id", "hfy-limit status & x", "hfy-limit statusx", "x hfy-limit status"])
     assert.equal(asks(command), undefined, command);
+});
+
+test("before our command stands only a blank of the shell: with any other sign the path put in would lie below the project", () => {
+  const d = desk();
+  const said = (command: string): any => tool(d, "Bash", { command })?.hookSpecificOutput;
+  for (const blank of ["", " ", "\t", "\n", " \t\n "]) assert.ok(said(`${blank}hfy-limit status`).updatedInput.command.startsWith(`${blank}'`), JSON.stringify(blank));
+  for (const other of ["\u00a0", "\u2003", "\u3000", "\ufeff", "\u2028", "\u0085", "\u200b", "\v", "\f", "\r", " \u00a0", "\u00a0 "]) assert.equal(said(`${other}hfy-limit status`), undefined, JSON.stringify(other));
+});
+
+test("no command without a question makes the shell look into a folder, of this computer or of another", () => {
+  const d = desk();
+  const share = ["//server/share/*", "//server/share/?", "//server/share/[a-z]", "~", "~other/x", "a:~/x", "//server/{a,b}", "//server/{a..c}", "\\\\server\\share\\*", "\\\\server\\share", "C:\\*", "//server/@(a)", "/etc/host*"];
+  for (const start of ["hfy-limit status ", "hfy-limit plan --lines ", "hfy-limit plan --lines=5 --kind=", "hfy-limit except --reason ", 'hfy-limit replan --lines 5 --reason "it is" '])
+    for (const s of share) assert.equal(tool(d, "Bash", { command: start + s }), null, start + s);
+});
+
+test("at the start of a session our command comes first on the path of its shell; elsewhere nothing is written", () => {
+  const d = desk(undefined, usual);
+  const file = join(d.home, "session.sh");
+  d.env.CLAUDE_ENV_FILE = file;
+  put(d.home, { "session.sh": "export THEIRS=1\n" });
+  const begin = (source: string, env = d.env): Said => send(d, "SessionStart", { source }, SESSION, env);
+  begin("startup", { ...d.env, HFY_LIMIT: "0" });
+  assert.equal(readFileSync(file, "utf8"), "export THEIRS=1\n");
+  for (const source of ["startup", "resume", "clear"]) assert.equal(begin(source), null, source);
+  const bin = join(ROOT, "src/bin").replaceAll("\\", "/").replace(/^([A-Z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+  assert.equal(readFileSync(file, "utf8"), `export THEIRS=1\nexport PATH='${bin}':"$PATH"\n`); // once
+  assert.equal(begin("startup", { ...d.env, CLAUDE_ENV_FILE: undefined }), null);
+  // After compaction the text comes as well.
+  assert.match(begin("compact")?.hookSpecificOutput?.additionalContext ?? "", /measures/);
 });
 
 test("R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with finished work or the session", () => {
@@ -221,6 +251,42 @@ test("a failure lets every write through, is said once, and the limit rests for 
     assert.equal(first?.hookSpecificOutput, undefined);
     assert.deepEqual([...rest, prompt(d), stop(d)], [null, null, null, null], what);
   }
+});
+
+test("after a failure the limit rests, also when what was wrong is right again and no git is needed", () => {
+  const d = desk(null, usual);
+  prompt(d);
+  const big = (): Said => tool(d, "Write", { file_path: join(d.dir, "b.ts"), content: units(9000) });
+  put(d.home, { "config/hfy-limit/config.json": "{ no JSON" });
+  assert.match(big()?.systemMessage ?? "", /did not run/);
+  d.settings(usual);
+  const before = tasks(d);
+  assert.deepEqual([big(), prompt(d), stop(d)], [null, null, null]);
+  assert.deepEqual(tasks(d), before);
+  // In another session it would have been refused.
+  prompt(d, "other");
+  send(d, "SessionEnd", { reason: "other" });
+  send(d, "SessionEnd", { reason: "other" }, "other");
+  prompt(d, "third");
+  assert.match(tool(d, "Write", { file_path: join(d.dir, "b.ts"), content: units(9000) }, "third")?.hookSpecificOutput?.permissionDecisionReason ?? "", /^Write refused/);
+});
+
+test("two writes at once after the last line: one opens the task, the other goes through and is no failure", () => {
+  const d = desk(undefined, usual);
+  prompt(d);
+  assert.equal(writes(d, "b.ts", units(1000)), "");
+  assert.match(stop(d)?.systemMessage ?? "", /1,000 units/);
+  // The other write begins its task in the moment between our look for an open one and our own start: just before the lock is taken for the second time.
+  const other = join(d.home, "other");
+  locked(other, (box) => saveTask(box, { ...newTask(`${SESSION}.2`, { ...DEFAULTS, ...usual } as typeof DEFAULTS, "token"), agent: "claude-code" }));
+  const from = join(other, `tasks/${SESSION}.2.json`);
+  const to = join(d.records(), `tasks/${SESSION}.2.json`);
+  const between = `import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module"; const real = fs.writeFileSync; let n = 0;
+    fs.writeFileSync = (f, ...more) => { if (/[\\\\/]lock$/.test(String(f)) && ++n === 2) fs.copyFileSync(${JSON.stringify(from)}, ${JSON.stringify(to)}); return real(f, ...more); }; syncBuiltinESMExports();`;
+  const input = JSON.stringify({ session_id: SESSION, cwd: d.dir, hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: join(d.dir, "c.ts"), content: units(500, "c") } });
+  const r = spawnSync(process.execPath, ["--no-warnings", "--import", `data:text/javascript,${encodeURIComponent(between)}`, HOOK], { input, encoding: "utf8", env: d.env, cwd: d.dir });
+  assert.deepEqual([r.status, r.stdout, r.stderr, existsSync(to)], [0, "", "", true]);
+  assert.deepEqual(readdirSync(d.home).concat(readdirSync(join(d.home, "state/hfy-limit"))).filter((f) => /told|errors/.test(f)), []);
 });
 
 test("a git that hangs costs its wait once", { skip: process.platform === "win32" }, () => {

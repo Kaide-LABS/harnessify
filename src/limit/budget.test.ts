@@ -301,6 +301,8 @@ test("R-H1: the send-back, and the line for the person in each of its forms", ()
   ].join("\n"));
   const lost = files({ "a.ts": units(1900), "a.test.ts": "" }, { "a.test.ts": "it('a');\nit('b');\n" });
   const found = judge(task(4000), count(lost), false).message as string;
+  // Where nobody gave an estimate, none is named.
+  assert.match(judge(newTask("t", USUAL), count(files({ "a.ts": units(4000) }), 4000), false).message as string, /^Size check: this task added 4,000 units of non-test code\. Budget 1,125; there was no plan\. Largest: a\.ts 4,000\.\n/);
   assert.match(found, /^Size check: this task added 1,900 units of non-test code, within the budget of 2,000\.\nAlso found: 2 test cases removed \(a\.test\.ts:1, a\.test\.ts:2\)\.\nThis is asked once/);
   assert.doesNotMatch(found, /smaller/);
 
@@ -332,6 +334,8 @@ test("the line for the person is true where nothing was limited, where there was
   assert.equal(line(7000, shared), "hfy-limit: 7,000 units of code. Nothing was limited. Another task was open in the same folder. Findings: none.");
   assert.equal(line(7000, (t) => (plan(t, 2000, "feature", "agent"), shared(t))), "hfy-limit: 7,000 units of code. Nothing was limited. Another task was open in the same folder. Findings: none.");
   assert.match(line(7000, (t) => (plan(t, 2000, "feature", "agent"), admit(t, 9000), shared(t))), /code\. Refusals 1; then nothing was limited any more\./);
+  // A request for a plan is a refusal too.
+  assert.equal(line(7000, (t) => (admit(t, 9000), shared(t))), "hfy-limit: 7,000 units of code. Refusals 0; then nothing was limited any more. Asked once for a plan. Another task was open in the same folder. Findings: none.");
   // Between the old line of 683 and what needs no plan.
   for (const n of [700, 1000, 1500]) assert.equal(line(n, () => undefined), `hfy-limit: ${n.toLocaleString("en-US")} units of code (no plan needed up to 1,500). Refusals 0. Findings: none.`);
   assert.equal(line(1505, (t) => (admit(t, 1505), admit(t, 1505))), "hfy-limit: 1,505 units of code (budget 1,125, refused above 1,500, assumed 1,500): over the line by 5. Refusals 1. Asked once for a plan. No plan was given; 1,500 was assumed. Findings: none.");

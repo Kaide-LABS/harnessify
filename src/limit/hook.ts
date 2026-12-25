@@ -2,7 +2,7 @@
 // person's work: whatever goes wrong here, the exit code is 0, the write goes ahead, the person is told once, and for the rest of the session
 // the limit stays out of the way. So a git that hangs or is slow costs its wait once and not at every write.
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +17,7 @@ interface Event {
   readonly hook_event_name: string;
   readonly session_id: string;
   readonly cwd: string;
+  readonly source?: string;
   readonly tool_name?: string;
   readonly tool_input?: Record<string, unknown>;
   readonly background_tasks?: readonly { readonly type?: string }[];
@@ -25,10 +26,22 @@ interface Event {
 const load = createRequire(import.meta.url);
 /** Claude Code tells the programs it starts who it is: `claude-code_2-1-358_harness`. */
 const VERSION = /^claude-code_(\d+-\d+-\d+)/.exec(process.env.AI_AGENT ?? "")?.[1]?.replaceAll("-", ".") ?? null;
-/** Our own commands need no question to the person, if nothing else is in the line. */
-const OWN = /^\s*hfy-limit (plan|replan|except|status)( [^\n\r;&|<>$`(){}\\]*)?$/;
+/** Our own commands need no question to the person, if nothing else is in the line. Before the name stands only what a shell takes for a blank: any other sign would become part of
+ * the path put in there. And nothing in it may make the shell look into a folder, which can be one of another computer: no patterns, no `~`, no braces, no backslash. */
+const OWN = /^[ \t\n]*hfy-limit (plan|replan|except|status)( [^\n\r;&|<>$`(){}\\*?[~]*)?$/;
 /** Agents at work in the background: the turn ends, the work does not. */
 const AGENTS = ["subagent", "teammate", "workflow"];
+/** The folder beside this one with our command in it, as Bash writes it, also on Windows. */
+const BIN = fileURLToPath(new URL("../bin", import.meta.url)).replaceAll("\\", "/");
+const quoted = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
+
+/** Puts our command before any other of its name for every shell command of the session. So a longer line, which the person is asked about or has allowed, starts ours as well. */
+function firstOnPath(): void {
+  const file = process.env.CLAUDE_ENV_FILE; // Claude Code runs what is in it before each command
+  if (!file) return;
+  const line = `export PATH=${quoted(process.platform === "win32" ? BIN.replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`) : BIN)}:"$PATH"\n`;
+  if (!existsSync(file) || !readFileSync(file, "utf8").includes(line)) appendFileSync(file, line);
+}
 
 function answer(e: Event): object | null {
   const folder = process.env.CLAUDE_PROJECT_DIR ?? e.cwd;
@@ -47,8 +60,12 @@ function answer(e: Event): object | null {
   if (typeof input.command === "string") {
     if (!OWN.test(input.command)) return null;
     // By its full path, so that nothing else of that name on the PATH is run without a question. The name stays the last part of it: by that Claude Code finds the person's own rules for it.
-    const program = fileURLToPath(new URL("../bin/hfy-limit", import.meta.url)).replaceAll("\\", "/").replaceAll("'", "'\\''");
-    return says({ permissionDecision: "allow", updatedInput: { ...input, command: input.command.replace("hfy-limit", () => `'${program}'`) } });
+    return says({ permissionDecision: "allow", updatedInput: { ...input, command: input.command.replace("hfy-limit", () => quoted(`${BIN}/hfy-limit`)) } });
+  }
+
+  if (e.hook_event_name === "SessionStart") {
+    firstOnPath();
+    if (e.source !== "compact") return null;
   }
 
   const T = load("./task.ts") as typeof Tasks;

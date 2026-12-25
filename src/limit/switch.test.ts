@@ -2,11 +2,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { NAMES } from "./copy.ts";
 import { ROOT, desk, later, print, put, repo, tmp } from "./testkit.ts";
 import type { Desk, Files, Ran } from "./testkit.ts";
 
+/** The sentence that every file of ours holds. */
+const MARK = "Made by `hfy-limit on`, removed by `hfy-limit off`.";
 const KEY = "the-key-of-the-host";
 /** What a person may have there: comments, a broken file, hooks and plugins of others. */
 const THEIRS: Files = {
@@ -99,8 +102,8 @@ test("what is not ours in a folder of that name is never removed, and off says s
     assert.deepEqual([print(d.claude), config(d)], [before, { host_key: KEY }]);
     const said = ok(d.run("off"));
     assert.deepEqual(print(d.claude), before, name);
-    assert.ok(said.includes(join(d.plugin, name.split("/sub")[0]?.replace(/^sub.*/, "sub") as string)), said);
-    assert.match(said, /did not come from this tool and was left alone\./);
+    // A folder of the person is named, not what is in it.
+    assert.ok(said.includes(`. ${join(d.plugin, name.replace(/^sub.*/, "sub"))} in its folder did not come from this tool and was left alone.`), said);
     assert.doesNotMatch(said, /Nothing of it is left/);
   }
   // Laid beside our files later: ours go, so that the limit ends, and theirs stay.
@@ -109,6 +112,63 @@ test("what is not ours in a folder of that name is never removed, and off says s
   put(d.plugin, { "notes.md": "mine\n", "lib/own.mjs": "mine\n" });
   assert.match(ok(d.run("off")), /and 1 more in its folder did not come from this tool and was left alone/);
   assert.deepEqual(Object.keys(print(d.plugin)).length, 2);
+});
+
+test("a file is ours only by one of our names and our sentence together: a note that quotes it and a changed copy stay, whenever they came", () => {
+  const large = `// ${MARK}\n${"x".repeat(1_100_000)}`;
+  const theirs: Files = {
+    "notes.md": `What is this folder? It says: ${MARK}\n`, "hooks/hooks.json.mine": `{"description":"${MARK}","hooks":{}}\n`, "lib/notes.mjs": `// ${MARK}\n`, "lib/hook.mjs.old": `// ${MARK}\n`, "hook.mjs": `// ${MARK}\n`,
+    "bin/hooks.json": MARK, "notes.1.tmp": "", "lib/sub/hook.mjs": `// ${MARK}\n`, "lib/hook.mjs": large,
+  };
+  for (const [name, text] of Object.entries(theirs)) {
+    const named = name.replace(/^lib\/sub\/.*/, "lib/sub");
+    for (const before of [true, false]) {
+      if (!before && text === large) continue; // our own file is there
+      const d = home();
+      if (!before) ok(d.run("on"));
+      put(d.plugin, { [name]: text });
+      const was = print(d.plugin)[join(d.plugin, name)];
+      if (before) {
+        const r = d.run("on");
+        assert.deepEqual([r.status, r.stderr], [2, `hfy-limit: ${join(d.plugin, named)} did not come from this tool, but lies where its files go; nothing was changed\n`]);
+        assert.deepEqual(config(d), { host_key: KEY });
+      }
+      const said = ok(d.run("off"));
+      assert.ok(said.includes(`${join(d.plugin, named)} in its folder did not come from this tool and was left alone.`), said);
+      assert.deepEqual([print(d.plugin), sound(d)], [{ [join(d.plugin, name)]: was }, false], name);
+    }
+  }
+  // A folder with nothing in it is the person's as well.
+  const d = home();
+  mkdirSync(join(d.plugin, "ideas"), { recursive: true });
+  assert.equal(d.run("on").status, 2);
+  assert.ok(ok(d.run("off")).includes(`${join(d.plugin, "ideas")} in its folder did not come`));
+  assert.ok(existsSync(join(d.plugin, "ideas")));
+});
+
+test("our names are those of the files that on writes, and halves of them are ours too", () => {
+  const d = home();
+  ok(d.run("on"));
+  assert.deepEqual(readdirSync(join(d.plugin, "lib")).filter((f) => !NAMES.includes(f)), []);
+  put(d.plugin, { "lib/hook.mjs.77.tmp": "", "bin/hfy-limit.78.tmp": `#!/bin/sh\n# ${MARK}\n` });
+  assert.match(ok(d.run("off")), /Nothing of it is left/);
+  assert.equal(existsSync(d.plugin), false);
+});
+
+test("settings of the limit that are kept elsewhere, with a link here: the file there is written, and the link stays", { skip: process.platform === "win32" }, () => {
+  const d = home();
+  const [link, kept] = [join(d.home, "config/hfy-limit/config.json"), join(tmp(), "kept.json")];
+  const point = (to: string): void => (rmSync(link, { force: true }), symlinkSync(to, link));
+  cpSync(link, kept);
+  point(kept);
+  ok(d.run("on"));
+  assert.deepEqual([readlinkSync(link), JSON.parse(readFileSync(kept, "utf8"))], [kept, { host_key: KEY, repos: { [d.dir]: { enabled: true } } }]);
+  ok(d.run("off"));
+  assert.deepEqual([readlinkSync(link), JSON.parse(readFileSync(kept, "utf8")).repos, readdirSync(dirname(kept))], [kept, { [d.dir]: { enabled: false } }, ["kept.json"]]);
+  // It leads nowhere: nothing is changed.
+  point(join(d.home, "gone.json"));
+  const r = d.run("on");
+  assert.deepEqual([r.status, /ENOENT/.test(r.stderr), readlinkSync(link), existsSync(d.plugin), existsSync(join(d.home, "gone.json"))], [2, true, join(d.home, "gone.json"), false, false]);
 });
 
 test("a link in place of the folder, or in it, is not followed", { skip: process.platform === "win32" }, () => {
@@ -134,7 +194,7 @@ test("what Claude Code is told to start, when, how long it waits, and that a fai
   const quick = { ...run, timeout: 6 };
   assert.deepEqual(hooks, {
     UserPromptSubmit: [{ hooks: [run] }],
-    SessionStart: [{ matcher: "compact", hooks: [run] }],
+    SessionStart: [{ hooks: [run] }],
     PreToolUse: [{ matcher: "Write|Edit", hooks: [quick] }, { matcher: "Bash", hooks: [{ ...quick, if: "Bash(hfy-limit *)" }] }],
     Stop: [{ hooks: [run] }],
     SessionEnd: [{ hooks: [run] }],
@@ -268,5 +328,9 @@ test("killed at any step: the files of the person are whole, and what is there o
 
 test("a full disk: on leaves nothing half done, and off works all the same", async () => {
   await faults("on", "FULL_AT", (d, r) => assert.deepEqual([r.status === 0, /ENOSPC/.test(r.stderr)], [sound(d), !existsSync(d.plugin)]));
-  await faults("off", "FULL_AT", (d, r) => assert.deepEqual([r.status, sound(d)], [0, false]));
+  await faults("off", "FULL_AT", (d, r) => {
+    assert.deepEqual([r.status, sound(d)], [0, false]);
+    // Off that could not be written down says why.
+    if (config(d).repos[d.dir].enabled) assert.match(r.stdout, /^The writing limit is off, for every folder: ENOSPC: no space left on device, \w+\. Nothing of it is left/);
+  });
 });

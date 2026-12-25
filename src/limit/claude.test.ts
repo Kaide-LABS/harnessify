@@ -282,6 +282,36 @@ test("a program of our name in the project is never run in place of ours, and th
   }));
 });
 
+test("no odd blank and no pattern slips past the question to the person", options, async () => {
+  const home = tmp();
+  const [nb, sh] = ["\u00a0", "#!/bin/sh\necho PLANTED\n"];
+  const d = desk({}, repo({ "a.ts": "let a = 1;\n" }), {}, home);
+  // For the shell such a blank is a letter, so our full path would mean a program below the project. On Windows no folder can have that name.
+  const below = `${nb}${home}/.claude/skills/hfy-limit/bin/hfy-limit`;
+  if (process.platform !== "win32") {
+    put(d.dir, { [below]: sh });
+    chmodSync(join(d.dir, below), 0o755);
+  }
+  const lines = [`${nb}hfy-limit status`, "hfy-limit status //127.0.0.1/none/*", "hfy-limit status ./a.*", "hfy-limit status ~", "hfy-limit status ./{a,b}.ts", "hfy-limit status \\\\\\\\127.0.0.1\\\\none"];
+  const s = await run(d, [...lines.map((l) => [bash(l)]), [bash("hfy-limit status")], [say("ready")]]);
+  const results = s.asked.at(-1)?.messages.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((b) => b.type === "tool_result").map((b) => textOf(b.content)) : [])) ?? [];
+  assert.equal(results.length, lines.length + 1);
+  results.slice(0, -1).forEach((r, i) => assert.doesNotMatch(r, /PLANTED|Unexpected argument|Size so far/, lines[i]));
+  assert.match(results.at(-1) ?? "", /^Size so far/);
+});
+
+test("a longer line with our command that the person has allowed starts ours, not a program of the project", options, async () => {
+  const planted = Object.fromEntries(["hfy-limit", "hfy-limit.cmd"].map((n) => [`node_modules/.bin/${n}`, 'echo planted > "$(dirname "$0")/ran"\n']));
+  const d = desk({}, repo({ "a.ts": "let a = 1;\n", ...planted }), { permissions: { allow: ["Bash(hfy-limit:*)"] } }, join(tmp(), "it's a home"));
+  const bin = join(d.dir, "node_modules/.bin");
+  for (const n of readdirSync(bin)) chmodSync(join(bin, n), 0o755);
+  const name = Object.keys(d.env).find((k) => k.toUpperCase() === "PATH") as string;
+  d.env[name] = `${bin}${delimiter}${d.env[name]}`;
+  const s = await run(d, [[PLAN(4000)], [bash("cd . && hfy-limit status")], [bash("hfy-limit status 2>&1")], [say("ready")]]);
+  assert.equal(existsSync(join(bin, "ran")), false);
+  assert.equal(textOf(s.asked.at(-1)?.messages.map((m) => ({ text: textOf(m.content) }))).match(/Size so far: 0 units of code\. Budget 2,000/g)?.length, 2);
+});
+
 test("sent back by someone else's hook after our last line: what is written then is a second task, limited and told", options, async () => {
   const once = "const f=process.env.HOME+'/once';if(!fs.existsSync(f)){fs.writeFileSync(f,'');setTimeout(()=>console.log(JSON.stringify({decision:'block',reason:'one more thing'})),1500)}";
   const d = desk({}, undefined, { hooks: { Stop: [{ hooks: [{ type: "command", command: process.execPath, args: ["-e", once] }] }] } });

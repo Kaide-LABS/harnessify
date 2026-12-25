@@ -4,7 +4,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { MARK, plain } from "./copy.ts";
+import { MARK, NAMES, plain } from "./copy.ts";
 import { alone, readSettings, settingsFile } from "./state.ts";
 import type { Settings } from "./state.ts";
 import { at, closeAll, permit } from "./task.ts";
@@ -21,7 +21,7 @@ function files(): [string, string][] {
   const quick = { ...run, timeout: 6 };
   const hooks = {
     UserPromptSubmit: [{ hooks: [run] }],
-    SessionStart: [{ matcher: "compact", hooks: [run] }],
+    SessionStart: [{ hooks: [run] }],
     PreToolUse: [{ matcher: "Write|Edit", hooks: [quick] }, { matcher: "Bash", hooks: [{ ...quick, if: `Bash(${NAME} *)` }] }],
     Stop: [{ hooks: [run] }],
     SessionEnd: [{ hooks: [run] }],
@@ -36,8 +36,9 @@ function files(): [string, string][] {
   ];
 }
 
+const OURS = [...NAMES.map((n) => join("lib", n)), join("bin", NAME), join("hooks", "hooks.json"), MANIFEST];
 const FOLDERS = ["lib", "bin", "hooks", ".claude-plugin", "."];
-/** What lies in the folder of the plugin, by who made it. A file of ours says so, or is the empty beginning of one; everything else is the person's, also a link or another folder. */
+/** What lies in the folder of the plugin, by who made it. A file of ours has one of our names and says that it is ours, or is the empty beginning of one; everything else is the person's, also a link or another folder. */
 function contents(): { ours: string[]; theirs: string[] } {
   const found = { ours: [] as string[], theirs: [] as string[] };
   const look = (path: string): void => {
@@ -49,8 +50,10 @@ function contents(): { ours: string[]; theirs: string[] } {
   return found;
 }
 function isOurs(path: string, size: number): boolean {
+  const name = path.replace(/\.\d+\.tmp$/, "");
+  if (!OURS.some((f) => join(plugin(), f) === name)) return false;
   try {
-    return size === 0 ? /\.\d+\.tmp$/.test(path) : size < 1_000_000 && readFileSync(path, "utf8").includes(MARK);
+    return size === 0 ? name !== path : size < 1_000_000 && readFileSync(path, "utf8").includes(MARK);
   } catch {
     return false;
   }
@@ -88,7 +91,9 @@ function record(root: string, enabled: boolean): All {
   const repos = all.repos ?? {};
   const key = Object.keys(repos).find((k) => (existsSync(k) ? realpathSync.native(k) : k) === root) ?? root;
   const now = { ...all, repos: { ...repos, [key]: { ...repos[key], enabled } } };
-  replace(settingsFile(), `${JSON.stringify(now, null, 2)}\n`, 0o600);
+  // The person may keep the file elsewhere, with a link here: then that one is written and the link stays. A link that leads nowhere is an error.
+  const file = settingsFile();
+  replace(lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ? realpathSync.native(file) : file, `${JSON.stringify(now, null, 2)}\n`, 0o600);
   return now;
 }
 
