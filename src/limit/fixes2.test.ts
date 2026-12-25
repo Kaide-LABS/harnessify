@@ -5,10 +5,11 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { classOf } from "./classify.ts";
-import { hash } from "./state.ts";
-import { change, commit, desk, git, memory, print, put, tmp } from "./testkit.ts";
+import { DEFAULTS, hash, locked, newTask, saveTask, toLedger } from "./state.ts";
+import { change, commit, desk, git, later, memory, print, put, tmp } from "./testkit.ts";
 import type { Desk, Files } from "./testkit.ts";
 import type { Measure } from "./measure.ts";
+import type { Box } from "./state.ts";
 
 const posix = process.platform !== "win32";
 const code = (n: number, tag = "v"): string => Array.from({ length: n }, (_, i) => `const ${tag}${i} = f(${i});\n`).join(""); // 8 units a line
@@ -160,6 +161,15 @@ test("B2: the task's own work gets no such mark when it was pushed, also beside 
   assert.deepEqual([v.verdict, v.counted, v.fetched], ["pass", 4808, 4800]);
 });
 
+test("B2: a commit that git's log does not know is the task's own as long as no server has it", () => {
+  const { d } = shared();
+  put(d.dir, { "mine.ts": code(200, "mine") });
+  git(d.dir, "add", "-A");
+  git(d.dir, "reset", "-q", "--hard", git(d.dir, "commit-tree", "-p", "HEAD", "-m", "x", git(d.dir, "write-tree")));
+  const v = d.json("check");
+  assert.deepEqual([v.verdict, v.counted, v.fetched], ["send_back", 1600, 0]);
+});
+
 test("B2: telling whose commits they are starts no program that the repository names", { skip: !posix }, () => {
   const { d, push } = shared();
   const mark = join(tmp(), "ran");
@@ -199,12 +209,13 @@ test("B3: close always closes and writes its line, with the reason when there is
   }
 });
 
-test("B3: a task closes from a folder inside, with a mistake in the settings, and when its start was cut short", () => {
+test("B3: a task closes from a folder inside, with a mistake in the settings, and when its start was cut short", async () => {
   const inside = begin(undefined, { "s/a.ts": "a();\n" });
   rmSync(join(inside.dir, ".git"), { recursive: true });
   const r = desk().run("status"); // another desk knows nothing of it
   assert.match(r.stderr, /no open task/);
-  assert.equal(inside.json("close", "--repo", join(inside.dir, "s")).counted, null);
+  assert.equal(JSON.parse((await later({ ...inside, dir: join(inside.dir, "s") }, ["close"])).stdout).counted, null);
+  assert.equal(lines(inside).length, 1);
 
   const typo = begin();
   mine(typo.dir);
@@ -236,6 +247,10 @@ test("B3: a large folder of packages that nothing ignores is left out and named;
       assert.match(d.json("close").summary, /The folder \S+ is too large to read and is not in this size\./);
     }
   }
+  // What lay there at the start is no news when most of it is deleted.
+  const less = begin((dir) => put(dir, packages("node_modules", 2100)));
+  for (let i = 1; i < 40; i++) rmSync(join(less.dir, `node_modules/p${i}`), { recursive: true });
+  assert.deepEqual(ids(less.json("check")), []);
   const few = begin();
   put(few.dir, packages("node_modules", 20));
   mine(few.dir);
@@ -322,6 +337,16 @@ test("a damaged ledger line never stops a start, and a switched off limit needs 
   put(off.dir, { ".git/config": "[broken\n" });
   off.env.HFY_LIMIT = "0";
   assert.equal(off.run("status").stdout, '{"v":1,"enabled":false}\n');
+});
+
+test("a command that lost its lock writes neither to the ledger nor to a record", () => {
+  const dir = tmp();
+  for (const write of [(box: Box) => toLedger(box, { v: 1, task: "t", verdict: null, notes: [], closed_at: "now" }), (box: Box) => saveTask(box, newTask("t", DEFAULTS))]) {
+    assert.throws(() => locked(dir, (box) => { writeFileSync(join(dir, "lock"), "another"); write(box); }), /lost its turn/);
+    assert.equal(readFileSync(join(dir, "lock"), "utf8"), "another"); // nor does it take the other's lock away
+    rmSync(join(dir, "lock"));
+    assert.ok(!existsSync(join(dir, "ledger.jsonl")) && !existsSync(join(dir, "tasks/t.json")));
+  }
 });
 
 test("three protections: a work tree set to another place, a folder forgiven without its namesakes, settings of one folder only", () => {
