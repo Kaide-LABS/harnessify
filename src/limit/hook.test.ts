@@ -217,7 +217,9 @@ test("a git that hangs costs its wait once", { skip: process.platform === "win32
 test("nothing in a project takes the place of the hook program or of git", () => {
   const bait = "#!/bin/sh\ntouch \"$(dirname \"$0\")/ran\"\n";
   const names = ["node", "git", "hfy-limit", "node.cmd", "git.cmd", "git.exe", "node.exe"];
-  const dir = repo({ ...Object.fromEntries(names.flatMap((n) => [[n, bait], [`bin/${n}`, bait]])), "node_modules/.bin/git": bait, "hook.ts": "throw 1;\n", "package.json": '{"type":"commonjs","imports":{"#x":"./hook.ts"}}', "tsconfig.json": "{" });
+  const dir = repo();
+  // Laid after the commit: on Windows the git of the test itself would else be the planted one.
+  put(dir, { ...Object.fromEntries(names.flatMap((n) => [[n, bait], [`bin/${n}`, bait]])), "node_modules/.bin/git": bait, "hook.ts": "throw 1;\n", "package.json": '{"type":"commonjs","imports":{"#x":"./hook.ts"}}', "tsconfig.json": "{" });
   if (process.platform !== "win32") for (const n of names) for (const f of [n, `bin/${n}`]) chmodSync(join(dir, f), 0o755);
   const d = { ...desk(undefined, usual), dir };
   d.env.PATH = [".", "", "bin", dir, join(dir, "bin"), join(dir, "node_modules/.bin"), d.env.PATH].join(delimiter);
