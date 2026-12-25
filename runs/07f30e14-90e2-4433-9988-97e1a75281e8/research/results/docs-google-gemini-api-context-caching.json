@@ -1,0 +1,104 @@
+{
+  "summary": "Google's caching has two forms: implicit (automatic prefix discount) and explicit (`cachedContents` objects with a TTL and hourly storage billing, on `v1beta` only). Google's cookbook says Gemini 4 and Helium models support implicit caching only, and nothing needs installing beyond an optional SDK, `@google/genai` 3.12.0. For this build, re-price Gemini from its own usage fields and a dated, per-model price table, without reusing another provider's write/read ratio. The Gemini Developer API guide and price page on ai.google.dev could not be opened (proxy refused), so prices here come from Google Cloud's pricing page and may not match the Developer API.",
+  "key_findings": [
+    "Failed calls, which do not mean the information is absent: the proxy refused ai.google.dev (caching guide, pricing page, caching API reference), docs.cloud.google.com (two caching overview URLs) and developers.googleblog.com. The js-genai releases page on github.com returned HTTP 403.",
+    "REST surface, from the v1beta discovery document (revision 20261223): `cachedContents` has create (POST), list (GET), get (GET), patch (PATCH) and delete (DELETE).",
+    "`CachedContent` requires an immutable `model` (`models/{model}`). `contents`, `systemInstruction`, `tools` and `toolConfig` are input-only and immutable. Expiry is set with `ttl` or `expireTime`. `usageMetadata.totalTokenCount` gives the tokens the cache holds.",
+    "`GenerateContentRequest` takes `cachedContent` (`cachedContents/{id}`) and `cacheControl`. The two cannot be combined unless `cacheControl.mode` is `OFF`; otherwise the API returns `INVALID_ARGUMENT`.",
+    "`UsageMetadata` includes `promptTokenCount` (includes cached tokens), `cachedContentTokenCount`, `candidatesTokenCount`, `thoughtsTokenCount`, `toolUsePromptTokenCount`, `totalTokenCount`, `serviceTier` and per-modality details. The property list read contains no cache-write count and no storage charge.",
+    "Google's cookbook: explicit caching is supported on Gemini 3 models and `gemini-2.5-flash-lite`. `gemini-helium` and the `gemini-4-*` models cache automatically and do not support explicit creation. For those, repeated prefixes of at least 4,096 tokens get a discount.",
+    "Google's cookbook: an explicit cache lives one hour by default, its TTL can be changed with `caches.update`, a cache works only with the model that created it, and it should be deleted when unused because storage keeps being billed.",
+    "The SDK README says implicit caching on Interactions is best effort: keep the shared prefix (system instruction, tools, start of input) first and identical, and check `usage.total_cached_tokens`. Some calls may report 0.",
+    "Google Cloud price page, Standard tier, global endpoint, prompts up to 200K, USD per 1M tokens as input / cached input / output. Gemini 4 Titanium 6.00/0.30/30. Neon 3.00/0.15/15. Carbon and Argon 4.00/0.20/20 (from 2026-12-01). Hydrogen and Helium 1.50/0.075/7.50. 3.1 Pro Preview 2.00/0.20/12.",
+    "Same page, cheaper reader candidates: 3.5 Flash-Lite 0.30/0.03/2.50, 3.1 Flash-Lite 0.25/0.025/1.50, 2.5 Flash-Lite 0.10/0.01/0.40. Gemini 3.8, 3.7 and 3.6 Flash are 0.75/0.075/3.75 through 2026-12-31 and 1.50/0.15/7.50 from 2027-01-01.",
+    "Same page, explicit cache storage per 1M tokens per hour: 4.50 USD for Gemini 3.1 Pro, 3 Pro and 2.5 Pro; 1.00 USD for the listed Flash and Flash-Lite models.",
+    "Same page: Gemini 4 cache-write pricing starts 2027-01-12, for example 3.75 USD per 1M for Neon and 7.50 USD for Titanium, which is 1.25x their input price.",
+    "My arithmetic from those prices: cached input is 0.1x input on the listed Gemini 2.5, 3.x models and 0.05x on Gemini 4. A write/read price ratio is therefore 10 on 2.5 and 3.x (write at input price), 20 on Gemini 4 now, and 25 on Gemini 4 from 2027-01-12. This leaves out hourly storage for explicit caches.",
+    "Search extract only, page not opened (https://ai.google.dev/gemini-api/docs/generate-content/caching): implicit caching is on by default for Gemini 2.5 and newer with no storage fee, and explicit caching is in Beta for Gemini 3 and 2.5 [uncertain]. Gemini 3.8 Flash and 3.5 Flash have a 4,096-token minimum [uncertain]. No Flash-Lite minimum was seen [uncertain].",
+    "Search extract only: the Interactions API does not support explicit caching [uncertain]."
+  ],
+  "recommendations": [
+    "For the Google column of the question 6 table, renewal: explicit TTL is set at creation and changed by PATCH. Whether a cache read renews it, and how long implicit entries live, are not verified [uncertain].",
+    "Google column, storing and reading: explicit storage is billed per token-hour and cached reads at the model's cached-input price, both from the Cloud price page. The explicit cache creation charge and Developer API price parity are not verified [uncertain].",
+    "Google column, what breaks it: a changed prefix (SDK README), a different model (cookbook), expiry or deletion (cookbook), and `cacheControl.mode=OFF` stopping new writes (discovery document and SDK changelog). Treat implicit hits as best effort, never guaranteed.",
+    "In the free replay, price Gemini as (promptTokenCount - cachedContentTokenCount) at the input or write rate, cachedContentTokenCount at the cached rate, and candidatesTokenCount plus thoughtsTokenCount at the output rate. Billing thoughts as output, and tool-use tokens as input on top of the prompt count, are assumptions to verify [uncertain].",
+    "Key the price table by model, tier, prompt-size band and effective date, and compute the restart threshold from it. Do not carry the 40 multiplier over to Gemini.",
+    "For explicit caches, add storage to money per finished job as cached tokens x hours alive x storage rate, and log create, update and delete times, because the per-request usage record does not carry that charge.",
+    "Do not make the design depend on explicit caching, since newer Gemini models do not offer it. Keep a stable prefix for implicit caching and keep the index layer outside any provider cache.",
+    "Phase 1 needs no Google dependency: the replay needs only the price table and recorded usage fields. If Gemini is called later, plain `fetch` to REST avoids a dependency; if the SDK is used, pin an exact version and set `apiVersion: 'v1beta'` for `caches`.",
+    "Before fixing pass marks, re-check prices against the Developer API price page from a network that can reach it, and mark them not verifiable until then."
+  ],
+  "as_of": "2026-12-25 (v1beta discovery revision 20261223; @google/genai 3.12.0 of 2026-12-18)",
+  "sources": [
+    {
+      "title": "Generative Language API v1beta discovery document",
+      "url": "https://generativelanguage.googleapis.com/$discovery/rest?version=v1beta",
+      "type": "official-docs",
+      "quote": "Content that has been preprocessed and can be used in subsequent request to GenerativeService."
+    },
+    {
+      "title": "Google Cloud: Gemini pricing (Vertex AI / Gemini Enterprise Agent Platform)",
+      "url": "https://cloud.google.com/vertex-ai/generative-ai/pricing",
+      "type": "official-docs",
+      "quote": "Gemini 4 cache write pricing takes effect January 12, 2027"
+    },
+    {
+      "title": "google-gemini/cookbook: Caching quickstart notebook",
+      "url": "https://raw.githubusercontent.com/google-gemini/cookbook/main/quickstarts/Caching.ipynb",
+      "type": "repo",
+      "quote": "client.caches.update(name=apollo_cache.name, config=types.UpdateCachedContentConfig(ttl=\"7200s\"))"
+    },
+    {
+      "title": "googleapis/js-genai CHANGELOG",
+      "url": "https://raw.githubusercontent.com/googleapis/js-genai/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "The Live API and context caching (`caches`) are not available on `v1`."
+    },
+    {
+      "title": "googleapis/js-genai README",
+      "url": "https://raw.githubusercontent.com/googleapis/js-genai/main/README.md",
+      "type": "repo",
+      "quote": "npm install @google/genai"
+    },
+    {
+      "title": "googleapis/js-genai package.json",
+      "url": "https://raw.githubusercontent.com/googleapis/js-genai/main/package.json",
+      "type": "repo",
+      "quote": "version 3.12.0; engines node >=22.0.0; license Apache-2.0"
+    },
+    {
+      "title": "googleapis/js-genai src/caches.ts",
+      "url": "https://raw.githubusercontent.com/googleapis/js-genai/main/src/caches.ts",
+      "type": "repo",
+      "quote": "class Caches: list, create, get, delete, update"
+    }
+  ],
+  "current_version": "Gemini API: `v1` is the stable version, but `cachedContents` is served on `v1beta` (discovery revision 20261223). JavaScript SDK `@google/genai` 3.12.0, released 2026-12-18.",
+  "api_surface": [
+    "POST v1beta/cachedContents: create, with model, contents, systemInstruction, tools, toolConfig, displayName, and ttl or expireTime",
+    "GET v1beta/cachedContents (list) and GET v1beta/cachedContents/{id}",
+    "PATCH v1beta/cachedContents/{id}: change expiry",
+    "DELETE v1beta/cachedContents/{id}",
+    "generateContent request fields: cachedContent, cacheControl.mode",
+    "Response usageMetadata: promptTokenCount, cachedContentTokenCount, candidatesTokenCount, thoughtsTokenCount, toolUsePromptTokenCount, totalTokenCount, serviceTier",
+    "Interactions response: usage.total_cached_tokens",
+    "SDK (optional): npm install @google/genai; ai.caches.create, list, get, update, delete; Node >=22; apiVersion 'v1beta'"
+  ],
+  "pitfalls": [
+    "SDK 3.0.0 (2026-11-06) changed the Developer API default from `v1beta` to `v1`, where `caches` is not available. Set `v1beta` explicitly.",
+    "SDK 3.0.0 also raised the minimum Node version to 22.",
+    "The SDK README advises pinning below 3.0.0 to avoid unexpected breaking changes, although 3.12.0 is current. Pin an exact version and test upgrades.",
+    "SDK 2.0.0 (2026-05-07) made breaking changes to Interactions, including renamed stream events and a new `response_format`.",
+    "Explicit caching is not offered on Gemini 4 or Helium models, so code that creates a cache cannot be moved to them unchanged.",
+    "From 2027-01-12, Gemini 4 cache writes are priced at 1.25x input on the listed examples. A replay dated before that understates later cost.",
+    "Gemini 3.8, 3.7 and 3.6 Flash prices double on 2027-01-01, and prompts over 200K tokens are billed at long-context rates.",
+    "The discovery document says `totalTokenCount` is prompt plus tool-use prompt, thoughts and candidates, with cached tokens inside the prompt count. The cookbook text, as returned by the fetch tool, says cached tokens are excluded from the total. Compute cost from the separate fields, not the total.",
+    "Developer forum titles and extracts report implicit caching missing on long repeated prefixes, including on Gemini 4; these are user reports, not opened or confirmed [uncertain].",
+    "Search extract only: a five-minute minimum lifetime for discounted reads and up to 12 hours of durable implicit-cache storage on Gemini 4 were reported by third-party summaries [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "pitfalls"
+  ]
+}

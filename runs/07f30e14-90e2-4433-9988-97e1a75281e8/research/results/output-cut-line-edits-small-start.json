@@ -1,0 +1,170 @@
+{
+  "summary": "None of the three parts has a measured, independent end-to-end saving that the build can bank on. Cutting command output shrinks tokens, but independent tests range from cheaper to dearer and filters have hidden real errors, while hash or line-range edits rest mostly on tool authors' own payload and success figures. A small fixed start has the clearest token effect (16,581 vs 829 fixed tokens, Claude Code vs mini-SWE-agent, search extract only [uncertain]), with success reported equivalent within five points on two models [uncertain]. For this build, verdict 'not yet proven' for output cutting, leave anchored edits out of step one unless the replay shows a large enough ceiling, and keep the small start but hold it equal across test arms.",
+  "key_findings": [
+    "FAILED CALLS, not 'no papers found': the proxy refused connections to arxiv.org (abs, html and pdf), huggingface.co, blog.jetbrains.com, quesma.com, blog.can.ac, stencil.so, aaroncql.com, preprints.org, venturebeat.com, aistack.imec-int.com and agentfield.ai, among others. github.com and api.github.com issue pages returned HTTP 403. Findings from these are from search extracts only and marked [uncertain].",
+    "CUTTING, built-in limits (opened docs): Claude Code reads back at most 30,000 characters of Bash output by default (BASH_MAX_OUTPUT_LENGTH, maximum 150,000; ignored if bashOutputMaxChars is set). The Messages API does not truncate tool results. mini-swe-agent's mini.yaml returns outputs under 10,000 characters whole, and otherwise the first 5,000 plus last 5,000 with the elided count and a warning. A recorded baseline has therefore usually been capped already.",
+    "CUTTING, documented recipes can lose the clue: Claude Code's cost page offers a PreToolUse hook that rewrites npm test, pytest and go test to 'cmd 2>&1 | tail -n 100'. My inference, not a doc statement: without pipefail the pipeline returns tail's exit status, so a failing run can look successful, and failures before the last 100 lines are lost. The API bash-tool page's example truncation keeps only the first 100 lines, which drops errors at the end.",
+    "CUTTING, real failures where the cut hid the clue (RTK CHANGELOG, opened in part): 1.4.0 (2026-12-16) a vitest test-file load error was hidden; 1.3.0 (2026-11-30) make output truncation now keeps the end 'where the error is', and git diff errors were hidden; 1.1.0 (2026-10-25) pytest E lines and setup errors fixed; 0.50.0 (2026-09-24) stdout-only filters silently swallowed stderr; 0.48.0 (2026-09-04) diff reported byte-different files as identical.",
+    "CUTTING, more such reports [uncertain] (search extract only, issue pages returned 403): failed go build shown as 'Success' (https://github.com/rtk-ai/rtk/issues/1599); pytest collection error shown as 'No tests collected' (https://github.com/rtk-ai/rtk/issues/2317); Playwright errors and stack traces discarded (https://github.com/rtk-ai/rtk/issues/1125). I found no study measuring how often a cut line was the clue across agent runs [uncertain].",
+    "CUTTING, cost, academic [uncertain] (search extract only, https://arxiv.org/abs/2607.12161, authors at a vendor): the largest compression setup cut tool-output tokens 38.4% but raised billed cost 6.8%; token and cost reduction correlated weakly (r = 0.15); aggressive compression lowered task completion on a SWE-bench-derived Go subset; a small follow-up saw patch application fall from 27/40 to 15/40 because edit anchors were corrupted.",
+    "CUTTING, cost, RTK tests [uncertain] (all search extract only, results disagree): JetBrains, 80 paired tasks, median cost +7.6% and turns +13.8% at low effort, +0.1% at high effort, quality tied (https://blog.jetbrains.com/ai/2026/07/rtk-claude-code-token-savings/). A self-published test of rtk 1.1.0 reports +36% cost per solved task (95% CI +17 to +53), with re-runs through 'rtk bypass', all 80 rtk runs solved (https://github.com/rtk-ai/rtk/issues/5087). Quesma reports +1% and +17% per task on two models (https://quesma.com/blog/does-rtk-make-ai-coding-cheaper/). LangWatch reports -21% on rtk 0.49.0 (https://langwatch.ai/benchmarks/claude-code-token-tools).",
+    "CUTTING, tool facts (RTK README, opened via fetch summary): a hook rewrites shell commands only; Read, Grep and Glob pass unfiltered by default; truncated output can be recalled; a failed filter returns raw output and the exit code is passed through. The 'up to 90% less command output' figure is the project's own, with tokens estimated as bytes/4. Licences differ: rtk CLI and rtk-oss are Apache-2.0, but rtk-engine and rtk-proxy are BUSL-1.1.",
+    "CUTTING, learned pruning: Squeez (Apache-2.0) reports recall 0.86, precision 0.80 and 0.92 compression on its own 618 held-out tool outputs, so some relevant lines are still dropped. Its README advises against it where exact output is needed. It reports pruning quality, not end-to-end task success.",
+    "EDITS, what tools do today: Claude Code's Edit is exact string replacement (old_string must match exactly and appear once, or use replace_all). Anthropic's text editor tool offers view, create, str_replace and insert, so it has no line-range replace. pi's edit tool also requires exact, unique oldText. A hash or line-range format therefore needs a custom tool, which adds its own schema to the fixed start.",
+    "EDITS, payload tokens (authors' own figures, not billed cost): dsh-better-edit reports 1,015 tokens for str_replace vs 609 (-40%) on a pinned 12-edit corpus, and 358 vs 272 (-24%) on a local snapshot. Its headline 6-call vs 3-call run is a single stochastic run.",
+    "EDITS, success (authors' own claim): the oh-my-pi README reports Grok Code Fast 1 rising from 6.7% to 68.3% pass rate and Grok 4 Fast using 61% fewer output tokens; the page gives no method. pi-edit-benchmark defines 33 scenarios, including stale-file ones that score silent wrong-line edits, but its README publishes no results.",
+    "EDITS, counter-evidence [uncertain] (search extract only): a 12-task, five-model test found hashline about 8% to 38% dearer in dollars than replace (https://aaroncql.com/writings/harness-problem). Location-only anchors fail silently; line-number edits corrupted 99.1% of files under a one-line shift (https://arxiv.org/pdf/2601.13384). A preprint finds line-range first-edit acceptance ahead for two models and search/replace ahead for two others (https://www.preprints.org/manuscript/202610.1889).",
+    "EDITS, agent level: Microsoft's SWE-Edit page reports +2.1% resolved and -17.9% inference cost on SWE-bench Verified, but it combines a Viewer subagent, an Editor subagent and adaptive edit modes, so it does not isolate the edit format.",
+    "SMALL START, official token overheads: for Opus 5.6 and Sonnet 5.6 the tool-use system prompt is 285 tokens (auto/none), plus 325 for the bash tool and 974 for the text editor tool. Claude Code's context-window page shows an illustrative 7,850 tokens before the first prompt (system prompt 4,200; project CLAUDE.md 1,800; rest smaller) that varies by setup.",
+    "SMALL START, controls (CLI reference): --tools restricts built-in tools, --system-prompt replaces the default prompt, --strict-mcp-config skips configured MCP servers, --setting-sources limits settings. --bare skips auto-discovery of hooks, skills, subagents, MCP servers, auto memory and CLAUDE.md and gives Bash, file read and file edit tools, which would remove the build's hook and agent-definition setup unless passed explicitly.",
+    "SMALL START, measured [uncertain] (search extract only, https://arxiv.org/html/2610.04433v1): fixed context 16,581 tokens in Claude Code, 7,025 in OpenCode, 829 in mini-SWE-agent; on 447 pooled tasks Claude Code and mini-SWE-agent were equivalent within five points on two models; one model cost 1.81 vs 0.97 CNY per trial, but on DeepSeek-V4-Flash the gap vanished because mini-SWE-agent made 141 calls vs 104.",
+    "SMALL START, further [uncertain] (search extracts only): on Terminal-Bench 4.0 Claude Code used about 1.3x the turns and 2.1x the cost of the four-tool Pi harness with no detectable success gap (https://arxiv.org/pdf/2612.05657). Bash-only lowered cost for shell-capable models but collapsed runs for the weakest model (https://arxiv.org/pdf/2609.20804).",
+    "SHELL-ONLY capability (opened): mini-swe-agent has no tool other than bash, about 100 lines for the agent class, and claims over 74% on SWE-bench Verified (PyPI latest 3.1.0, 2026-12-18). That score is model-dependent and is not a paired comparison against another harness.",
+    "RELATED, history rather than command output [uncertain] (search extract only, https://arxiv.org/pdf/2508.21433v3): masking old observations by code more than halved cost against a raw SWE-agent with competitive solve rates, a different intervention from cutting fresh output."
+  ],
+  "recommendations": [
+    "Command output: mark 'not yet proven'. If kept, cut by code only and reversibly: save the full output to a file with path and hash (fits the index), state how many lines were cut, give the cheap or strong model a way to fetch it, and count every fetch and re-run.",
+    "Safety rules for any cutter: always report the real exit code (never mask it with a pipe to tail); keep every error and failure block plus the tail; pass unrecognised formats through unchanged; never turn unparsed output into a success line; capture stderr. Do not copy the head-only or tail-only doc examples.",
+    "Replay: price removed output tokens as one cache write plus one cache read for each later request that carried them, using recorded usage. Label the result an upper bound, because a replay cannot see extra turns, re-runs or lost task success.",
+    "Paid test: if output cutting is in an arm, fix in advance a fail condition on money per correctly finished job and on correctness, and report turns, re-runs and full-output fetches. Do not accept token reduction as a pass.",
+    "Edit formats: leave out of the step-one build. In the replay, report the ceiling, which is output tokens spent repeating old_string priced at the output rate, and state the threshold below which the part is dropped. Also count recorded failed edits.",
+    "If anchored edits are tried later, require a content hash that rejects stale targets (never bare line numbers), measure billed money including the new tool's schema and any anchor text added to reads, and compare against the agent's built-in exact-replace edit.",
+    "Small fixed start: keep. Report first-request input tokens per arm from the provider's usage records, and price the difference over every request of a job. Trim with --tools (include the Agent tool), --system-prompt and --strict-mcp-config rather than --bare. For other providers, state it generically as a shorter system prompt and fewer tool schemas.",
+    "Give all three paid-test arms the same fixed start, or add the small start as a separately reported figure, so its saving is not credited to the cheap reader. Keep a fair rival that is the strong agent with a small shell-only start.",
+    "Reusing code: copy only from Apache-2.0 parts such as rtk-oss or Squeez, with licence, NOTICE and change statement; avoid the BUSL-1.1 rtk-engine and rtk-proxy.",
+    "In the research document, mark the extract-only sources as such and list the refused hosts as failed calls. Do not turn their figures into pass marks without opening them."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "Claude Code docs: Manage costs effectively [opened in full]",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "This PreToolUse hook trims test output to its last 100 lines"
+    },
+    {
+      "title": "Claude Code docs: Environment variables [opened in part]",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "Maximum number of characters of bash output that Claude Code reads back into a command's result (default: 30000; maximum: 150000)."
+    },
+    {
+      "title": "Claude Code docs: Tools reference, Edit tool behavior [opened in part]",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "The Edit tool performs exact string replacement. It takes an `old_string` and a `new_string` and replaces the first with the second."
+    },
+    {
+      "title": "Claude Code docs: CLI reference [opened in part]",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Minimal mode: skip auto-discovery of your hooks and of skills, custom commands, subagents, MCP servers, auto memory, and CLAUDE.md so scripted calls start faster."
+    },
+    {
+      "title": "Claude Code docs: Explore the context window [opened in full]",
+      "url": "https://code.claude.com/docs/en/context-window",
+      "type": "official-docs",
+      "quote": "The counts are illustrative and vary with your CLAUDE.md size, MCP servers, and file lengths."
+    },
+    {
+      "title": "Claude API docs: Bash tool [opened in part]",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/bash-tool",
+      "type": "official-docs",
+      "quote": "The API doesn't truncate tool results (an oversized request is rejected). Truncate large outputs in your application before returning them to Claude."
+    },
+    {
+      "title": "Claude API docs: Text editor tool [opened in part]",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/text-editor-tool",
+      "type": "official-docs",
+      "quote": "The `str_replace` command requires an exact match for the text to be replaced."
+    },
+    {
+      "title": "Claude API docs: Tool use overview, pricing [opened in full]",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview",
+      "type": "official-docs",
+      "quote": "When you use `tools`, the API also automatically includes a special system prompt for the model that enables tool use."
+    },
+    {
+      "title": "Anthropic engineering: Writing effective tools for agents (2025) [opened via fetch summary]",
+      "url": "https://www.anthropic.com/engineering/writing-tools-for-agents",
+      "type": "article",
+      "quote": "we restrict tool responses to 25,000 tokens by default."
+    },
+    {
+      "title": "RTK README [opened via fetch summary]",
+      "url": "https://raw.githubusercontent.com/rtk-ai/rtk/master/README.md",
+      "type": "repo",
+      "quote": "up to 90% less command output"
+    },
+    {
+      "title": "RTK CHANGELOG, up to 1.4.0 [opened in part, via fetch summary]",
+      "url": "https://raw.githubusercontent.com/rtk-ai/rtk/master/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Summary of entry 1.3.0: make keeps the end of the output, where the error is, rather than truncating it."
+    },
+    {
+      "title": "Squeez README [opened via fetch summary]",
+      "url": "https://raw.githubusercontent.com/KRLabsOrg/squeez/main/README.md",
+      "type": "repo",
+      "quote": "Squeez-2B: precision 0.80, recall 0.86, F1 0.80, compression 0.92 (618 held-out examples)."
+    },
+    {
+      "title": "mini-swe-agent README [opened via fetch summary]",
+      "url": "https://raw.githubusercontent.com/SWE-agent/mini-swe-agent/main/README.md",
+      "type": "repo",
+      "quote": "Does not have any tools other than bash"
+    },
+    {
+      "title": "mini-swe-agent mini.yaml [opened via fetch summary]",
+      "url": "https://raw.githubusercontent.com/SWE-agent/mini-swe-agent/main/src/minisweagent/config/mini.yaml",
+      "type": "repo",
+      "quote": "Outputs of 10,000 characters or more are cut to the first 5,000 and last 5,000, with the warning 'Output too long'."
+    },
+    {
+      "title": "mini-swe-agent on PyPI [opened via fetch summary]",
+      "url": "https://pypi.org/project/mini-swe-agent/",
+      "type": "other",
+      "quote": "3.1.0, released December 18, 2026"
+    },
+    {
+      "title": "pi coding agent: system-prompt.ts [opened via fetch summary]",
+      "url": "https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/src/core/system-prompt.ts",
+      "type": "repo",
+      "quote": "Default tools: read, bash, edit, and write."
+    },
+    {
+      "title": "pi coding agent: edit tool source [opened via fetch summary]",
+      "url": "https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/src/core/tools/edit.ts",
+      "type": "repo",
+      "quote": "oldText must be 'unique in the original file'"
+    },
+    {
+      "title": "dsh-better-edit README [opened via fetch summary]",
+      "url": "https://raw.githubusercontent.com/Rianico/dsh-better-edit/main/README.md",
+      "type": "repo",
+      "quote": "Pinned 12-edit corpus: str_replace 1,015 tokens, edit 609 (-40.0%)."
+    },
+    {
+      "title": "oh-my-pi README [opened via fetch summary]",
+      "url": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/README.md",
+      "type": "repo",
+      "quote": "Grok Code Fast 1 pass rate 6.7% to 68.3%, 'Tenfold lift'"
+    },
+    {
+      "title": "pi-edit-benchmark README [opened via fetch summary]",
+      "url": "https://raw.githubusercontent.com/YuGiMob/pi-edit-benchmark/main/README.md",
+      "type": "repo",
+      "quote": "Method only: 7 models x 9 contenders x 33 scenarios; no result figures on the page."
+    },
+    {
+      "title": "Microsoft Research: SWE-Edit publication page [abstract page only, via fetch summary]",
+      "url": "https://www.microsoft.com/en-us/research/publication/swe-edit-rethinking-code-editing-for-efficient-swe-agent/",
+      "type": "paper",
+      "quote": "On SWE-bench Verified, resolved rate up 2.1% and inference cost down 17.9%."
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings"
+  ]
+}

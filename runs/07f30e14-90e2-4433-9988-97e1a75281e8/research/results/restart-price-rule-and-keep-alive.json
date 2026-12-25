@@ -1,0 +1,78 @@
+{
+  "summary": "I found no opened source that measures a price-triggered restart against a token-limit trigger on cost and result quality together, so the rule is supported by price arithmetic but not yet proven, and the replay and paid test must decide it. Keep-alive beats lapsing only for pauses that outlast the cache lifetime and end before the pings add up to the rewrite cost; Anthropic's docs report it can beat the 1-hour cache when long pauses are rare and lose when they are long or frequent. The factor 40 holds only for 1-hour writes on Opus and Sonnet 5.5/5.6, and the brief's formula also leaves out the cost of carrying the new conversation, so it restarts too early when the note plus re-found text is large. EVIDENCE.md could not be read in this web-only research, and arxiv.org was refused by the proxy, so all paper figures below come from search extracts only.",
+  "key_findings": [
+    "OPENED (Anthropic pricing page, 2026-12-25), USD per MTok as base input / 5m write / 1h write / cache read / output. Opus 5.6: 4 / 5 / 8 / 0.20 / 20. Sonnet 5.6: 2 / 2.50 / 4 / 0.10 / 10. Haiku 5.5 up to 100k prompt tokens: 0.10 / 0.125 / 0.20 / 0.01 / 0.50. Haiku 5.5 over 100k: 0.50 / 0.625 / 1 / 0.05 / 2.50. Fable 5.2: 8 / 10 / 16 / 0.20 / 40.",
+    "DERIVED from those prices (my arithmetic), write price over read price w/r: Opus and Sonnet 5.6 = 40 (1h) or 25 (5m); Haiku 5.5 = 20 (1h) or 12.5 (5m); Fable 5.2 = 80 (1h) or 50 (5m); 0.1x-read models such as Opus 5 = 20 (1h) or 12.5 (5m).",
+    "OPENED (Claude Code docs): the main conversation gets a 1h TTL by default only on a subscription within plan usage. With an API key, cloud provider or usage credits it gets 5m, and subagents get 5m by default. The recorded usage fields ephemeral_1h_input_tokens and ephemeral_5m_input_tokens show which was billed.",
+    "DERIVED restart rule. With C = current conversation, S = note plus text to find again, N = remaining requests: carrying costs N*C*r and restarting costs S*w + (N-1)*S*r, so restarting is cheaper when N > (w/r - 1)*S/(C - S), and never when S >= C. The brief's N > (w/r)*S/C is close when S is small. At w/r = 40 it gives 8 against 9.75 at S/C = 0.2, and 20 against 39 at S/C = 0.5. Neither form includes the output cost of writing the note, the cheap model's bill, or extra requests spent finding text again.",
+    "DERIVED keep-alive against lapse: each ping costs about C*r and a lapse adds about C*(w - r), so pinging pays only below w/r - 1 pings. At 5m writes and a 4-minute interval this is about 24 pings (about 96 min) at 0.05x reads, 11.5 (about 46 min) at 0.1x, and 49 (about 196 min) at 0.025x. A ping on a pause that would have ended inside the TTL is pure waste.",
+    "DERIVED keep-alive against restart: with k pings, restarting is cheaper when N > ((w/r - 1)*S - k*C)/(C - S). Once k > (w/r - 1)*S/C, restarting is cheaper however few requests remain (N at least 1). Example: w/r = 25 and S/C = 0.2 gives 5 pings, about 20 minutes. Once the cache has already lapsed and S < C, restart is cheaper on price alone.",
+    "OPENED (Anthropic prompt-caching page): the 5m lifetime is refreshed free on each use and is counted from the start of the request, not the end of the response. max_tokens: 0 pre-warms or refreshes the cache with zero output tokens billed, but is rejected with streaming, enabled extended thinking, structured outputs, forced tool choice, or Batches.",
+    "OPENED (Anthropic cost-optimisation page, measurements on 5.5 and earlier models): the 1h cache pays once about 1 turn in 30 on Sonnet 5.5 and Opus 5.5 follows a pause of 5 to 60 minutes. With 5-10% of turns paused, keep-alive cost 8-18% less than the 1h setting on Opus 5.5 and 16% to 8% less on Sonnet 5.5. With a pause before every turn it cost more: on Opus 5.5 4-6% more at 6 min and 56-58% more at 45 min. When turns are seconds apart, 5m cost about 15-19% less than 1h.",
+    "OPENED (same page): for Haiku 5.5, Anthropic advises compacting before the prompt passes 100,000 tokens, where prices rise 5x. In one test, session cost was $0.729 with no compaction, $0.272 at the default 150,000 trigger, $0.082 at 90,000 and $0.075 at 50,000. This is evidence for a price-based trigger at a price step, not for a remaining-requests rule.",
+    "OPENED (same page): in Anthropic's measurements on an earlier model, clearing stale tool results added 73% to cost on a short run and changed nothing on a long run. Cache-breaking changes cost less on the first request after a compaction than mid-session.",
+    "OPENED (Claude Code docs): /clear costs nothing by itself. Compaction is a separate request that reads the warm cache; after the TTL it reprocesses the history as uncached input. Claude Code can also compact an idle conversation on the 1h TTL (idleCompaction setting), which the replay must not mistake for a user action.",
+    "SEARCH EXTRACT ONLY, against restarting early [uncertain]: HarnessTax (arXiv 2612.05657) lowered Claude Code's compaction trigger from about 167K to 100.8K and 64.8K on 15 tasks; 13 cost more, none gained success, and about a third of 64.8K runs were ended by the repeated-compaction guard. https://arxiv.org/html/2612.05657v1",
+    "SEARCH EXTRACT ONLY, against rewriting history [uncertain]: 'Context Has a Price' (arXiv 2611.22238) reports that removing old observations saves 19-36% with no cache discount but raises cost 38-116% with tenth-price cache reads. This is masking, not restart. https://arxiv.org/abs/2611.22238 . 'Token Reduction Is Not Cost Reduction' (arXiv 2607.12161) reports 38% less tool output with 6.8% higher paired cost. https://arxiv.org/abs/2607.12161",
+    "SEARCH EXTRACT ONLY, for price or decision-based timing [uncertain]: the ContextPilot repository reports, in simulation, that a 92% trigger costs about 28% more than compacting near the optimum, while compacting very early (15k) raised cost 32-143%. Self-Compacting Language Model Agents (arXiv 2606.23525, not coding-specific) reports 30-70% lower cost than no compaction. CliffCompaction (arXiv 2609.26779) reports cache reads are about 78% of the uncompacted bill; it uses a fixed threshold.",
+    "SEARCH EXTRACT ONLY, Frames (arXiv 2612.25352) [uncertain]: 206,753 calls in one production workspace; 89.9% of prompt tokens read from cache; writes 9.3% of tokens but 54-68% of input spend; idle expiry 15% of write spend against 59% for warm prefixes not read. Keep-alive pings cost 6.5 times the rewrites they prevented, and 970 of 1,107 long tool waits ended between 240 and 300 seconds. https://arxiv.org/abs/2612.25352v2",
+    "SEARCH EXTRACT ONLY, 'Keeping the Cache Warm Pays' (arXiv 2607.19214, July 2026) [uncertain]: reports keep-alive pays up to about 46 min on Anthropic's 5m tier at 0.1x reads, with about a 4-minute interval, and cuts post-pause request cost by up to 12.5x. It disagrees with Frames in verdict; the likely reason is a different mix of pause lengths, which is my inference. https://arxiv.org/abs/2607.19214",
+    "SEARCH EXTRACT ONLY, Don't Break the Cache (arXiv 2601.06007), likely the caching-strategy paper meant by EVIDENCE.md [uncertain]: 41-80% cost reduction from prompt caching on a web-research benchmark, not coding; excluding changing tool results from the cache was more consistent than caching everything. No restart or keep-alive result was seen. https://arxiv.org/abs/2601.06007",
+    "SEARCH EXTRACT ONLY [uncertain]: OpenAI's newest models keep a cached prefix at least 30 minutes, renewed on reads, with 1.25x writes on GPT-5.6 and later. Google charges explicit-cache storage per token-hour. A flat w/r rule and Anthropic-style ping intervals therefore do not carry over unchanged. OpenAI and Google documentation hosts were refused.",
+    "FAILED CALLS, not 'no papers found': the proxy refused arxiv.org, alphaxiv.org, huggingface.co, arxivsignals.io, ai.google.dev, developers.openai.com, openai.com, docs.cloud.google.com, learn.microsoft.com, openrouter.ai, aider.chat, langwatch.ai, blog.mempko.com, requesty.ai, claude.dev, codex.danielvaughan.com and stacktoheap.com. github.com returned HTTP 403. A Stack Overflow / forum search found no relevant answer."
+  ],
+  "recommendations": [
+    "Verdict for restart by price rule: 'not yet proven'. The Phase 1 replay decides the money side and the paid test decides 'no worse'. Do not claim a published system has shown it.",
+    "State the required formula as the brief has it (40 = 1h write over read on Opus and Sonnet 5.6) and put the fuller form N > (w/r - 1)*S/(C - S) beside it. Report both in the replay so the difference is visible.",
+    "Compute w and r per recorded request from model, TTL bucket and price tier, never as a constant 40. Cover Haiku 5.5's step above 100,000 tokens, and for storage-priced providers add storage price x tokens x time.",
+    "N is unknown when the decision is made. Have the replay report the hindsight figure (actual remaining requests) separately from a figure using only past data (a fixed estimate chosen before any run). Label the hindsight figure an upper bound.",
+    "Price restarts with stated cost lines for note output, text found again (re-written by the strong model), the cheap model's calls and any extra requests. Show sensitivity to S and to extra requests, since recorded logs cannot show how behaviour would change.",
+    "Treat keep-alive as a separate option in the pause part, priced from the recorded pause-length distribution. Compare lapse, ping every 4 minutes with a ping cap, 1h TTL, and restart. Count each ping's read cost, including wasted pings on short pauses.",
+    "Do not add an always-on keep-alive to the Phase 1 design. Leave it 'not yet proven' unless the replay shows a net saving on the recorded pauses.",
+    "For other providers, define the rule by four inputs from a price and behaviour table: write price, read price, storage price per time, and lifetime with whether use renews it. If a provider offers no pre-warm request, price keep-alive as unavailable or as a measured minimal request.",
+    "Add a result check beside the money figure for restarts (same acceptance tests pass, plus count of re-reads and extra requests), because the extracts suggest earlier compaction can raise cost and add turns.",
+    "In the research document, mark the Anthropic and Claude Code pages as opened (long pages only in part) and every paper here as 'search extract only', with arxiv.org recorded as a refused host. Check against EVIDENCE.md which caching-strategy paper it actually names."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "Pricing - Claude API docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Cache hits and refreshes on Claude Opus 5.6, Claude Opus 5.5, Claude Sonnet 5.6, and Claude Sonnet 5.5 are priced at 0.05x the base input price."
+    },
+    {
+      "title": "Prompt caching - Claude API docs (first 100,000 characters read)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "By default, the cache has a 5-minute lifetime. The cache is refreshed for no additional cost each time the cached content is used."
+    },
+    {
+      "title": "Optimizing for cost and intelligence - Claude API docs (nearly all read, as fetch-tool extraction)",
+      "url": "https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence",
+      "type": "official-docs",
+      "quote": "use it once about 1 turn in 20 follows a pause between 5 minutes and an hour, and few gaps exceed an hour. The break-even is about 1 turn in 30 on Sonnet 5.5 and Opus 5.5."
+    },
+    {
+      "title": "Compaction at a token threshold - Claude API docs (first 100,000 characters read)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction-threshold",
+      "type": "official-docs",
+      "quote": "The default is {\"type\": \"input_tokens\", \"value\": 150000}."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "After a break longer than the cache lifetime, there is no cache left to read, so the summarization request reprocesses that history as uncached input."
+    },
+    {
+      "title": "Manage costs effectively - Claude Code docs",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "When you want a fresh start instead of continuity, /clear costs nothing"
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

@@ -1,0 +1,144 @@
+{
+  "summary": "Anthropic's rules and prices are confirmed from its own pages. OpenAI's and Google's doc and price hosts were refused by the proxy, so their figures come from SDK source, Google's cookbook, the third-party models.dev catalog and search extracts, and their prices are not verifiable against a provider price page [uncertain]. The factor 40 in the restart rule holds only for Anthropic's 1-hour store on Opus and Sonnet 5.5/5.6; other models and providers give 10 to 80, so it must be computed per model. The list prices in EVIDENCE.md were NOT checked, because this research step could not read local files.",
+  "key_findings": [
+    "FAILED CALLS, not 'nothing found': 'proxy refused the connection' for developers.openai.com, platform.openai.com, ai.google.dev, docs.cloud.google.com, learn.microsoft.com and openrouter.ai. A github.com file page returned HTTP 403; raw.githubusercontent.com worked.",
+    "ANTHROPIC, renewal and store times: the default lifetime is 5 minutes and each use refreshes it at no extra write cost; a 1-hour TTL is optional. The lifetime runs from the START of the request that writes or reads, so generation time counts against it. Reading a 5-minute entry restarts 5 minutes even if the request asks for 1h.",
+    "ANTHROPIC, prices per MTok as input / 5m write / 1h write / read / output: Opus 5.6 and 5.5 $4/$5/$8/$0.20/$20. Sonnet 5.6 and 5.5 $2/$2.50/$4/$0.10/$10. Haiku 5.5 with prompts up to 100K $0.10/$0.125/$0.20/$0.01/$0.50, and over 100K $0.50/$0.625/$1/$0.05/$2.50. Haiku 4.5 $1/$1.25/$2/$0.10/$5. Fable 5.2 $8/$10/$16/$0.20/$40. Opus 5 $5/$6.25/$10/$0.50/$25. Sonnet 5 $2/$2.50/$4/$0.20/$10.",
+    "ANTHROPIC, multipliers: 5m write 1.25x input, 1h write 2x. Read is 0.025x (Fable/Mythos 5.1 and 5.2), 0.05x (Opus and Sonnet 5.5 and 5.6) or 0.1x (all others). Batch is 0.5x, US-only inference 1.1x, and fast mode has its own higher prices. Haiku 5.5's tier is chosen per request by total prompt length, including cache reads and writes.",
+    "ANTHROPIC, minimum size: 512 tokens for Opus 5.6/5.5/5, Sonnet 5.6/5.5, Haiku 5.5 and Fable/Mythos 5.x; 1,024 for Sonnet 5, Sonnet 4.6 and Opus 4.8; 2,048 for Opus 4.7; 4,096 for Opus 4.6, Opus 4.5 and Haiku 4.5. Shorter prompts are silently not cached.",
+    "ANTHROPIC, what breaks it: the prefix order is tools, system, messages. A change of model (the cache is per model), tools or their order, or the system prompt breaks it, as does editing earlier messages. Tool choice, images, thinking settings, effort, web search, citations and speed invalidate part or all of it. Appending a mid-conversation system message keeps it (not available on Sonnet 5). Up to 4 breakpoints; lookback is 20 positions. Entries are isolated between organisations and, on some platforms, between workspaces.",
+    "ANTHROPIC, usage records: input_tokens is FRESH only (after the last breakpoint); cache_creation_input_tokens is stored, split into cache_creation.ephemeral_5m_input_tokens and ephemeral_1h_input_tokens; cache_read_input_tokens is read. Total input is the sum of the three. Cache diagnostics (diagnostics.previous_message_id) reports model_changed, system_changed, tools_changed or messages_changed.",
+    "ANTHROPIC, keep-alive: a max_tokens:0 request every under 5 minutes keeps a 5-minute entry warm. A pre-warm that writes is billed as a write. It is rejected with streaming, extended thinking, structured outputs, forced tool_choice and batches.",
+    "OPENAI, controls (openai-python source): for gpt-5.6 and later, prompt_cache_options has mode implicit|explicit, ttl '30m' (default) or '12h' (a MINIMUM lifetime), and prewarm; up to four breakpoints per request. prompt_cache_retention ('in_memory'|'24h') is deprecated.",
+    "OPENAI, what breaks it (diagnostics enum in openai-python): model_changed, prompt_cache_key_changed, tools_changed, text_format_changed, reasoning_effort_changed, verbosity_changed, context_compacted, input_changed, service_tier_changed.",
+    "OPENAI, usage records: usage.input_tokens with input_tokens_details.cached_tokens (read) and cache_write_tokens (stored). The SDK gives no fresh field. Fresh = input_tokens - cached_tokens - cache_write_tokens assumes the two are disjoint parts of input_tokens [uncertain].",
+    "OPENAI, prices per MTok from models.dev (third party) as input / 30m write / read / output [uncertain]: GPT-6.3 Astra $8/$10/$0.40/$40; GPT-6.2 Sol $2/$2.50/$0.10/$10; GPT-6.1 Terra $1/$1.25/$0.05/$5; GPT-6 Luna $0.10/$0.125/$0.01/$0.50; GPT-5.6 $5/(write not extracted)/$0.50/$30. A 12h write costs 2.5x input. Above 272K input tokens higher rates apply. Minimum size 1,024 tokens.",
+    "OPENAI, renewal (search extract only of https://developers.openai.com/api/docs/guides/prompt-caching) [uncertain]: a 30-minute read extends coverage to at least 30 minutes after that read; a read does not restart a 12-hour clock. Older models' in-memory entries typically clear after 5-10 minutes idle and always within an hour of last use. A search extract also showed a user report of GPT-5.6 on Azure evicting after 5-8 minutes [uncertain].",
+    "GOOGLE, two mechanisms: Gemini 4 and Gemini Helium use implicit caching only; explicit caches work on Gemini 3 models and gemini-2.5-flash-lite (Google cookbook). Explicit caches last 1 hour by default and the TTL can be updated; other cached fields, including model, contents, tools and system instruction, are immutable (googleapis proto). Implicit prefixes need 4,096 tokens or more.",
+    "GOOGLE, prices per MTok from models.dev (third party) as input / read / output [uncertain]: Gemini 4 Argon and Carbon $4/$0.20/$20; Gemini 4 Neon $3/$0.15/$15; Gemini 3.8 Flash $0.75/$0.075/$3.75 with storage $0.50 per MTok-hour until 2026-12-31, then $1.50/$0.15/$7.50 with storage $1.00. Argon is listed as deprecated, routing to Carbon since 2026-12-15.",
+    "GOOGLE, scheduled change (models.dev) [uncertain]: from 2027-01-12, non-batch Gemini 4 cache writes cost 1.25x the tier's base input rate with a 5-minute minimum TTL; reads stay at 0.05x; writes are free until then. That is 19 days after this research date.",
+    "GOOGLE, usage records (cookbook): prompt_token_count (total input, cached included), cached_content_token_count (read), candidates_token_count (output), thoughts_token_count, total_token_count. No stored-token or cache-write count was shown. A search extract says none exists for Gemini 4 writes [uncertain], so the coming write charge may not be countable from usage records alone.",
+    "GOOGLE, renewal and breakage [uncertain]: no guaranteed implicit TTL before 2027-01-12, and forum users report that additions under about 2,050 tokens re-bill the previous request's tail as uncached (search extracts of discuss.ai.google.dev only). A models.dev note says rewriting system_instruction or tools gave 0 cached tokens, while a mid-conversation system or tool update kept the cache.",
+    "STORE/READ RATIO, computed from the prices above. Anthropic 1h store: 40 for Opus and Sonnet 5.5/5.6, 80 for Fable 5.1/5.2, 20 for Haiku 5.5, Opus 5, Sonnet 5 and Haiku 4.5. Anthropic 5m store: 25, 50 and 12.5 respectively. OpenAI 30m: 25 for Astra, Sol and Terra, 12.5 for Luna [uncertain]. Google Carbon and Neon: 20 now (first send at input price), 25 from 2027-01-12; explicit caches also add hourly storage [uncertain].",
+    "EVIDENCE.md price check: NOT DONE. The file was not available to this step, so no price in it is marked confirmed or different."
+  ],
+  "recommendations": [
+    "Mark every price in EVIDENCE.md by comparing it with the tables here. Anthropic rows can be 'confirmed' or 'different' against platform.claude.com. OpenAI and Google rows should be 'not verifiable' against the provider's own price page, with the models.dev value noted as secondary.",
+    "Do not hard-code 40. Define it as R = store price / read price for the chosen model and store time, so the restart rule is remaining requests > R x (note + text to find again) / conversation size. State that 40 applies to Opus/Sonnet 5.5 and 5.6 with 1h writes. For Google explicit caches, add the hourly storage term.",
+    "Keep a dated price table with effective dates, long-prompt tiers (Haiku 5.5 over 100K, OpenAI over 272K) and tier multipliers. Price each recorded request by its own date and prompt length, and note Gemini's 2026-12-31 and 2027-01-12 changes.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "For the paid test, check the usage totals against the provider's billed cost, record the model id and TTL per request, and pick models whose writes appear in usage records (Anthropic does).",
+    "Hold model, tools (in a fixed order), system prompt, thinking and effort settings constant within a conversation. Put changing instructions in appended messages. A model switch re-stores the prefix, so cheap-model helpers must be separate conversations with their own bill.",
+    "Keep cheap-model helper prompts under 100K tokens on Haiku 5.5, where crossing the line multiplies every price by 5.",
+    "In the question-6 table, record OpenAI and Google cells as 'secondary source' or 'search extract only' (not verified), and write the refused hosts into the research document. Note that characters 100000-140000 of Anthropic's caching page were not read."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "Anthropic: Pricing (opened in full)",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Cache hits and refreshes on Claude Opus 5.6, Claude Opus 5.5, Claude Sonnet 5.6, and Claude Sonnet 5.5 are priced at 0.05x the base input price."
+    },
+    {
+      "title": "Anthropic: Prompt caching (opened in part; characters 100000-140000 not read)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "The lifetime is measured from the start of the request that writes or reads the cache entry, not from the end of its response."
+    },
+    {
+      "title": "Anthropic: Cache diagnostics (opened)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics",
+      "type": "official-docs",
+      "quote": "The `model` differs from the previous request ... The cache is per-model."
+    },
+    {
+      "title": "openai-python: response_create_params.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_create_params.py",
+      "type": "repo",
+      "quote": "Deprecated. Use `prompt_cache_options.ttl` instead."
+    },
+    {
+      "title": "openai-python: response.py (diagnostics miss reasons; read via fetch summary)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response.py",
+      "type": "repo",
+      "quote": "model_changed, prompt_cache_key_changed, tools_changed, ... context_compacted, input_changed, service_tier_changed"
+    },
+    {
+      "title": "openai-python: response_usage.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_usage.py",
+      "type": "repo",
+      "quote": "InputTokensDetails: cache_write_tokens (int), cached_tokens (int)"
+    },
+    {
+      "title": "models.dev: gpt-6.3-astra (third-party catalog; fetch summary)",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/openai/models/gpt-6.3-astra.toml",
+      "type": "repo",
+      "quote": "Cache write, 30m TTL | $10 (1.25x input); cache read $0.40; input $8"
+    },
+    {
+      "title": "models.dev: gpt-6.2-sol",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/openai/models/gpt-6.2-sol.toml",
+      "type": "repo",
+      "quote": "Input 2, output 10, cache read 0.1, cache write 30m 2.5; minimum 1,024 tokens"
+    },
+    {
+      "title": "models.dev: gpt-6.1-terra",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/openai/models/gpt-6.1-terra.toml",
+      "type": "repo",
+      "quote": "Input 1, output 5, cache read 0.05x input, cache write 1.25x input (30m)"
+    },
+    {
+      "title": "models.dev: gpt-6-luna",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/openai/models/gpt-6-luna.toml",
+      "type": "repo",
+      "quote": "Input 0.1, cache read 0.01, cache write 30m 0.125, output 0.5"
+    },
+    {
+      "title": "models.dev: gpt-5.6",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/openai/models/gpt-5.6.toml",
+      "type": "repo",
+      "quote": "$5 input, $0.50 cached input, $30 output"
+    },
+    {
+      "title": "Google Gemini cookbook: Caching quickstart",
+      "url": "https://raw.githubusercontent.com/google-gemini/cookbook/main/quickstarts/Caching.ipynb",
+      "type": "repo",
+      "quote": "Explicit caching (`client.caches.create`) is supported on Gemini 3 models (and `gemini-2.5-flash-lite`)."
+    },
+    {
+      "title": "googleapis: cached_content.proto",
+      "url": "https://raw.githubusercontent.com/googleapis/googleapis/master/google/ai/generativelanguage/v1beta/cached_content.proto",
+      "type": "repo",
+      "quote": "Input only. New TTL for this resource, input only."
+    },
+    {
+      "title": "models.dev: gemini-4-carbon (third-party catalog; fetch summary)",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/google/models/gemini-4-carbon.toml",
+      "type": "repo",
+      "quote": "Cache writes are not charged until 2027-01-12, after which they cost 1.25x the service tier's base input rate."
+    },
+    {
+      "title": "models.dev: gemini-4-argon",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/google/models/gemini-4-argon.toml",
+      "type": "repo",
+      "quote": "Input $4.00, output $20.00, cache read $0.20; implicit caching only; minimum 4,096 tokens"
+    },
+    {
+      "title": "models.dev: gemini-4-neon",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/google/models/gemini-4-neon.toml",
+      "type": "repo",
+      "quote": "Input $3, output $15, cache read $0.15 (0.05x base input)"
+    },
+    {
+      "title": "models.dev: gemini-3.8-flash",
+      "url": "https://raw.githubusercontent.com/sst/models.dev/dev/providers/google/models/gemini-3.8-flash.toml",
+      "type": "repo",
+      "quote": "Introductory rate (through 2026-12-31): input $0.75, cache read $0.075, storage $0.50 per hour"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings"
+  ]
+}

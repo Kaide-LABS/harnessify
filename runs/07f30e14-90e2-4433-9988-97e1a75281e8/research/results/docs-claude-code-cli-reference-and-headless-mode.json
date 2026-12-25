@@ -1,0 +1,168 @@
+{
+  "summary": "The build drives Claude Code headlessly with `claude -p`, `--output-format json|stream-json`, `--agents` and `--model`. The latest release is 2.1.358 (December 24, 2026). The npm `stable` tag is 2.1.352, which is below the 2.1.354 the docs ask for with Opus 5.6 and Sonnet 5.6, so pin an exact newer version. The main traps for Phase 1 are cost figures that are only client-side estimates, `usage` leaving out helper tokens, a 5-minute default cache TTL with an API key, Haiku 5.5 charging more above 100K prompt tokens, and a transcript format that is internal and can change between releases.",
+  "key_findings": [
+    "Versions as of 2026-12-25: the npm dist-tags are latest 2.1.358, stable 2.1.352, next 2.1.358. The changelog dates 2.1.358 to December 24, 2026.",
+    "Version floors: the docs say to use v2.1.354 or later with Opus 5.6 and Sonnet 5.6. The `haiku` alias resolves to Haiku 5.5 from v2.1.293, but only on the Anthropic API. On Claude Platform on AWS, Bedrock, Google Cloud and Microsoft Foundry it still resolves to Haiku 4.5.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Headless basics: `claude -p` exits 0 on success and non-zero on failure. Piped stdin is capped at 10MB. An API error can give `is_error: true` while `subtype` is still `\"success\"`.",
+    "`--bare` skips discovery of hooks, skills, custom commands, subagents, MCP servers, auto memory and CLAUDE.md. It needs `ANTHROPIC_API_KEY` or an `apiKeyHelper` for the Anthropic API, and it disables background tasks and system reminders. The docs say it will become the default for `-p` in a future release.",
+    "`--agents` takes JSON, or with `-p` a file path (v2.1.281+). Fields include description, prompt, tools, disallowedTools, model, maxTurns, omitClaudeMd, autoCompactWindow and effort.",
+    "Helper model order: per-invocation `model` parameter, then the definition's `model`, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the parent's model. Setting `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` together with `CLAUDE_CODE_SUBAGENT_MODEL` (v2.1.257+) overrides the first two. Forks still use the parent's model.",
+    "The built-in Explore helper runs on the parent's model, except when the parent runs Fable. `CLAUDE_CODE_SUBAGENT_MODEL` alone does not change Explore or Plan.",
+    "Result accounting: `usage` excludes subagents. `total_cost_usd` and `modelUsage` include them, and `modelUsage` breaks tokens down by model (inputTokens, outputTokens, cacheReadInputTokens, cacheCreationInputTokens, costUSD).",
+    "`total_cost_usd` and `costUSD` are client-side estimates computed from a bundled price table, or from a `modelPricing` setting. The docs say not to make financial decisions from them.",
+    "With `--resume` or `--continue`, totals include earlier spend (since v2.1.277), so summing results counts it twice. `--max-budget-usd` counts only the current call's spend, includes subagents, and can be overshot.",
+    "Cache TTL: with an API key or cloud provider, both the main conversation and helpers default to 5 minutes. `ENABLE_PROMPT_CACHING_1H=1` requests 1 hour for both, and `FORCE_PROMPT_CACHING_5M=1` forces 5 minutes for both. The result's `usage.cache_creation` separates `ephemeral_5m_input_tokens` from `ephemeral_1h_input_tokens`.",
+    "Cache behaviour: each hit resets the TTL. Switching model recomputes the whole request. Compaction invalidates the conversation layer. A helper starts its own cache. A fork reuses the parent's system prompt, tools and history, so it reads the parent's cache.",
+    "List prices per MTok (input / 5m write / 1h write / cache read / output): Opus 5.6 $4/$5/$8/$0.20/$20. Sonnet 5.6 $2/$2.50/$4/$0.10/$10. Haiku 5.5 up to 100K prompt tokens $0.10/$0.125/$0.20/$0.01/$0.50. Haiku 5.5 above 100K $0.50/$0.625/$1/$0.05/$2.50.",
+    "Derived from those prices: store over read is 40 for Sonnet 5.6 and Opus 5.6 only with 1-hour writes. With 5-minute writes it is 25.",
+    "Transcripts are stored at `~/.claude/projects/<project>/<session-id>.jsonl`, helper transcripts in a `subagents/` subfolder, with 30-day default retention (`cleanupPeriodDays`). The docs say the entry format is internal and changes between versions.",
+    "Auto-compaction on current 1M-window models defaults to about a 400K window. `--autocompact`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and per-helper `autoCompactWindow` (minimum 100000, v2.1.296+) lower it.",
+    "Command output: `BASH_MAX_OUTPUT_LENGTH` defaults to 30000 characters, with a maximum of 150000. The `bashOutputMaxChars` setting overrides it."
+  ],
+  "recommendations": [
+    "Pin an exact version of 2.1.354 or later (2.1.358 is current), set `DISABLE_AUTOUPDATER=1`, and record `claude --version` with every run. Do not rely on the `stable` channel for now.",
+    "Use full model IDs (for example `claude-haiku-5-5`), never aliases, so the helper model is the same across providers and releases.",
+    "Base command for all three arms: `claude --bare -p \"<task>\" --model <strong-id> --output-format json --permission-mode <mode> --permission-prompts none --max-budget-usd <n> --max-turns <n>`. Pass helpers with `--agents <file>` and check the `system/init` tool list before paying for the test.",
+    "To keep arm 2 and arm 3 identical apart from the model, use one agent file and set `CLAUDE_CODE_SUBAGENT_MODEL` with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` (strong ID in arm 2, cheap ID in arm 3). Then confirm in `modelUsage` that the intended models ran.",
+    "Turn forks off in the helper arms (`CLAUDE_CODE_FORK_SUBAGENT=0` or a deny rule for `Agent(fork)`), because forks run on the parent's model. Consider `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` so helpers run in the foreground.",
+    "Pin one cache TTL for every request in every arm. `ENABLE_PROMPT_CACHING_1H=1` matches the factor of 40; `FORCE_PROMPT_CACHING_5M=1` gives 25. In the replay, compute the restart factor from the price row for the TTL actually recorded, not from a constant.",
+    "Score money from token records multiplied by a dated price table, and report `total_cost_usd` only as a cross-check. Reconcile against the provider's own billing or usage records.",
+    "Price Haiku 5.5 per request, because the 100K tier cannot be recovered from `modelUsage` totals. Setting the helper's `autoCompactWindow` to 100000 should keep most requests in the low tier [uncertain: not tested, and one large tool result could still cross it].",
+    "Implement a restart as a new `claude -p` call without `--resume` or `--continue`, passing the running note in the prompt or with `--append-system-prompt-file`.",
+    "Keep the whole-test spending cap in the harness by summing each call's cost, since `--max-budget-usd` caps one call.",
+    "Copy the past-work logs out of `~/.claude` or raise `cleanupPeriodDays` before the 30-day sweep. Read them as data through a versioned adapter into a provider-neutral record (model, input, cache write by TTL, cache read, output, timestamp, message ID), and count each message ID once.",
+    "Control cache carry-over between test runs. Runs in the same directory with matching prefixes can read each other's cache, so randomize arm order or space runs beyond the TTL."
+  ],
+  "as_of": "2026-12-25 (Claude Code 2.1.358; documentation pages as served on that date)",
+  "sources": [
+    {
+      "title": "CLI reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Stop the run once estimated spend on API calls reaches this amount (print mode only)."
+    },
+    {
+      "title": "Run Claude Code programmatically - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "`--bare` is the recommended mode for scripted and SDK calls that don't need hooks, and will become the default for `-p` in a future release."
+    },
+    {
+      "title": "Claude Code changelog",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "Added `cacheWrite5m`, `cacheWrite1h` and, for Haiku 5.5, `longPrompt` to `modelPricing` (2.1.334)"
+    },
+    {
+      "title": "Advanced setup - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "The npm package requires Node.js 18 or later."
+    },
+    {
+      "title": "npm dist-tags for @anthropic-ai/claude-code",
+      "url": "https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags",
+      "type": "other",
+      "quote": "{\"stable\":\"2.1.352\",\"latest\":\"2.1.358\",\"next\":\"2.1.358\"}"
+    },
+    {
+      "title": "Create custom subagents - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "Setting `CLAUDE_CODE_SUBAGENT_MODEL` by itself doesn't change the model the built-in Explore and Plan subagents run on."
+    },
+    {
+      "title": "Subagents in the SDK - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/agent-sdk/subagents",
+      "type": "official-docs",
+      "quote": "The tool appears as \"Agent\" in tool_use blocks but as \"Task\" in the system:init tools list. Before Claude Code v2.1.63, tool_use blocks also named it \"Task\"."
+    },
+    {
+      "title": "Track cost and usage - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The `total_cost_usd` and `costUSD` fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each request that hits the cache resets the timer"
+    },
+    {
+      "title": "Manage sessions - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions, so scripts that parse these files directly can break on any release."
+    },
+    {
+      "title": "Model configuration - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "A Haiku 5.5 request costs more per token when its prompt is longer than 100K tokens."
+    },
+    {
+      "title": "Environment variables - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "Maximum number of characters of bash output that Claude Code reads back into a command's result. Default is 30000, maximum is 150000."
+    },
+    {
+      "title": "Migrate to Claude Agent SDK",
+      "url": "https://code.claude.com/docs/en/agent-sdk/migration-guide",
+      "type": "official-docs",
+      "quote": "The Claude Code SDK has been renamed to the Claude Agent SDK"
+    },
+    {
+      "title": "Pricing - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "A request's prompt length counts all of its input tokens, including cache reads and cache writes."
+    }
+  ],
+  "current_version": "2.1.358 (latest, December 24, 2026); npm stable tag 2.1.352",
+  "api_surface": [
+    "claude -p \"<prompt>\" (--print)",
+    "claude --bare -p (needs ANTHROPIC_API_KEY or apiKeyHelper for the Anthropic API)",
+    "--model <full-model-id>",
+    "--output-format text|json|stream-json (stream-json is used with --verbose)",
+    "JSON result fields: result, session_id, is_error, subtype, total_cost_usd, usage (including cache_creation.ephemeral_5m_input_tokens and ephemeral_1h_input_tokens), modelUsage, permission_denials, earlier_results",
+    "--agents <json | file> with per-agent model, tools, prompt, maxTurns, omitClaudeMd, autoCompactWindow",
+    "--append-system-prompt / --append-system-prompt-file / --append-subagent-system-prompt",
+    "--system-prompt / --system-prompt-file / --system-prompt-snapshot off",
+    "--tools, --allowedTools, --disallowedTools, --permission-mode, --permission-prompts none",
+    "--max-budget-usd, --max-turns",
+    "--resume <session-id>, --continue, --fork-session, --session-id <uuid>, --no-session-persistence (not for runs whose logs you need)",
+    "--settings <file|json>, --autocompact <auto|tokens>, --exclude-dynamic-system-prompt-sections",
+    "CLAUDE_CODE_SUBAGENT_MODEL, CLAUDE_CODE_SUBAGENT_MODEL_FORCE",
+    "CLAUDE_CODE_FORK_SUBAGENT=0, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+    "ENABLE_PROMPT_CACHING_1H, FORCE_PROMPT_CACHING_5M, CLAUDE_CODE_PROMPT_CACHE_TTL, CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW, BASH_MAX_OUTPUT_LENGTH, DISABLE_AUTOUPDATER",
+    "Transcript files: ~/.claude/projects/<project>/<session-id>.jsonl and <session-id>/subagents/agent-<id>.jsonl"
+  ],
+  "pitfalls": [
+    "In `--bare` mode, `.claude/agents/` is not loaded, so helpers must be passed with `--agents`. The docs list only Bash, file read and file edit as bare-mode tools, so whether the Agent tool is present without naming it in `--tools` is unconfirmed [uncertain].",
+    "Without `--bare`, `-p` runs the project's hooks and connects its `.mcp.json` servers even in a never-trusted folder.",
+    "Since v2.1.302, a `-p` run with no permission mode set starts in Manual mode, where calls needing approval are denied unless something approves them.",
+    "Fork mode is on by default from v2.1.302. Forks carry the whole conversation on the parent's model, which would distort a cheap-helper arm.",
+    "The leader can pass a per-invocation model that overrides the helper definition's `model` unless the FORCE variables are set.",
+    "Background helpers can be cut off by the 10-minute wait cap while the run still exits 0. Check stderr for `Background tasks still running`.",
+    "`usage` omits helper tokens. Use `modelUsage` for the whole tree.",
+    "Per-step `output_tokens` in streamed assistant messages is a placeholder. Messages from parallel tool calls share an ID and repeat the same usage.",
+    "Whether transcript files hold final per-request output tokens was not confirmed [uncertain]. Check this before the replay relies on them.",
+    "The client-side estimate can drift from the bill. A `modelPricing` key for Haiku 5.5 long prompts appears in 2.1.334, but whether the built-in estimate applies the 100K tier correctly was not confirmed [uncertain].",
+    "A Haiku 5.5 helper compacts near 400K by default, far above the 100K price step.",
+    "A crashed session can report zeroed cost fields, and on `error_max_budget_usd` the `usage` field leaves out the response that crossed the cap.",
+    "A resumed conversation keeps its recorded system prompt until compaction, so changed `--append-system-prompt` text does not apply at once. Bare mode leaves this recording off by default.",
+    "With a 1-hour TTL, a long idle conversation can be compacted automatically. `idleCompaction: false` turns this off (v2.1.290+).",
+    "The cache is effectively scoped to one machine and directory, and the git status snapshot taken at startup can stop sequential sessions from sharing a prefix.",
+    "Renames: the Claude Code SDK is now the Claude Agent SDK. The Task tool became Agent in v2.1.63, but `system:init` still lists `Task`, so match both names.",
+    "Deprecations: `ANTHROPIC_SMALL_FAST_MODEL` (use `ANTHROPIC_DEFAULT_HAIKU_MODEL`), `--remote` (use `--cloud`), `--enable-auto-mode` (removed in v2.1.111), and `--advisor` (turns off from January 2027).",
+    "These settings and flags are specific to Claude Code and Anthropic caching. The spec must state the equivalent for other providers or keep the replay input provider-neutral."
+  ],
+  "uncertain": [
+    "pitfalls",
+    "recommendations"
+  ]
+}

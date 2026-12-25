@@ -1,0 +1,128 @@
+{
+  "summary": "OpenAI's price and prompt-caching pages could not be opened (the proxy refused the connection), so every dollar figure here comes from a search extract only [uncertain] and cannot mark an EVIDENCE.md price as confirmed. What I did open, OpenAI's official SDK source on GitHub, confirms per-request usage fields for cache reads and writes (split 30m/12h on Responses), the cache TTL settings, and the organization usage and cost endpoints. For the build, price each request from its own usage record with a dated per-model table, and derive the restart constant per model: the extracted prices give store/read ratios of 25 or 12.5 for 30-minute writes, not 40 [uncertain]. Nothing needs installing, since Node 22 can call the HTTP API directly; an API key is needed, and an admin key for the cost records.",
+  "current_version": "The REST API is served as v1 [uncertain] and I saw no version number for the price list [uncertain]. Latest official SDK releases in their changelogs: openai-python 3.76.1 and openai-node 7.82.1, both dated 2026-12-23.",
+  "as_of": "2026-12-25 (SDK files read from the default branches that day). Price and guide figures are search extracts of unknown snapshot date [uncertain].",
+  "key_findings": [
+    "FAILED CALLS, not 'nothing found': the proxy refused developers.openai.com, openai.com, platform.openai.com, help.openai.com and cookbook.openai.com. github.com/openai/openai-python/releases returned HTTP 403. raw.githubusercontent.com worked.",
+    "Opened: Responses usage has input_tokens, input_tokens_details.cached_tokens, input_tokens_details.cache_write_tokens, an optional cache_write_tokens_details.{ttl_30m_tokens, ttl_12h_tokens}, output_tokens, output_tokens_details.reasoning_tokens and total_tokens.",
+    "Opened: Chat Completions usage has prompt_tokens, completion_tokens and prompt_tokens_details.{cached_tokens, cache_write_tokens}. Its cache-write count is a single number with no TTL split.",
+    "Opened: prompt_cache_options applies to gpt-5.6 and later, with mode 'implicit' (default) or 'explicit', ttl '30m' (default) or '12h', and prewarm. Up to four explicit breakpoints per request. ttl is a minimum lifetime, and entries may be kept longer.",
+    "Opened: prompt_cache_retention ('in_memory' | '24h') is deprecated in favour of prompt_cache_options.ttl. For gpt-5.5, gpt-5.5-pro and future models only '24h' is supported.",
+    "Search extract only [uncertain], Standard tier, USD per 1M tokens, prompts up to 272K, as input / cached read / 30m write / 12h write / output. gpt-6.3-astra: 8 / 0.40 / 10 / 20 / 40. gpt-6.2-sol: 2 / 0.10 / 2.50 / 5 / 10. gpt-6.1-sol: 2 / 0.10 / 2.50 / 5 / 10. gpt-6.1-terra: 1 / 0.05 / 1.25 / 2.50 / 5. gpt-6-luna: 0.10 / 0.01 / 0.125 / 0.25 / 0.50. Page: https://developers.openai.com/api/docs/pricing",
+    "Search extract only [uncertain]: gpt-6-astra is 10 input, 1.00 cached, 12.50 write, 50 output. gpt-6-sol is 2 input, 0.20 cached, 2.50 write, 10 output. One extract also showed an unlabeled 4/20 block for gpt-6-astra.",
+    "Search extract only [uncertain]: a 30m write costs 1.25x input and a 12h write 2.5x. A read costs 0.1x input on most models and 0.05x on some (the guide names gpt-6.1-sol and gpt-6.1-terra; the gpt-6.2-sol and gpt-6.3-astra prices also work out to 0.05x). Page: https://developers.openai.com/api/docs/guides/prompt-caching",
+    "Derived from the extracted prices [uncertain]: 30m write over read is 25 for gpt-6.3-astra, 6.2-sol, 6.1-sol and 6.1-terra, and 12.5 for gpt-6-astra, gpt-6-sol and gpt-6-luna. With 12h writes the ratio doubles (50 or 25).",
+    "Search extract only [uncertain]: above 272K input tokens the whole request is repriced at 2x input and cache rates and 1.5x output.",
+    "Search extract only [uncertain]: Batch is 50% of Standard. Flex is also 50% where offered, but not for gpt-6.3-astra, gpt-6.2-astra or gpt-6.2-sol. Fast mode is 2x. Regional processing adds 10% for models released on or after 2026-03-05.",
+    "Search extract only [uncertain], renewal: a read of a 30m entry extends it to at least 30 minutes past that read. A read of a 12h entry keeps the later of the existing expiry or read plus 30 minutes, and does not restart the 12-hour clock. Older models' in_memory entries last about 5-10 minutes idle (up to 1 hour), and 24h entries up to 24 hours.",
+    "Search extract only [uncertain], what breaks the cache: any change to the rendered prefix before a breakpoint (tools, schemas, tool order, instructions, timestamps), a different model, compaction, or a changed reasoning effort. On GPT-6 and later, effort can reportedly be changed by appending a configuration update without losing the prefix.",
+    "Search extract only [uncertain]: the minimum cacheable prompt is 1,024 tokens on GPT-5.6 and later. The guide suggests about 15 requests per minute per prompt_cache_key before traffic may overflow to machines with a cold cache.",
+    "Search extract only [uncertain]: uncached input = input_tokens - cached_tokens - cache_write_tokens, and each of the three buckets is billed at its own rate.",
+    "Opened: GET /organization/usage/completions and GET /organization/costs both require admin-key auth. Costs accept bucket_width '1d' only, with limit 1-180 (default 7), and group_by project_id, user_id, line_item, api_key_id, api_source, completion_window or model_family.",
+    "Opened: the completions usage record includes input_uncached_tokens, input_cached_tokens, input_cache_write_tokens, input_cache_write_30m_tokens, input_cache_write_12h_tokens, output_tokens, num_model_requests, model, service_tier and batch.",
+    "Opened: context_management supports type 'compaction' with compact_threshold. A compact() method exists and its CompactedResponse carries its own usage field.",
+    "Question 5 relevance, search extract only [uncertain]: a different model processing the request is reported as a cache-miss reason, so a cheap-model fork should not be assumed to read the strong leader's stored prompt."
+  ],
+  "api_surface": [
+    "No install needed: use Node 22 built-in fetch against https://api.openai.com/v1 with a bearer API key [uncertain]. The optional SDK is the npm package 'openai' (licence not checked [uncertain]).",
+    "client.responses.create, HTTP POST /v1/responses [uncertain path]: model, instructions, input, service_tier, truncation, prompt_cache_key, prompt_cache_options {mode, ttl, prewarm, comparison_response_id}",
+    "prompt_cache_breakpoint on content blocks, with prompt_cache_breakpoint.ttl overriding the request ttl (override rule from search extract [uncertain])",
+    "response.usage: input_tokens, input_tokens_details.{cached_tokens, cache_write_tokens, cache_write_tokens_details.{ttl_30m_tokens, ttl_12h_tokens}}, output_tokens, output_tokens_details.reasoning_tokens",
+    "response.service_tier: the tier actually used",
+    "Chat Completions usage: prompt_tokens, completion_tokens, prompt_tokens_details.{cached_tokens, cache_write_tokens}",
+    "context_management [{type:'compaction', compact_threshold}] and client.responses.compact(), only if a replay must price compaction",
+    "GET /v1/organization/usage/completions (admin key; start_time required)",
+    "GET /v1/organization/costs (admin key; start_time required; daily buckets only)"
+  ],
+  "pitfalls": [
+    "Do not hard-code 0.1x reads or 40 as the store/read ratio. The extracted OpenAI ratios differ by model [uncertain].",
+    "Do not add cached_tokens or cache_write_tokens on top of input_tokens; the extracted formula treats both as parts of it [uncertain].",
+    "service_tier defaults to 'auto', which follows the project setting, and the tier used may differ from the one requested. Set 'default' and record response.service_tier.",
+    "truncation 'auto' drops items from the start of the conversation, which would change the cached prefix (cache effect inferred). The default is 'disabled', which returns a 400 on overflow.",
+    "Chat Completions usage cannot separate 30m from 12h writes. Use Responses if 12h is ever tested.",
+    "One API reference extract says ttl supports only '30m', while the current Python SDK types list '30m' and '12h' [uncertain for server behaviour].",
+    "prompt_cache_retention is deprecated. A search extract of the changelog says its default for non-ZDR organizations became '24h' instead of 'in_memory' on May 29 (year taken to be 2026) [uncertain].",
+    "Search extract only [uncertain]: gpt-5, gpt-5-mini, gpt-5-nano, gpt-5-pro and o3 were scheduled for shutdown on 2026-12-11, and /v1/prompts on 2026-11-30. A community post lists GPT-4o and GPT-4.1 models for 2027-01-14. Page: https://developers.openai.com/api/docs/deprecations",
+    "Long-context repricing above 272K applies to the whole request, not just the excess [uncertain].",
+    "Daily cost buckets cannot price a single job or separate arms that share a project on the same day.",
+    "Prices move between model point releases (gpt-6-sol cached 0.20 against gpt-6.2-sol 0.10 [uncertain]), so key the table on the exact model id. Aggregator sites showed stale or conflicting figures.",
+    "The SDKs release very often and some 2026 releases changed types (for example python 3.64.0 provider.region, node 7.44.0 and 7.48.0). Pin an exact version if an SDK is used at all."
+  ],
+  "recommendations": [
+    "For EVIDENCE.md, mark OpenAI prices 'not verifiable (official page blocked; search extract only)', noting any match or difference against the extract. Do not mark them 'confirmed'.",
+    "Keep prices in a dated data table keyed by provider, model id, tier and context band, with fields input, cache_read, cache_write by TTL, output and source mark. The replay reads this table, so another provider only needs new rows.",
+    "Compute the restart rule as (cache_write price / cache_read price) x (note + text to find again) / conversation size, using the TTL actually used. Never use a constant.",
+    "Store the raw usage object, model id, service_tier and timestamp for every request, including helper and compaction requests. Compute money per job from these, and report tokens beside it.",
+    "For the paid test, if an OpenAI arm is run, give each arm its own project and reconcile the per-request totals with /organization/costs grouped by project_id. State in advance what mismatch fails the check.",
+    "Run at Standard tier with 30m ttl, and keep every request under 272K input tokens or price the long band explicitly.",
+    "In the replay, price a pause longer than the cache lifetime as a full rewrite, using the lifetime rule of the recorded model. Treat hits as not guaranteed and prefer the recorded cached_tokens.",
+    "Keep tools, instructions and reasoning effort unchanged within a conversation, and put changing text last.",
+    "Avoid adding the openai package for Phase 1; plain fetch keeps the no-paid-dependency, Node 22 constraint simple and provider-neutral.",
+    "Before any paid run, have someone with access re-open the official pricing and prompt-caching pages, since all prices here are extract-only [uncertain]."
+  ],
+  "sources": [
+    {
+      "title": "openai-python: types/responses/response_usage.py (official SDK reference, generated from OpenAI's OpenAPI spec)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_usage.py",
+      "type": "official-docs",
+      "quote": "The number of input tokens that were written to the cache."
+    },
+    {
+      "title": "openai-python: types/responses/response_create_params.py (official parameter reference docstrings)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_create_params.py",
+      "type": "official-docs",
+      "quote": "The minimum lifetime applied to every implicit and explicit cache breakpoint written by the request."
+    },
+    {
+      "title": "openai-python: types/completion_usage.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/completion_usage.py",
+      "type": "official-docs",
+      "quote": "cache_write_tokens"
+    },
+    {
+      "title": "openai-python: types/admin/organization/usage_costs_response.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/admin/organization/usage_costs_response.py",
+      "type": "official-docs",
+      "quote": "input_cache_write_30m_tokens"
+    },
+    {
+      "title": "openai-python: types/admin/organization/usage_costs_params.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/admin/organization/usage_costs_params.py",
+      "type": "official-docs",
+      "quote": "1d"
+    },
+    {
+      "title": "openai-node: resources/admin/organization/usage.ts",
+      "url": "https://raw.githubusercontent.com/openai/openai-node/master/src/resources/admin/organization/usage.ts",
+      "type": "repo",
+      "quote": "__security: { adminAPIKeyAuth: true }"
+    },
+    {
+      "title": "openai-node: resources/responses/responses.ts (first part of file read)",
+      "url": "https://raw.githubusercontent.com/openai/openai-node/master/src/resources/responses/responses.ts",
+      "type": "repo",
+      "quote": "Compact a conversation. Returns a compacted response object."
+    },
+    {
+      "title": "openai-python CHANGELOG (first part read)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "add 12-hour Responses caching and cache-write usage"
+    },
+    {
+      "title": "openai-node CHANGELOG (first part read)",
+      "url": "https://raw.githubusercontent.com/openai/openai-node/master/CHANGELOG.md",
+      "type": "repo",
+      "quote": "7.82.1"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "current_version",
+    "as_of",
+    "key_findings",
+    "api_surface",
+    "pitfalls",
+    "recommendations"
+  ]
+}

@@ -1,0 +1,159 @@
+{
+  "summary": "Anthropic's official pricing page (platform.claude.com/docs/en/about-claude/pricing), read 2026-12-25, prices each request by model across base input, 5-minute cache write, 1-hour cache write, cache read and output, and Claude Haiku 5.5 costs 5 times more on prompts over 100,000 tokens. Nothing is installed: caching is enabled with `cache_control`, and cost for this build should come from the per-request `usage` fields priced from a dated copy of the table. The restart rule's factor of 40 is not universal: it equals 1-hour write price over read price on Opus 5.6/5.5 and Sonnet 5.6/5.5, while the 5-minute ratio on those models is 25.",
+  "key_findings": [
+    "Prices in USD per MTok, listed as base input / 5m write / 1h write / cache read / output. Fable 5.2: 8 / 10 / 16 / 0.20 / 40. Fable 5.1 and Fable 5: 10 / 12.50 / 20 / output 50, with read 0.25 on 5.1 and 1.00 on 5. Opus 5.6 and 5.5: 4 / 5 / 8 / 0.20 / 20. Opus 5, 4.8, 4.7, 4.6 and 4.5: 5 / 6.25 / 10 / 0.50 / 25.",
+    "More prices in the same order. Sonnet 5.6 and 5.5: 2 / 2.50 / 4 / 0.10 / 10. Sonnet 5: 2 / 2.50 / 4 / 0.20 / 10. Sonnet 4.6: 3 / 3.75 / 6 / 0.30 / 15. Haiku 4.5: 1 / 1.25 / 2 / 0.10 / 5.",
+    "Haiku 5.5 with prompts up to 100,000 tokens: 0.10 / 0.125 / 0.20 / 0.01 / 0.50. Over 100,000: 0.50 / 0.625 / 1.00 / 0.05 / 2.50. Prompt length includes cache reads and writes, and each request is priced on its own.",
+    "Multipliers: 5m write is 1.25x base input and 1h write is 2x. Cache read is 0.025x on Fable and Mythos 5.1 and 5.2, 0.05x on Opus 5.5/5.6 and Sonnet 5.5/5.6, and 0.1x on all other models.",
+    "Store price over read price, computed here from the table (5m / 1h): Opus 5.6/5.5 and Sonnet 5.6/5.5 = 25 / 40. Fable 5.2 and 5.1 = 50 / 80. Haiku 5.5, Haiku 4.5, Sonnet 5, Sonnet 4.6 and Opus 4.5 to 5 = 12.5 / 20.",
+    "Cache lifetime is 5 minutes by default, or 1 hour with `\"ttl\":\"1h\"`. A hit refreshes it at the read price. The lifetime is measured from the start of the request, so generation time counts against it.",
+    "Caching limits: at most 4 explicit breakpoints and a 20-position lookback. The minimum cacheable prefix is 512 tokens on Opus 5.x, Sonnet 5.5/5.6, Fable 5.x and Haiku 5.5, 1,024 on Sonnet 4.6 and 5, and 4,096 on Haiku 4.5. Shorter prompts run uncached without an error.",
+    "A request with `max_tokens: 0` writes or warms the cache and bills no output tokens. It is rejected with streaming, extended thinking, structured outputs, forced tool_choice or inside batches. An uncached prefix is still charged as a cache write.",
+    "Each model has its own cache. Invalidators include tool definition changes, edits to the cached prefix, and speed changes. Thinking or effort changes invalidate messages and on some models more. Claude Code says Fable 5.1+, Opus 5.5+, Sonnet 5.5+ and Haiku 5.5 can keep the cache across effort changes on API key or subscription setups.",
+    "Usage fields: total input = `cache_read_input_tokens + cache_creation_input_tokens + input_tokens`. `input_tokens` covers only what follows the last breakpoint. `cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens` split writes by lifetime.",
+    "On-demand compaction (beta `compact-2026-09-04`) is billed like any request. Top-level `input_tokens` and `output_tokens` are zero, and the cost appears in `usage.iterations`.",
+    "Claude Code `total_cost_usd` and `costUSD` are client-side estimates from a bundled price table, not billing data. `usage` excludes subagents, while `total_cost_usd` and `modelUsage` include them.",
+    "In the Agent SDK, assistant messages from one API response share an ID and must be counted once. Their per-step `output_tokens` is a placeholder; real output totals are on the result message.",
+    "Claude Code default cache lifetime with an API key or cloud provider is 5 minutes for both the main conversation and subagents. On a subscription within plan limits the main conversation gets 1 hour and subagents 5 minutes. `promptCacheTtl` and `subagentPromptCacheTtl` override this (v2.1.242+).",
+    "Claude Code subagent model order: per-invocation `model`, then the definition's `model`, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the parent's model. Setting that variable alone does not change built-in Explore or Plan. Adding `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` (v2.1.257+) overrides definitions.",
+    "A non-fork subagent has its own cache and does not read the parent's on its first request. A fork inherits system prompt, tools, history and model, and shares the parent's prompt cache. Fork mode is on by default from v2.1.302.",
+    "The Usage and Cost API (`/v1/organizations/usage_report/messages` and `/v1/organizations/cost_report`) has been legacy since 2026-10-29. It needs Admin API credentials, which an individual Console account cannot create without first setting up an organization. Usage appears after about 30 minutes and cost buckets are daily only. The replacement Analytics API is in beta.",
+    "Other modifiers: Batch API is 50% off input and output. `inference_geo:\"us\"` is 1.1x on all token categories for 4.6+ models. Fast mode on Opus 5.6/5.5 is $8 input and $40 output. Web search is $10 per 1,000 searches.",
+    "Fixed overhead per request: the tool-use system prompt is 285 tokens on Opus 5.6 and Sonnet 5.6 (tool_choice auto or none) and 286 on Haiku 5.5. On 4.7+ models the bash tool adds 325 tokens and the text editor tool 974.",
+    "Claude 4.7 and later models use a newer tokenizer that produces about 30% more tokens for the same text than earlier models.",
+    "Current API IDs are `claude-opus-5-6` and `claude-sonnet-5-6` (released 2026-12-21), `claude-fable-5-2` (2026-11-09) and `claude-haiku-5-5` (2026-10-07). All have a 1M context window and 128K max output."
+  ],
+  "recommendations": [
+    "Store the price table as dated data keyed by model ID, with five prices per tier, the long-prompt threshold and the source URL. Do not hard-code multipliers, because cache read differs by model.",
+    "In the restart formula, derive the factor from the table as write price over read price for the lifetime actually recorded. State that 40 is the 1h-write case on Opus 5.5/5.6 and Sonnet 5.5/5.6, and show the 5m case (25) and the cheap model's ratios beside it.",
+    "Price each recorded request from its own model, lifetime split, speed, inference_geo and date. Report which price table was used, since Sonnet 5.5's cache read fell from $0.20 to $0.10 on 2026-10-07.",
+    "Keep every Haiku 5.5 reader request at or under 100,000 total prompt tokens, or price it at the higher tier. Apply the threshold per request, never to session totals.",
+    "In the paid test, set the model for every helper explicitly and record `modelUsage` per model, so built-in Explore, Plan or forked helpers cannot silently run on the strong model. Consider turning fork mode off (`CLAUDE_CODE_FORK_SUBAGENT=0`) and pin the Claude Code version.",
+    "Fix the cache lifetime to the same value in all three test arms, control idle and automatic compaction, and record them as test conditions.",
+    "Use provider `usage` records as the cost source and treat `total_cost_usd` as a cross-check. Where an organization exists, reconcile with the cost report using one API key or workspace per arm.",
+    "Check the prices in EVIDENCE.md line by line against the values above. This research had no access to local files, so no confirmed or different marks are assigned here. The claude.com/pricing API section could not be read because the fetched page was truncated before it.",
+    "Keep the replay provider-neutral: record base input, cache write, cache read and output prices, plus lifetime and tier rules per provider, and treat Anthropic field names as one adapter.",
+    "Restart with a fresh conversation rather than editing earlier turns. On Opus 5.6, edited history sent back with thinking blocks returns a 400 error by default."
+  ],
+  "as_of": "2026-12-25 (official pages read on this date; latest releases seen are Claude Opus 5.6 and Sonnet 5.6, 2026-12-21)",
+  "current_version": "Claude API version `anthropic-version: 2026-10-21`. The pricing page has no version number of its own and was read on 2026-12-25.",
+  "api_surface": [
+    "POST /v1/messages with headers `anthropic-version: 2026-10-21` and `x-api-key`",
+    "`cache_control: {\"type\":\"ephemeral\",\"ttl\":\"5m\"|\"1h\"}`, top-level (automatic) or on individual content blocks",
+    "`max_tokens: 0` pre-warm request",
+    "Response `usage`: `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, `cache_creation.ephemeral_5m_input_tokens`, `cache_creation.ephemeral_1h_input_tokens`, `inference_geo`, `iterations`",
+    "Request `diagnostics` object with `previous_message_id` (cache diagnostics, out of beta 2026-09-23)",
+    "Model IDs: `claude-haiku-5-5`, `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-fable-5-2`",
+    "Claude Code or Agent SDK result: `total_cost_usd` (estimate), `modelUsage.{inputTokens,outputTokens,cacheReadInputTokens,cacheCreationInputTokens,costUSD,costBasis}`; `claude -p ... --output-format json`",
+    "Claude Code settings: subagent frontmatter `model`, `CLAUDE_CODE_SUBAGENT_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `promptCacheTtl`, `subagentPromptCacheTtl`, `CLAUDE_CODE_FORK_SUBAGENT`, `idleCompaction`",
+    "Optional reconciliation (Admin credentials): GET /v1/organizations/usage_report/messages and /v1/organizations/cost_report (legacy), or /v1/organizations/analytics/usage and /cost (beta header `analytics-usage-cost-2026-08-24`)"
+  ],
+  "pitfalls": [
+    "API version 2026-10-21 removes `temperature`, `top_p` and `top_k`; sending any of them returns 400 on every model. New SDK and CLI versions also carry other breaking changes and moved from MIT to Apache 2.0.",
+    "Opus 5.6 returns 400 by default when earlier system prompt, tools or messages are edited and thinking blocks are sent back. Its thinking blocks are dropped when the history goes to another model.",
+    "Haiku 5.5 rejects manual `budget_tokens`, sampling parameters and assistant prefill, so code written for Haiku 4.5 can break.",
+    "Crossing 100,000 prompt tokens on Haiku 5.5 makes the whole request 5x more expensive, cached tokens included.",
+    "Summing only top-level usage misses compaction cost, and summing only `usage` in Claude Code misses subagents.",
+    "Counting every assistant message double-counts parallel tool calls, and per-step output tokens understate real output. Whether on-disk session transcripts carry the same placeholder output counts is [uncertain]; check this before the replay relies on transcript output tokens.",
+    "Token counts from models before 4.7 are not comparable with 4.7+ counts for the same text (about 30% difference).",
+    "Prices and models changed often in late 2026: cache reads were cut on 2026-09-01 (Fable 5.1) and 2026-10-07 (Sonnet 5.5), and Sonnet 5's planned rise to $3/$15 was cancelled.",
+    "Sonnet 4.5 was retired on the Claude API on 2026-11-30, and Opus 4.5 retires on 2027-01-22.",
+    "Helpers start with a cold cache of their own and pay cache writes, so their setup cost belongs in the cheap-model bill, or in the strong-model bill for the same-model arm.",
+    "Claude Code also makes requests outside the main loop (compaction, session titles, prompt suggestions, subagents). Include them in cost per job."
+  ],
+  "sources": [
+    {
+      "title": "Pricing - Claude API docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "A request's prompt length counts all of its input tokens, including cache reads and cache writes."
+    },
+    {
+      "title": "Prompt caching - Claude API docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "The lifetime is measured from the start of the request that writes or reads the cache entry, not from the end of its response."
+    },
+    {
+      "title": "Models overview - Claude API docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "type": "official-docs",
+      "quote": "Every Claude model ID is a pinned snapshot, including the dateless IDs used from the 4.6 generation on."
+    },
+    {
+      "title": "API versions - Claude API docs",
+      "url": "https://platform.claude.com/docs/en/api/versioning",
+      "type": "official-docs",
+      "quote": "The `temperature`, `top_p`, and `top_k` request parameters are removed. A request that sends any of them returns a 400 error on every model."
+    },
+    {
+      "title": "Release notes overview - Claude Platform",
+      "url": "https://platform.claude.com/docs/en/release-notes/overview",
+      "type": "official-docs",
+      "quote": "We've lowered the price of prompt cache reads on Claude Sonnet 5.5 from $0.20 USD to $0.10 USD per million tokens"
+    },
+    {
+      "title": "Create a Message - API reference",
+      "url": "https://platform.claude.com/docs/en/api/messages/create",
+      "type": "official-docs",
+      "quote": "ttl: optional \"5m\" or \"1h\""
+    },
+    {
+      "title": "What's new in Claude Opus 5.6",
+      "url": "https://platform.claude.com/docs/en/models/opus-5-6/whats-new-opus-5-6",
+      "type": "official-docs",
+      "quote": "On Claude Opus 5.6, a Messages API request that fails this check returns a \"bound to a different conversation\" 400 error by default."
+    },
+    {
+      "title": "Claude Opus 5.6 model page",
+      "url": "https://platform.claude.com/docs/en/models/opus-5-6/overview",
+      "type": "official-docs",
+      "quote": "Released December 21, 2026."
+    },
+    {
+      "title": "Compaction on demand",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand",
+      "type": "official-docs",
+      "quote": "To count what a conversation consumed, sum across `usage.iterations`, not the top-level fields."
+    },
+    {
+      "title": "Compaction overview",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction",
+      "type": "official-docs",
+      "quote": "Compaction replaces the older turns of a conversation with a summary that Claude writes on the server"
+    },
+    {
+      "title": "Usage and Cost API (legacy)",
+      "url": "https://platform.claude.com/docs/en/manage-claude/usage-cost-api",
+      "type": "official-docs",
+      "quote": "Usage data typically appears within about 30 minutes after an API request completes, though delays can be longer."
+    },
+    {
+      "title": "Claude Code: Track cost and usage (Agent SDK)",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The `total_cost_usd` and `costUSD` fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "Claude Code: How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching models recomputes the entire request even when the content is identical."
+    },
+    {
+      "title": "Claude Code: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Claude Code computes the dollar figure locally from token counts at list price"
+    },
+    {
+      "title": "Claude Code: Subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "Because a fork's system prompt and tool definitions are identical to the parent, its first request reuses the parent's prompt cache."
+    }
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}

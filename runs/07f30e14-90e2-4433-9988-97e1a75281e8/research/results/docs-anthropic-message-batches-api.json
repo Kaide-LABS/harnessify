@@ -1,0 +1,142 @@
+{
+  "summary": "The Message Batches API is a generally available, asynchronous form of the Messages API at POST /v1/messages/batches that charges 50 percent of standard prices for all usage. It needs no beta header or separate enablement; you use a normal API key and, optionally, the @anthropic-ai/sdk package. Phase 1 should not use it: the replay makes no paid calls, and in my judgement an agent loop, where each turn waits on the last, does not fit a service that can take up to 24 hours. It belongs in question 7 as a price lever the design does not touch, and it must not count toward the 75 percent unless both compared arms could use it.",
+  "key_findings": [
+    "Status: the guide marks the feature 'stable'. It launched in beta on 2024-10-08 and has needed no beta header since 2024-12-17 (both dates are older than the research range).",
+    "Price: all batch usage costs 50 percent of standard. The pricing page says cache multipliers stack with the batch discount. Batch mode does not apply to Claude Managed Agents, and fast mode is not available with it.",
+    "Batch prices per million tokens (input / output): Sonnet 5.6 $1 / $5; Opus 5.6 $2 / $10; Haiku 5.5 $0.05 / $0.25 for prompts up to 100,000 tokens and $0.25 / $1.25 above that.",
+    "Standard prices for the same models (input / 5-minute write / 1-hour write / cache read / output): Sonnet 5.6 $2 / $2.50 / $4 / $0.10 / $10; Opus 5.6 $4 / $5 / $8 / $0.20 / $20; Haiku 5.5 up to 100,000 tokens $0.10 / $0.125 / $0.20 / $0.01 / $0.50; Haiku 5.5 above that $0.50 / $0.625 / $1 / $0.05 / $2.50.",
+    "Relevant to the restart formula: on Sonnet 5.6 and Opus 5.6, 1-hour write divided by cache read is 40, but 5-minute write divided by cache read is 25. A constant of 40 therefore assumes the 1-hour store price.",
+    "Limits: 100,000 requests or 256 MB per batch, whichever comes first. custom_id is unique, 1 to 64 characters, matching ^[a-zA-Z0-9_-]{1,64}$.",
+    "Timing: most batches finish within 1 hour. Unfinished requests expire at 24 hours. Results can be downloaded for 29 days after creation, not after completion.",
+    "Result types are succeeded, errored, canceled and expired. The guide says the last three are not billed.",
+    "A succeeded result carries the usual usage object: input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, cache_creation.ephemeral_5m_input_tokens and ephemeral_1h_input_tokens, and service_tier ('standard', 'priority' or 'batch').",
+    "Prompt caching works in batches, but hits are best-effort. The guide reports typical hit rates of 30 to 98 percent and suggests the 1-hour cache for shared context.",
+    "Rate limits are separate from the Messages API. Start, Build and Scale tiers allow 1,000 / 2,000 / 4,000 requests per minute and 200,000 / 300,000 / 500,000 batch requests in the processing queue.",
+    "Changes in range: 2025-01-10, better prompt cache hit rates in batches; 2026-03-30, a 300k max_tokens beta (output-300k-2026-03-24) for Opus 4.6 and Sonnet 4.6; 2026-12-10, the API emits spans for batched requests.",
+    "[uncertain] The Claude Code cost page that was opened does not mention the Batch API, and no documented way for its main loop or helpers to use it was found. Other Claude Code pages were not checked.",
+    "[uncertain] The release notes were read for 2025 to early April 2026 and for 2026-08-10 to 2026-12-22. Part of the period between was not read, so other batch entries may exist."
+  ],
+  "recommendations": [
+    "Leave the Batch API out of both Phase 1 pieces, the free replay and the paid three-way test. List it only as a name under later options.",
+    "In question 7, name it as an untouched lever: 50 percent off all tokens, reachable only by work that can wait up to 24 hours and does not depend on the previous turn. A candidate is bulk, non-urgent pre-reading of files into the index, which is untested.",
+    "Do not count the batch discount toward the 50 or 75 percent goal. If it applies to the design arm it should apply to the baseline too, and then it does not change the ratio.",
+    "In the replay, apply batch prices only to records whose usage.service_tier is 'batch'; price all others at their own tier.",
+    "Keep prices in a table keyed by provider, model, tier, cache lifetime and prompt-length band, so that no replay rule depends on an Anthropic-only discount. Haiku 5.5 needs two bands, split at 100,000 prompt tokens.",
+    "Compute the restart multiplier from the price table for the cache lifetime actually recorded, instead of hard-coding 40.",
+    "If batch is used later, plain fetch on Node 22 is enough and adds no dependency. Match results by custom_id, handle all four result types, and dry-run one request on the synchronous Messages API first."
+  ],
+  "as_of": "2026-12-25 (pages fetched that day; release notes run to 2026-12-22; TypeScript SDK changelog to 1.25.0 of 2026-12-22)",
+  "sources": [
+    {
+      "title": "Batch processing (Claude Platform Docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/batch-processing",
+      "type": "official-docs",
+      "quote": "All usage is charged at 50 percent of the standard API prices."
+    },
+    {
+      "title": "Create a Message Batch (API reference)",
+      "url": "https://platform.claude.com/docs/en/api/creating-message-batches",
+      "type": "official-docs",
+      "quote": "Sends a batch of Message creation requests."
+    },
+    {
+      "title": "Retrieve Message Batch results (API reference)",
+      "url": "https://platform.claude.com/docs/en/api/messages/batches/results",
+      "type": "official-docs",
+      "quote": "Results are not guaranteed to be in the same order as requests. Use the `custom_id` field to match results to requests."
+    },
+    {
+      "title": "Retrieve a Message Batch (API reference)",
+      "url": "https://platform.claude.com/docs/en/api/messages/batches/retrieve",
+      "type": "official-docs",
+      "quote": "This endpoint is idempotent and can be used to poll for Message Batch completion."
+    },
+    {
+      "title": "List Message Batches (API reference)",
+      "url": "https://platform.claude.com/docs/en/api/messages/batches/list",
+      "type": "official-docs",
+      "quote": "List all Message Batches within a Workspace. Most recently created batches are returned first."
+    },
+    {
+      "title": "Cancel a Message Batch (API reference)",
+      "url": "https://platform.claude.com/docs/en/api/messages/batches/cancel",
+      "type": "official-docs",
+      "quote": "Batches may be canceled any time before processing ends."
+    },
+    {
+      "title": "Pricing (Claude Platform Docs)",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Cache multipliers stack with other pricing modifiers, including the Batch API discount and data residency."
+    },
+    {
+      "title": "Rate limits (Claude Platform Docs)",
+      "url": "https://platform.claude.com/docs/en/api/rate-limits",
+      "type": "official-docs",
+      "quote": "The Message Batches API has its own set of rate limits, which are shared across all models."
+    },
+    {
+      "title": "Claude Platform release notes",
+      "url": "https://platform.claude.com/docs/en/release-notes/overview",
+      "type": "official-docs",
+      "quote": "We've raised the `max_tokens` cap to 300k on the Message Batches API for Claude Opus 4.6 and Sonnet 4.6."
+    },
+    {
+      "title": "API versions",
+      "url": "https://platform.claude.com/docs/en/api/versioning",
+      "type": "official-docs",
+      "quote": "The `temperature`, `top_p`, and `top_k` request parameters are removed. A request that sends any of them returns a 400 error on every model."
+    },
+    {
+      "title": "Migrating to API version 2026-10-21",
+      "url": "https://platform.claude.com/docs/en/api/migration-2026-10-21",
+      "type": "official-docs",
+      "quote": "Upgrade the `@anthropic-ai/sdk` package to version 1.0.0."
+    },
+    {
+      "title": "anthropic-sdk-typescript CHANGELOG",
+      "url": "https://raw.githubusercontent.com/anthropics/anthropic-sdk-typescript/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "1.25.0 (2026-12-22); 1.0.0 (2026-10-21)"
+    },
+    {
+      "title": "@anthropic-ai/sdk latest (npm registry)",
+      "url": "https://registry.npmjs.org/@anthropic-ai/sdk/latest",
+      "type": "other",
+      "quote": "Version 1.25.0, license Apache-2.0"
+    },
+    {
+      "title": "Manage costs effectively (Claude Code Docs)",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Claude Code automatically optimizes costs through prompt caching"
+    }
+  ],
+  "current_version": "Message Batches API: generally available at /v1/messages/batches, with no version number of its own. Current API version header: anthropic-version: 2026-10-21 (2023-06-01 is still listed). Current TypeScript SDK: @anthropic-ai/sdk 1.25.0 (2026-12-22), Apache-2.0.",
+  "api_surface": [
+    "Phase 1: no Batch API calls are recommended. The only part relevant to the replay is reading usage.service_tier and the usage token fields from recorded responses.",
+    "POST /v1/messages/batches with body {requests:[{custom_id, params:<Messages API params>}]}",
+    "GET /v1/messages/batches/{message_batch_id} to poll processing_status ('in_progress', 'canceling', 'ended'), request_counts and results_url",
+    "GET /v1/messages/batches with after_id, before_id and limit (default 20, maximum 1000)",
+    "GET /v1/messages/batches/{message_batch_id}/results, returning one JSON line per request",
+    "POST /v1/messages/batches/{message_batch_id}/cancel",
+    "DELETE /v1/messages/batches/{batch_id}, after processing has ended (cancel first if still running)",
+    "Headers: anthropic-version: 2026-10-21, content-type: application/json, and the API key as 'Authorization: Bearer' (API reference examples) or 'x-api-key' (guide examples)",
+    "TypeScript SDK: client.messages.batches.create(...) and client.messages.batches.cancel(id); client.beta.messages.batches.create({betas:[...]}) for beta features"
+  ],
+  "pitfalls": [
+    "API version 2026-10-21 removes temperature, top_p and top_k; sending any of them returns a 400 on every model. This matters for any test harness that sets temperature.",
+    "TypeScript SDK 1.0.0 (2026-10-21) is a breaking major release. The API key now goes in the Authorization header, a client takes only one credential, and a proxy that reads X-Api-Key needs a custom header. The licence changed from MIT to Apache-2.0.",
+    "Not supported in batch requests: stream, speed, fallbacks, server_timeout_minutes, max_tokens: 0, async tools and resumable messages.",
+    "Results come back in any order. Match on custom_id, never on position.",
+    "Requests can expire at 24 hours, especially under heavy demand.",
+    "Prompt cache hits are not guaranteed, so a cost model must not assume every shared prefix is read at the cache price.",
+    "A workspace can go slightly over its spend limit because batches run concurrently, so a batch is a weak hard spending cap.",
+    "Extended 300k output works only in batches. On Opus 5.6 and Sonnet 5.6, asking for more than 128,000 output tokens fails even with the header, and the error may not show until the batch ends.",
+    "Batch is not eligible for zero data retention; requests and results are stored for up to 29 days.",
+    "Since 2026-12-10 batched requests can emit many trace spans, which include prompts and replies when Full content is on. A traceparent header with the sampled flag off turns them off."
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

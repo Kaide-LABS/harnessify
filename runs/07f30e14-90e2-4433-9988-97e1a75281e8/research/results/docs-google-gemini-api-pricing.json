@@ -1,0 +1,101 @@
+{
+  "summary": "Google's pricing and caching pages on ai.google.dev could not be opened (proxy refused), so the prices here come from Google Cloud's Vertex / Agent Platform page; whether the Gemini Developer API charges the same is [uncertain]. The cached read price is 10% of input on the Gemini 3.x models and 5% on Gemini 4, and several prices change around the turn of 2027, so the replay needs a dated price table. The response usage fields show cached reads but have no cache-write count, so from 12 January 2027 the Gemini 4 write surcharge cannot be read directly from usage records. Phase 1 needs no install, only a price table and, if Gemini is run, REST calls or @google/genai on Node 22.",
+  "key_findings": [
+    "Failed calls, not missing documentation: the proxy refused ai.google.dev (pricing, caching), docs.cloud.google.com (context-cache overview, model versions) and developers.googleblog.com. Items below marked 'search extract only' were not opened.",
+    "Opened, Google Cloud pricing, Standard tier, global endpoint, prompts up to 200K, USD per 1M tokens (input / cached input / output): gemini-3.1-flash-lite 0.25 / 0.025 / 1.50 (text, image, video input); gemini-3.5-flash-lite 0.30 / 0.03 / 2.50; gemini-2.5-flash-lite 0.10 / 0.01 / 0.40.",
+    "Same page, strong models: Gemini 3.1 Pro Preview 2.00 / 0.20 / 12.00 (above 200K: 4.00 / 0.40 / 18.00). Gemini 4 Hydrogen and Helium 1.50 / 0.075 / 7.50; Neon 3.00 / 0.15 / 15.00; Titanium 6.00 / 0.30 / 30.00; Carbon and Argon 4.00 / 0.20 / 20.00 from 1 December 2026 (2.00 / 0.10 / 10.00 before).",
+    "Same page: Gemini 3.6, 3.7 and 3.8 Flash cost 0.75 / 0.075 / 3.75 through 31 December 2026 and 1.50 / 0.15 / 7.50 from 1 January 2027.",
+    "Same page, storage for explicit caches, per 1M tokens per hour: 4.50 for Gemini 2.5 Pro, 3 Pro and 3.1 Pro; 1.00 for Flash and Flash-Lite models. No Gemini 4 storage row was seen. For 3.8 Flash, search extracts of the Developer API pricing page give 0.50 through 31 December 2026 [uncertain], which differs from the Cloud page's 1.00.",
+    "Same page, Gemini 4 cache write, effective 12 January 2027, Standard global: Hydrogen and Helium 1.875, Neon 3.75, Titanium 7.50 (1.25 x input). Carbon and Argon show N/A. A search extract of third-party GitHub notes says they are billed at 5.00 [uncertain].",
+    "Developer API caching docs, search extract only (https://ai.google.dev/gemini-api/docs/generate-content/caching): from 12 January 2027 all Gemini 4 cache writes cost 1.25 x base input, reads stay at 0.05 x, the default minimum TTL is 5 minutes, and Gemini 3 and earlier are unchanged [uncertain].",
+    "Renewal. Explicit cache: default TTL is 1 hour and can be updated to keep the cache alive (opened, Google cookbook). Implicit cache: best effort, up to 24 hours in RAM, and keep-alive requests do not guarantee a prefix stays cached (search extract only) [uncertain].",
+    "What breaks or limits a cache: explicit caches are model-specific (opened, cookbook). Gemini 4 and Helium support implicit caching only, at 95% off repeated prefixes of 4,096 tokens or more (opened, cookbook). Changing the prefix, for example a timestamp in the system prompt, causing a miss is forum advice seen in a search extract [uncertain].",
+    "Gemini 4 always bills at least the last 2,050 tokens of every request at the standard input rate (search extract of the Developer API caching docs only) [uncertain].",
+    "Opened, v1beta discovery document revision 20261223: UsageMetadata has promptTokenCount (includes cached tokens), cachedContentTokenCount, candidatesTokenCount, thoughtsTokenCount, toolUsePromptTokenCount, totalTokenCount, serviceTier and four per-modality detail lists. It has no cache-write field.",
+    "Opened, same document: generateContent accepts cacheControl (RequestCacheControl) with mode OFF, which stops cache writes for that request while still allowing cached reads.",
+    "Opened, Cloud pricing: requests that do not return 200 are not charged for input or output. One exception: from 13 November 2026, Gemini 4 completions over 32K tokens are charged for retrievable tokens even if the request fails on a timeout.",
+    "Derived from the opened list prices, not a Google statement: the store-to-read ratio for implicit caching is 10 on Gemini 3.x (write at plain input), 20 on Gemini 4 before 12 January 2027, and 25 afterwards where the 1.25 x write applies. None of these is 40."
+  ],
+  "recommendations": [
+    "In the price table, key each row by provider, surface (Developer API or Vertex), model ID, tier, context band and effective date. Price every recorded request at the rate in force on its own date, and show the post-January 2027 rates as a second column.",
+    "Mark each Gemini price in EVIDENCE.md as 'not verifiable' for the Developer API. Where the Cloud page matches or differs, record that separately as a Vertex price, with the value found.",
+    "Compute the restart multiplier from the table (store price over read price) instead of hard-coding 40. For explicit caches, add the storage term: tokens x hourly storage price x hours held.",
+    "Normalise Gemini usage as: uncached input = promptTokenCount - cachedContentTokenCount; cached input = cachedContentTokenCount (treat a missing value as 0 [uncertain]); output = candidatesTokenCount + thoughtsTokenCount. Billing thinking tokens at the output rate is from a search extract of the release notes [uncertain]. Price toolUsePromptTokenCount as input and check it against a bill before relying on it [uncertain].",
+    "For Gemini 4 from 12 January 2027, either send cacheControl mode OFF on one-off requests, or price uncached tokens of cache-eligible requests at the write rate and label that figure as inferred, not read from usage records.",
+    "Do not build any saving on keep-alive or a guaranteed implicit hit. Count only cachedContentTokenCount actually reported.",
+    "If a Gemini cheap reader is used, prefer gemini-3.1-flash-lite (cheaper) or gemini-3.5-flash-lite (later retirement) and keep the ID in configuration. Do not pick a gemini-2.5 model despite its lower price: Google's skill file lists gemini-2.5-* as deprecated.",
+    "Keep the provider layer behind a small interface. Plain REST via Node 22's built-in fetch avoids a dependency; if the SDK is used, pin its major version (it is Apache-2.0 [uncertain])."
+  ],
+  "as_of": "2026-12-25. Cloud pricing page as fetched that day; discovery document revision 20261223; @google/genai changelog up to 3.12.0 (2026-12-18).",
+  "sources": [
+    {
+      "title": "Google Cloud: Gemini Enterprise Agent Platform generative AI pricing",
+      "url": "https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing",
+      "type": "official-docs",
+      "quote": "You're charged only for requests that return a 200 response code."
+    },
+    {
+      "title": "Gemini API v1beta discovery document (revision 20261223)",
+      "url": "https://generativelanguage.googleapis.com/$discovery/rest?version=v1beta",
+      "type": "official-docs",
+      "quote": "Optional. Request-level prefix caching controls. When omitted, the project or platform default applies."
+    },
+    {
+      "title": "googleapis/js-genai README",
+      "url": "https://raw.githubusercontent.com/googleapis/js-genai/main/README.md",
+      "type": "repo",
+      "quote": "Starting from SDK version 3.0.0, Node.js version 22 or later is required."
+    },
+    {
+      "title": "googleapis/js-genai CHANGELOG",
+      "url": "https://raw.githubusercontent.com/googleapis/js-genai/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "The Live API and context caching (`caches`) are not available on `v1`."
+    },
+    {
+      "title": "googleapis/js-genai src/types.ts",
+      "url": "https://raw.githubusercontent.com/googleapis/js-genai/main/src/types.ts",
+      "type": "repo",
+      "quote": "Usage metadata about the content generation request and response."
+    },
+    {
+      "title": "google-gemini/cookbook: Caching quickstart",
+      "url": "https://raw.githubusercontent.com/google-gemini/cookbook/main/quickstarts/Caching.ipynb",
+      "type": "repo",
+      "quote": "by default it is only saved for an hour."
+    },
+    {
+      "title": "google-gemini/gemini-skills: gemini-api-dev SKILL.md",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-skills/main/skills/gemini-api-dev/SKILL.md",
+      "type": "repo",
+      "quote": "Deprecated, never use: gemini-2.5-*, gemini-2.0-*, gemini-1.5-*, gemini-4-argon"
+    }
+  ],
+  "current_version": "Gemini API: v1 is the SDK default since @google/genai 3.0.0 (2026-11-06), but context caching requires v1beta. Latest JS SDK is 3.12.0 (2026-12-18). The pricing page carries no version number.",
+  "api_surface": [
+    "POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent, with optional cachedContent (cachedContents/{id}) and cacheControl.mode = OFF",
+    "Response usageMetadata: promptTokenCount, cachedContentTokenCount, candidatesTokenCount, thoughtsTokenCount, toolUsePromptTokenCount, totalTokenCount, serviceTier",
+    "Explicit caches (v1beta, not on Gemini 4 or Helium): SDK ai.caches, including TTL update; default TTL 1 hour",
+    "Install, only if the SDK is used: npm install @google/genai (Node.js 22 or later for 3.x)",
+    "Authentication by API key on a billed project; the header name and billing setup were not checked on an opened page [uncertain]",
+    "Model IDs for the price table: gemini-3.1-flash-lite, gemini-3.5-flash-lite (cheap); gemini-4-carbon, gemini-4-neon, gemini-helium, gemini-4-hydrogen (strong)"
+  ],
+  "pitfalls": [
+    "@google/genai 3.0.0 (2026-11-06): the default Developer API version changed from v1beta to v1, caching is unavailable on v1, and minimum Node.js rose from 20 to 22.",
+    "Prices move inside and just after the research window: Carbon and Argon doubled on 1 December 2026; Gemini 3.6 to 3.8 Flash double on 1 January 2027; Gemini 4 cache writes become 1.25 x input on 12 January 2027.",
+    "No cache-write token count exists in UsageMetadata, so usage-based cost tracking can understate Gemini 4 cost after 12 January 2027.",
+    "The Cloud pricing page is for Vertex / Agent Platform, has higher non-global rates for Gemini 3 and later, and charges all tokens at long-context rates when input exceeds 200K.",
+    "Search extracts of the Developer API release notes say gemini-2.5-flash requests route to gemini-3.5-flash-lite from 1 December 2026 and bill at its rates, so a recorded model name may not be the model billed [uncertain].",
+    "Search extract of the deprecations page: gemini-3.1-flash-lite has an earliest shutdown date of 7 May 2027, replaced by gemini-3.5-flash-lite [uncertain].",
+    "Search extracts say temperature, top_p and top_k were deprecated on 21 July 2026 and thinking_level replaces thinking_budget [uncertain].",
+    "SDK changelog 2.11.0 removed cached_content from the Interactions API, so do not assume explicit caching works there; this build's surface is generateContent.",
+    "Implicit-cache hits are reported as inconsistent on Google's developer forum, some only above the documented minimum (search extract only) [uncertain]."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}

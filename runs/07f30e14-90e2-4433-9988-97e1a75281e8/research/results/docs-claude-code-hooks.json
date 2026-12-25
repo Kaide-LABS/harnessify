@@ -1,0 +1,123 @@
+{
+  "summary": "Claude Code hooks are configured under a `hooks` key in settings files, plugins, or skill and subagent frontmatter. They have no version of their own and ship with Claude Code (npm `stable` 2.1.352, `latest` 2.1.358 on 2026-12-25). For this build's Phase 1, the free replay needs no hooks, and hooks matter mainly as the Claude Code way to cut command output, inject a running note and check helper reports. Two limits matter most: `PostToolUse` cannot rewrite the output of a failed shell command, and command hooks cannot trigger `/clear` or any other slash command, so a restart by price rule needs an outside driver or a person.",
+  "key_findings": [
+    "Versions: the npm dist-tags are stable 2.1.352, latest 2.1.358 and next 2.1.358. The setup docs describe stable as typically about one week behind latest, skipping releases with major regressions.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "There are five hook types: command, http, mcp_tool, prompt and agent. Agent hooks are marked experimental. Prompt and agent hooks call a model.",
+    "Common input includes session_id, transcript_path, cwd, hook_event_name, model and context_window. model and context_window are present on events such as PreToolUse, PostToolUse, Stop and SubagentStop from v2.1.345. context_window carries the window size; I saw no current-token count among the common input fields.",
+    "Exit 0 applies JSON output. Exit 2 blocks on events that can block. Other exit codes are non-blocking errors unless `onFailure: \"block\"` is set (v2.1.295 or later).",
+    "Default timeouts: 600 s for command, http and mcp_tool; 30 s for prompt; 60 s for agent; 30 s for UserPromptSubmit and PreModelSwitch. SessionEnd hooks share a 1.5 s budget. additionalContext, systemMessage and plain stdout are capped at 10,000 characters; overflow is generally saved to a file with a preview of up to 2,000 characters.",
+    "`PreToolUse` can return permissionDecision (allow, deny, ask, defer), updatedInput (replaces the whole input object) and additionalContext.",
+    "`PostToolUse` runs after successful calls. `updatedToolOutput` replaces what the model sees and must match the tool's output shape; the Bash example is {stdout, stderr, interrupted, isImage}. It has covered all tools since v2.1.121.",
+    "A shell command that runs and exits non-zero goes to `PostToolUseFailure` (the docs show a failed `npm test`). That event can only add additionalContext and cannot replace the output. Managed-settings PostToolUse hooks are an exception that can also run after some failed calls.",
+    "`SessionStart` has sources startup, resume, clear, compact and fork. It can add additionalContext but cannot block, and supports only command and mcp_tool hooks.",
+    "`PreCompact` (matchers manual and auto) can block compaction, and its stdout on exit 0 becomes instructions for the summary. `PostCompact` receives compact_summary and has no decision control.",
+    "`SubagentStop` receives agent_id, agent_type, agent_transcript_path and last_assistant_message, and can keep the helper running. From v2.1.271, a helper that uses SubagentHandback delivers its report as `tool_input.message`, not in last_assistant_message.",
+    "In a PostToolUse hook on the `Agent` tool, `totalTokens` and `usage` cover only the helper's final API request, not the whole run. `resolvedModel` names the model the helper started on.",
+    "Command hooks have a shell form and an exec form. Exec form uses `args` (added in v2.1.139) and is recommended with `${CLAUDE_PROJECT_DIR}`. A matcher made only of letters, digits, `_`, `-`, spaces, `,` and `|` is an exact string or list; anything else is an unanchored JavaScript regex.",
+    "Transcripts are JSONL at `~/.claude/projects/<project>/<session-id>.jsonl`. The entry format is documented as internal and changing between versions, and the default retention is 30 days.",
+    "Caching: the docs say a plugin's hooks append content after the existing conversation and do not invalidate the cache. Helpers have their own cache with a 5-minute lifetime by default. A model switch re-reads the whole history uncached.",
+    "Node 22 runs TypeScript directly by default from v22.18.0. Enums and other syntax needing transformation still error without a flag, and imports need file extensions.",
+    "History: PreToolUse input modification arrived in 2.0.10, PreCompact in 1.0.48, SessionStart in 1.0.62, and the tool hook timeout rose from 60 s to 10 minutes in 2.1.3."
+  ],
+  "recommendations": [
+    "Replay (Phase 1): treat it as offline log processing with no hooks. Because the transcript format is internal, record the Claude Code version for each log, check every field the replay reads, and fail or count the record as unreadable rather than assume zero.",
+    "Replay: copy the recorded logs before the 30-day cleanup removes them, and include the helper transcripts under `subagents/` so the cheap model's bill is counted.",
+    "Paid test: take cost and tokens from the provider's usage records (for example `claude -p --output-format json`, or telemetry). Do not use the Agent tool's `usage` or `totalTokens` as the helper's bill.",
+    "Command-output cutting: rewrite test and shell commands in `PreToolUse` with `updatedInput`, so the wrapper cuts output for failing runs too. Keep the real exit code, include all other input fields, and let only one hook rewrite a given tool.",
+    "If `PostToolUse` `updatedToolOutput` is also used for successful runs, return the exact native object shape and confirm from the session record that the replacement reached the model. The replay should not count PostToolUse as saving anything on failed commands.",
+    "Restart by price rule: do not assume a hook can restart a session. Start a new `claude -p` or SDK session from a driver script, or have the person run `/clear`, then inject the running note through `SessionStart` additionalContext and keep the note under 10,000 characters.",
+    "Helper reports: if the 150-word limit is enforced by hook, check the SubagentHandback message where that tool is used and last_assistant_message otherwise. Count any forced retry in the cheap model's bill.",
+    "Use command hooks only. Avoid prompt and agent hooks, which add model calls to the bill and are not portable.",
+    "For any provider other than Anthropic, specify each mechanism as a plain script (wrap the command, inject the note, check the report) and treat Claude Code hooks as one thin adapter over it.",
+    "Run hook scripts in exec form: `command: \"node\"` with `args` pointing at a `.ts` file under `${CLAUDE_PROJECT_DIR}`. Require Node 22.18 or later and avoid enums and namespaces.",
+    "Pin one Claude Code version for all test arms, set `DISABLE_AUTOUPDATER`, and record `claude --version`. The features above that carry version numbers, up to v2.1.345, are all within stable 2.1.352 except none newer is needed.",
+    "For the plain strong-agent arm, pass `--settings '{\"disableAllHooks\": true}'` and check that no managed hooks apply. Review a task repository's `.claude/` settings before any `-p` run, since its hooks run without a trust prompt.",
+    "[uncertain] Inference, not stated in the pages read: trimming tool input or output before it first enters the history should leave the cached prefix intact. Confirm it in the paid test from cache_read and cache_creation counts."
+  ],
+  "as_of": "2026-12-25; Claude Code npm stable 2.1.352, latest 2.1.358; official docs as served on that date (the docs pages are not version-stamped)",
+  "current_version": "2.1.352 (npm stable channel); 2.1.358 (latest channel)",
+  "api_surface": [
+    "Settings: `hooks.<Event>[].matcher` and `hooks[].{type:'command', command, args, timeout, if, onFailure}`",
+    "`PreToolUse` (matcher `Bash`): `hookSpecificOutput.{hookEventName, permissionDecision, permissionDecisionReason, updatedInput, additionalContext}`",
+    "`PostToolUse`: input `tool_input`, `tool_response`, `duration_ms`; output `hookSpecificOutput.{updatedToolOutput, additionalContext}`",
+    "`PostToolUseFailure`: input `error`, `is_interrupt`; output `additionalContext` only",
+    "`SessionStart` (matchers startup, resume, clear, compact, fork): `hookSpecificOutput.additionalContext`",
+    "`PreCompact` (matchers manual, auto): exit 2 or `decision:'block'`; stdout as summary instructions",
+    "`SubagentStart`: `additionalContext`; `SubagentStop`: `agent_transcript_path`, `last_assistant_message`, `decision:'block'` with `reason`",
+    "`PreToolUse`/`PostToolUse` matched on `SubagentHandback`: `tool_input.message`",
+    "Common input: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `model`, `context_window.context_window_size`",
+    "`disableAllHooks` setting; `--settings`, `--debug-file` flags; `/hooks` viewer"
+  ],
+  "pitfalls": [
+    "Failed shell commands never reach an ordinary `PostToolUse` hook, so output cutting done only there misses failing test runs.",
+    "Exit code 1 does not block; only exit 2, or `onFailure:'block'`, stops the action.",
+    "A replacement that does not match a built-in tool's output shape can be ignored, and the model gets the original output.",
+    "[uncertain] Seen only in search extracts of third-party issue mirrors: reports from mid-2026 (versions 2.1.121 to 2.1.209) say `updatedToolOutput` was ignored for Bash, often linked to a wrong payload shape. The GitHub issue page returned HTTP 403 and the mirror pages were refused by the proxy (failed calls), so the current status is unconfirmed.",
+    "Several `PreToolUse` hooks returning `updatedInput` for one tool are not merged, and which one wins is not guaranteed.",
+    "2.1.352 changed `PostToolUse` so a command moved to the background appears as an empty success with no output.",
+    "2.1.354 changed `mcp_tool` hooks to retry, so they may run twice; managed PostToolUse hooks no longer turn a failed call into a success when they rewrite output.",
+    "2.1.142 rejects prompt and agent hooks on SessionStart, Setup and SubagentStart. 2.1.143 added a cap of 8 consecutive Stop hook blocks.",
+    "2.1.139 runs hooks without terminal access. Shell-profile output printed before the JSON makes Claude Code ignore the decision.",
+    "Deprecated `PreToolUse` top-level `decision` and `reason` should be replaced by `hookSpecificOutput.permissionDecision` and `permissionDecisionReason`.",
+    "`additionalContext` or `permissionDecision` placed at the top level is silently ignored.",
+    "The transcript file is written asynchronously and may lag the conversation when a hook fires; its format can break on any release.",
+    "`-p` and SDK sessions treat the folder as trusted, so hooks committed in a repository run without a prompt.",
+    "A newly launched model can require a Claude Code version newer than the stable channel serves.",
+    "The hooks reference is very long and was read in parts through a summarising fetch tool, not end to end."
+  ],
+  "sources": [
+    {
+      "title": "Claude Code Docs: Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "`updatedToolOutput` only changes what Claude sees. The tool has already run by the time the hook fires"
+    },
+    {
+      "title": "Claude Code Docs: Automate actions with hooks (guide)",
+      "url": "https://code.claude.com/docs/en/hooks-guide",
+      "type": "official-docs",
+      "quote": "Command hooks communicate through stdout, stderr, and exit codes only. They can't trigger `/` commands or tool calls."
+    },
+    {
+      "title": "Claude Code Docs: Advanced setup",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "`\"stable\"`: use a version that is typically about one week old, skipping releases with major regressions"
+    },
+    {
+      "title": "Claude Code Docs: Manage sessions",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions, so scripts that parse these files directly can break on any release."
+    },
+    {
+      "title": "Claude Code Docs: How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Claude Code never invalidates the cache for a plugin's skills, commands, agents, hooks, monitors, or themes."
+    },
+    {
+      "title": "anthropics/claude-code CHANGELOG.md",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "PostToolUse hooks can now replace tool output for all tools via `hookSpecificOutput.updatedToolOutput`"
+    },
+    {
+      "title": "npm registry dist-tags for @anthropic-ai/claude-code",
+      "url": "https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags",
+      "type": "other",
+      "quote": "{\"stable\":\"2.1.352\",\"latest\":\"2.1.358\",\"next\":\"2.1.358\"}"
+    },
+    {
+      "title": "Node.js v22 documentation: TypeScript modules",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/typescript.html",
+      "type": "official-docs",
+      "quote": "v22.18.0: Type stripping is enabled by default."
+    }
+  ],
+  "uncertain": [
+    "pitfalls",
+    "recommendations"
+  ]
+}

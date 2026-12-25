@@ -1,0 +1,220 @@
+{
+  "summary": "The current release of the TypeScript Claude Agent SDK (`@anthropic-ai/claude-agent-sdk`, npm latest) is 0.3.358; it installs with npm and runs a bundled Claude Code binary. It covers the paid three-arm test: `query()`, programmatic `agents` with a per-helper `model`, hooks, and per-model token counts including helpers. The default settings would distort that test, because forks and built-in helpers run on the leader's model, the leader can override a helper's model per call, and `total_cost_usd` is only a client-side estimate. The SDK is also Claude-only in practice and not Apache-2.0, so the replay should not depend on it and the spec must say how each SDK feature maps to other providers.",
+  "key_findings": [
+    "Version: the npm registry 'latest' manifest shows 0.3.358, engines node >=18.14.0, license 'SEE LICENSE IN README.md'. Peer dependencies are zod ^4.0.0, @anthropic-ai/sdk >=0.93.0 and @modelcontextprotocol/sdk ^1.29.0. The native binary ships as per-platform optional dependencies.",
+    "The changelog describes 0.3.355 to 0.3.358 as parity updates only. A search extract dates 0.3.358 to 2026-12-24 [uncertain]; the GitHub release pages returned HTTP 403, so the date was not confirmed.",
+    "Install: `npm install @anthropic-ai/claude-agent-sdk`, with `ANTHROPIC_API_KEY` in the environment; the SDK does not load .env files. `npm ci --omit=optional` leaves no binary. The quickstart uses tsx, but Node itself can run the TypeScript.",
+    "Node 22: type stripping is enabled by default and warning-free from 22.18.0, rated Release candidate on the 22.x docs. It does not allow enums, runtime namespaces, parameter properties or tsconfig paths. Imports need file extensions, type-only imports need `type`, and no type checking is done.",
+    "Licence: use of the SDK is governed by Anthropic's Commercial Terms of Service, except where a component's LICENSE file says otherwise. It is not Apache-2.0 code.",
+    "Helpers: `agents` takes AgentDefinition objects (`description` and `prompt` required; `tools`, `disallowedTools`, `model`, `maxTurns`, `effort`, `omitClaudeMd`, `autoCompactWindow`, `background` and others optional). `model` accepts an alias, a full ID or 'inherit'. No documented field caps report length, so the 150-word limit has to come from the prompt and be checked.",
+    "Helper model order: (1) the per-call `model` argument the leader passes to the Agent tool, (2) the definition's `model`, (3) CLAUDE_CODE_SUBAGENT_MODEL, (4) the parent's model. Setting CLAUDE_CODE_SUBAGENT_MODEL with CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 (Claude Code v2.1.257+) forces one model on all subagents.",
+    "Built-in Explore and general-purpose run on the parent's model by default, not on a cheap one. With an API key, a Fable parent gets Explore on Opus. CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1 removes all built-in types in non-interactive use.",
+    "Forks are on by default from Claude Code v2.1.302. A fork inherits the whole conversation, system prompt, tools and model, and shares the parent's prompt cache. A non-fork subagent starts fresh with its own cache. Forks are stopped with a deny rule `Agent(fork)` or CLAUDE_CODE_FORK_SUBAGENT=0.",
+    "The `haiku` alias resolves to Haiku 5.5 on the Anthropic API but to Haiku 4.5 on Bedrock, Google Cloud, Microsoft Foundry and Claude Platform on AWS.",
+    "Result accounting: `usage` counts only the top-level loop. `total_cost_usd` and `modelUsage` include subagents. ModelUsage has inputTokens, outputTokens (thinking included), cacheReadInputTokens, cacheCreationInputTokens, optional 5m and 1h cache-write splits (SDK 0.3.311+), costUSD and costBasis.",
+    "The docs call `total_cost_usd` and `costUSD` client-side estimates from a price table bundled at build time, not billing data. Per-step `output_tokens` on assistant messages is a placeholder; per-step input and cache counts are accurate.",
+    "The OpenTelemetry `claude_code.api_request` event gives one record per request: model, input, output, cache read and cache creation tokens (5m/1h split from v2.1.300), cost_usd, request_id and query_source. User-defined agent names are replaced by 'custom' on the cost and token metrics unless OTEL_LOG_TOOL_DETAILS=1. SDK runs must use an OTLP exporter, not `console`.",
+    "Provider billing records: the Usage and Cost API gives 1m, 1h or 1d buckets by model and API key, usually about 30 minutes late; cost data is daily only. It needs an Admin API credential that an individual Console account cannot create without first setting up an organization. It is now labelled legacy, with a beta Analytics API as successor.",
+    "Cache lifetime with an API key defaults to 5 minutes for both the main conversation and subagents. It can be set per bucket with CLAUDE_CODE_PROMPT_CACHE_TTL and CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL (5m or 1h); 1h writes cost more. Each model has its own cache.",
+    "Command-output trimming: a PostToolUse hook can return `updatedToolOutput`, but it must match the tool's output shape (Bash: stdout, stderr, interrupted, isImage). On a mismatch Claude can receive the original output instead.",
+    "Settings isolation: omitting `settingSources` loads user, project and local settings and CLAUDE.md. `settingSources: []` turns these off, but managed policy, ~/.claude.json, auto memory and claude.ai connectors are controlled separately.",
+    "Restart mechanics: a `query()` without `resume` or `continue` is a new conversation. `persistSession: false` avoids writing a transcript. In streaming mode `/clear` resets the running cost totals and the budget. Resumed sessions report the whole session's spend (from v2.1.277).",
+    "Claude Code transcripts are JSONL under ~/.claude/projects/. The docs say the entry format is internal and changes between versions, so scripts that parse it can break on any release.",
+    "Provider scope: the documented providers are the Claude API, Bedrock, Claude Platform on AWS, Google Cloud and Microsoft Foundry. Anthropic states it does not support routing Claude Code to non-Claude models through any gateway."
+  ],
+  "recommendations": [
+    "Keep the free replay independent of the SDK: plain Node >=22.18 TypeScript that reads a neutral per-request record (model, input, output, cache read, cache write 5m and 1h, timestamp) and applies a versioned price table. Each provider or harness then needs only an input adapter.",
+    "For the paid test, pin exactly 0.3.358 (no caret) when Phase 1 is built, and record the SDK and Claude Code versions in every result file. Do not vendor SDK code; state in the spec that it is a separately licensed external dependency. This research run changes no package.json.",
+    "Give all arms one base configuration: `settingSources: []`, `strictMcpConfig: true`, full model IDs, the same explicit `systemPrompt`, `effort`, `permissionMode`, tool list and cache TTL, and a fresh working directory per run. Set CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 and CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 (stops a Haiku-class title request that would pollute the baseline). Spread `process.env` into `options.env`.",
+    "Arm 1 (plain strong agent): deny the `Agent` tool.",
+    "Arms 2 and 3: identical definitions and instruction, differing only in helper model (strong ID versus `claude-haiku-5-5`). Set it in both AgentDefinition.model and CLAUDE_CODE_SUBAGENT_MODEL with CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1. Set CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1, CLAUDE_CODE_FORK_SUBAGENT=0, CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1 and CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1.",
+    "Add a yes/no validity check on every run: arm 1 shows no helper requests, arm 3 helper requests show only the pinned cheap ID, and arm 2 only the strong ID. A run that fails it is invalid, a rule to fix before any run.",
+    "Define the 'agent's own built-in helper' rival as the stock built-ins left on, and report the model they actually ran on. Do not assume it is a cheap one.",
+    "Compute money from returned token counts times the checked price table, not from `total_cost_usd`; report the SDK figure beside it. Capture per-request records with OTLP `api_request` events and OTEL_LOG_TOOL_DETAILS=1. Reconcile arm totals against the provider's usage records using a separate API key per arm or non-overlapping time windows.",
+    "Set `maxBudgetUsd` per run below the spec's overall cap, leaving headroom for overshoot, and enforce the overall cap in the runner. Wrap `query()` in try/catch and count the cost of failed runs in money per correctly finished job.",
+    "To have code copy the cited lines, keep helpers in the foreground and prototype a PostToolUse hook on the Agent tool that rewrites the report [uncertain]. This is inferred from the hook and subagent docs; no page read shows it for Agent results. Verify it before the spec relies on it.",
+    "If a hook trims command output, test that the replacement reaches the model by checking the recorded tool result and token counts, and keep the full output on disk.",
+    "In the spec, give the provider-neutral form of each SDK feature: a helper is a separate conversation on the reader model returning a short report; usage is the provider's usage fields; output trimming is a wrapper around the command tool; restart is a new conversation seeded with the note. State that the SDK harness is validated for Claude models only and that non-Claude providers need another harness."
+  ],
+  "as_of": "2026-12-25; @anthropic-ai/claude-agent-sdk 0.3.358 (npm latest), official Claude Code and Claude Platform docs as served on that date",
+  "current_version": "0.3.358 (npm latest for @anthropic-ai/claude-agent-sdk; the release date 2026-12-24 is [uncertain])",
+  "api_surface": [
+    "npm install @anthropic-ai/claude-agent-sdk; env ANTHROPIC_API_KEY",
+    "query({ prompt: string | AsyncIterable<SDKUserMessage>, options?: Options }): Query, an AsyncGenerator<SDKMessage, void>",
+    "Options: model, systemPrompt, agents, tools, allowedTools (pre-approves only), disallowedTools, permissionMode, canUseTool, settingSources, strictMcpConfig, cwd, env, effort, maxTurns, maxBudgetUsd, hooks, persistSession, resume, forkSession, pathToClaudeCodeExecutable, stderr",
+    "AgentDefinition: { description, prompt, tools?, disallowedTools?, model?, maxTurns?, effort?, omitClaudeMd?, background?, autoCompactWindow?, skills?, mcpServers?, memory?, permissionMode? }",
+    "SDKResultMessage: subtype success | error_max_turns | error_during_execution | error_max_budget_usd | error_max_structured_output_retries; total_cost_usd, usage, modelUsage, num_turns, session_id, duration_ms, is_error",
+    "ModelUsage: inputTokens, outputTokens, thinkingTokens?, cacheReadInputTokens, cacheCreationInputTokens, [redacted:a long random-looking token]?, [redacted:a long random-looking token]?, costUSD, costBasis?",
+    "SDKAssistantMessage: message.id (deduplicate on it), message.usage, parent_tool_use_id, agent_id?; SDKCompactBoundaryMessage: compact_metadata.trigger and pre_tokens",
+    "hooks: PreToolUse (permissionDecision, updatedInput), PostToolUse (updatedToolOutput, additionalContext), SubagentStart, SubagentStop, PreCompact; tool hooks carry agent_id and agent_type inside subagents",
+    "env: CLAUDE_CODE_SUBAGENT_MODEL, CLAUDE_CODE_SUBAGENT_MODEL_FORCE, CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS, CLAUDE_CODE_FORK_SUBAGENT, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH, CLAUDE_CODE_DISABLE_AUTO_MEMORY, CLAUDE_CODE_DISABLE_TERMINAL_TITLE, CLAUDE_CODE_PROMPT_CACHE_TTL, CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL",
+    "OTel env: CLAUDE_CODE_ENABLE_TELEMETRY=1, OTEL_LOGS_EXPORTER=otlp, OTEL_EXPORTER_OTLP_PROTOCOL, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_LOGS_EXPORT_INTERVAL, OTEL_LOG_TOOL_DETAILS=1; event claude_code.api_request",
+    "Provider records: GET /v1/organizations/usage_report/messages and /v1/organizations/cost_report (Admin API credential)"
+  ],
+  "pitfalls": [
+    "Renamed package: @anthropic-ai/claude-code became @anthropic-ai/claude-agent-sdk. Since 0.1.0 the Claude Code system prompt is not included by default. The 0.1.0 change that stopped loading filesystem settings was later reverted, so omitting settingSources loads them.",
+    "TypeScript `options.env` replaces the inherited environment (0.2.113+), so spread process.env into it.",
+    "The V2 session API was removed in 0.3.142. In that release @anthropic-ai/sdk and the MCP SDK had not yet moved; they became peer dependencies in 0.3.143.",
+    "The Agent tool was formerly named Task, and the init tools list still says 'Task'. Match both names.",
+    "Subagents run in the background by default. The Agent result is then 'async_launched', the report arrives later, and extra result messages can appear. Read the last nonzero total, not the sum.",
+    "The leader can pass a model alias on an Agent call, which beats the definition's model unless the FORCE variable is set.",
+    "Forks bypass the cheap reader because they run on the parent's model with the full history.",
+    "`usage` omits subagent tokens, assistant-message output_tokens is a placeholder, and messages from parallel tool calls share one ID. A log built from the message stream can therefore undercount output or double-count input.",
+    "A session crash can zero the cost fields. A single-shot query() throws after yielding an error result. `maxBudgetUsd` is checked after each response, so spend can pass it.",
+    "Omitted permissionMode now follows Claude Code's default (changes in 0.3.286 and 0.3.302). Since 0.3.347 some Bash commands that were auto-approved as read-only or under acceptEdits go to canUseTool and are denied without one, which could fail benchmark runs for reasons unrelated to the design.",
+    "Since 0.3.162 native builds use embedded find and grep in Bash instead of registering Grep and Glob; name those tools in `tools` or `allowedTools` to keep them.",
+    "Since 0.3.334 the auto-compact default is near 400K tokens on most 1M models. Record compact_boundary events so compaction is not mistaken for a restart effect.",
+    "On most models a change of model or effort level misses the cache; some newer models keep it across effort changes on some setups. Keep both fixed within a run.",
+    "With the `claude_code` preset and Opus 5, Claude Code adds a line telling Claude not to call the Agent tool unless asked; the page names Opus 5 only. Put the delegation instruction in the arm 2 and 3 prompts.",
+    "Subagents load project CLAUDE.md unless `omitClaudeMd` is set (0.3.271+).",
+    "The `console` OTel exporter corrupts the SDK's message channel. Export errors are silent by default, and short runs can drop buffered events.",
+    "The `haiku` alias means different models on different providers.",
+    "Parsing Claude Code transcript JSONL for the replay is fragile; record which version wrote each log.",
+    "Third-party products may not offer claude.ai login or its rate limits without Anthropic's approval; use API keys."
+  ],
+  "sources": [
+    {
+      "title": "Agent SDK overview",
+      "url": "https://code.claude.com/docs/en/agent-sdk/overview",
+      "type": "official-docs",
+      "quote": "Use of the Claude Agent SDK is governed by Anthropic's Commercial Terms of Service"
+    },
+    {
+      "title": "Agent SDK quickstart",
+      "url": "https://code.claude.com/docs/en/agent-sdk/quickstart",
+      "type": "official-docs",
+      "quote": "The TypeScript SDK installs its binary through npm optional dependencies"
+    },
+    {
+      "title": "Agent SDK reference: TypeScript",
+      "url": "https://code.claude.com/docs/en/agent-sdk/typescript",
+      "type": "official-docs",
+      "quote": "When `settingSources` is omitted or `undefined`, `query()` loads user, project, and local settings."
+    },
+    {
+      "title": "Track cost and usage",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The `total_cost_usd` and `costUSD` fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "Subagents in the SDK",
+      "url": "https://code.claude.com/docs/en/agent-sdk/subagents",
+      "type": "official-docs",
+      "quote": "By default, a subagent your main agent spawns runs in the background."
+    },
+    {
+      "title": "Create custom subagents (Claude Code)",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "By default, a subagent you define runs on the same model as the conversation that starts it."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache."
+    },
+    {
+      "title": "How the agent loop works",
+      "url": "https://code.claude.com/docs/en/agent-sdk/agent-loop",
+      "type": "official-docs",
+      "quote": "Spend can therefore pass the cap by up to the cost of that one response"
+    },
+    {
+      "title": "Work with sessions",
+      "url": "https://code.claude.com/docs/en/agent-sdk/sessions",
+      "type": "official-docs",
+      "quote": "set `persistSession: false` (TypeScript only). The session exists only in memory"
+    },
+    {
+      "title": "Manage sessions (Claude Code)",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions"
+    },
+    {
+      "title": "Use Claude Code features in the SDK",
+      "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features",
+      "type": "official-docs",
+      "quote": "To run without these, pass `settingSources: []`."
+    },
+    {
+      "title": "Intercept and control agent behavior with hooks (SDK)",
+      "url": "https://code.claude.com/docs/en/agent-sdk/hooks",
+      "type": "official-docs",
+      "quote": "To replace the tool's output before Claude sees it, set `updatedToolOutput`"
+    },
+    {
+      "title": "Hooks reference (Claude Code)",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "The value must match the tool's output shape."
+    },
+    {
+      "title": "Environment variables",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "Two sources take precedence over it: a model Claude passes when it spawns the agent, and a `model` field in the agent's definition"
+    },
+    {
+      "title": "Model configuration",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "haiku: Anthropic API Haiku 5.5; Amazon Bedrock, including Mantle, Haiku 4.5"
+    },
+    {
+      "title": "Monitoring (OpenTelemetry)",
+      "url": "https://code.claude.com/docs/en/monitoring-usage",
+      "type": "official-docs",
+      "quote": "Other user-defined agent names are replaced with \"custom\"."
+    },
+    {
+      "title": "Observability with OpenTelemetry (SDK)",
+      "url": "https://code.claude.com/docs/en/agent-sdk/observability",
+      "type": "official-docs",
+      "quote": "Do not set `console` as an exporter value when running through the SDK."
+    },
+    {
+      "title": "Other LLM gateways",
+      "url": "https://code.claude.com/docs/en/llm-gateway",
+      "type": "official-docs",
+      "quote": "doesn't support routing Claude Code to non-Claude models through any gateway"
+    },
+    {
+      "title": "Migrate to Claude Agent SDK",
+      "url": "https://code.claude.com/docs/en/agent-sdk/migration-guide",
+      "type": "official-docs",
+      "quote": "The SDK no longer uses Claude Code's system prompt by default."
+    },
+    {
+      "title": "Usage and Cost API (legacy)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/usage-cost-api",
+      "type": "official-docs",
+      "quote": "an individual Claude Console account can't create an Admin API key"
+    },
+    {
+      "title": "TypeScript Agent SDK CHANGELOG",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-typescript/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "`options.env` replaces `process.env` for the CLI subprocess instead of overlaying it."
+    },
+    {
+      "title": "npm registry: @anthropic-ai/claude-agent-sdk latest",
+      "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk/latest",
+      "type": "other",
+      "quote": "version: 0.3.358; engines: node >=18.14.0"
+    },
+    {
+      "title": "Node.js 22 documentation: TypeScript",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/typescript.html",
+      "type": "official-docs",
+      "quote": "v22.18.0: Type stripping is enabled by default."
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "current_version",
+    "recommendations"
+  ]
+}

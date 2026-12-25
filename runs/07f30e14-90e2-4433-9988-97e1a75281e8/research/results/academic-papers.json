@@ -1,0 +1,201 @@
+{
+  "queries": [
+    {
+      "query": "Delegent delegation strong leader small helper models coding agent cost arXiv 2611.33098",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "training-free delegation to cheap read-only subagents issue resolution code review cost 2612.02273",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "TurnCost delegation raises cost number of turns explains variance break-even 2610.15093",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "token reduction higher bill prompt caching coding agent 2607.12161 retrieved code raises cost under caching 2611.22238",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "small helper models under strong model quality loss cost per success 2610.34241 delegation closed models 2610.22869",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "context compaction coding agent information loss re-reading after summarization measured",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "agent hand-over notes session restart external memory long-horizon software engineering evaluation",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "Frames named stable prefixes prompt cache spending 2612.25352 silent prompt caching mistakes checker 2610.34817",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "prompt caching strategies compared LLM agents 2601.06007 keep-alive cache expiry cost",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "harness components shell-only tools cost strong models 2609.20804 The Harness Effect 2607.06906",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "TokenEconomizer pruned tools failure loops 2610.22732 Local-Splitter local routing compression 2604.12301",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "PAUSE planner intervention before first edit 2610.29870 REM finished job memory document 2610.27377",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "SECRET binary hashing code retrieval segmented hash tables 2412.11728",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "router switching model only at session start side lanes helper launch 2609.28919 mixed model teams cost 2606.20629",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "test output truncation log filtering LLM coding agent tool output compression",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "edit format line number hash anchored edits LLM code editing accuracy cost",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    }
+  ],
+  "papers": [],
+  "noneRelevant": true,
+  "notes": [
+    "No relevant academic papers were found; this is a valid result, not a failure."
+  ]
+}

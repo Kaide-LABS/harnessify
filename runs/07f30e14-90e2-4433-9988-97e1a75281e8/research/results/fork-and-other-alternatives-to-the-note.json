@@ -1,0 +1,130 @@
+{
+  "summary": "None of the alternatives I checked is a better choice than restarting from a running note for this build, though I found no study that measures them head to head on coding cost. A fork reuses the leader's cache but runs on the leader's model at the leader's prices, so it cannot do the reading under the fixed principle. Server-side compaction is the closest rival and has a similar cost shape but is a beta provider feature; context editing rewrites the cache; the memory tool stores notes but does not shorten a conversation. The verdict for the running note is keep, with its saving still to be shown by the Phase 1 replay.",
+  "key_findings": [
+    "Claude prices per million tokens (input / 5-min write / 1-h write / cache read / output), page read 2026-12-25: Opus 5.6 $4/$5/$8/$0.20/$20; Sonnet 5.6 $2/$2.50/$4/$0.10/$10; Haiku 5.5 up to 100k prompt $0.10/$0.125/$0.20/$0.01/$0.50; Haiku 5.5 over 100k $0.50/$0.625/$1/$0.05/$2.50.",
+    "Write/read ratio, computed from those prices: the spec's 40 holds for Opus 5.6 and Sonnet 5.6 with 1-hour writes only. With 5-minute writes it is 25. For Haiku 5.5 up to 100k it is 12.5 (5 min) or 20 (1 h). Claude Code gives the main conversation 5 minutes on an API key and 1 hour on a subscription within plan limits; subagents, forks and compaction default to 5 minutes apart from some server-controlled helper requests.",
+    "Fork: it has the same system prompt, tools, model and history as the parent, and its first request reads the parent's cache. A model set in an agent definition does not change a fork's model. Its tool output stays out of the parent; only the final result returns.",
+    "Fork mode is on by default in interactive terminal, VS Code and desktop sessions (from v2.1.302; terminal from v2.1.232), and Claude can start a fork on its own. CLAUDE_CODE_FORK_SUBAGENT=0 turns it off; a deny rule \"Agent(fork)\" stops forks. While it is on, Claude cannot wait for other subagents (web-fetch excepted) in those interactive surfaces.",
+    "Calculation, not a measurement: each fork request on a 100,000-token Opus 5.6 conversation pays about $0.020 just to read the cached history. Haiku 5.5 reading 100,000 uncached tokens once costs about $0.010.",
+    "[uncertain] User-filed Claude Code issues report forks missing the parent's cache: https://github.com/anthropics/claude-code/issues/100699 (plugin-spawned fork), /issues/116971 (fork of a tool-limited subagent) and /issues/88412 (waking an idle fork). Search extract only; all three pages returned HTTP 403, so status and fixes are unknown.",
+    "/btw answers from the conversation with no tools and adds nothing to history; while the cache is warm it costs little beyond the answer. It runs no new reading and does not shorten the conversation.",
+    "Claude Code /compact sends a separate request repeating system prompt, tools and history. It reads the cache while warm and pays uncached input after the TTL has passed. /clear itself costs nothing. /rewind returns to an already cached prefix, which suits abandoning a dead end but not carrying work forward.",
+    "API compaction is beta. On-demand (header compact-2026-09-04) is billed like any request and reported in usage.iterations, with top-level input and output tokens at zero. Threshold compaction defaults to 150,000 input tokens (minimum 50,000), and its top-level usage excludes the compaction step. A log that reads only top-level usage therefore undercounts cost.",
+    "[uncertain] Whether a raw-API compaction request reads the existing prompt cache: I saw no statement in the parts of the API pages I read. The cache-read behaviour is documented for Claude Code's /compact only.",
+    "Context editing (beta, context-management-2025-06-27) clears old tool results: trigger 100,000 input tokens, keeps the last 3 tool uses by default. It invalidates the cached prefix where it clears, and the rewrite is charged as a cache write.",
+    "Calculation, not a measurement: clearing pays only if remaining requests exceed (write price / read price) x (tokens rewritten / tokens cleared). Clearing 60,000 tokens and rewriting 30,000 needs more than 12.5 requests at 5-minute writes, or 20 at 1-hour writes, on Opus 5.6.",
+    "Calculation, not a measurement, Opus 5.6 with 1-hour writes: 100,000-token conversation, 2,000-token note, 8,000 tokens found again. Writing the note from the warm leader costs $0.020 read + $0.040 output, and storing 10,000 tokens costs $0.080, total $0.14. Each later request saves $0.018, so break-even is about 7.8 requests. The spec formula 40 x 10,000 / 100,000 gives 4, because it leaves out the cost of writing the note and counts the whole conversation as saved.",
+    "Preserved thinking (Opus 5.6, Sonnet 5.6, Haiku 5.5 and others): changing or cutting earlier messages in your own code can cause a 400 error, or dropped thinking and a lost cache from that point. Server-side context editing and on-demand compaction are the documented ways to shorten history. A new conversation started from a summary is also a documented route, and the running note is that route.",
+    "Memory tool (memory_20250818, listed as stable): a client-side file store that the application runs. The API adds an instruction to always view the memory directory before doing anything else. It persists notes across conversations but removes nothing from the current one. Its token overhead is not stated on the page I read.",
+    "Anthropic's own figures (2025-09-29, agentic search, not coding, not money): context editing +29% performance, memory plus editing +39%, and 84% fewer tokens in a 100-turn web search test.",
+    "[uncertain] 'Context Has a Price' (https://arxiv.org/pdf/2611.22238): removing old observations saves 19-36% with no cache discount but raises cost 38-116% with a tenth-price cache. Search extract only.",
+    "[uncertain] 'The Complexity Trap' (https://arxiv.org/abs/2508.21433): masking old observations roughly halves cost against an unmanaged agent while matching LLM summarisation's solve rate; summary calls were up to 7.2% of instance cost. Search extract only.",
+    "[uncertain] CliffCompaction (https://arxiv.org/pdf/2609.26779): extra file re-reads were +2.35 with summarisation against +3.80 to +5.04 when tool outputs were discarded. Search extract only.",
+    "[uncertain] 'Handoff Debt' (https://arxiv.org/html/2606.02875): handing a successor notes or trace, against the repository alone, cut median agent events by 20-59% and cumulative prompt tokens by 42-63%. Search extract only.",
+    "[uncertain] 'Mark Now, Sweep Later' (https://arxiv.org/html/2612.28038v1): a break-even rule for scheduling context edits stays within a few percent of the optimum across price ratios. Search extract only; a second search did not return it.",
+    "[uncertain] OpenAI and Google equivalents and their current cache rules were not verified here. A third-party extract says OpenAI's standalone compaction is billed like a normal request.",
+    "Failed calls, not 'nothing found': the proxy refused arxiv.org, alphaxiv.org, huggingface.co, developers.openai.com, platform.openai.com, ai.google.dev, docs.cloud.google.com, learn.microsoft.com, blog.jetbrains.com, unite.ai, opentrain.ai and claude.dev; github.com issue pages and api.github.com returned HTTP 403."
+  ],
+  "recommendations": [
+    "Keep the running note: write it to a plain local file and start a new conversation from it. It needs no provider feature, carries no old thinking blocks, and works with any model.",
+    "Verdicts against the note. Fork as reader: leave out (leader model and price). Context editing: leave out of Phase 1 (cache rewrite, provider beta). Memory tool: leave out (stores but does not shorten). Server or built-in compaction: do not adopt, but treat it as the baseline the plain agent already has. /rewind: use only to abandon a dead end. /btw: not a substitute.",
+    "Keep the locked restart formula, compute its ratio from the price table and TTL actually recorded (25 or 40 on Opus and Sonnet 5.6), and print beside it a second break-even that includes note writing: R > (C*r + N*o + (N+F)*w) / ((C-N-F)*r). C is conversation size, N note, F text found again, r read, w write and o output price.",
+    "In the replay, price every restart as note output, plus the write of note and found-again text, plus any extra round trips to fetch that text. Count re-reads after restart as their own figure.",
+    "In the paid test, deny Agent(fork) or set CLAUDE_CODE_FORK_SUBAGENT=0 in both instructed arms, fix the setting for the plain arm before any run, and check the logs for requests from forks. State the provider-neutral rule as: no helper that reads may run on the leader's model.",
+    "Take cost from every entry in usage.iterations where present, and include compaction, fork and side-question requests, so the plain arm is not undercounted.",
+    "Do not have the harness delete or rewrite earlier messages in a live conversation. Shorten tool output before it is first sent, or start a new conversation.",
+    "Treat the note and index entries as repository-derived data: pass them to the strong model as tool results or clearly marked data, not as system instructions.",
+    "Keep each Haiku 5.5 helper prompt at or under 100,000 tokens, since the listed rates are five times higher above that.",
+    "Do not carry the 84%, 29% or 39% vendor figures, or the calculations here, into the verdict as measured coding-cost savings. Mark the paper figures as search extract only."
+  ],
+  "as_of": "2026-12-25 (vendor documentation as read that day; prices and beta features can change)",
+  "sources": [
+    {
+      "title": "Prompt caching (Claude Platform docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Cache hits and refreshes on Claude Opus 5.6, Claude Opus 5.5, Claude Sonnet 5.6, and Claude Sonnet 5.5 are priced at 0.05x the base input price."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Rewinding truncates back to a prefix that is already cached, rather than building a new one as compaction does."
+    },
+    {
+      "title": "Claude Code subagents: Fork the current conversation",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "a fork sees the same system prompt, tools, model, and message history as its parent conversation"
+    },
+    {
+      "title": "Claude Code interactive mode: side questions with /btw",
+      "url": "https://code.claude.com/docs/en/interactive-mode",
+      "type": "official-docs",
+      "quote": "while the conversation's prompt cache is warm, a side question in the overlay about the main conversation costs little beyond the answer itself."
+    },
+    {
+      "title": "Claude Code: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "When you want a fresh start instead of continuity, `/clear` costs nothing"
+    },
+    {
+      "title": "Compaction overview",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction",
+      "type": "official-docs",
+      "quote": "Compaction replaces the older turns of a conversation with a summary that Claude writes on the server"
+    },
+    {
+      "title": "Compaction on demand",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction-on-demand",
+      "type": "official-docs",
+      "quote": "The summarization call is billed and rate-limited like any other request, and `usage.iterations` reports it as the `compaction` entry."
+    },
+    {
+      "title": "Compaction at a token threshold",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction-threshold",
+      "type": "official-docs",
+      "quote": "The top-level `input_tokens` and `output_tokens` do not include compaction iteration usage."
+    },
+    {
+      "title": "Context editing",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/context-editing",
+      "type": "official-docs",
+      "quote": "Invalidates cached prompt prefixes when content is cleared. To account for this, clear enough tokens to make the cache invalidation worthwhile."
+    },
+    {
+      "title": "Memory tool",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/memory-tool",
+      "type": "official-docs",
+      "quote": "IMPORTANT: ALWAYS VIEW YOUR MEMORY DIRECTORY BEFORE DOING ANYTHING ELSE."
+    },
+    {
+      "title": "Preserved thinking",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking",
+      "type": "official-docs",
+      "quote": "If any of them changes, the block fails the prefix check, and the request can get a 400 error. So only add to a conversation"
+    },
+    {
+      "title": "Change tools or instructions without failing the prefix check",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/change-tools-or-instructions",
+      "type": "official-docs",
+      "quote": "Thinking can’t move to a conversation with a different history: start that conversation from a summary instead."
+    },
+    {
+      "title": "Fix a thinking block bound to a different conversation",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/fix-bound-to-a-different-conversation",
+      "type": "official-docs",
+      "quote": "Dropping the blocks also invalidates the prompt cache from the first dropped block onward."
+    },
+    {
+      "title": "Managing context on the Claude Developer Platform",
+      "url": "https://claude.com/blog/context-management",
+      "type": "article",
+      "quote": "combining the memory tool with context editing improved performance by 39% over baseline."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

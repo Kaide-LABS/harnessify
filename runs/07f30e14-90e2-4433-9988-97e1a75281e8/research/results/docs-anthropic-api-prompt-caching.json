@@ -1,0 +1,124 @@
+{
+  "summary": "Anthropic prompt caching is a generally available Messages API feature, enabled with `cache_control` (one top-level field, or up to 4 block breakpoints), with 5-minute and 1-hour lifetimes and cache counts reported in every response's `usage`. For this build, price each recorded request from its own model and its 5m/1h write fields, because the store-to-read ratio is not always 40: on Claude Opus 5.6 and Sonnet 5.6 it is 40 for 1-hour storage and 25 for 5-minute storage. Caches are per model and match exact prefixes, and on the newest models editing earlier history can also cause a 400 error, so restart into a new conversation or append, and do not rewrite history.",
+  "key_findings": [
+    "Enabling: top-level `cache_control: {\"type\":\"ephemeral\"}` (automatic caching, launched 19 February 2026) or `cache_control` on content blocks, up to 4 breakpoints; automatic caching uses one slot. `ephemeral` is the only type, and `ttl` is \"5m\" (default) or \"1h\". The 1-hour option has needed no beta header since 13 August 2025.",
+    "Price multipliers on base input: 5-minute write 1.25x, 1-hour write 2x, read 0.1x by default, 0.05x on Opus 5.6/5.5 and Sonnet 5.6/5.5, and 0.025x on Fable and Mythos 5.1/5.2.",
+    "USD per million tokens (input / 5m write / 1h write / read / output): Opus 5.6 = 4 / 5 / 8 / 0.20 / 20; Sonnet 5.6 = 2 / 2.50 / 4 / 0.10 / 10; Haiku 5.5 up to 100K prompt = 0.10 / 0.125 / 0.20 / 0.01 / 0.50; Haiku 5.5 over 100K = 0.50 / 0.625 / 1 / 0.05 / 2.50; Haiku 4.5 = 1 / 1.25 / 2 / 0.10 / 5.",
+    "Derived from that table, 1h-write divided by read is 40 on Opus 5.6 and Sonnet 5.6, 80 on Fable 5.2, 20 on Opus 5 and 20 on Haiku 5.5. With 5-minute writes, Opus 5.6 and Sonnet 5.6 give 25.",
+    "The Sonnet 5.5 cache read price fell from $0.20 to $0.10 per million tokens on 7 October 2026, so prices in older records or notes can be stale.",
+    "A Haiku 5.5 request whose prompt is over 100,000 tokens pays the higher rates. Prompt length includes cache reads and cache writes, and each request is priced on its own.",
+    "Renewal: each cache hit refreshes the entry at the read price. The lifetime is counted from the start of the request, not the end of the response, so generation time uses it up. There is no manual way to clear the cache.",
+    "A cache entry becomes available only after the first response starts, so parallel helpers with a shared prefix do not hit unless the first is allowed to start before the rest are sent.",
+    "Lookback: the API checks at most 20 block positions per breakpoint, and writes happen only at breakpoints. A run of consecutive tool_use blocks, or of tool_result blocks, counts as one position.",
+    "Minimum cacheable length: 512 tokens for Opus 5.x, Sonnet 5.5/5.6, Haiku 5.5 and Fable 5.x; 1,024 for Sonnet 5, Sonnet 4.6 and Opus 4.8; 4,096 for Haiku 4.5 and Opus 4.6/4.5. Shorter prompts are silently not cached.",
+    "Invalidation follows tools, then system, then messages. Changing tool definitions invalidates everything. Changing tool_choice or images affects message blocks. Thinking or effort changes can invalidate more, depending on the model. Each model has its own cache.",
+    "Usage fields: total input = `input_tokens` + `cache_read_input_tokens` + `cache_creation_input_tokens`, where `input_tokens` is only what follows the last breakpoint. `usage.cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens` split the writes by lifetime.",
+    "Server-side compaction is beta (header `compact-2026-01-12`, default trigger 150,000 input tokens, minimum 50,000). Top-level usage excludes the compaction step, so billed tokens are the sum of `usage.iterations`.",
+    "Pre-warming: a request with `max_tokens: 0` writes the cache with no output tokens billed. It is rejected with streaming, extended thinking, structured outputs, tool_choice `tool` or `any`, and inside batches.",
+    "Scope: organisations never share caches. The Claude API, Claude Platform on AWS and Microsoft Foundry also isolate by workspace, while Amazon Bedrock and Google-managed Google Cloud isolate by organisation only.",
+    "Cache diagnostics left beta on 23 September 2026. Sending `diagnostics: {\"previous_message_id\": ...}` returns where the prefix diverged: model_changed, system_changed, tools_changed or messages_changed, plus previous_message_not_found or unavailable.",
+    "Claude Code with an API key or cloud provider uses a 5-minute lifetime for both the main conversation and helpers. On a subscription within plan limits the main conversation gets 1 hour and helpers still get 5 minutes by default.",
+    "A Claude Code helper (subagent) starts its own conversation and cache and does not read the leader's on its first request. A fork inherits the leader's system prompt, tools and history and does read the leader's cache. Inference for question 5: because caches are per model, a fork only gets that cheap read if it stays on the leader's model.",
+    "US-only inference (`inference_geo: \"us\"`) multiplies every token price, including cache writes and reads, by 1.1. Fast mode has its own higher base prices and a separate cache. Batch halves prices and stacks with caching."
+  ],
+  "recommendations": [
+    "Compute the restart threshold from the price table as write price divided by read price for the lifetime actually used: `ephemeral_1h_input_tokens` implies the 1h write price, 5m implies the 5m price. State that 40 is the value for 1-hour storage on Opus 5.6 and Sonnet 5.6 only.",
+    "In the replay, price every request from its recorded model using input_tokens, cache_read_input_tokens, both cache_creation TTL fields and output_tokens. Where `usage.iterations` exists, sum it instead of using the top-level totals.",
+    "Apply the Haiku 5.5 tier per request from total input (all three input fields). Keep helper prompts under 100,000 tokens.",
+    "Price pauses against the TTL measured from the previous request's start. Compare three options separately: a 5m entry left to expire and rewritten, a 1h entry, and keep-alive reads. By list-price arithmetic on Opus 5.6, about 25 reads of the same prefix cost as much as one 5-minute rewrite, and 15 reads cost as much as the extra paid for 1h over 5m.",
+    "Set the helper lifetime explicitly and record it (`CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` or `subagentPromptCacheTtl`, and `promptCacheTtl` for the main conversation). Use the same settings in all three test arms so TTL is not a hidden variable.",
+    "Cut command and test output before it first enters the history. Keep system and tools fixed, append new instructions as messages, and restart into a fresh conversation; do not edit or trim earlier turns in place.",
+    "Keep model, effort, thinking, speed and tool list fixed within each arm. Treat a model change as a full uncached re-read and re-write of the prefix.",
+    "For helpers launched in parallel with a shared prefix, let the first response start before sending the rest, or price each of them as paying its own write.",
+    "Take test costs from the provider's usage records including cache writes. Do not treat `input_tokens` alone as total input, and report the token fields beside the money.",
+    "For the design to work with any provider, put the price table (input, write price by lifetime, read, output, long-prompt tier) and the usage-field mapping in data, not in code. Breakpoints, TTL names and diagnostics are Anthropic-specific.",
+    "If calling the API directly, use Node 22's built-in fetch with `anthropic-version: 2026-10-21` and send no temperature, top_p or top_k. The official TypeScript SDK is optional."
+  ],
+  "as_of": "2026-12-25 (official pages opened on this date; API version 2026-10-21)",
+  "sources": [
+    {
+      "title": "Prompt caching - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "A cache entry becomes available only after the first response starts. To get cache hits on parallel requests, wait for the first response before you send the rest."
+    },
+    {
+      "title": "Pricing - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 is priced by prompt length: a request whose prompt is over 100,000 tokens pays higher prices. A request's prompt length counts all of its input tokens, including cache reads and cache writes."
+    },
+    {
+      "title": "Release notes - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/release-notes/overview",
+      "type": "official-docs",
+      "quote": "We've lowered the price of prompt cache reads on Claude Sonnet 5.5 from $0.20 USD to $0.10 USD per million tokens"
+    },
+    {
+      "title": "Cache diagnostics - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics",
+      "type": "official-docs",
+      "quote": "the beginning of your prompt is byte-for-byte identical to a recent request. A reordered tool, a timestamp interpolated into your system prompt, or an edit to an earlier message can silently invalidate the cache."
+    },
+    {
+      "title": "Prefix checks on thinking blocks - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks",
+      "type": "official-docs",
+      "quote": "A prefix check fails if `system`, `tools`, or an earlier message changed after Claude produced a block."
+    },
+    {
+      "title": "Compaction at a token threshold - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/compaction-threshold",
+      "type": "official-docs",
+      "quote": "\"iterations\": [{ \"type\": \"compaction\", \"input_tokens\": 180000, \"output_tokens\": 3500 }, { \"type\": \"message\", \"input_tokens\": 23000, \"output_tokens\": 1000 }]"
+    },
+    {
+      "title": "API versions - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/api/versioning",
+      "type": "official-docs",
+      "quote": "The `temperature`, `top_p`, and `top_k` request parameters are removed. A request that sends any of them returns a 400 error on every model."
+    },
+    {
+      "title": "How Claude Code uses prompt caching - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "A subagent starts its own conversation with its own system prompt and tool set, separate from the parent's. Its first request doesn't read the parent's cache"
+    },
+    {
+      "title": "npm registry: @anthropic-ai/sdk latest",
+      "url": "https://registry.npmjs.org/@anthropic-ai/sdk/latest",
+      "type": "other",
+      "quote": "Version: 1.25.0"
+    }
+  ],
+  "current_version": "Prompt caching is generally available on the Messages API and has no version of its own. The current API version header is `anthropic-version: 2026-10-21`, and the latest TypeScript SDK on npm (`@anthropic-ai/sdk`) is 1.25.0.",
+  "api_surface": [
+    "POST https://api.anthropic.com/v1/messages with headers `x-api-key`, `anthropic-version: 2026-10-21`, `content-type: application/json`",
+    "Top-level `cache_control: {\"type\":\"ephemeral\",\"ttl\":\"5m\"|\"1h\"}` (automatic caching)",
+    "Block-level `cache_control` on tools, system and message content blocks (up to 4 breakpoints)",
+    "Response `usage.input_tokens`, `usage.cache_read_input_tokens`, `usage.cache_creation_input_tokens`, `usage.output_tokens`",
+    "Response `usage.cache_creation.ephemeral_5m_input_tokens` and `usage.cache_creation.ephemeral_1h_input_tokens`",
+    "Response `usage.iterations[]` (only when server-side compaction beta is used)",
+    "Optional `diagnostics: {\"previous_message_id\": null|\"msg_...\"}` returning `diagnostics.cache_miss_reason`",
+    "Optional `max_tokens: 0` pre-warm request",
+    "Claude Code settings `promptCacheTtl` and `subagentPromptCacheTtl`; env `CLAUDE_CODE_PROMPT_CACHE_TTL`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`, `FORCE_PROMPT_CACHING_5M`, `DISABLE_PROMPT_CACHING` (the TTL settings need v2.1.242 or later)",
+    "`claude -p \"...\" --output-format json`, then read `usage.cache_creation` to confirm which TTL was used"
+  ],
+  "pitfalls": [
+    "API version 2026-10-21 removes temperature, top_p and top_k (400 on every model), and rejects document blocks placed directly in assistant messages and non-empty citations on user text blocks.",
+    "Since 1 May 2025, `cache_control` for tool results belongs on the parent `tool_result` block; on other nested blocks it causes a validation error.",
+    "Opus 5.6 and Sonnet 5.6 return a 400 when thinking blocks are sent back after system, tools or earlier messages changed. Haiku 5.5 may return a 400, or may accept the request and bill the blocks.",
+    "A breakpoint placed on content that changes every request (timestamp, incoming message) writes a new entry each time and never hits.",
+    "A conversation that grows 20 or more blocks past the last write misses the cache unless an extra breakpoint is added.",
+    "Prompts under the model's minimum length are not cached and no error is returned; both cache fields read 0.",
+    "In mixed-TTL requests, 1-hour entries must come before 5-minute entries. A block TTL that conflicts with the automatic breakpoint's TTL returns a 400.",
+    "A read of a 5-minute entry renews it for 5 minutes, even if the request asks for 1 hour.",
+    "Automatic caching is not available on Amazon Bedrock `bedrock-runtime`, which returns a 400 for top-level `cache_control`.",
+    "Gateways or proxies that strip `cache_control` can return success while the whole history bills as uncached input.",
+    "Claude Code on usage credits or an API key drops to a 5-minute main-conversation lifetime, so recorded sessions can mix 5m and 1h writes.",
+    "Compaction replaces the history, so the next request cannot reuse the old conversation prefix. After the lifetime has passed, the summarising request itself re-reads the history uncached.",
+    "Claude 4.7 and later models use a tokenizer that produces about 30% more tokens for the same text than earlier models, so token counts are not comparable across that line.",
+    "Server tool results such as web search are cached automatically and can show 5-minute writes that were not requested."
+  ],
+  "uncertain": []
+}

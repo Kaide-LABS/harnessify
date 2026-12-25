@@ -1,0 +1,148 @@
+{
+  "summary": "Claude Code subagents are built in and need no separate install. A Markdown file with YAML frontmatter, or the --agents JSON flag, sets a helper's model, tools and prompt; the latest release is 2.1.358 (24 December 2026) and the stable channel is 2.1.352. For this build, set CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5 with CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1, turn forks off, and count cost per model including helpers. Without this, the built-in Explore helper, forks or a per-call model choice can leave the reading on the strong model.",
+  "key_findings": [
+    "Versions: npm dist-tags show latest 2.1.358 and stable 2.1.352. The changelog dates 2.1.358 to 24 December 2026.",
+    "The model config page says Opus 5.6 and Sonnet 5.6 need v2.1.354 or later, so the current stable channel (2.1.352) is below that minimum. No separate minimum for Haiku 5.5 was found on the part of the page read.",
+    "Only `name` and `description` are required in a definition; the Markdown body is the system prompt. Scope priority, highest first: managed settings, --agents flag, .claude/agents/, ~/.claude/agents/, plugin agents/.",
+    "Model resolution order: the per-call `model` parameter, then the definition's `model`, then CLAUDE_CODE_SUBAGENT_MODEL, then the main conversation's model. The leader can therefore override `model: haiku` for a single call.",
+    "CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 with CLAUDE_CODE_SUBAGENT_MODEL puts one model on every subagent and ignores definition and per-call models. Forks and skills with `model: inherit` still run on the parent's model. Both variables are documented as needing v2.1.257 or later.",
+    "The built-in Explore subagent now runs on the parent conversation's model, so it is not a cheap reader by default. A Fable parent is the exception (Opus or Fable, depending on how you connect). A user or project subagent named `Explore` overrides it.",
+    "The `haiku` alias resolves to Haiku 5.5 on the Anthropic API, but to Haiku 4.5 on Claude Platform on AWS, Bedrock, Google Cloud and Microsoft Foundry.",
+    "If an `availableModels` allowlist blocks the helper's model, it falls back to another model, possibly the main conversation's. A warning is documented only for a top-level subagent in an interactive session.",
+    "A non-fork subagent starts with its own prompt, the delegation message, the CLAUDE.md hierarchy, a git status snapshot and any preloaded skills. Explore and Plan skip CLAUDE.md and git status. `omitClaudeMd: true` (v2.1.271+) drops user, project and local CLAUDE.md.",
+    "Forks are on by default in interactive terminal, VS Code and desktop sessions. A fork inherits the whole conversation, system prompt, tools and model, and shares the parent's prompt cache; its first request reads that cache. A non-fork subagent warms a separate cache.",
+    "Subagent cache lifetime defaults to 5 minutes, even on a subscription. With an API key or cloud provider the main conversation also defaults to 5 minutes. Controls: `promptCacheTtl`, `subagentPromptCacheTtl` (v2.1.242+) and the frontmatter `experimental.cacheTtl` (v2.1.248+).",
+    "Glob and Grep are absent by default on macOS, Linux and WSL. A subagent that lists them in `tools` and leaves out Bash gets them back for that subagent only. Read returns file contents with line numbers.",
+    "Since v2.1.271 a subagent can deliver its report through the `SubagentHandback` tool. Then SubagentStop's `last_assistant_message` holds the closing text, and the report is in that tool call's `message` input.",
+    "Subagent transcripts are stored at ~/.claude/projects/{project}/{sessionId}/subagents/agent-{agentId}.jsonl and deleted after `cleanupPeriodDays` (30 days by default).",
+    "In CLI and SDK results, `usage` excludes subagents, while `modelUsage` and `total_cost_usd` include them. Both cost figures are client-side estimates, not billing data.",
+    "Haiku 5.5 is priced by prompt length per request. Up to 100,000 tokens: $0.10 input, $0.125 5-minute write, $0.20 1-hour write, $0.01 read, $0.50 output per million. Over 100,000: $0.50, $0.625, $1, $0.05 and $2.50. Cache reads and writes count toward the length.",
+    "Sonnet 5.6 is $2 input, $2.50 5-minute write, $4 1-hour write, $0.10 read and $10 output per million. Opus 5.6 is $4, $5, $8, $0.20 and $20. Store price over read price is therefore 40 for 1-hour writes and 25 for 5-minute writes on both.",
+    "Defaults: nesting up to three layers below the main conversation; concurrency 64 subagents (32 on machines with 4 GB or less) from v2.1.349. The Task tool was renamed Agent in 2.1.63, and `Task(...)` still works as an alias."
+  ],
+  "recommendations": [
+    "Define one read-only reader with `model: claude-haiku-5-5` (full ID, not the alias), `tools: Read, Grep, Glob` without Bash, `omitClaudeMd: true` if the prompt carries all it needs, and a `maxTurns` cap. For the scripted test, pass it with `--agents <file.json>` (file form needs v2.1.281+).",
+    "In the paid test, set CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 in both helper arms and change only CLAUDE_CODE_SUBAGENT_MODEL: the leader's full model ID in arm 2, `claude-haiku-5-5` in arm 3. This also covers built-in helpers.",
+    "Turn forks off in the helper arms (CLAUDE_CODE_FORK_SUBAGENT=0 or deny `Agent(fork)`), because a fork reads on the leader's model. Test a fork separately as the question 5 alternative to the running note.",
+    "After every run, check `modelUsage` for the expected model IDs and void the run if reading appears on an unexpected model.",
+    "Compare the built-in helper rival with Explore at its real default (the parent's model), and state that in the spec.",
+    "Pin one version for all arms (at least 2.1.354 if the leader is Sonnet 5.6 or Opus 5.6) with the native installer's version argument, set DISABLE_AUTOUPDATER=1, and record `claude --version` with each result.",
+    "Do not use `--bare` for the test: it skips .claude/agents discovery, runs no hooks (even through --settings) and disables background subagents.",
+    "For `claude -p` runs, raise or remove the 10-minute background wait with CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS (0 means no cap), and reject runs whose stderr starts a line with 'Background tasks still running'.",
+    "Take per-request token records for money from the provider's usage fields and reconcile the totals with the provider's usage and cost pages. Treat `total_cost_usd` as a cross-check only.",
+    "Copy the recorded transcripts used for the free replay before the 30-day cleanup removes them. Before pricing output tokens from them, check that transcript output counts are final, not start-of-response placeholders. [uncertain]",
+    "Keep each Haiku request under 100,000 prompt tokens. `autoCompactWindow: 100000` (v2.1.296+) is the lowest allowed value; whether it keeps every request under the price threshold is not documented in what was read. [uncertain] The replay should price each request by its own length.",
+    "The documented mechanisms give no 150-word report limit in the pages read [uncertain]. State the limit in the helper prompt, have code count the words, and have code copy cited lines from both `SubagentHandback` input and `last_assistant_message`.",
+    "State the restart formula's cache lifetime: 40 matches 1-hour writes and 5-minute writes give 25. With an API key, set `promptCacheTtl: 1h` if the plan assumes 40.",
+    "Keep the spec harness-neutral: reader definition, report format and hash-keyed index should not depend on Claude Code. Whether Claude Code can drive a non-Claude cheap model was not verified. [uncertain]"
+  ],
+  "as_of": "2026-12-25; Claude Code 2.1.358 (latest, released 2026-12-24), stable 2.1.352. The documentation pages are undated and reflect their content on this date.",
+  "sources": [
+    {
+      "title": "Create custom subagents - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "Setting `CLAUDE_CODE_SUBAGENT_MODEL` by itself doesn't change the model the built-in Explore and Plan subagents run on."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching.md",
+      "type": "official-docs",
+      "quote": "Subagents fall outside the main-conversation TTL bucket, so they get five minutes even on a subscription until you choose a longer one."
+    },
+    {
+      "title": "Tools reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/tools-reference",
+      "type": "official-docs",
+      "quote": "On macOS, Linux, and WSL, Grep is absent by default under the same conditions as Glob."
+    },
+    {
+      "title": "Hooks reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "SubagentStop hooks receive `stop_hook_active`, `agent_id`, `agent_type`, `agent_transcript_path`, and `last_assistant_message`."
+    },
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "By default, Claude Code stops background work 10 minutes after Claude's most recent turn and discards that work's partial results."
+    },
+    {
+      "title": "Track cost and usage (Agent SDK)",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The `total_cost_usd` and `costUSD` fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "Advanced setup - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "`\"stable\"`: use a version that is typically about one week old, skipping releases with major regressions"
+    },
+    {
+      "title": "Model configuration - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "Use Claude Code v2.1.354 or later with Opus 5.6 and Sonnet 5.6."
+    },
+    {
+      "title": "Manage costs effectively - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "For simple subagent tasks, specify `model: haiku` in your subagent configuration."
+    },
+    {
+      "title": "Claude Code changelog",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "Reverted letting `SubagentStop` hooks block structured output or read it in `last_assistant_message` (added in 2.1.353)"
+    },
+    {
+      "title": "Pricing - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 is priced by prompt length: a request whose prompt is over 100,000 tokens pays higher prices."
+    },
+    {
+      "title": "npm dist-tags for @anthropic-ai/claude-code",
+      "url": "https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags",
+      "type": "other",
+      "quote": "latest 2.1.358; stable 2.1.352"
+    }
+  ],
+  "current_version": "Claude Code 2.1.358 (latest, 2026-12-24); stable channel 2.1.352",
+  "api_surface": [
+    "Definition file `.claude/agents/<name>.md`: frontmatter `name`, `description`, `tools`, `disallowedTools`, `model` (alias, full ID or `inherit`), `maxTurns`, `effort`, `omitClaudeMd`, `autoCompactWindow`, `background`, `experimental.cacheTtl`; the body is the system prompt",
+    "`claude --agents '{\"reader\":{\"description\":\"...\",\"prompt\":\"...\",\"tools\":[\"Read\",\"Grep\",\"Glob\"],\"model\":\"claude-haiku-5-5\"}}'`, or `--agents <file.json>` in non-interactive mode (v2.1.281+)",
+    "Env: CLAUDE_CODE_SUBAGENT_MODEL, CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1",
+    "Env: CLAUDE_CODE_FORK_SUBAGENT=0, CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1, CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1 (optional)",
+    "Cache controls: `promptCacheTtl` / CLAUDE_CODE_PROMPT_CACHE_TTL and `subagentPromptCacheTtl` / CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL, values `5m` or `1h`",
+    "Permission deny rules `Agent(fork)`, `Agent(Explore)`",
+    "Hooks: SubagentStart, SubagentStop (`agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`); PreToolUse `updatedInput` (rewrite a command); PostToolUse `updatedToolOutput` (replace output before the model sees it)",
+    "`claude -p \"...\" --output-format json`: `result`, `session_id`, `is_error`, `modelUsage` (per model, includes subagents), `total_cost_usd` (estimate); `stream-json` marks subagent messages with `parent_tool_use_id`",
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]"
+  ],
+  "pitfalls": [
+    "The model set by CLAUDE_CODE_SUBAGENT_MODEL is only a fallback in current docs: the definition and per-call choice beat it unless FORCE is set. Older guidance that treats it as an override is wrong; the version where this changed was not confirmed from an opened changelog entry. [uncertain]",
+    "Explore runs on the parent's model, so an unconfigured 'helpers' setup can do all its reading at strong-model prices.",
+    "Forks ignore the forced helper model and can be started by Claude on its own.",
+    "The `haiku` alias is Haiku 4.5 on cloud providers, at $1 input and $5 output instead of $0.10 and $0.50.",
+    "A blocked model falls back to another one, possibly the leader's, sometimes with no documented warning.",
+    "Haiku 5.5 costs five times more for any request with a prompt over 100,000 tokens.",
+    "The result's `usage` field leaves out subagent tokens. Per-message `output_tokens` in the SDK stream is a placeholder. Resumed sessions report cumulative totals (v2.1.277+), so summing them double-counts.",
+    "A `claude -p` run can exit 0 after stopping a background helper at 10 minutes, with its later spend possibly missing from the totals.",
+    "Subagents are background by default and background ones lose many built-in tools. In interactive fork mode Claude cannot wait for them.",
+    "Listing Grep and Glob together with Bash on Linux or macOS does not restore them.",
+    "A hook that reads only `last_assistant_message` can miss the report when `SubagentHandback` is used.",
+    "A misspelled or unknown frontmatter field is ignored without an error. A file with a `name` but no `description`, or with broken YAML, is skipped. Plugin subagents ignore `hooks` and `mcpServers`.",
+    "`--bare` is documented as becoming the default for `-p` in a future release, which would change what a scripted run loads; pin the version.",
+    "SubagentStop behaviour changed recently: blocking structured output, added in 2.1.353, was reverted in 2.1.354.",
+    "Parts of the long sub-agents, hooks, model config, environment variable and changelog pages were not read, so later-page caveats may be missing. [uncertain]"
+  ],
+  "uncertain": [
+    "recommendations",
+    "pitfalls"
+  ]
+}

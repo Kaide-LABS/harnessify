@@ -1,0 +1,57 @@
+{
+  "queries": [
+    "castorini delegent",
+    "Claude Code subagent haiku model cost delegation instruction",
+    "Claude Code session JSONL usage cost analyzer cache creation cache read",
+    "coding agent hand-off note session restart instead of compaction",
+    "prompt cache break detector cache read tokens checker",
+    "test output filter for coding agents pass one line failures only",
+    "hash anchored line edits coding agent",
+    "LLM agent token log replay cost simulator prompt caching"
+  ],
+  "repos": [
+    {
+      "fullName": "kenn-io/agentsview",
+      "description": "Local-first session search, analytics, insights, and token use statistics for coding agents, supporting Claude Code, Codex, and more than 50 other agents. ",
+      "stars": 6789,
+      "language": "Go",
+      "url": "https://github.com/kenn-io/agentsview",
+      "updatedAt": "2026-12-25T05:38:59Z",
+      "license": "MIT",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    },
+    {
+      "fullName": "compozy/compozy",
+      "description": "An operating system for AI agents. The autonomous control plane for your agents: see and steer every Claude Code, Codex, and Cursor session. Always-on agents check in on their own, and you step in only when one needs you.",
+      "stars": 2959,
+      "language": "Go",
+      "url": "https://github.com/compozy/compozy",
+      "updatedAt": "2026-12-25T07:28:53Z",
+      "license": "MIT",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    },
+    {
+      "fullName": "hystax/optscale-kompressor",
+      "description": "Cut Codex and Claude Code API bills 20%+ (Terminal-Bench 2.1) without breaking the prompt cache - or get more context room on a subscription. Deterministic, runs locally, one Rust binary, no model.",
+      "stars": 105,
+      "language": "Rust",
+      "url": "https://github.com/hystax/optscale-kompressor",
+      "updatedAt": "2026-12-25T03:08:07Z",
+      "license": "MIT",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    }
+  ],
+  "summary": "**Basis:** all three READMEs were unavailable and I opened no code. I saw only the supplied descriptions, so cite these as \"known from search extract only\". I can't report their structure, libraries or testing. Patterns below are my inferences.\n\n**Worth reusing**\n- **`hystax/optscale-kompressor`** (Rust, MIT): the closest match, for question 4.\n  - Shrink output with deterministic code, locally, with no extra model bill.\n  - Preserve the prompt cache. I'd do this by trimming output *before* it is first stored and never rewriting history.\n  - Its \"20%+ on Terminal-Bench 2.1\" is an unverified self-claim. Don't use it as a pass mark or add it to other savings.\n- **`kenn-io/agentsview`** (Go, MIT): relevant to the free replay.\n  - It covers token statistics for 50+ agents. I'd use one normalised usage record, with a small reader per agent or provider.\n  - Suggested fields: model, timestamp, input, output, cache read, and cache write by lifetime. Mark missing fields as unknown, not zero.\n- **`compozy/compozy`** (Go, MIT): little relevance to Phase 1. At most, it suggests showing cost per session across agents.\n\n**Do not copy**\n- Compozy's control plane or always-on check-ins. They are outside this build, and unprompted turns would probably add cost.\n- Support for 50+ agents. Phase 1 needs only the formats in your records.\n- Token reduction as proof of savings. `EVIDENCE.md` lists a study with 38% fewer tokens but a 6.8% higher bill.\n\n**Licences:** all three are listed as MIT (LICENSE files not checked). MIT code can go into an Apache-2.0 project if its copyright and permission notice are kept. Go and Rust code wouldn't drop into TypeScript anyway, so borrow ideas only, and don't install or run these tools.",
+  "notes": [
+    "No repositories matched \"Claude Code subagent haiku model cost delegation instruction\"; retried as \"claude code subagent\".",
+    "No repositories matched \"Claude Code session JSONL usage cost analyzer cache creation cache read\"; retried as \"claude code session\".",
+    "No repositories matched \"coding agent hand-off note session restart instead of compaction\"; retried as \"coding agent hand-off\".",
+    "No repositories matched \"prompt cache break detector cache read tokens checker\"; retried as \"prompt cache break\".",
+    "Only weak matches for \"test output filter for coding agents pass one line failures only\"; also tried \"test output filter\".",
+    "No repositories matched \"LLM agent token log replay cost simulator prompt caching\"; retried as \"llm agent token\"."
+  ],
+  "problems": []
+}

@@ -1,0 +1,122 @@
+{
+  "summary": "No source I opened splits a coding agent's bill into thinking, necessary reading and output, and I found no measurement of necessary reading at all; output (thinking included) is put at roughly 10% to 53% of cost in search extracts only [uncertain], so whether 75% is reachable depends on a share Phase 1 must measure. The best opened evidence on cheap helpers is unfavourable: Anthropic measured Haiku 5.5 subagents under Opus 5.5 on coding at 32% less cost but about 4 points lower pass rate, no better than lowering effort. Of the other levers, reuse of earlier experience has the clearest support for saving with comparable success (18.4-30.9%), lower effort saves more but usually loses quality, and I opened no measurement showing that planning or session-start routing saves without loss.",
+  "key_findings": [
+    "THINKING, BILLING (Anthropic thinking-pricing page, read 2026-12-25): thinking tokens are billed as output. Thinking blocks from earlier turns that stay in context are billed again as input. The response reports usage.output_tokens_details.thinking_tokens, so the thinking share can be measured from recorded usage. That field leaves out compaction summaries and advisor calls.",
+    "THINKING, SHARE: no opened source gives thinking as a share of a coding agent's cost. Search extracts only, lead arXiv 2610.04433: hidden thinking plus an unattributed residual is about 19.4% of cost, inferred rather than measured [uncertain]; reasoning is about 82.5% of model output under Claude Code on a Qwen model [uncertain].",
+    "OUTPUT, SHARE (all search extracts only; none opened; do not present as sourced facts): lead arXiv 2604.22750 has cache reads at about 95% of tokens but 52% of cost, and output at 0.8% of tokens but 22% of cost [uncertain]; the same extracts give 26% of dollars under one harness and 40-53% in other settings, and versions disagree [uncertain]. A Claude Code transcript audit gives output 9.6% [uncertain]. A secondary report of 2,848 runs gives output 11.4% [uncertain].",
+    "NECESSARY READING: I found no measurement of how much of the bill is reading the strong model cannot do without. The nearest lead, arXiv 2601.16746 (search extract only), says read-type commands are 76.1% of tokens on mini-SWE-agent with Claude Sonnet 4.5 on SWE-bench Verified [uncertain]. That is a share of tokens, not of cost, and says nothing about necessity.",
+    "ABSTRACT ONLY (Microsoft Research page for arXiv 2604.22750, April 2026): input tokens drive most of the cost of agentic coding; runs on the same task differ by up to 30x in total tokens; higher usage does not reliably give higher accuracy. The abstract gives no cost shares. For the paid test, this spread means a few repeats per task can easily be noise.",
+    "PRICES (Anthropic pricing page, 2026-12-25), per MTok as input / 5m write / 1h write / cache read / output. Opus 5.6: $4 / $5 / $8 / $0.20 / $20. Sonnet 5.6: $2 / $2.50 / $4 / $0.10 / $10. Haiku 5.5 up to 100k prompt: $0.10 / $0.125 / $0.20 / $0.01 / $0.50; over 100k, every one of these is 5x. Store over read on Opus 5.6 and Sonnet 5.6 is 40 for the 1-hour cache but 25 for the 5-minute cache.",
+    "Arithmetic from those prices (mine, not a measurement): an Opus 5.6 output token costs 100x a cache-read token, against 50x on Opus 5 ($25 / $0.50). Output's share of the bill is therefore likely higher at current prices than in breakdowns priced at older cache-read rates.",
+    "EFFORT, MEASURED (Anthropic optimizing page, SWE-bench Pro subset, Opus 5.5; vendor's own runs; no 5.6 figures seen): low 87.4% solved at $0.11 per task, medium 92.8% at $0.21, high 95.3% at $0.29, xhigh 96.7% at $0.74 (single run). Low is about 48% cheaper than medium but 5.4 points worse. The page says models can reproduce parts of these public tasks from training.",
+    "EFFORT WITH RETRY (same page): low effort with failures re-run at high gave about 97% solved at about $0.17 per task, against 95.3% at $0.29 for everything at high. This is a saving without lower pass rate, but in real use it needs a check that detects failure; the extract did not say how failure was detected.",
+    "EFFORT, COUNTER-EVIDENCE: Microsoft's TokenEconomizer blog (2026-11-16) reports that lowering reasoning effort saved similar or larger amounts than its method but substantially degraded performance. A search-extract-only lead (arXiv 2612.11850) says high to medium cut cost 17-40% [uncertain].",
+    "EFFORT, SETTINGS: Opus 5.6, Opus 5.5, Sonnet 5.6 and Haiku 5.5 default to medium; most other models default to high. Effort affects text, tool calls and thinking. In Claude Code a subagent definition can set its own effort, and CLAUDE_CODE_EFFORT_LEVEL overrides it.",
+    "MIXED TEAM, MOST RELEVANT MEASUREMENT (Anthropic optimizing page: 134 repository coding tasks, hidden tests, 5 attempts per task in each of 3 runs, 2026-10-21 to 23): Opus 5.5 at medium with Haiku 5.5 subagents and a short delegation prompt cut cost per attempt by 32% and pass rate by about 4 points (95% interval 1.3 to 7.1). That is about what a mix of low and medium effort without subagents would give at the same cost.",
+    "MIXED TEAM, WHEN IT PAYS (same page): on defect search larger than one context window, Opus 5.5 with Sonnet 5.5 subagents cost about a third less at about the same score. For one dependent chain, or work that fits one context without a long cost tail, the lead model alone at lower effort came out ahead in every case measured (on earlier models, on non-coding browse and search sets).",
+    "ADVISOR (stronger model consulted by a cheaper one): Anthropic's post of 2026-04-09 reports Sonnet with an Opus advisor at +2.7 points and 11.9% lower cost on SWE-bench Multilingual, against Sonnet alone. The optimizing page reports Opus 5.5 with a Fable 5.1 advisor at +1.7 points (edge of noise) for about 2.1x the cost. Neither shows a saving against a strong agent working alone.",
+    "REUSE OF EXPERIENCE (Microsoft Research; blog 2026-11-16, paper abstract October 2026): TokenEconomizer cut mean token cost per task 18.4-30.9% on SWE-bench with comparable success, net of its own model calls, over 277 tasks from six repositories run in sequence. It saved 6.4-21.2% on web development and security auditing. It uses confirmed one-line repository notes, tool pruning and a stuck-loop judge. Profiling found 30% of tool calls repeated an earlier action in the same repository, and failed tasks (17%) took 32% of spending. The gain needs repeated work in one repository.",
+    "ROUTING AT SESSION START (Claude Code prompt-caching docs): each model has its own cache, so a mid-session switch re-reads the whole conversation uncached. opusplan switches model at every plan-mode toggle. On Opus 5.5+, Sonnet 5.5+ and Haiku 5.5 with an API key, changing effort keeps the cache. I opened no measurement of a session-start router saving money at equal quality.",
+    "PLANNING: Claude Code docs advise plan mode to avoid rework but give no figure. I found no opened, controlled measurement that planning lowers cost at equal quality. Verdict on this evidence: not proven.",
+    "CEILING (my arithmetic, a model and not a measurement): the saving cannot exceed 1 minus the share the design leaves unchanged. If output plus thinking is 22% and unchanged [uncertain input], the maximum is 78%, so 75% would leave only 3 points for necessary reading, re-reads and the cheap model's bill. At 40% the maximum is 60% and 75% is impossible. At 10% the maximum is 90% and 75% is not ruled out [uncertain inputs].",
+    "FAILED CALLS, not 'nothing found': the fetch proxy refused arxiv.org, alphaxiv.org, huggingface.co, neurips.cc, digitaleconomy.stanford.edu, tracelab.cs.washington.edu, emergentmind.com, martinfowler.com, dosu.dev, medium.com, wpnews.pro, developers.openai.com, ai.google.dev, learn.microsoft.com, docs.cloud.google.com, github.blog, contextbench.github.io and claude.dev. One github.com repository page returned 403. So OpenAI's and Google's effort settings and thinking-token fields are not verified here."
+  ],
+  "recommendations": [
+    "In the free replay, report the untouched floor for every recorded job as money and [redacted:a credential assignment] (thinking_tokens), other output, strong-model reading that remains, and the cheap model's bill. Where a provider or log has no thinking field, report it as 'not reported' and do not estimate it as zero.",
+    "Fix stop lines on that floor before any run: if the floor exceeds 50% of recorded cost, the design alone cannot reach the 50% milestone; if it exceeds 25%, it cannot reach 75%. Both are yes/no checks computed from the replay output.",
+    "Do not call any reading figure 'necessary reading' as if measured. If the replay needs one, define a stated proxy (for example, ranges later edited or cited) and label it a model.",
+    "Set the strong model's effort explicitly, to the same level in all three paid-test arms, and record it. Set the helpers' effort in the agent definition. Otherwise a difference in effort can pass for a saving from the design.",
+    "In the judgement, mark cheap helpers as 'not yet proven' and quote Anthropic's 32% cheaper, 4 points worse result next to it. Name a plain strong agent at lower effort as the comparison the design must also beat; if the three locked arms cannot include it, list it under later work by name only.",
+    "Write 'no worse' so that a 4-point drop can fail it, and size tasks and repeats with that in mind. A handful of runs will not resolve a gap of that size, so the spec should say what difference the test can and cannot detect.",
+    "Choose model and effort when a conversation starts and do not switch model mid-conversation. Do not use plan-mode model switching (opusplan) in any arm. A restart from the running note is the natural point for any change.",
+    "Leave the advisor pattern out of Phase 1: neither measurement opened shows a saving against the strong agent working alone. List reuse of experience and retry-at-higher-effort-on-failure as later work by name; do not count their percentages toward 50% or 75%, since stacking them with this design is untested.",
+    "In the judgement, say that 50% or 75% cannot be promised from published figures. They could be tested on long jobs where re-reading dominates and output is a small share; short jobs, or jobs that are mostly reasoning and writing, have a higher floor. Label this as inference until the replay measures it.",
+    "In the replay's price table, keep both cache lifetimes (store over read is 25 or 40 on Opus 5.6 and Sonnet 5.6, so the restart constant 40 holds only for the 1-hour cache) and keep Haiku 5.5's 5x price above 100k prompt tokens.",
+    "Carry the search-extract figures into the research document only under the 'search extract only' mark, or drop them. Do not base a pass mark on any of them."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "Anthropic pricing [opened in full]",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Opus 5.6 | $4 / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok | $20 / MTok"
+    },
+    {
+      "title": "Anthropic: Thinking pricing [opened in full]",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/thinking/pricing",
+      "type": "official-docs",
+      "quote": "The tokens that Claude uses to think are billed as output tokens, whether or not the response shows them. Thinking blocks from earlier turns that stay in the context are billed as input tokens."
+    },
+    {
+      "title": "Anthropic: Effort [opened in full]",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/effort",
+      "type": "official-docs",
+      "quote": "The effort parameter affects all tokens in the response"
+    },
+    {
+      "title": "Anthropic: Optimizing for cost and intelligence [opened in two parts, read through the fetch tool's extraction]",
+      "url": "https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence",
+      "type": "official-docs",
+      "quote": "cut cost per attempt by 32% and the pass rate by about 4 percentage points (95% interval 1.3 to 7.1)"
+    },
+    {
+      "title": "Anthropic: Advisor tool [opened in part: first 100,000 of 121,086 characters]",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool",
+      "type": "official-docs",
+      "quote": "Advisor calls are billed at this model's rates."
+    },
+    {
+      "title": "The advisor strategy (2026-04-09) [opened]",
+      "url": "https://claude.com/blog/the-advisor-strategy",
+      "type": "article",
+      "quote": "SWE-bench Multilingual: 2.7 points higher than Sonnet alone, cost per agentic task reduced by 11.9% (figures as extracted)"
+    },
+    {
+      "title": "Claude Code: Manage costs effectively [opened in full]",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Use plan mode for complex tasks ... preventing expensive re-work when the initial direction is wrong."
+    },
+    {
+      "title": "Claude Code: Model configuration [opened in part: first 100,000 of 147,753 characters]",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "set `effort` in a skill or subagent markdown file to override the effort level when that skill or subagent runs"
+    },
+    {
+      "title": "Claude Code: How Claude Code uses prompt caching [opened in full]",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching with /model means the next request reads the entire conversation history with no cache hits"
+    },
+    {
+      "title": "How Do AI Agents Spend Your Money? (April 2026) [abstract only]",
+      "url": "https://www.microsoft.com/en-us/research/publication/how-do-ai-agents-spend-your-money-analyzing-and-predicting-token-consumption-in-agentic-coding-tasks/",
+      "type": "paper",
+      "quote": "runs on the same task can differ by up to 30x (from the abstract, as extracted)"
+    },
+    {
+      "title": "TokenEconomizer: learning from experience to make AI coding agents more efficient (2026-11-16) [opened]",
+      "url": "https://www.microsoft.com/en-us/research/blog/tokeneconomizer-learning-from-experience-to-make-ai-coding-agents-more-efficient/",
+      "type": "article",
+      "quote": "Mean cost per task fell 18.4–30.9% across five agent–model combinations on SWE-Bench (as extracted)"
+    },
+    {
+      "title": "TokenEconomizer: Experience-Driven Black-Box Cost Control for Coding Agents (October 2026) [abstract only]",
+      "url": "https://www.microsoft.com/en-us/research/publication/tokeneconomizer-experience-driven-black-box-cost-control-for-coding-agents/",
+      "type": "paper",
+      "quote": "Advances in frontier coding agents have sharply increased the token costs of AI-assisted software engineering."
+    },
+    {
+      "title": "Agentic Coding in the Wild: Characterizing GitHub Copilot at Production Scale (July 2026) [abstract only]",
+      "url": "https://www.microsoft.com/en-us/research/publication/agentic-coding-in-the-wild-characterizing-github-copilot-at-production-scale/",
+      "type": "paper",
+      "quote": "KV cache hit rates averaging 90% within a turn, but falling to 55% across turn boundaries"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings"
+  ]
+}

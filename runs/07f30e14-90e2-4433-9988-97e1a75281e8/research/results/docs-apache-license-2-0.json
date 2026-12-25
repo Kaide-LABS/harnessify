@@ -1,0 +1,120 @@
+{
+  "summary": "The current version of the Apache License is 2.0, dated January 2004 (an older source than the research window, but still the one apache.org labels current); I saw no newer version or 2025-2026 change in the pages opened or in one web search. There is nothing to install: the project ships the license text as LICENSE, declares \"Apache-2.0\" and, when it reuses Apache-licensed code, meets the Section 4 redistribution conditions. Delegent's repository has an Apache 2.0 LICENSE and a NOTICE file, so any later step that copies its code must carry the NOTICE attributions that apply. This run writes documentation only, so the spec should record these as Phase 1 constraints and change no license or package files.",
+  "key_findings": [
+    "Version: \"Apache License, Version 2.0, January 2004\". The apache.org licenses page calls it \"Our current license\" (opened 2026-12-25).",
+    "SPDX identifier: \"Apache-2.0\", as written in the ASF source header policy line \"SPDX-License-Identifier: Apache-2.0\".",
+    "Section 4(a): recipients of the Work or Derivative Works must be given a copy of the License.",
+    "Section 4(b): \"You must cause any modified files to carry prominent notices stating that You changed the files\".",
+    "Section 4(c): the Source form of distributed Derivative Works must retain the copyright, patent, trademark and attribution notices from the original Source form, excluding those that do not pertain to any part of the Derivative Works.",
+    "Section 4(d): if the Work includes a NOTICE file, Derivative Works must include a readable copy of its pertinent attribution notices in at least one of three places: a NOTICE file, the Source form or documentation, or a display where third-party notices normally appear.",
+    "Section 3 grants a patent license. Patent licenses granted to a party for the Work terminate if that party starts patent litigation alleging the Work infringes. Section 6 grants no trademark rights beyond reasonable and customary use in describing origin and reproducing NOTICE content.",
+    "The appendix boilerplate begins \"Copyright [yyyy] [name of copyright owner]\" and \"Licensed under the Apache License, Version 2.0 (the \"License\");\".",
+    "The ASF FAQ says non-ASF parties may use the license and that sharing modifications is not required.",
+    "npm's package.json documentation asks for a current SPDX identifier in \"license\" and marks the license-object and \"licenses\" array forms as deprecated. It lists LICENSE/LICENCE and README among files always included in a package; NOTICE is not mentioned.",
+    "Delegent (main branch, read as text on 2026-12-25; commit not recorded): LICENSE is Apache 2.0. NOTICE begins \"Copyright 2026 Delegent contributors\" and attributes AREX-Turbo research-agent prompts and tool schemas (Apache 2.0), located in src/delegent/prompts/arex.py. The README says Delegent does not bundle Claude Code.",
+    "Failed calls, not evidence of absence: infra.apache.org/licensing-howto.html (proxy refused, tried twice), spdx.org (proxy refused), docs.npmjs.com (proxy refused; the npm/cli source of the page on raw.githubusercontent.com opened), and the github.com/castorini/delegent page (HTTP 403; the raw files opened)."
+  ],
+  "recommendations": [
+    "In the Phase 1 spec, state: license Apache-2.0; a root LICENSE holding the unmodified text from https://www.apache.org/licenses/LICENSE-2.0.txt; \"license\": \"Apache-2.0\" in package.json.",
+    "Do not create or edit LICENSE, NOTICE or package.json in this run, because only files under docs/seventy-five/ may change.",
+    "For any code copied from an Apache-2.0 project, record the source repository, commit and paths; keep existing header notices; add a prominent \"changed by this project\" line to each modified file; carry over the pertinent NOTICE attributions; keep the license copy.",
+    "If Delegent code is reused, review its NOTICE and carry the attributions that pertain to what was copied. The AREX-Turbo line applies if those prompts or tool schemas are taken. Keeping the Delegent copyright line as well is the cautious choice.",
+    "For the project's own copyright line, use a collective form such as \"<project> contributors\" so no personal name is introduced.",
+    "Before copying any file, check its notices for personal names or e-mail addresses. Section 4(c) requires retaining pertinent notices, which could conflict with the no-personal-names rule. In that case, do not copy the file, and do not strip the notice.",
+    "If package.json uses a \"files\" list, include NOTICE in it explicitly and check the packed file list.",
+    "Do not copy the ASF-specific header wording (\"Licensed to the Apache Software Foundation\") into this project. A one-line \"SPDX-License-Identifier: Apache-2.0\" is a reasonable choice for a non-ASF project (my inference; ASF's own SPDX form requires three lines for ASF files).",
+    "In the research document, mark the license pages as opened in full only if the writer's standard allows a fetch tool's converted or condensed rendering. The quotes here come from that rendering."
+  ],
+  "as_of": "2026-12-25. License text is Version 2.0, January 2004. Delegent files are from the main branch as read on this date.",
+  "sources": [
+    {
+      "title": "Apache License, Version 2.0",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "type": "official-docs",
+      "quote": "You must give any other recipients of the Work or Derivative Works a copy of this License."
+    },
+    {
+      "title": "Apache License, Version 2.0 (plain text)",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+      "type": "official-docs",
+      "quote": "You must cause any modified files to carry prominent notices stating that You changed the files; and"
+    },
+    {
+      "title": "Apache License, Version 2.0 (HTML page, Section 4(c)-(d))",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0.html",
+      "type": "official-docs",
+      "quote": "excluding those notices that do not pertain to any part of the Derivative Works"
+    },
+    {
+      "title": "ASF Licenses",
+      "url": "https://www.apache.org/licenses/",
+      "type": "official-docs",
+      "quote": "Our current license."
+    },
+    {
+      "title": "Applying the Apache License, Version 2.0",
+      "url": "https://www.apache.org/legal/apply-license.html",
+      "type": "official-docs",
+      "quote": "include a correct NOTICE file in the same directory as the LICENSE file."
+    },
+    {
+      "title": "ASF Source Header and Copyright Notice Policy",
+      "url": "https://www.apache.org/legal/src-headers.html",
+      "type": "official-docs",
+      "quote": "Do not modify or remove any copyright notices or licenses within third-party works."
+    },
+    {
+      "title": "Apache License FAQ",
+      "url": "https://www.apache.org/foundation/license-faq.html",
+      "type": "official-docs",
+      "quote": "Version 2.0 of the license was designed to be reusable, and many parties other than the ASF use it."
+    },
+    {
+      "title": "npm CLI documentation source: package.json",
+      "url": "https://raw.githubusercontent.com/npm/cli/latest/docs/lib/content/configuring-npm/package-json.md",
+      "type": "official-docs",
+      "quote": "a current SPDX license identifier"
+    },
+    {
+      "title": "castorini/delegent LICENSE",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/main/LICENSE",
+      "type": "repo",
+      "quote": "Version 2.0, January 2004"
+    },
+    {
+      "title": "castorini/delegent NOTICE",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/main/NOTICE",
+      "type": "repo",
+      "quote": "This product includes the AREX-Turbo research-agent prompts and tool schemas"
+    },
+    {
+      "title": "castorini/delegent README",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/main/README.md",
+      "type": "repo",
+      "quote": "The SLM search subagent reuses the prompts and tool definitions of AREX-Turbo (Apache 2.0); see NOTICE."
+    }
+  ],
+  "current_version": "2.0 (January 2004)",
+  "api_surface": [
+    "LICENSE file at the distribution root: full, unmodified Apache 2.0 text",
+    "NOTICE file beside LICENSE: optional for a non-ASF project's own work; pertinent upstream attributions must be preserved under Section 4(d)",
+    "package.json field: \"license\": \"Apache-2.0\"",
+    "Source header, optional: \"SPDX-License-Identifier: Apache-2.0\" or the appendix boilerplate",
+    "Modification notice in every changed upstream file (Section 4(b))",
+    "Retention of upstream copyright, patent, trademark and attribution notices (Section 4(c))",
+    "No installation, dependency, runtime API or fee is involved"
+  ],
+  "pitfalls": [
+    "No breaking change, deprecation or newer license version for January 2025 to December 2026 was seen on the apache.org pages opened or in one web search. This is not an exhaustive check.",
+    "Keeping only the LICENSE copy is not enough when the upstream project has a NOTICE file: Section 4(d) also applies.",
+    "Modified upstream files need their own change notice. Relying on git history alone may not satisfy \"prominent notices\" in the files (interpretation, not legal advice).",
+    "npm's documentation lists LICENSE as always included but does not mention NOTICE, so a restrictive \"files\" list may leave NOTICE out of a published package [uncertain].",
+    "The deprecated package.json forms (license object, \"licenses\" array) should not be used.",
+    "Retaining upstream notices can bring personal names into a public repository, which conflicts with the no-personal-names rule.",
+    "The license grants no right to use upstream project names or trademarks as branding.",
+    "Delegent's NOTICE shows it reuses third-party material, so copying from it can carry a second party's attribution as well."
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}

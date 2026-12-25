@@ -1,0 +1,193 @@
+{
+  "summary": "The replay can price input and cache tokens per request from Claude Code transcripts, but the transcript format is internal and undocumented, and per-request output tokens there should be treated as a lower bound. For the paid test, take each run's cost and per-model tokens from the headless `result` message, make arms B and C differ only by a forced helper-model setting, and run 10 tasks x 3 repeats x 3 arms paired by task, with marks fixed beforehand. That size can show a large cost cut but cannot prove 'no worse' to within a few points, and one published vendor measurement (32% cheaper per attempt, about 4 points lower pass rate with Haiku 5.5 helpers on a coding benchmark) suggests delegation alone may not reach 50%. Delegent can be compared without running it only through its published figures, which are not head-to-head.",
+  "key_findings": [
+    "Headless cost: `claude -p --output-format json` returns `total_cost_usd` and a per-model `modelUsage` map; both include subagents. The top-level `usage` field covers only the main loop. Cost figures are client-side estimates from a bundled price table and can differ from the bill. Success and error results both carry them, though a crash may zero them.",
+    "`modelUsage` entry fields: inputTokens, outputTokens, thinkingTokens (already inside outputTokens), cacheReadInputTokens, cacheCreationInputTokens, [redacted:a long random-looking token], [redacted:a long random-looking token] (both optional), webSearchRequests, costUSD, costBasis ('list', 'managed', 'unknown'), canonicalModel, provider. It is keyed by model, so when helpers run on the leader's model (arm B), leader and helper spend are merged.",
+    "A subagent's `AgentOutput.usage` and `totalTokens` reflect only its final API request, not the whole run. Do not price helpers from them.",
+    "Resumed sessions report the whole session's spend, earlier runs included, and `/clear` resets totals. `--max-budget-usd` is checked against the client estimate, counts subagents and can be overshot. `--max-turns` limits turns. A `-p` run stops waiting for background subagents after 10 minutes by default, and their spend can then be missing.",
+    "Transcripts are at `~/.claude/projects/<project>/<session-id>.jsonl`; subagents are at `.../<session-id>/subagents/agent-<agentId>.jsonl` plus `.meta.json`. The docs say the entry format is internal and changes between versions. Default retention is 30 days (`cleanupPeriodDays`), so older recorded work may already be deleted. Compaction appears as `subtype: compact_boundary` with `trigger` and `preTokens`.",
+    "Per-request output tokens: the docs say the per-step `output_tokens` on SDK assistant messages is a placeholder, and that one API response can produce several messages with the same `message.id` and usage, so deduplicate by id. Search extracts only, pages not opened (GitHub returned 403): issues https://github.com/anthropics/claude-code/issues/84223 and https://github.com/anthropics/claude-code/issues/100154 report that subagent transcripts often lack final output counts [uncertain].",
+    "Transcript field names `requestId`, `isSidechain`, `sessionId`, `timestamp`, and `message.usage.*` as laid out in third-party write-ups are seen as search extracts only; no official schema was found [uncertain].",
+    "The documented per-request record is the OpenTelemetry `claude_code.api_request` event: model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, cache_creation_5m_tokens and 1h (v2.1.300+), cost_usd, request_id, query_source, effort, speed, agent.name, and agent_id (v2.1.310+). User-defined agent names show as 'custom' unless OTEL_LOG_TOOL_DETAILS=1. It exists only for runs made with telemetry on, not for past work.",
+    "The API usage record has input_tokens (uncached only), cache_read_input_tokens, cache_creation_input_tokens, cache_creation.ephemeral_5m/1h_input_tokens and output_tokens. Total prompt size = input + cache read + cache creation.",
+    "OpenAI's SDK usage type has input_tokens, input_tokens_details.cached_tokens and cache_write_tokens, output_tokens and total_tokens. Google's proto has prompt_token_count, cached_content_token_count, candidates_token_count, thoughts_token_count, tool_use_prompt_token_count and total_token_count, with no cache-write field. Whether cached tokens are inside each provider's input total must be checked per adapter [uncertain].",
+    "Price ratios on the Claude pricing page (store / read): Sonnet 5.6 and Opus 5.6 are 40 for 1-hour writes but 25 for 5-minute writes; Haiku 5.5 is 20 and 12.5; Fable 5.2 is 80 and 50; models with 0.1x reads are 20 and 12.5. So '40' holds only for some model and write-lifetime pairs.",
+    "Claude Code uses a 5-minute cache for `-p` and subagent requests under API-key billing. Subscription main conversations get 1 hour within plan usage. Each model has its own cache, so a model switch re-reads the whole history uncached. A cache read refreshes the lifetime.",
+    "Haiku 5.5 costs 5x more on a request whose prompt (including cache reads and writes) is over 100,000 tokens: input $0.10 to $0.50 and output $0.50 to $2.50 per MTok. Tiered cost cannot be recomputed from per-model totals alone. A subagent's autoCompactWindow cannot be set below 100,000.",
+    "Restart break-even (own derivation): with S = note + text to find again and C = conversation size, the exact condition is R > (Pw/Pr) x S/(C - S). The locked formula R > 40 x S/C is the approximation for S much smaller than C; at S = C/4 the exact threshold is 33% higher. Neither includes the output cost of writing the note.",
+    "Helper model resolution: per-invocation `model` argument, then the agent definition, then CLAUDE_CODE_SUBAGENT_MODEL, then the parent model. Adding CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 overrides the first two for all subagents except forks and `model: inherit` skills. Built-in Explore defaults to the parent's model (with an Opus ceiling on some account types), so the built-in helper is not a cheap-model rival by default.",
+    "Anthropic's cost guide (opened): compare cost per completed task, because failed attempts are paid for. On an internal coding benchmark on Managed Agents, Haiku 5.5 subagents under Opus 5.5 at medium effort cut cost per attempt 32% and pass rate about 4 points (95% interval 1.3 to 7.1). It uses paired differences and mostly 95% bootstrap intervals over tasks, with 1 to 10 runs per setting. In some other benchmarks helpers rarely started (5 of 300 attempts in one).",
+    "Other published practice: Anthropic suggests 20-50 tasks from real failures, multiple trials, a reference solution and a clean environment per trial. Its statistics post recommends standard errors, clustering, paired differences and power analysis. Terminal-Bench 2.1 requires at least 5 trials per task. Delegent drew coding tasks with a fixed seed from those every compared system finished without infrastructure failure, with max-turns 100.",
+    "A small self-published preregistration (not peer reviewed) fixes per-task turn, money and time caps, forbids early stopping on a good result, records changes in separate amendment files, and states its power: at 45 tasks per arm it could detect only about a 25-point drop in solve rate.",
+    "Power (own calculation, paired binary outcome, one-sided 5%, 80% power, 20% discordant pairs): about 500 pairs are needed for a 5-point margin and about 125 for a 10-point margin. A 30-pair arm cannot establish non-inferiority.",
+    "Delegent: on DeepSWE the Claude Opus 5.5 (xhigh) leader saved 31%, an average over two small models. The headline cost basis is the frontier model's cost only. The coding runs used Claude Code 2.1.232 with a relay through ANTHROPIC_BASE_URL and locally served small models. Its instruction file is about 700 words, keeps code changes with the leader, delegates investigation and verification, and limits reports to about 150 words. The licence is Apache-2.0.",
+    "Billing reconciliation: Anthropic's Usage and Cost API needs an Admin credential, which individual Console accounts cannot create without first setting up an organization. Usage buckets go down to 1 minute and filter by API key and model; cost is daily only.",
+    "Failed calls (not 'no papers found'): the proxy refused arxiv.org, huggingface.co, neurips.cc, digitaleconomy.stanford.edu, openai.com, developers.openai.com, ai.google.dev, artificialanalysis.ai, www.harborframework.com and www.arunbaby.com; github.com pages returned HTTP 403, while raw.githubusercontent.com worked. export.arxiv.org and api.openalex.org were not retried.",
+    "Seen as search extracts only, not opened [uncertain]: https://arxiv.org/abs/2612.15434 (a preregistered cost study: cost per task and per solved task diverged, and run order affected cost); https://arxiv.org/abs/2604.22750 (large token variance between repeats of the same task); https://arxiv.org/pdf/2611.22901 (a preregistered 2-point non-inferiority margin was not established on 386 runs)."
+  ],
+  "recommendations": [
+    "Normalised replay record: provider, job_id, session_id, agent_id (null = leader), request id, message id, timestamp, model, uncached_in, write_5m, write_1h, cache_read, output, output_is_final, prompt_total, tool_result hashes and byte sizes, compaction flag. Use one adapter per provider and a price table file holding write, read, input and output prices, lifetimes, length tiers and storage-per-hour. All part logic reads only this record, so no part depends on one provider.",
+    "Replay parsing: deduplicate by message.id (plus request id if present), keep the largest output value, include subagent files, and record the client version if the line has one. Fail loudly on unknown shapes. Report the share of requests whose output is not final. Copy the transcripts to a private place before the 30-day cleanup, and commit only aggregate numbers.",
+    "Baseline price per request: uncached x Pin + write_5m x P5 + write_1h x P1h + read x Pr + output x Pout, with the Haiku tier chosen per request from prompt_total. Report every part as replayed cost / baseline cost, alone and applied in a stated order, so savings are not counted twice.",
+    "Model changes: fields are model, timestamp, agent_id and cache fields. Where the model differs from the previous request in the same thread and a re-write follows, price the re-written old prefix as a read. Report this as an upper bound on saving.",
+    "Pauses: find gaps longer than the recorded write lifetime, measured from request start, followed by a re-write. Price min(rewrite, keep-alive reads at prefix x Pr once per lifetime, restart from note), and report each of the three separately. State that keep-alive needs a provider or harness that can refresh a prefix.",
+    "Restarts: apply the locked rule with k = write price / read price computed from the price table for that model and write lifetime, not a hard-coded 40. Also report the exact form k x S/(C - S) and add the note's output cost. Run note + re-find size at three fixed values set before the run. Mark the result as hindsight, since the replay knows how many requests remained and a live agent does not.",
+    "Repeated bytes: hash each tool_result block; a later identical block in the same conversation is removed from the write and from every later read until the next compaction. Command output: take shell tool_result sizes, cap them at a length fixed beforehand, and price the difference the same way. Calibrate bytes per token from prompt-size changes between consecutive requests and report the calibration error. Neither figure shows whether the removed text was needed.",
+    "Replay marks, fixed before any run (proposed values): needs at least 20 recorded jobs and 100% of lines parsed or listed as skipped, otherwise 'insufficient data'. A part passes if it alone saves at least 5% of the baseline bill, otherwise it is left out. The replay passes if the combined non-delegation ratio is 0.75 or lower. Stop: if it is above 0.90, the money mechanics are not worth building and 50% depends entirely on delegation.",
+    "Paid arms: A = leader alone with `--disallowedTools \"Agent\"`; B = the instruction plus the helper definition, with CLAUDE_CODE_SUBAGENT_MODEL set to the leader model and _FORCE=1; C = identical to B except the variable names the cheap model. Pin full model IDs, CLI version (DISABLE_AUTOUPDATER=1), effort and permission mode (not auto). Give each run a fresh checkout and a fresh session, with no --resume. Check from system/init that the Agent tool and custom agent loaded; avoid --bare unless that check passes, since its default tool list omits Agent [uncertain].",
+    "Size and money: 10 tasks x 3 repeats x 3 arms = 90 runs, plus 20 reference runs (see rivals). Expected spend about $90 [uncertain] (an assumption of about $0.90 per Sonnet-class run, not a measurement; replace it with the replay's median job cost before fixing). Hard cap $180 total, enforced by the driver summing total_cost_usd, and $3 per run through --max-budget-usd. Capped, timed-out or turn-limited runs count as unsolved and their cost counts. Retry an infrastructure failure once, then drop that task from all arms and list it.",
+    "Tasks: list eligible tasks first and commit the list, then draw 10 with a written seed. Each needs a deterministic check that fails at the base commit and passes with a reference fix, was created after the models' training cutoff or comes from the repository's own history, and needs real reading (set a minimum, such as at least 5 files to inspect). Exclude in writing anything from branch labels/v1. Do not use SWE-bench Verified as the sole source because of contamination.",
+    "Order and pairing: run sequentially, rotate the arm order by task and repeat, and separate runs by more than the cache lifetime or use separate working directories, so no arm reads another's cache. Record the first request's cache_read to show it. Pair by task, average repeats within a task, and bootstrap over tasks (10,000 resamples) for the cost ratio.",
+    "Score: total cost of all attempts in an arm / number of correctly finished runs, including storage writes and the cheap model's bill. Report tokens by model and type beside it. Take money from total_cost_usd and modelUsage, require costBasis 'list', recompute from tokens with the checked price table, and report any gap above 2%. Where an Admin credential exists, use one API key per arm and reconcile with the usage report.",
+    "Paid-test marks, fixed before any run (proposed values). Valid only if helpers started in at least 80% of B and C runs. Pass (50% milestone): C/A cost per solved run is 0.50 or lower, the upper 95% bootstrap bound is below 0.75, C solves no more than 1 run fewer than A out of 30, and no task solved at least 2 of 3 times by A is solved 0 of 3 by C. The 75% goal needs 0.25 or lower. Stop: C/A above 0.75, or C solves 3 or more fewer than A. Anything between is 'not yet proven'. Credit the cheap model only if C/B is 0.80 or lower. State that this quality check can fail but does not prove non-inferiority.",
+    "Five rivals, none needing downloaded code: (1) plain strong agent = arm A; (2) plain cheap agent = a 10-run reference, the same CLI with the cheap --model; (3) built-in helper = a 10-run reference with stock settings, reporting how often a helper started; (4) fresh conversation per job = arm A's one `-p` run per task, plus a split at job boundaries in the replay; (5) Delegent = published figures only, labelled 'published, not head-to-head', quoting 31% for a Claude leader and stating its cost basis. Label the two reference runs as not being arms and having no pass mark.",
+    "If an instruction modelled on Delegent's is used in B and C, call it a reconstruction, not Delegent. If any of its text is taken, keep the Apache-2.0 licence, NOTICE and a statement of changes. Its relay must not be copied.",
+    "The one-shot paid test cannot show savings from restarts or pauses. Take those from the replay only, and say so in the judgement.",
+    "Keep personal names out of the public documents: the small preregistration repository's URL contains one, so describe that practice without the link or leave it out."
+  ],
+  "as_of": "2026-12-25 (pages fetched this day; Claude Code docs refer to versions up to about v2.1.353; prices are those on the Claude pricing page that day)",
+  "sources": [
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "With `--output-format json`, the response payload includes `total_cost_usd` and a per-model cost breakdown"
+    },
+    {
+      "title": "Track cost and usage (Agent SDK)",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The `total_cost_usd` and `costUSD` fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "Agent SDK TypeScript reference",
+      "url": "https://code.claude.com/docs/en/agent-sdk/typescript",
+      "type": "official-docs",
+      "quote": "[redacted:a long random-looking token]?: number;"
+    },
+    {
+      "title": "Monitoring usage (OpenTelemetry)",
+      "url": "https://code.claude.com/docs/en/monitoring-usage",
+      "type": "official-docs",
+      "quote": "Subsystem that issued the request, such as `\"repl_main_thread\"`, `\"compact\"`, or a subagent name"
+    },
+    {
+      "title": "Manage sessions",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions, so scripts that parse these files directly can break on any release."
+    },
+    {
+      "title": "Subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "The per-invocation `model` parameter that Claude passes on the Agent tool call."
+    },
+    {
+      "title": "CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Stop the run once estimated spend on API calls reaches this amount (print mode only)."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching models recomputes the entire request even when the content is identical."
+    },
+    {
+      "title": "Claude API pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "A request's prompt length counts all of its input tokens, including cache reads and cache writes."
+    },
+    {
+      "title": "Claude API prompt caching",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "total_input_[redacted:a credential assignment] + cache_creation_input_tokens + input_tokens"
+    },
+    {
+      "title": "Usage and Cost API",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/usage-cost-api",
+      "type": "official-docs",
+      "quote": "an individual Claude Console account can't create an Admin API key"
+    },
+    {
+      "title": "Optimizing for cost and intelligence",
+      "url": "https://platform.claude.com/docs/en/about-claude/models/optimizing-for-cost-and-intelligence",
+      "type": "official-docs",
+      "quote": "Compare models on cost per completed task, not per token, because you pay for failed attempts too."
+    },
+    {
+      "title": "Demystifying evals for AI agents",
+      "url": "https://anthropic.com/engineering/demystifying-evals-for-ai-agents",
+      "type": "article",
+      "quote": "20-50 simple tasks drawn from real failures is a great start."
+    },
+    {
+      "title": "A statistical approach to model evaluations",
+      "url": "https://www.anthropic.com/research/statistical-approach-to-model-evals",
+      "type": "article",
+      "quote": "we recommend clustering standard errors on the unit of randomization"
+    },
+    {
+      "title": "Quantifying infrastructure noise in agentic coding evals",
+      "url": "https://www.anthropic.com/engineering/infrastructure-noise",
+      "type": "article",
+      "quote": "below 3 percentage points deserve skepticism"
+    },
+    {
+      "title": "Delegent README (read as text)",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/main/README.md",
+      "type": "repo",
+      "quote": "Cost is the frontier model's cost at API prices with prompt caching."
+    },
+    {
+      "title": "Delegent REPRODUCING.md (read as text)",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/main/REPRODUCING.md",
+      "type": "repo",
+      "quote": "drawn with `random.Random(20261020)` from tasks that every compared system finished without an infrastructure failure"
+    },
+    {
+      "title": "Delegent instruction file (read as text, data only)",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/main/src/delegent/instructions/delegent.md",
+      "type": "repo",
+      "quote": "Subagent reports limited to about 150 words, with file paths, line numbers and exact error messages (paraphrase)"
+    },
+    {
+      "title": "Delegent LICENSE",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/main/LICENSE",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0"
+    },
+    {
+      "title": "Terminal-Bench 2.1 README",
+      "url": "https://raw.githubusercontent.com/harbor-framework/terminal-bench-2-1/main/README.md",
+      "type": "repo",
+      "quote": "you must run at least 5 trials per task and upload them to Harbor Hub publicly"
+    },
+    {
+      "title": "Preregistration of a delegate-lane cost experiment (self-published)",
+      "url": "https://raw.githubusercontent.com/Prashant-thakur77/fork-in-the-bill/main/prereg/experiment-1.md",
+      "type": "repo",
+      "quote": "There is no early stopping on a good result."
+    },
+    {
+      "title": "OpenAI Python SDK: response usage type",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_usage.py",
+      "type": "repo",
+      "quote": "The number of input tokens that were written to the cache."
+    },
+    {
+      "title": "Google generative_service.proto (UsageMetadata)",
+      "url": "https://raw.githubusercontent.com/googleapis/googleapis/master/google/ai/generativelanguage/v1beta/generative_service.proto",
+      "type": "repo",
+      "quote": "int32 cached_content_token_count = 4;"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

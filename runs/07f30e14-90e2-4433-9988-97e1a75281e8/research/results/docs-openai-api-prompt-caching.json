@@ -1,0 +1,159 @@
+{
+  "summary": "OpenAI prompt caching is a server-side feature of the Responses and Chat Completions APIs, with nothing to install. It works automatically, and for gpt-5.6 and later it is tuned with `prompt_cache_options` and `prompt_cache_breakpoint`. For Phase 1, price each request from the returned usage fields, including `cache_write_tokens`, against a per-model, per-lifetime price table, because OpenAI's write/read ratio is not a fixed 40. OpenAI's documentation hosts refused the fetches, so field names and parameters here come from its official SDK repositories, while prices, lifetime renewal and invalidation rules are search extracts only and marked [uncertain].",
+  "key_findings": [
+    "SDK docstring (opened): `prompt_cache_options` applies to gpt-5.6 and later. By default there is one implicit breakpoint. `mode` is `implicit` (default) or `explicit`. A request writes at most 4 breakpoints, and matching considers up to the latest 80.",
+    "SDK docstring (opened): `explicit` mode with no explicit breakpoints means the request does not use caching.",
+    "Lifetime (opened): Responses create and breakpoints accept `ttl` of `30m` (default) or `12h`. The Chat Completions and `responses/compact` parameter docstrings list `30m` as the only value. `ttl` is a minimum lifetime, and the backend may keep entries longer.",
+    "SDK docstring (opened): `prompt_cache_retention` (`in_memory` or `24h`) is deprecated in favour of `prompt_cache_options.ttl`. gpt-5.5, gpt-5.5-pro and later support only `24h` for that field. It is a maximum retention and is independent of `ttl`.",
+    "Responses usage fields (opened): `input_tokens`; `input_tokens_details.cached_tokens`, `.cache_write_tokens`, `.cache_write_tokens_details.ttl_30m_tokens` and `.ttl_12h_tokens`; `output_tokens`; `output_tokens_details.reasoning_tokens`; `total_tokens`.",
+    "Chat Completions usage fields (opened): `prompt_tokens`; `prompt_tokens_details.cached_tokens` and `.cache_write_tokens`; `completion_tokens`; `total_tokens`.",
+    "SDK changelog (opened, partly read): prompt cache diagnostics in 3.9.0 (2026-09-05); prewarming in 3.15.0 (2026-09-18); cache settings and key options in 3.32.0 (2026-10-16); 30-minute write usage counts in 3.36.0 (2026-10-21); 12-hour Responses caching and write usage in 3.45.0 (2026-11-03). Entries before 1.88.0 and part of the file were not read.",
+    "Server-side compaction (opened): `context_management` takes `{type: 'compaction', compact_threshold}`, and `compaction` is the only supported type. A minimum threshold of 1000 is reported [uncertain: search extract].",
+    "[uncertain: search extract] Write price on gpt-5.6 and later is 1.25x uncached input for 30m and 2.5x for 12h. Reads are 0.1x, or 0.05x on some models, and are the same for both lifetimes. Models before gpt-5.6 have no extra write charge.",
+    "[uncertain: search extract] Renewal: a read on a 30m entry extends coverage to at least 30 minutes after that read. A read on a 12h entry keeps the later of the existing expiry or 30 minutes after the read, does not restart the 12h clock and adds no write charge.",
+    "[uncertain: search extract] Before gpt-5.6, the default in-memory lifetime is about 5 to 10 minutes of inactivity, up to one hour.",
+    "[uncertain: search extract] The minimum cacheable prompt is 1,024 tokens on gpt-5.6 and later, and varies with request settings on earlier models. Hidden system content does not count. Earlier models report cached tokens rounded down to multiples of 128.",
+    "[uncertain: search extract] Diagnostic miss reasons: `model_changed`, `prompt_cache_key_changed`, `service_tier_changed`, `tools_changed`, `text_format_changed`, `reasoning_effort_changed`, `verbosity_changed`, `context_compacted`, `input_changed`.",
+    "[uncertain: search extract] Standard prices per 1M tokens up to 272K input, as input / cached / 30m write / output. gpt-6-astra: $10 / $1.00 / $12.50 / $50. gpt-6.2-astra: $8 / $0.40 / $10 / $40 (12h write $20). gpt-6.1-sol and gpt-6.2-sol: $2 / $0.10 / $2.50 / $10 (12h write $5). gpt-6-sol: $2 / $0.20 / $2.50 / $10 (one changelog extract says cached $0.10). gpt-6-luna: $0.10 / $0.01 / $0.125 / $0.50.",
+    "[uncertain: search extract] Long context and tiers: for gpt-6.1-sol, over 272K input tokens the whole request costs 2x on input and cache and 1.5x on output. Batch and Flex are 0.5x standard and Fast is 2x.",
+    "[uncertain: derived from the extract prices] The 30m write/read ratio is 12.5 (gpt-6-astra, gpt-6-luna) or 25 (gpt-6.1-sol, gpt-6.2-sol, gpt-6.2-astra). With 12h writes it is 50 on the three 25-ratio models.",
+    "No official price was found here for gpt-6.1-terra or gpt-6.3-astra, although both ids appear in the SDK's model list (opened).",
+    "Failed calls, which do not mean the pages are absent. The proxy refused developers.openai.com, platform.openai.com, openai.com, cookbook.openai.com, community.openai.com and learn.microsoft.com. Some github.com HTML pages returned 403. Two raw.githubusercontent.com paths (the cookbook notebook and the Azure include file) returned 404."
+  ],
+  "recommendations": [
+    "In the price table, key each row by provider, model, service tier and context band. Give it input, cache read, write price per lifetime, output, minimum lifetime, renewal rule and a mark (confirmed, different or not verifiable). Mark every OpenAI price 'not verifiable (search extract only)' until the pricing page is opened.",
+    "Compute the restart factor as write price for the lifetime used divided by read price, per model, and do not hard-code 40. Where a model has no write charge, use the uncached input price as the cost of storing.",
+    "Count cost per request as uncached x input + cached x read + writes per lifetime x write price + output x output price. Take uncached as `input_tokens - cached_tokens - cache_write_tokens` [uncertain: the subset relationship was not confirmed from an opened page]. Check this against one real usage record and the provider's billing before scoring. Do not add reasoning tokens a second time.",
+    "In the replay, treat a missing `cache_write_tokens` in an old log as unknown, not zero, and report how many records lack it.",
+    "Include the cheap model's own requests, with their cache writes, in the bill. For the OpenAI adapter, gpt-6-luna is the low-price candidate found [uncertain: price from search extract].",
+    "Keep tools, model, service tier, reasoning effort, verbosity, text format and `prompt_cache_key` stable within a conversation. Put the running note and other changing text after the stable prefix [uncertain: invalidation list from search extract].",
+    "Default to the 30m lifetime. Choose 12h only where the replay shows gaps over 30 minutes that repay the doubled write price [uncertain: price from search extract].",
+    "Do not build a keep-alive on the assumption that it is free. A read costs the read price on the whole cached prefix, so price it in the replay against a restart. Do not rely on `prewarm` until its billing is verified [uncertain].",
+    "Keep provider-specific features (breakpoints, diagnostics, compaction, 12h lifetime) optional in an adapter. For other providers, fall back to a stable append-only prefix, that provider's usage records and its own price row.",
+    "Phase 1 needs no paid package. Call the HTTP API with Node 22's built-in fetch, or use openai-node (Apache-2.0, Node >= 22). API usage itself is billed."
+  ],
+  "as_of": "2026-12-25. SDK facts were read from the main/master branches that day: openai-python 3.76.1 (released 2026-12-23) and openai-node 7.82.1. Search extracts for the documentation pages are of mixed age, some about 127 to 469 days old [uncertain].",
+  "sources": [
+    {
+      "title": "[opened in part] openai-python: response_create_params.py (official SDK API reference docstrings)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_create_params.py",
+      "type": "official-docs",
+      "quote": "Use `prompt_cache_options.ttl` instead."
+    },
+    {
+      "title": "[opened] openai-python: response_compact_params.py (official SDK API reference docstrings)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_compact_params.py",
+      "type": "official-docs",
+      "quote": "A key to use when reading from or writing to the prompt cache."
+    },
+    {
+      "title": "[opened] openai-python: response_input_text.py (breakpoint docstrings)",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_input_text.py",
+      "type": "official-docs",
+      "quote": "Marks the exact end of a reusable prompt prefix."
+    },
+    {
+      "title": "[opened] openai-python: response_usage.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/responses/response_usage.py",
+      "type": "repo",
+      "quote": "Field names: cache_write_tokens, cached_tokens, cache_write_tokens_details, ttl_12h_tokens, ttl_30m_tokens"
+    },
+    {
+      "title": "[opened] openai-python: completion_usage.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/completion_usage.py",
+      "type": "repo",
+      "quote": "Breakdown of tokens used in the prompt."
+    },
+    {
+      "title": "[opened] openai-python: completion_create_params.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/chat/completion_create_params.py",
+      "type": "official-docs",
+      "quote": "Field docstrings (paraphrased): prompt_cache_options is for gpt-5.6 and later; ttl 30m is the only supported value here."
+    },
+    {
+      "title": "[opened in part] openai-python CHANGELOG.md",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "add 12-hour Responses caching and cache-write usage"
+    },
+    {
+      "title": "[opened] openai-python: chat_model.py",
+      "url": "https://raw.githubusercontent.com/openai/openai-python/main/src/openai/types/shared/chat_model.py",
+      "type": "repo",
+      "quote": "gpt-6-luna"
+    },
+    {
+      "title": "[opened] openai-node package.json",
+      "url": "https://raw.githubusercontent.com/openai/openai-node/master/package.json",
+      "type": "repo",
+      "quote": "Version 7.82.1; license Apache-2.0; engines.node >=22.0.0"
+    },
+    {
+      "title": "[search extract only, page not opened] Prompt caching guide",
+      "url": "https://developers.openai.com/api/docs/guides/prompt-caching",
+      "type": "official-docs",
+      "quote": "[uncertain] Search-tool paraphrase, not verbatim: 30m writes cost 1.25x and 12h writes 2.5x uncached input; a read extends a 30m entry."
+    },
+    {
+      "title": "[search extract only, page not opened] Prompt cache diagnostics",
+      "url": "https://developers.openai.com/api/docs/guides/prompt-caching/diagnostics",
+      "type": "official-docs",
+      "quote": "[uncertain] Search-tool paraphrase, not verbatim: reuse needs an exact prefix match and matching model, service tier and tools."
+    },
+    {
+      "title": "[search extract only, page not opened] Pricing",
+      "url": "https://developers.openai.com/api/docs/pricing",
+      "type": "official-docs",
+      "quote": "[uncertain] Search-tool paraphrase, not verbatim: gpt-6.1-sol $2 input, $0.10 cached, $2.50 30m write, $10 output."
+    },
+    {
+      "title": "[search extract only, page not opened] GPT-6 Luna model page",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+      "type": "official-docs",
+      "quote": "[uncertain] Search-tool paraphrase, not verbatim: $0.10 input, $0.01 cached, $0.125 cache writes, $0.50 output."
+    },
+    {
+      "title": "[search extract only, page not opened] GPT-6.2 Astra model page",
+      "url": "https://developers.openai.com/api/docs/models/gpt-6.2-astra",
+      "type": "official-docs",
+      "quote": "[uncertain] Search-tool paraphrase, not verbatim: $8 input, $0.40 cached, $10 30m write, $20 12h write, $40 output."
+    },
+    {
+      "title": "[search extract only, page not opened] Developer forum: breakpoint on function_call_output never writes cache",
+      "url": "https://community.openai.com/t/gpt-5-6-responses-api-breakpoint-on-function-call-output-is-accepted-but-never-writes-cache/1386415",
+      "type": "forum",
+      "quote": "[uncertain] Search-tool paraphrase: the request is accepted but the breakpoint never creates a cache write."
+    }
+  ],
+  "current_version": "The API is the /v1 Responses and Chat Completions API; no separate version number for prompt caching was found. Official SDKs read: openai-python 3.76.1 (2026-12-23) and openai-node 7.82.1.",
+  "api_surface": [
+    "POST /v1/responses: `prompt_cache_key`, `prompt_cache_options.{mode, ttl, comparison_response_id, prewarm}`, `context_management`",
+    "`prompt_cache_breakpoint: {mode: 'explicit', ttl?: '30m'|'12h'}` on input content blocks",
+    "POST /v1/responses/compact: `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_retention`",
+    "POST /v1/chat/completions: `prompt_cache_key`, `prompt_cache_options` (ttl 30m only)",
+    "Responses usage: `usage.input_tokens`, `usage.input_tokens_details.{cached_tokens, cache_write_tokens, cache_write_tokens_details.{ttl_30m_tokens, ttl_12h_tokens}}`, `usage.output_tokens`",
+    "Chat usage: `usage.prompt_tokens`, `usage.prompt_tokens_details.{cached_tokens, cache_write_tokens}`, `usage.completion_tokens`",
+    "Response field `prompt_cache_diagnostics`, requested through `comparison_response_id` [uncertain: field name from search extract]"
+  ],
+  "pitfalls": [
+    "`prompt_cache_retention` is deprecated. The SDK corrected its value from `in-memory` to `in_memory` (changelog 2.33.0 and 2.34.0, 2026).",
+    "`ttl: '12h'` is listed for Responses create and breakpoints, but not for Chat Completions or compact.",
+    "`explicit` mode with no breakpoints turns caching off for that request.",
+    "Cache writes now appear as their own usage count. A parser that reads only `cached_tokens` misses the write premium on gpt-5.6 and later [uncertain: premium from search extract].",
+    "[uncertain: search extract] Changing reasoning effort, tools, model, service tier, verbosity, text format or cache key, or compacting, can cause a miss. For gpt-6 and later the docs suggest appending a `configuration_update` input item instead of changing the request-level reasoning effort.",
+    "[uncertain: search extract] Caching is best-effort and a key does not pin a machine. About 15 requests per minute per key can lead to overflow routing. Parallel helpers that share a prefix may therefore miss or write repeatedly.",
+    "[uncertain: search extract] On gpt-5.6 and later the key is used for separate cache accounting. A different key per helper would pay the shared prefix write once per key.",
+    "[uncertain: unconfirmed developer reports, search extracts only] A breakpoint on `function_call_output` may be accepted but write nothing; strict JSON schema output may block writes; requests that trigger native compaction may show zero cache reads and writes.",
+    "[uncertain: search extract] A minimum lifetime does not guarantee a hit, and manual cache clearing is not available. The three test arms need distinct prefixes or recorded cache counts so that one arm's warm cache does not lower another's cost.",
+    "The 2025 to 2026 model list and prices changed often. Record the model id and the price-table date with each run."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "as_of",
+    "sources",
+    "api_surface",
+    "pitfalls"
+  ]
+}

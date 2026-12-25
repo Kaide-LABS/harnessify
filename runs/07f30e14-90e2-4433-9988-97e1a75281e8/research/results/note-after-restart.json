@@ -1,0 +1,100 @@
+{
+  "summary": "I found no controlled comparison of a note kept by code and a cheap model against an end-of-run summary by the strong model, measured on re-reading, lost constraints and task success after a restart, so the running note's verdict is 'not yet proven'. Opened sources show that compaction can drop exact detail, that summarising with a model did not consistently beat simply hiding old tool output on SWE-bench Verified, and that any hand-over context cuts a successor's rediscovery work, with smaller and model-dependent effects on solve rate. Papers seen only as search extracts suggest that constraints and commitments kept word for word survive better than paraphrases, that rewriting a note from the previous note loses information, and that a small summariser can hurt some models [uncertain]. The build should therefore have code keep the exact items, have the cheap model write only a short narrative from the raw record, and measure re-reading in the replay instead of assuming it.",
+  "key_findings": [
+    "ACCESS: arxiv.org, huggingface.co, alphaxiv.org, aclanthology.org, openreview.net, bytez.com, factory.ai, blog.jetbrains.com, developers.openai.com, dev.to and several mirror and blog hosts were refused by the proxy. cognition.ai and github.com HTML pages returned HTTP 403. These are failed calls, not 'no papers found'. Every paper figure marked SEARCH EXTRACT below was not opened.",
+    "OPENED (vendor cookbook, one run, research task, not coding): after compaction the summary kept 3 of 3 high-level facts and 0 of 3 obscure exact values. The compaction and clearing runs made 8 file reads, the same as the baseline, so no extra re-reading was observed. In a separate two-session case, saved memory notes cut file reads from 8 to 4.",
+    "OPENED (repository README for arXiv 2508.21433, SWE-bench Verified): context management cuts cost by about 50% without significantly degrading performance. LLM summarisation did not consistently or significantly beat observation masking, which needs no model. Combining the two was 7% cheaper than masking alone and 11% cheaper than summarisation alone.",
+    "OPENED (README for arXiv 2606.02875; 75 tasks, 181 hand-over points, 3 successor models): hand-overs that carry context cut median agent events by 20-59% and prompt tokens by 42-63% against handing over the repository only. Solve-rate effects were smaller and model-dependent. The views were repository only, raw trace, summary notes and structured notes.",
+    "SEARCH EXTRACT [uncertain], same paper: raw trace cut events 57-59%, while summary notes and structured notes cut 20-46%. Structured notes mix fields computed from the trajectory (changed files, latest validation command and result) with model-written fields. Summary notes are written by the predecessor model. Structured notes did not uniformly beat summaries.",
+    "SEARCH EXTRACT [uncertain], arXiv 2609.26779: almost all extra steps caused by compaction were re-reads of files already opened. The full-context baseline already had 10.90 re-reads per instance, so only the excess counts. Resolve rate was 73.87% with full context and 73.27% at a 32K threshold.",
+    "SEARCH EXTRACT [uncertain], a single-user GitHub issue, page returned 403 (105 transcripts, 345 compactions): re-reads after compaction were about 2.1% of cost, about 3.8% with repeated searches. Rebuilding the cache on the first step after a restart added about 7%.",
+    "SEARCH EXTRACT [uncertain], arXiv 2611.38421: re-reading the key file was close to necessary to keep the earlier plan (48 of 49 runs that kept direction re-read it) but not sufficient. Runs that stated the plan before reading kept it in 65 of 76 cases, against 38 of 86 for runs that read without it.",
+    "SEARCH EXTRACT [uncertain], lost constraints: arXiv 2606.22528 reports violations rising from 0% with the policy in context to 30% after compaction, and back to 0% when constraints are pinned word for word outside the summary. arXiv 2608.11242 reports 31.8% compliance on compacted context alone and 99.7% when the constraint is appended after it. Neither is a coding-task success measure.",
+    "SEARCH EXTRACT [uncertain], arXiv 2610.20116: a compaction that keeps user and assistant prose word for word, cuts each tool call to one line and lists files honoured commitments 6-21 points more often than a comparison compactor (pi-vcc) with similar fact recall. It recalled 97.8% of planted facts against 75.3% for the default summary on one model. It used about 2.7 times more uncached prompt tokens than that comparator on probe turns.",
+    "SEARCH EXTRACT [uncertain], arXiv 2611.39334 (the closest match to a running note): the note is updated in the background by the same small model, kept under 500 words, and delivered with kept messages and re-attached files. Detail correctness was 86 against 85 for Claude Code compaction. Cost per question with Haiku was $0.0045 against $0.0054 for compaction and $0.0035 for a pointer to the record alone. One extract also gives 76% 'stayed on task' for the note against 87% for compaction.",
+    "SEARCH EXTRACT [uncertain], same paper: the post-compaction context held 6% of exact answers and 40% of gist answers, and agents using it alone scored 22-35%. With a searchable record and a one-line instruction to search it, they scored 81-94%, and 77-94% with plain transcript files and grep. Without the instruction, agents often did not search.",
+    "SEARCH EXTRACT [uncertain], arXiv 2611.18642: much of the loss across chains of notes comes from writing each note from the previous note only. For the two strongest models, letting the writer see the original record recovered 44-83% of the gap at the same note length. Changing the writer's instructions did not help. Other models lost more than the strongest two.",
+    "SEARCH EXTRACT [uncertain], arXiv 2610.31778: none of five strategies beat the default self-summary. The first summary already dropped about one third of task rules on ProgramBench, with more lost at each compaction. A drop of up to 20 points for some models is attributed in one extract to having Claude Haiku 4.5 write the summary, and in another more broadly to methods that discard more content. The authors suggest agents recover by re-reading files but did not isolate that cause. The paper's code README opened but has no figures.",
+    "OPENED (hand-over study on question answering over papers, not coding): summaries written for the current question scored 0.082 F1 lower on other questions. Selecting and copying source sentences showed almost no such gap (-0.007), though it retained under 20% of full-paper value.",
+    "OPENED (vendor docs): Claude Code says /clear costs nothing, whereas compaction is itself a large request that reads the cached prefix while warm. After compaction, v2.1.345 or later passes the paths of up to five recently modified files so they can be read again. An Anthropic engineering post says compaction is not sufficient for long runs and adds a progress file, a JSON feature list and git history, but reports no measurement. A vendor session-memory cookbook keeps a note updated in the background (13,343 to about 3,227 tokens) with no accuracy measurement, and it uses a Sonnet model, not a cheap one."
+  ],
+  "recommendations": [
+    "Give the running note the verdict 'not yet proven'. Say that no published comparison of a code-plus-cheap-model note with a strong-model end summary on task success was found, and that some arXiv pages could not be opened.",
+    "Split the note in two. Code owns the exact items: the user's requirements and constraints copied word for word, files with ranges and hashes, the last check command and its result, changes made, and evidence ids. The cheap model writes only a short part: plan, next step, open questions, and decisions with reasons. No model should paraphrase a constraint.",
+    "Have the cheap model update the narrative from the raw record, not by re-summarising the previous note alone. Count every such call in the cheap model's bill.",
+    "State the current plan and next step explicitly in the note. A list of file paths is not enough.",
+    "Keep the raw record on disk, searchable, and put one line in the restart text telling the strong model to look there. Treat cheaper compaction through this route as unproven for coding tasks.",
+    "In the replay, derive 'text to find again' from the logs instead of assuming it. After each recorded compaction or restart, count tokens of re-reads of unchanged path, range and hash, plus repeated searches and commands. Compare with the re-read rate before the boundary and report the excess. Also report the cache rebuild cost separately. Show the restart saving with zero, observed and doubled re-reading, labelling these as model assumptions.",
+    "State in the spec that a replay of recorded logs cannot show that task success or constraint keeping is unchanged after a restart. Do not add a third piece of Phase 1 work; list a restart-quality test by name only.",
+    "If later work tests the note, use yes/no checks: each planted constraint still obeyed, task correctly finished, and re-read tokens. Use repeats, because small compaction benches report large run-to-run variance.",
+    "Do not rely on one provider's compaction, memory or file re-attachment behaviour. The note should be a plain text file that any model can be given at the start of a conversation.",
+    "Do not cite the search-extract figures as measured results in the report. Mark each 'search extract only'. Several source URLs contain personal account names, so cite by title or arXiv id where criterion 27 requires it."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "Context engineering: memory, compaction and tool clearing (Claude cookbook)",
+      "url": "https://platform.claude.com/cookbook/tool-use-context-engineering-context-engineering-tools",
+      "type": "official-docs",
+      "quote": "RESULT: high-level 3/3 preserved, obscure 0/3 preserved"
+    },
+    {
+      "title": "The Complexity Trap: repository README (opened in full; paper itself not opened)",
+      "url": "https://raw.githubusercontent.com/JetBrains-Research/the-complexity-trap/main/README.md",
+      "type": "repo",
+      "quote": "consistently and significantly reduce cost by around 50%"
+    },
+    {
+      "title": "Handoff Debt: repository README (opened; paper itself not opened)",
+      "url": "https://raw.githubusercontent.com/anjilab/agent-handoff-debt/main/README.md",
+      "type": "repo",
+      "quote": "Solved-rate effects are smaller and model-dependent, but efficiency gains are consistent."
+    },
+    {
+      "title": "Handoff information reuse: repository README",
+      "url": "https://raw.githubusercontent.com/FabioZheng/handoff-information-reuse/main/README.md",
+      "type": "repo",
+      "quote": "Sentence selection (copying source sentences): Gap −0.007 (CI −0.019 to +0.006), retention below 20%"
+    },
+    {
+      "title": "Claude Code docs: Explore the context window",
+      "url": "https://code.claude.com/docs/en/context-window",
+      "type": "official-docs",
+      "quote": "Claude gets the paths of up to five of the most recently modified files, so it can read them again"
+    },
+    {
+      "title": "Claude Code docs: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "When you want a fresh start instead of continuity, `/clear` costs nothing"
+    },
+    {
+      "title": "Claude Code docs: How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "While the cache is warm, that request reads your prefix from the cache."
+    },
+    {
+      "title": "Session memory compaction (Claude cookbook)",
+      "url": "https://platform.claude.com/cookbook/misc-session-memory-compaction",
+      "type": "official-docs",
+      "quote": "By updating memory in the background after each turn, the summary is already ready when compaction is needed"
+    },
+    {
+      "title": "Effective harnesses for long-running agents (Anthropic engineering)",
+      "url": "https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents",
+      "type": "article",
+      "quote": "However, compaction isn't sufficient."
+    },
+    {
+      "title": "Effective context engineering for AI agents (Anthropic engineering)",
+      "url": "https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents",
+      "type": "article",
+      "quote": "overly aggressive compaction can result in the loss of subtle but critical context"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings"
+  ]
+}

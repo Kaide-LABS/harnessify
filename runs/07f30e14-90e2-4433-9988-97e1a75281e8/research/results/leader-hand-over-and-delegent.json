@@ -1,0 +1,168 @@
+{
+  "summary": "Delegent's 31 percent is the cut in frontier-model cost with a Claude Opus 5.5 leader on DeepSWE only (50 tasks), against 66 percent for GPT-6.1-Sol; its README says savings are largest for a leader that would otherwise do much of the legwork itself. Search extracts add that Opus plans early, hands over few turns and uses helpers to check its work [uncertain]. Delegent steers the leader with an instruction file and model routing, and the sources I opened show no block on re-reading; detour, haiku-shunt and haiku-reader instead deny large reads with a hook. For this build, fixing the helper model needs more than a `model:` line in an agent definition, because a per-call model overrides it and forks keep the leader's model.",
+  "key_findings": [
+    "[Q3, opened: README at aff89e46] DeepSWE, 50 tasks, averaged over two small models. Claude Opus 5.5: 34 solved alone, 38 with helpers, 31% frontier cost reduction. GPT-6.1-Sol: 29 and 29.5 solved, 66% reduction. Quote 31% for a Claude leader.",
+    "31% is a frontier-cost figure from a setup whose small model is self-hosted (Qwen3.8-27B-FP8 or MiniCPM5-2B on vLLM). Inference, not a measurement: with a paid cheap model such as Haiku, the helper bill comes out of that saving, so the net saving would be lower unless behaviour differs.",
+    "[uncertain: search extract only, agihunt.info/en/papers/2611.33098; fetch refused] Opus 5.5 takes about 18 turns of its own with its first edit at turn 7, hands over 21 turns and ends at 69% of baseline cost. Sol alone runs 84 turns, hands over 94 and ends at 34%.",
+    "[uncertain: search extract only, arxiv.org/pdf/2611.33098] Opus uses subagents mainly to learn about code before its first edit and to check its own work, while Sol uses them to replace legwork. I found no measurement of how often either leader re-reads what a helper already read.",
+    "[uncertain: search extract only] A '31%' also appears on the paper's search sets as relative cost (BrowseComp-Plus $0.211 to $0.066 per task, a 69% saving), apparently not with Claude. Do not confuse it with the Claude saving.",
+    "[Opened: src/delegent/instructions/delegent.md] For Claude Code's Agent tool the leader is told to delegate investigation, reproduction and verification, make the code changes itself, run helpers in the foreground, keep no task list, and ask for reports of at most 150 words with paths, line numbers and exact errors. It also says reports can be wrong and to check a fact before the fix depends on it, which permits re-reading.",
+    "[Opened: delegate.py] Only the search-task Delegate tool adds code-made evidence anchors. It parses up to 8 evidence lines, finds the best word-overlap line in the cited document, shows it truncated to 260 characters or reports it as not located, and caps the block at 1,800 characters. The leader's copy of a report is cut at 6,000 characters. This is fuzzy matching, not copying by path, range and hash.",
+    "[Opened: install.py, relay.py] The installer writes CLAUDE_CODE_SUBAGENT_MODEL and ANTHROPIC_DEFAULT_HAIKU_MODEL, a SessionStart hook for the relay, and the instruction into CLAUDE.md. It writes no read-blocking hook. In attached mode the relay forwards frontier requests unchanged and routes to the small model by model name. The build's no-relay rule excludes that part.",
+    "[Opened: REPRODUCING.md] The paper's runs used Claude Code 2.1.232 in print mode, max 100 turns, with the Claude leader at xhigh effort. Claude Code docs say that before v2.1.251 CLAUDE_CODE_SUBAGENT_MODEL overrode both the per-call model and the definition's model.",
+    "[uncertain: inference from docs and install.py, not tested] On current Claude Code, Delegent's installer setting alone no longer forces every helper onto the small model. Built-in Explore and Plan are unaffected by that variable alone, per-call and definition models outrank it, and forks keep the parent model.",
+    "Relative 1, detour (opened README): a hook denies whole reads of source files over 350 lines. Targeted reads of one file are also denied once they total 350 lines in a session, added because a blocked agent paged through instead of delegating. Author-reported over 100 sessions with Opus leading Haiku: 36-42% lower Claude cost on multi-large-file comprehension, about 5% on single-file questions, none on lookups, 1.5-1.9x slower; a block without delegation saved nothing on comprehension. Delegate cost is reported separately, so 36-42% is not a total-cost figure.",
+    "Relative 2, nbrosse/haiku-shunt (opened): denies full reads over 350 lines and 8,000 bytes, allows small windows, and lets a path through after a deny cap. In its 6-run-per-arm test median cost was about 10% lower ($0.406 vs $0.451, p about 0.065, not significant), and the plugin runs never delegated to Haiku. In a smoke run the parent re-read two windows the helper pointed to; 8 s and 2 turns became 29 s and 5 turns. The worker costs about 14,600 tokens before reading anything.",
+    "haiku-shunt's bulk-reader definition (model claude-haiku-4-5, maxTurns 6, Read/Grep/Glob) requires path:line anchors with the verbatim key line, plus 'NOT COVERED' and 'VERIFY BEFORE EDIT' sections.",
+    "Relative 3, haiku-reader 0.1.1 (lukas-hinterleitner/claude-code, opened): denies one-shot reads of 350 or more lines and sends them to a Haiku bulk-reader; targeted reads, small files and the helper's own reads are unaffected. Relative 4, Spotify shunt (opened plugin README): Read and Bash hooks block large dumps, piped commands pass, publisher reports about 90% fewer tokens on bulk reads. That is tokens, not money per solved task.",
+    "[Docs] Helper model order: (1) per-call model Claude passes, (2) definition's `model`, (3) CLAUDE_CODE_SUBAGENT_MODEL, (4) the parent's model. CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 (v2.1.257+) with the model variable forces one model; definition and per-call models are then ignored. FORCE alone puts helpers on the main model, except Explore.",
+    "[Docs] Forks and skills with `model: inherit` keep the parent's model even when forcing is on. A fork shares the parent's system prompt, tools, history and prompt cache. Fork mode is on by default from v2.1.302 (interactive from v2.1.232); CLAUDE_CODE_FORK_SUBAGENT=0 or a deny rule `Agent(fork)` stops it.",
+    "[Docs] Built-in Explore runs on the `opus` alias model on subscription, Console or gateway connections and on the parent's model on Bedrock, Google Cloud or Foundry. It can be replaced by an agent named Explore with `model: haiku`, denied with `Agent(Explore)`, or removed with CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1 (v2.1.198+). The `haiku` alias resolves to Haiku 4.5 on Bedrock, Google Cloud and Foundry. An `availableModels` list can make Claude Code substitute another model.",
+    "[Docs] A non-fork helper has its own cache and does not read the parent's on its first request. Helper requests default to a 5-minute TTL; `subagentPromptCacheTtl` changes it (v2.1.242+).",
+    "[Docs] PreToolUse hooks also fire inside subagents, and the input carries `agent_id` and `agent_type`. A read-blocking hook can therefore apply to the leader only by testing for `agent_id`.",
+    "[Anthropic docs] Opus 5 delegates more readily than earlier models and verifies its own work unprompted. Anthropic advises removing 'use a subagent to verify' instructions and not delegating work that takes a handful of tool calls. The Opus 5.5 page says Opus 5 prompts should perform well unchanged and that the Opus 5 patterns remain a reasonable starting point. Delegent's instruction delegates verification.",
+    "Papers for handing over, all [uncertain: search extract only]. Delegent (arxiv.org/pdf/2611.33098): 67% coding and 59% search frontier-cost cut with no performance loss. arxiv.org/abs/2612.02273: median execution cost down 13.0-13.6% and 44.8-82.6% for two orchestrators, no significant performance change, delegates 0.5-2.4% of spend. Partial Routing (arxiv.org/abs/2611.33402): at one setting, ViBench score 70.2 to 78.5 at 19% lower cost, with much longer run time.",
+    "Papers against or conditional, all [uncertain: search extract only]. HarnessTax (arxiv.org/pdf/2612.05657): Codex subagents on Terminal-Bench 2.0 cost 3.0x with no detectable success gain. arxiv.org/pdf/2611.33893: parallel subagents add about 1-5 points at up to 3.8x cost. TurnCost (arxiv.org/pdf/2610.15093): delegation raised cost in half of evaluated settings; the cheap price must be compared with the strong model's cached-read price. arxiv.org/pdf/2610.17471: a strong lead with cheap planners recovers 47.5% of the all-strong reward gain for 13.9% of the added cost, so it is a gain at extra cost, not a saving.",
+    "Failed calls, which are not 'no results': the proxy refused arxiv.org (abs, html and pdf of 2611.33098), paperswithcode.co, readsearch.ai, huggingface.co, agihunt.info, scienceunderway.com and zerohour.day. github.com returned HTTP 403 for castorini/delegent, jperdior/detour and an anthropics/claude-code issue. raw.githubusercontent.com worked. I could not open Delegent's issue tracker, and two searches for it returned nothing on the project. All repository content was read as text; nothing was installed or run."
+  ],
+  "recommendations": [
+    "Treat 31% as the closest published reference for a Claude leader with instruction-only delegation, on one benchmark and frontier cost only. Do not treat it as evidence that 50% or 75% net is reachable, and never quote 67% for a Claude leader.",
+    "For the paid arm with cheap helpers, set CLAUDE_CODE_SUBAGENT_MODEL to the pinned full ID (claude-haiku-5-5) and CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1, keep the agent definition for the prompt and tools, and set CLAUDE_CODE_FORK_SUBAGENT=0. For the own-model arm, leave the model variables unset and confirm no definition or built-in picks another model.",
+    "Make the pass condition check the model on every usage record: any helper request on another model voids the run. Record the Claude Code version, and require 2.1.257 or later.",
+    "State the other-provider equivalent beside each Claude Code setting: a per-role model setting that the leader cannot override, checked from usage records. Delegent's instruction file says that on Codex the `model` argument of spawn_agent is left unset so helpers get the configured small model.",
+    "Count leader re-reads in Phase 1 as a measured number: bytes the leader reads that a helper had already read or cited, split into edit windows and other re-reads. I found no published figure for this.",
+    "Keep the leader-only read block as a named later option, not part of Phase 1's fixed three arms. If used later, apply it only when `agent_id` is absent, budget cumulative windows per file, cover shell dumps, and cap denials. The measured evidence is author-run and mixed.",
+    "Have code copy exact lines by path, range and hash, as the build already decides, and tell the leader those lines are file bytes it need not re-read while the hash holds. Whether that stops re-reading is not yet proven; the Phase 1 count should decide it.",
+    "Delegate only work large enough to repay a helper's fixed start (haiku-shunt measured about 14,600 tokens), and count the helper's cache writes at the 5-minute rate.",
+    "Do not add a 'use a helper to verify' rule without testing it: Anthropic advises against it for Opus 5, and it may be where a Claude leader's helper spend goes [uncertain].",
+    "Before the research document is finalised, reopen arXiv 2611.33098 from a network that allows it and replace the search-extract marks on the Opus behaviour figures."
+  ],
+  "as_of": "2026-12-25; Delegent at commit aff89e46; Claude Code docs as served on that date",
+  "sources": [
+    {
+      "title": "castorini/delegent README at aff89e46",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/aff89e46/README.md",
+      "type": "repo",
+      "quote": "Delegent saves the most for a frontier model that would otherwise do much of the legwork itself."
+    },
+    {
+      "title": "Delegent instruction file at aff89e46",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/aff89e46/src/delegent/instructions/delegent.md",
+      "type": "repo",
+      "quote": "check a fact yourself before your fix depends on it"
+    },
+    {
+      "title": "Delegent delegate.py at aff89e46",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/aff89e46/src/delegent/delegate.py",
+      "type": "repo",
+      "quote": "Evidence anchors (automatic lookup in the cited documents; verbatim passages)"
+    },
+    {
+      "title": "Delegent install.py at aff89e46",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/aff89e46/src/delegent/install.py",
+      "type": "repo",
+      "quote": "CLAUDE_CODE_SUBAGENT_MODEL"
+    },
+    {
+      "title": "Delegent relay.py at aff89e46",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/aff89e46/src/delegent/relay.py",
+      "type": "repo",
+      "quote": "every other request goes to the Anthropic API exactly as the agent sent it"
+    },
+    {
+      "title": "Delegent REPRODUCING.md at aff89e46",
+      "url": "https://raw.githubusercontent.com/castorini/delegent/aff89e46/REPRODUCING.md",
+      "type": "repo",
+      "quote": "Version 2.1.232"
+    },
+    {
+      "title": "jperdior/detour README",
+      "url": "https://raw.githubusercontent.com/jperdior/detour/main/README.md",
+      "type": "repo",
+      "quote": "blocks whole-file reads above a line threshold and tells the agent to ask a question instead"
+    },
+    {
+      "title": "nbrosse/haiku-shunt README",
+      "url": "https://raw.githubusercontent.com/nbrosse/haiku-shunt/main/README.md",
+      "type": "repo",
+      "quote": "it is what we tell the model to do after a deny, and it is what editing requires"
+    },
+    {
+      "title": "haiku-shunt bulk-reader agent definition",
+      "url": "https://raw.githubusercontent.com/nbrosse/haiku-shunt/main/agents/bulk-reader.md",
+      "type": "repo",
+      "quote": "VERIFY BEFORE EDIT"
+    },
+    {
+      "title": "lukas-hinterleitner/claude-code README (haiku-reader)",
+      "url": "https://raw.githubusercontent.com/lukas-hinterleitner/claude-code/main/README.md",
+      "type": "repo",
+      "quote": "bulk-reader"
+    },
+    {
+      "title": "Spotify portal-ai-plugins, shunt README",
+      "url": "https://raw.githubusercontent.com/spotify/portal-ai-plugins/HEAD/plugins/shunt/README.md",
+      "type": "repo",
+      "quote": "check-file-size"
+    },
+    {
+      "title": "Claude Code docs: Subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "Because of that reuse, a fork costs less than a fresh subagent for tasks that need the same context."
+    },
+    {
+      "title": "Claude Code docs: Environment variables",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "Before v2.1.251, this variable overrode both the per-invocation model and the definition's `model` field"
+    },
+    {
+      "title": "Claude Code docs: Model configuration (first 100,000 characters)",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "Claude Code runs the subagent or teammate on a fallback model rather than failing the request."
+    },
+    {
+      "title": "Claude Code docs: Prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Its first request doesn't read the parent's cache, because the two prefixes differ"
+    },
+    {
+      "title": "Claude Code docs: Hooks (first 100,000 characters)",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "the input carries the `agent_id` and `agent_type` common input fields that identify the subagent"
+    },
+    {
+      "title": "Claude Code docs: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "For simple subagent tasks, specify `model: haiku` in your subagent configuration."
+    },
+    {
+      "title": "Claude Platform docs: Prompting Claude Opus 5",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5",
+      "type": "official-docs",
+      "quote": "do not use subagents to verify or double-check your own work"
+    },
+    {
+      "title": "Claude Platform docs: Prompting Claude Opus 5.5",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5",
+      "type": "official-docs",
+      "quote": "Existing Claude Opus 5 prompts should perform well without changes"
+    },
+    {
+      "title": "Claude blog: How and when to use subagents in Claude Code (2026-04-07)",
+      "url": "https://claude.com/blog/subagents-in-claude-code",
+      "type": "article",
+      "quote": "Gathering context requires reading dozens of files."
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

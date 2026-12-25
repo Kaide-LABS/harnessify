@@ -1,0 +1,153 @@
+{
+  "summary": "For this build, take cost from the per-request `usage` object that the Messages API returns for every model, leader and helpers alike, priced with a dated price table, then reconcile each test arm against Anthropic's organization usage and cost reports under its own API key or workspace. The current API version is `2026-10-21`. The older `usage_report` and `cost_report` endpoints are legacy but still supported, and their replacement, the Usage and Cost Analytics API, has been in beta since 2026-10-29. Claude Code and Agent SDK dollar figures are client-side estimates, and the local transcript format is internal and can change between releases, so the replay needs a version-checked parser and must not treat either as the bill.",
+  "key_findings": [
+    "API version: `2026-10-21` (released 2026-10-21), sent in the `anthropic-version` header. It removes `temperature`, `top_p` and `top_k` (400 error on every model). SDKs that send it by default start at Python 2.0.0 and TypeScript 1.0.0.",
+    "Messages `usage` fields: `input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `cache_creation.ephemeral_5m_input_tokens`, `cache_creation.ephemeral_1h_input_tokens`, `output_tokens`, `output_tokens_details.thinking_tokens`, `server_tool_use.{web_search_requests,web_fetch_requests}`, `service_tier`, `speed`, `inference_geo`.",
+    "Total input = `input_tokens` + `cache_creation_input_tokens` + `cache_read_input_tokens`. `output_tokens` is the inclusive billed total, so thinking tokens must not be added again.",
+    "Legacy endpoints: `GET /v1/organizations/usage_report/messages` (buckets `1m`, `1h`, `1d`; at most 1440, 168 and 31 buckets per page) and `GET /v1/organizations/cost_report` (daily only; USD as decimal strings in cents; grouped by workspace or description). Usage typically appears within about 30 minutes.",
+    "Analytics endpoints (beta): `GET /v1/organizations/analytics/usage` and `/analytics/cost`, with header `anthropic-beta: analytics-usage-cost-2026-08-24`. Data typically refreshes within 4 hours and can take up to 24. `starting_at` must be on or after 2026-01-01 and within the last 365 days, with at most 31 days per request. The cost endpoint accepts every filter and `1m` or `1h` buckets, and rows carry `amount` and `list_amount`.",
+    "Both report APIs need an Admin API credential. An individual Console account cannot create an Admin API key until it sets up an organization, and the Admin API is not available on the claude.ai Team plan.",
+    "Prices per MTok as input / 5m write / 1h write / cache read / output. Opus 5.6: $4 / $5 / $8 / $0.20 / $20. Sonnet 5.6: $2 / $2.50 / $4 / $0.10 / $10.",
+    "Haiku 5.5, prompts up to 100,000 tokens: $0.10 / $0.125 / $0.20 / $0.01 / $0.50. Over 100,000 tokens: $0.50 / $0.625 / $1 / $0.05 / $2.50. Prompt length counts all input, including cache reads and writes, and each request is priced on its own.",
+    "Arithmetic from the price table: the write-to-read ratio on Opus 5.6 and Sonnet 5.6 is 40 for 1-hour writes ($8/$0.20, $4/$0.10) and 25 for 5-minute writes. A factor of 40 therefore holds only for 1-hour storage on these models.",
+    "A cache entry's lifetime is measured from the start of the request that writes or reads it, not from the end of the response. Reading an entry refreshes it at no extra cost beyond the read price.",
+    "Multipliers and fees: Batch is 50 percent off input and output; `inference_geo: \"us\"` is 1.1x on all token categories for Claude 4.6 and later; web search is $10 per 1,000 searches; fast mode on Opus 5.6 is $8 input and $40 output.",
+    "Claude Code telemetry is enabled with `CLAUDE_CODE_ENABLE_TELEMETRY=1`. `claude_code.token.usage` has types `input`, `output`, `cacheRead`, `cacheCreation`. Cost and token counters carry `model`, `query_source` (`main`, `subagent`, `auxiliary` and two plugin values) and `agent.name`.",
+    "The `claude_code.api_request` event carries `request_id`, `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens`, `cost_usd` (estimated) and `query_source`. The attribute list read shows no 5m/1h split of cache writes.",
+    "Agent SDK: `total_cost_usd` and `modelUsage` include subagents, while result `usage` excludes them. Parallel tool calls produce several assistant messages with one `id` and identical usage, so count each id once.",
+    "Claude Code stores transcripts as JSONL at `~/.claude/projects/<project>/<session-id>.jsonl`, deleted after 30 days by default (`cleanupPeriodDays`). The docs call the entry format internal and say scripts that parse it can break on any release.",
+    "Cache diagnostics is stable: send `diagnostics: {previous_message_id}` on every turn. It reports reasons such as `model_changed`, `system_changed`, `tools_changed` and `messages_changed`. It is available on the Claude API and on Anthropic-managed Google Cloud."
+  ],
+  "recommendations": [
+    "Make the primary record one row per API response: response id, model, the full `usage` object including the 5m/1h split, request start time, role (leader or helper) and session id. Store the price table with its access date beside it, and compute money per request.",
+    "Keep the record provider-neutral: uncached input, cache write by lifetime, cache read, output, per-request fees, and a price tier chosen by prompt length. Each provider then needs only an adapter and a price table.",
+    "Give each paid-test arm its own API key, or its own workspace if the legacy cost report is used, since it groups only by workspace or description. Reconcile after at least 24 hours with the analytics endpoints, grouped by model and token type, and report the gap between computed and reported money.",
+    "If no Admin credential is available, say so in the spec and use the per-response `usage` objects as the provider's usage record. Do not substitute `total_cost_usd` as the authoritative figure.",
+    "In the replay, read only the fields you need, record the Claude Code version of each log, and fail loudly on unknown or missing fields. Do not fill them with zero.",
+    "Check output token counts in recorded logs before the replay relies on them. Where only placeholders exist, mark output cost as not measured or take it from result-level `modelUsage`.",
+    "Apply the Haiku 5.5 100,000-token tier per request, using total input. Keep helpers under that size or price them at the higher tier, which is five times the lower one.",
+    "Parametrize the restart factor as write price for the cache lifetime actually used divided by read price, rather than hard-coding 40.",
+    "Use `--output-format json` or the SDK result for per-run estimates and `--max-budget-usd` as a soft spending cap. Also set a workspace spend limit in the Console as a provider-side cap.",
+    "Call the report endpoints with Node 22's built-in `fetch`, so no dependency is needed. Keep the Admin key out of the repository and logs.",
+    "Do not set `temperature`, `top_p` or `top_k` in the test harness. Rely on repeats to measure run-to-run variance."
+  ],
+  "as_of": "2026-12-25 (API version 2026-10-21; release notes entries up to 2026-12-22)",
+  "sources": [
+    {
+      "title": "Usage and Cost API (legacy)",
+      "url": "https://platform.claude.com/docs/en/manage-claude/usage-cost-api",
+      "type": "official-docs",
+      "quote": "The Usage and Cost API (`/v1/organizations/usage_report/messages` and `/v1/organizations/cost_report`) is a legacy API and is supported for Claude Console organizations."
+    },
+    {
+      "title": "Usage and Cost Analytics API",
+      "url": "https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api",
+      "type": "official-docs",
+      "quote": "The Usage and Cost Analytics API is in beta. Send the `anthropic-beta: analytics-usage-cost-2026-08-24` header"
+    },
+    {
+      "title": "Get Messages Usage Report (API reference)",
+      "url": "https://platform.claude.com/docs/en/api/beta/organization/usage_report/retrieve_messages",
+      "type": "official-docs",
+      "quote": "where a model's boundary is below 200k, a request whose prompt exceeds that boundary is reported under `200k-1M`"
+    },
+    {
+      "title": "Messages: create (API reference)",
+      "url": "https://platform.claude.com/docs/en/api/messages/create",
+      "type": "official-docs",
+      "quote": "`output_tokens` remains the inclusive, authoritative total used for billing."
+    },
+    {
+      "title": "Prompt caching",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "The lifetime is measured from the start of the request that writes or reads the cache entry, not from the end of its response."
+    },
+    {
+      "title": "Pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "A request’s prompt length counts all of its input tokens, including cache reads and cache writes."
+    },
+    {
+      "title": "API versions",
+      "url": "https://platform.claude.com/docs/en/api/versioning",
+      "type": "official-docs",
+      "quote": "The `temperature`, `top_p`, and `top_k` request parameters are removed. A request that sends any of them returns a 400 error on every model."
+    },
+    {
+      "title": "Claude Platform release notes",
+      "url": "https://platform.claude.com/docs/en/release-notes/overview",
+      "type": "official-docs",
+      "quote": "The Usage and Cost API is now a legacy API"
+    },
+    {
+      "title": "Cache diagnostics",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/cache-diagnostics",
+      "type": "official-docs",
+      "quote": "For each request that includes the `diagnostics` object, the API stores a lightweight fingerprint keyed by the response `id`."
+    },
+    {
+      "title": "Claude Code: Monitoring usage",
+      "url": "https://code.claude.com/docs/en/monitoring-usage",
+      "type": "official-docs",
+      "quote": "Other user-defined agent names are replaced with `\"custom\"`."
+    },
+    {
+      "title": "Claude Agent SDK: Track cost and usage",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The `total_cost_usd` and `costUSD` fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "Claude Code: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Claude Code computes the dollar figure locally from token counts at list price"
+    },
+    {
+      "title": "Claude Code: Manage sessions",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions, so scripts that parse these files directly can break on any release."
+    },
+    {
+      "title": "Claude Code: Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "With `--output-format json`, the response payload includes `total_cost_usd` and a per-model cost breakdown"
+    }
+  ],
+  "current_version": "Claude API `anthropic-version: 2026-10-21`. Usage and Cost Analytics API in beta (`analytics-usage-cost-2026-08-24`). Usage and Cost API legacy but supported. No single Claude Code version was checked as current [uncertain].",
+  "api_surface": [
+    "POST /v1/messages: response `id`, `model`, `usage.*` (on streams, `message_start` and the cumulative `message_delta` usage)",
+    "Request option `diagnostics: {\"previous_message_id\": <id|null>}`; response `diagnostics.cache_miss_reason.type`",
+    "GET /v1/organizations/analytics/usage and /v1/organizations/analytics/cost with `starting_at`, `ending_at`, `time_bucket_width`, `group_by[]` (model, cost_type, token_type, context_window, service_tier, inference_geo, speed, workspace_id, actor), `api_key_ids[]`, `workspace_ids[]`, `limit` (1 to 1000), `page`; header `anthropic-beta: analytics-usage-cost-2026-08-24`",
+    "Fallback (legacy): GET /v1/organizations/usage_report/messages with `group_by[]` including `api_key_id`, `workspace_id`, `model`; response `uncached_input_tokens`, `cache_creation.ephemeral_5m_input_tokens`, `cache_creation.ephemeral_1h_input_tokens`, `cache_read_input_tokens`, `output_tokens`",
+    "Fallback (legacy): GET /v1/organizations/cost_report with `group_by[]=workspace_id` and `group_by[]=description`",
+    "Headers: `x-api-key` (Admin key for reports), `anthropic-version: 2026-10-21`; pagination via `has_more` and `next_page`",
+    "`claude -p --output-format json`: `total_cost_usd`, `modelUsage`, `session_id`, `is_error`; flags `--max-budget-usd`, `--agents`, `--bare`",
+    "Claude Code telemetry: `CLAUDE_CODE_ENABLE_TELEMETRY=1`, `OTEL_METRICS_EXPORTER=console|otlp`, `OTEL_LOGS_EXPORTER=console|otlp`; event `claude_code.api_request`",
+    "Cache lifetime controls: `CLAUDE_CODE_PROMPT_CACHE_TTL` (main conversation) and `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` (helpers), each `5m` or `1h`"
+  ],
+  "pitfalls": [
+    "Per-step `output_tokens` on Agent SDK assistant messages is a placeholder taken at `message_start`; the real count is on the result. Whether transcript JSONL files store the same placeholder is not stated in the pages read [uncertain], so check this before the replay.",
+    "The transcript format is internal and changes between versions. Logs older than the 30-day default retention may already be deleted.",
+    "Result `usage` excludes subagents, so use `modelUsage`. Resumed sessions report the whole session's spend, so summing results double-counts. `/clear` resets the running totals, which matters for a design that restarts conversations.",
+    "A session crash can zero the cost fields. `claude -p` stops background subagents after a 10-minute wait by default, and their later spend can be missing from the totals.",
+    "`--bare` skips discovery of subagents and CLAUDE.md, so pass the helper definition with `--agents`. The docs say `--bare` will become the default for `-p` in a future release.",
+    "Telemetry replaces user-defined agent names with `custom` by default, so tell helpers apart by `model` and `query_source`. Auxiliary requests are billed too and must be counted.",
+    "Cost counters can step up after upgrades (v2.1.324 and v2.1.326 changed which requests are counted), so pin one Claude Code version for all arms.",
+    "Haiku 5.5 requests over 100,000 tokens cost five times more. In the legacy usage report they appear under the `context_window` label `200k-1M`, even though the boundary is 100,000.",
+    "The legacy cost report excludes Priority Tier and is daily only. The legacy usage report excludes code execution. `workspace_id` is null for the default workspace in the legacy reports, while the analytics API returns its real id.",
+    "Moving to the analytics API changes the response shape: ranked rows with no empty buckets, `time_bucket_width` in place of `bucket_width`, `context_windows[]` in place of `context_window[]`, no `description`, and unknown ids or model names match nothing instead of returning an error.",
+    "Since 2026-12-22, Claude Enterprise rows can have null `model`, `product` and `context_window` (data from 2026-11-01), and November and December totals can be higher than previously saved.",
+    "Claude 4.7 and later models use a tokenizer producing about 30 percent more tokens for the same text, and Haiku 5.5 also produces more than its predecessor. Token counts across model generations are not directly comparable.",
+    "Per-model cache-read multipliers differ (0.025x, 0.05x or 0.1x of base input), and Sonnet 5.5's read price changed on 2026-10-07. Price each recorded request by its model and date, and do not assume 0.1x.",
+    "Cache diagnostics fingerprints expire after a short period and the feature reports only the first divergence, so it cannot be applied retroactively to old logs."
+  ],
+  "uncertain": [
+    "current_version",
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,149 @@
+{
+  "summary": "Claude Code sets a helper's model in the subagent definition (`model: haiku`, a full model ID, or `inherit`), and since v2.1.251 that field beats `CLAUDE_CODE_SUBAGENT_MODEL`; only `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` overrides it. On 2026-12-25 the latest release is 2.1.358 and the stable channel is 2.1.352, which is older than the 2.1.354 that Opus 5.6 and Sonnet 5.6 require, so the paid test should pin an exact version of at least 2.1.354. Claude Code does not support non-Claude models through any gateway, so it can only be one adapter for the any-model, any-provider principle. Its dollar figures are client-side estimates, so the test has to take cost from the provider's own usage and billing records.",
+  "key_findings": [
+    "Versions: npm dist-tags read on 2026-12-25 show stable 2.1.352, latest 2.1.358 and next 2.1.358. The changelog dates 2.1.358 to 2026-12-24 and 2.1.352 to 2026-12-17.",
+    "On the Anthropic API the aliases resolve to opus = Opus 5.6, sonnet = Sonnet 5.6 and haiku = Haiku 5.5. On Bedrock, Google Cloud, Foundry and Claude Platform on AWS, haiku resolves to Haiku 4.5. `haiku` has meant Haiku 5.5 on the Anthropic API since v2.1.293.",
+    "Helper model order: (1) the per-call `model` parameter, which the leader can pass; (2) the definition's `model` field, including `inherit`; (3) `CLAUDE_CODE_SUBAGENT_MODEL`; (4) the parent's model. Before v2.1.251 the environment variable overrode (1) and (2).",
+    "`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` (v2.1.257+) makes Claude Code ignore definition models and per-call models. Forks still run on the parent's model.",
+    "Built-in helpers: Explore, Plan and general-purpose follow the parent conversation's model by default, so they are not cheap helpers. The one exception read for Explore: under a Fable parent it runs on Opus on some connection types.",
+    "A fork inherits the parent's system prompt, tools, model and history, shares the parent's prompt cache, and returns only its final result. Fork mode is on by default from v2.1.302 (from v2.1.232 in interactive terminals).",
+    "A non-fork helper starts with a fresh context but by default loads every CLAUDE.md level and a git status snapshot. `omitClaudeMd: true` drops the user, project and local CLAUDE.md files.",
+    "Helpers have a separate prompt cache with a 5-minute TTL by default, on subscriptions too. API-key main conversations also default to 5 minutes. Subscription main conversations within plan usage get 1 hour.",
+    "Each model has its own cache, so a model switch re-reads the whole history uncached. On Opus 5.5+, Sonnet 5.5+ and Haiku 5.5 with an API key or subscription, an effort change keeps the cache by default.",
+    "Auto-compaction on native 1M models defaults to a 400K window and runs at about 367K tokens. A helper definition can set `autoCompactWindow` of 100000 or more (v2.1.296+).",
+    "List prices per MTok (base input / 5m write / 1h write / cache read / output): Opus 5.6 $4 / $5 / $8 / $0.20 / $20; Sonnet 5.6 $2 / $2.50 / $4 / $0.10 / $10; Haiku 5.5 up to 100K prompt $0.10 / $0.125 / $0.20 / $0.01 / $0.50; Haiku 5.5 over 100K $0.50 / $0.625 / $1 / $0.05 / $2.50; Haiku 4.5 $1 / $1.25 / $2 / $0.10 / $5.",
+    "Arithmetic from those prices: store over read is 40 for Opus 5.6 and Sonnet 5.6 with 1-hour writes, and 25 with 5-minute writes.",
+    "`total_cost_usd` and `costUSD` are client-side estimates, not billing data. In SDK results `modelUsage` includes helper requests but `usage` excludes them. Per-message `output_tokens` is a placeholder, and messages sharing an ID must be counted once.",
+    "Helper transcripts are stored at `~/.claude/projects/{project}/{sessionId}/subagents/agent-{agentId}.jsonl` and are deleted after `cleanupPeriodDays`, 30 days by default.",
+    "Anthropic's gateway page states that it does not support routing Claude Code to non-Claude models through any gateway."
+  ],
+  "recommendations": [
+    "Pin one exact version of at least 2.1.354 for every arm (native installer: `... | bash -s <version>`), set `DISABLE_AUTOUPDATER=1`, and record `claude --version` with each run. Do not rely on the stable channel.",
+    "Define one reader agent with `name`, `description`, `model: claude-haiku-5-5`, a narrow `tools` list, `omitClaudeMd: true`, `autoCompactWindow: 100000` and a body asking for at most 150 words. Use the full model ID so a change of provider or alias cannot silently change the model. Make the own-model arm identical except for `model: inherit`.",
+    "In both helper arms, leave `CLAUDE_CODE_SUBAGENT_MODEL` and `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` unset. Deny `Agent(Explore)`, `Agent(general-purpose)`, `Agent(Plan)` and `Agent(fork)` so only the reader can be started. Check per-model usage, because the leader can still pass a per-call model that outranks the definition.",
+    "For the plain strong arm, remove the helper tool with `--disallowedTools \"Agent\"`. Test the built-in helper rival separately with Explore allowed, and report that it runs on the leader's model by default.",
+    "Do not assume the definition makes the leader delegate all reading. In the test, measure how much reading the leader still does itself.",
+    "Take the score from the provider's billing and usage records, using a dedicated API key or workspace. Use `--output-format json` and `modelUsage` only as a per-run cross-check.",
+    "Set a workspace spend limit in the Console as well as `--max-budget-usd`, since the flag works on the estimate and spend can pass it.",
+    "Run all arms with the same explicit TTL (`CLAUDE_CODE_PROMPT_CACHE_TTL` and `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`). In the replay, compute the restart constant from the TTL actually billed: 40 for 1-hour writes, 25 for 5-minute writes on Opus 5.6 and Sonnet 5.6.",
+    "Price each Haiku request by its own prompt length, counting cache reads and writes, and report how many reader requests exceed 100K tokens.",
+    "Keep the replay as a plain Node 22 TypeScript script over token logs with a price table as input, with no Claude Code dependency. In the spec, describe the agent definition as the Claude adapter, and state that other providers need their own harness or helper mechanism.",
+    "Before the replay, check that recorded transcripts still exist (30-day default) and that their output token counts agree with run totals; whether transcripts carry the same placeholder as SDK messages is [uncertain]. Raise `cleanupPeriodDays` for runs you want to keep.",
+    "For scripted runs, either use `--bare` with `ANTHROPIC_API_KEY` and `--agents`, or omit `--bare` and control what loads with `--setting-sources`. Before paying for the full test, make one capped trial confirming that the helper tool is present and the reader ran on Haiku; whether `--bare` exposes the helper tool by default is [uncertain]."
+  ],
+  "as_of": "2026-12-25; latest Claude Code 2.1.358 (released 2026-12-24), stable channel 2.1.352",
+  "current_version": "Claude Code 2.1.358 (latest, 2026-12-24); stable channel 2.1.352. Use at least 2.1.354 for Opus 5.6 or Sonnet 5.6.",
+  "api_surface": [
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Agent definition: `.claude/agents/<name>.md` (project) or `~/.claude/agents/<name>.md` (user), YAML frontmatter with required `name` and `description`; optional `model`, `tools`, `disallowedTools`, `effort`, `maxTurns`, `omitClaudeMd`, `autoCompactWindow`, `hooks`",
+    "`--agents <file-or-json>` to pass definitions for one run",
+    "`model` values: `sonnet`, `opus`, `haiku`, `fable`, a full model ID, or `inherit`",
+    "Environment: `CLAUDE_CODE_SUBAGENT_MODEL`, `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` (also used for background work), `ANTHROPIC_MODEL`, `CLAUDE_CODE_EFFORT_LEVEL`, `CLAUDE_CODE_FORK_SUBAGENT=0`, `DISABLE_AUTOUPDATER=1`",
+    "Cache TTL: `CLAUDE_CODE_PROMPT_CACHE_TTL` and `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` (`5m` or `1h`, v2.1.242+), `FORCE_PROMPT_CACHING_5M=1`",
+    "Settings: `permissions.deny` entries such as `Agent(Explore)`; `model`; `switchModelsOnFlag`; `cleanupPeriodDays`; `autoCompactWindow`",
+    "CLI: `claude -p`, `--model`, `--effort`, `--output-format json|stream-json`, `--max-budget-usd`, `--max-turns`, `--disallowedTools`, `--tools`, `--settings`, `--setting-sources`, `--bare`, `--autocompact`, `--append-system-prompt`",
+    "Usage fields: `modelUsage` (per model: `inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens`, `costUSD`), `total_cost_usd` (estimate); `usage.cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`"
+  ],
+  "pitfalls": [
+    "The stable channel (2.1.352) cannot run Opus 5.6 or Sonnet 5.6, which need 2.1.354+.",
+    "Behaviour change at v2.1.251: `CLAUDE_CODE_SUBAGENT_MODEL` no longer overrides a definition or per-call model. Older guides describe the old order.",
+    "`ANTHROPIC_SMALL_FAST_MODEL` is deprecated in favor of `ANTHROPIC_DEFAULT_HAIKU_MODEL`.",
+    "`haiku` is Haiku 4.5 on cloud providers, at ten times the Haiku 5.5 list price for prompts up to 100K.",
+    "A Haiku 5.5 prompt over 100K tokens pays five times the rates for that request, cache reads included. The default compaction window (400K) is far above that threshold.",
+    "Built-in helpers mostly run on the leader's model, and forks always do, even with the force variable set.",
+    "API-key runs default to 5-minute cache writes, and helpers default to 5 minutes everywhere. A price rule assuming 1-hour writes (ratio 40) is wrong for them.",
+    "SDK `usage` leaves out helper tokens, and dollar figures are estimates that can drift from the bill.",
+    "`--bare` skips `.claude/agents/`, CLAUDE.md and hooks, needs `ANTHROPIC_API_KEY` (not a subscription login), and disables background helpers. The docs say it will become the default for `-p` in a future release.",
+    "Without `--bare`, `claude -p` runs a project's `.claude/settings.json` hooks and `.mcp.json` servers even in a folder never trusted, which matters when test tasks use third-party repositories.",
+    "`claude -p` stops waiting for background helpers after 10 minutes by default and can still exit 0; check stderr or raise `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`.",
+    "Models can change without being asked: a safety-classifier flag can move the session to a fallback model, and configured fallback chains act on availability errors. Set `switchModelsOnFlag: false`, configure no `--fallback-model`, and discard runs whose per-model usage shows an unexpected model.",
+    "Changelog breaking change in 2.1.354: Sonnet 5.6 errors if `CLAUDE_CODE_EXTRA_BODY` sets thinking to `disabled` or `between_tools`.",
+    "`CLAUDE_CODE_EFFORT_LEVEL` overrides the definition's `effort`. Haiku 5.5, Opus 5.5+ and Sonnet 5.5+ default to `medium`.",
+    "I saw no definition field that caps report length, so the 150-word limit appears to be an instruction only, to be checked from output [uncertain].",
+    "The changelog and some long pages were only partly read, so there may be further breaking changes from 2025 and 2026 that are not listed here [uncertain]."
+  ],
+  "sources": [
+    {
+      "title": "Model configuration - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "A per-invocation model or a definition's `model` field, including `inherit`, takes precedence."
+    },
+    {
+      "title": "Create custom subagents - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "Because a fork's system prompt and tool definitions are identical to the parent, its first request reuses the parent's prompt cache."
+    },
+    {
+      "title": "Environment variables - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "Model ID that the `haiku` alias resolves to, also used for background functionality"
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Subagents fall outside the main-conversation TTL bucket, so they get five minutes even on a subscription until you choose a longer one."
+    },
+    {
+      "title": "CLI reference - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Claude Code checks the cap against its client-side cost estimate, which can differ from your bill."
+    },
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "`--bare` is the recommended mode for scripted and SDK calls that don't need hooks, and will become the default for `-p` in a future release."
+    },
+    {
+      "title": "Track cost and usage - Claude Agent SDK",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The `total_cost_usd` and `costUSD` fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "Manage costs effectively - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "The figure is an estimate, so for authoritative billing see Manage costs for your organization."
+    },
+    {
+      "title": "Advanced setup - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "A newly launched model can require a Claude Code version newer than the stable channel serves."
+    },
+    {
+      "title": "Claude Code changelog",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "Changed (breaking) `sonnet`: Sonnet 5.6 gives an error if `CLAUDE_CODE_EXTRA_BODY` sets thinking to `disabled` or `between_tools`"
+    },
+    {
+      "title": "Other LLM gateways - Claude Code Docs",
+      "url": "https://code.claude.com/docs/en/llm-gateway",
+      "type": "official-docs",
+      "quote": "doesn't support routing Claude Code to non-Claude models through any gateway."
+    },
+    {
+      "title": "Pricing - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 is priced by prompt length: a request whose prompt is over 100,000 tokens pays higher prices."
+    },
+    {
+      "title": "npm registry dist-tags for @anthropic-ai/claude-code",
+      "url": "https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags",
+      "type": "other",
+      "quote": "{\"stable\":\"2.1.352\",\"latest\":\"2.1.358\",\"next\":\"2.1.358\"}"
+    }
+  ],
+  "uncertain": [
+    "recommendations",
+    "pitfalls"
+  ]
+}

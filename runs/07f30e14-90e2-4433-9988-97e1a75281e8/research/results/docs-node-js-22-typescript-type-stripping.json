@@ -1,0 +1,134 @@
+{
+  "summary": "For this build, use Node.js 22.18.0 or later (current 22.x is 22.24.0, released 2026-12-09), where `node file.ts` runs erasable TypeScript with no flag and no experimental warning. In the 22 line the feature is still marked \"Stability: 1.2 - Release candidate\", it does no type checking and it ignores tsconfig.json, so type checking needs a separate `tsc --noEmit` step. Node 22 reaches end of life on 2027-04-30, about four months after the date of this research (2026-12-25).",
+  "key_findings": [
+    "Latest 22.x is v22.24.0 'Jod' (LTS), dated 2026-12-09. It is a security release, and its release page mentions nothing about TypeScript, amaro or type stripping.",
+    "Release schedule for v22: start 2024-04-24, LTS 2024-10-29, maintenance 2025-10-21, end 2027-04-30. The site also lists v24.24.0 and v26.15.1 as LTS.",
+    "Type stripping was added in v22.6.0 behind `--experimental-strip-types`. The v22.17.0 docs still require that flag and rate the feature 'Stability: 1 - Active development'.",
+    "v22.18.0 (2025-07-31) enabled type stripping by default and removed the experimental warning. The opt-out is `--no-experimental-strip-types`. The release post called the feature experimental and subject to change.",
+    "The v22.24.0 docs rate type stripping 'Stability: 1.2 - Release candidate'. The docs for v26.15.1 say it became stable in v24.12.0 and v25.2.0; their history lists no 22.x version for that.",
+    "Node replaces inline type annotations with whitespace and does no type checking. Line numbers are preserved, so no source maps are generated or needed.",
+    "Without `--experimental-transform-types` (added v22.7.0), `enum`, namespaces with runtime code, parameter properties and import aliases are unsupported. The documented error is ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX (added v22.14.0). Decorators cause a parser error.",
+    "File extensions are mandatory in imports (`./file.ts`), type-only imports need the `type` keyword, `.tsx` is unsupported, and tsconfig.json is not read (no `paths`).",
+    "Node refuses to process TypeScript files under any `node_modules` path (ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING, added v22.6.0).",
+    "The docs recommend TypeScript 5.8 or newer with noEmit, target esnext, module nodenext, rewriteRelativeImportExtensions, erasableSyntaxOnly and verbatimModuleSyntax. erasableSyntaxOnly makes TypeScript report constructs that have runtime behaviour.",
+    "`node --test` also matches `.ts`, `.mts` and `.cts` test file patterns by default, unless `--no-experimental-strip-types` is supplied.",
+    "The official v22 download archive offers v22.24.0 binaries, source tarball and signed SHASUMS under https://nodejs.org/dist/v22/. The pages as fetched showed no nvm or package-manager install commands.",
+    "Not retrieved: the GitHub release page for v22.18.0 (HTTP 403) and the typescriptlang.org TypeScript 5.8 notes (proxy refused). The nodejs.org release post and the TypeScript-Website repository source were opened instead. The 22.x changelog was read only in its first part."
+  ],
+  "recommendations": [
+    "Require `\"engines\": { \"node\": \">=22.18.0\" }` so no flag is needed, and run replay and test work on 22.24.0 to include the December 2026 security fixes. Record the exact `node --version` with the results.",
+    "Set `\"type\": \"module\"` in the nearest package.json and write `.ts` ES modules that are run as `node path/to/script.ts`.",
+    "Use only erasable syntax: no enum, runtime namespace, parameter properties, import aliases or decorators. Use union types or `as const` objects in place of enums.",
+    "Do not rely on `--experimental-transform-types`, which was removed in v26.0.0.",
+    "Write relative imports with the `.ts` extension and use `import type` or inline `type` for type-only imports. Do not use tsconfig `paths`; use `#` subpath imports if an alias is needed.",
+    "Add the documented tsconfig settings and run `tsc --noEmit` as a separate check, with TypeScript 5.8 or newer as a free development dependency. A successful `node` run does not show that the types are correct.",
+    "Run tests with the built-in `node --test`, naming files `*.test.ts`.",
+    "Do not add tsx or another loader: built-in stripping covers this build if the syntax limits are kept.",
+    "Note in the spec that Node 22 ends on 2027-04-30, and keep the code free of 22-only behaviour so it can also run on 24 or 26. This meets the locked Node 22 constraint without changing it."
+  ],
+  "as_of": "2026-12-25; Node.js v22.24.0 documentation and release (2026-12-09)",
+  "sources": [
+    {
+      "title": "Modules: TypeScript (Node.js v22.24.0 documentation)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/typescript.html",
+      "type": "official-docs",
+      "quote": "Node.js will replace inline type annotations with whitespace, and no type checking is performed."
+    },
+    {
+      "title": "Command-line API (Node.js v22.24.0 documentation)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/cli.html",
+      "type": "official-docs",
+      "quote": "Disable experimental type-stripping for TypeScript files."
+    },
+    {
+      "title": "Test runner (Node.js v22 documentation)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/test.html",
+      "type": "official-docs",
+      "quote": "Unless --no-experimental-strip-types is supplied, the following additional patterns are also matched"
+    },
+    {
+      "title": "Errors (Node.js v22 documentation)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/errors.html",
+      "type": "official-docs",
+      "quote": "Type stripping is not supported for files descendent of a node_modules directory."
+    },
+    {
+      "title": "Modules: TypeScript (Node.js v22.17.0 documentation)",
+      "url": "https://nodejs.org/docs/v22.17.0/api/typescript.html",
+      "type": "official-docs",
+      "quote": "The flag --experimental-strip-types enables Node.js to run TypeScript files."
+    },
+    {
+      "title": "Modules: TypeScript (Node.js v26.15.1 documentation)",
+      "url": "https://nodejs.org/api/typescript.html",
+      "type": "official-docs",
+      "quote": "v25.2.0, v24.12.0: Type stripping is now stable."
+    },
+    {
+      "title": "Node.js 22.18.0 (LTS) release post",
+      "url": "https://nodejs.org/en/blog/release/v22.18.0",
+      "type": "official-docs",
+      "quote": "Node.js can run TypeScript files without extra configuration"
+    },
+    {
+      "title": "Node.js 22.24.0 (LTS) release post",
+      "url": "https://nodejs.org/en/blog/release/v22.24.0",
+      "type": "official-docs",
+      "quote": "This is a security release."
+    },
+    {
+      "title": "Node.js previous releases",
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "type": "official-docs",
+      "quote": "22 | Jod | LTS | v22.24.0"
+    },
+    {
+      "title": "Node.js v22 download archive",
+      "url": "https://nodejs.org/en/download/archive/v22",
+      "type": "official-docs",
+      "quote": "node-v22-linux-x64.tar.xz"
+    },
+    {
+      "title": "Node.js release schedule (schedule.json)",
+      "url": "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json",
+      "type": "repo",
+      "quote": "\"v22\": {\"start\": \"2024-04-24\", \"lts\": \"2024-10-29\", \"maintenance\": \"2025-10-21\", \"end\": \"2027-04-30\""
+    },
+    {
+      "title": "Node.js 22 changelog",
+      "url": "https://raw.githubusercontent.com/nodejs/node/main/doc/changelogs/CHANGELOG_V22.md",
+      "type": "repo",
+      "quote": "Update amaro to 1.1.8"
+    },
+    {
+      "title": "TypeScript 5.8 release notes (TypeScript-Website repository)",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript-Website/v2/packages/documentation/copy/en/release-notes/TypeScript%205.8.md",
+      "type": "official-docs",
+      "quote": "it must be possible to easily *erase* or \"strip out\" any TypeScript-specific syntax from a file"
+    }
+  ],
+  "current_version": "Node.js 22.24.0 (LTS 'Jod', 2026-12-09); type stripping in the 22 line is Stability 1.2 (Release candidate), on by default since 22.18.0",
+  "api_surface": [
+    "`node file.ts`: runs erasable TypeScript with no flag on 22.18.0 and later",
+    "`node --test`: picks up `*.test.ts`, `*-test.ts`, `*_test.ts`, `test-*.ts`, `test.ts` and `test/**/*.ts` (also .mts and .cts) by default",
+    "package.json: `\"type\": \"module\"` and `\"engines\": { \"node\": \">=22.18.0\" }`",
+    "Imports: `import { x } from './mod.ts'` and `import type { T } from './types.ts'`",
+    "tsconfig.json (read by tsc only): noEmit, target esnext, module nodenext, rewriteRelativeImportExtensions, erasableSyntaxOnly, verbatimModuleSyntax",
+    "`tsc --noEmit` with TypeScript 5.8 or newer, for type checking outside Node",
+    "`--no-experimental-strip-types`: the opt-out flag, not to be used by this build"
+  ],
+  "pitfalls": [
+    "On 22.6.0 to 22.17.x, `node file.ts` needs `--experimental-strip-types`, so a bare `>=22` engine range is too loose.",
+    "No type checking happens at run time; type errors run silently.",
+    "A missing `type` keyword on a type-only import causes a runtime error.",
+    "Extensionless relative imports fail.",
+    "enum, runtime namespaces, parameter properties, import aliases and decorators fail without transformation, and decorators fail at parse time.",
+    "tsconfig.json is ignored by Node, including `paths` and downlevelling.",
+    "TypeScript files under node_modules are refused, so a tool shipped as an installed package cannot ship only `.ts` files.",
+    "`.tsx` is unsupported, and TypeScript syntax does not work in the REPL, `node --check` or `inspect`.",
+    "`--experimental-transform-types` was removed in Node 26.0.0, so code that relies on it will not carry forward.",
+    "The feature is a release candidate in 22.x, not stable, and patch releases update the bundled amaro stripper (for example 1.1.8 in 22.22.3), so record the exact Node version.",
+    "Node 22 is in maintenance and ends on 2027-04-30."
+  ],
+  "uncertain": []
+}
