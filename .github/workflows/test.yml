@@ -28,6 +28,22 @@ jobs:
         with:
           node-version: 22
       - run: npm run test:check-skills
+  # hfy start reads the session records of people's own computers, so it is tried on their systems too (Linux runs it with all tests above)
+  start-profile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run test:start
   # the same samples against the real SkillSpector (static, no AI), with package lookups allowed for the made-up samples
   check-skills-live:
     strategy:
