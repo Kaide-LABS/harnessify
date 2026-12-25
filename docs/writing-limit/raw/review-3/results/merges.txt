@@ -1,0 +1,79 @@
+click.merges.jsonl back: 9, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+click.merges.jsonl merge: 9, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+click.merges.jsonl rebase: 9, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+express.merges.jsonl back: 8, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+express.merges.jsonl merge: 8, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+express.merges.jsonl rebase: 8, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+fd.merges.jsonl back: 10, not 0: 4 (packages 4, code 0), above 600: 2, a finding that stops: 0
+fd.merges.jsonl merge: 10, not 0: 1 (packages 1, code 0), above 600: 0, a finding that stops: 0
+fd.merges.jsonl rebase: 10, not 0: 1 (packages 1, code 0), above 600: 0, a finding that stops: 0
+   back 8e80bbe72 1000 normpath,jiff  [] merged
+   back cfced9787 1000 regex,clap_complete  [] merged
+   back 93cdb2628 500 regex  [] merged
+   merge 2f813601a 500 clap_complete  [] merged
+   back 2f813601a 500 num_cpus  [] merged
+   rebase 2f813601a 500 clap_complete  [] head-moved
+gin.merges.jsonl back: 15, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+gin.merges.jsonl merge: 15, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+gin.merges.jsonl rebase: 15, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+gson.merges.jsonl back: 11, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+gson.merges.jsonl merge: 11, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+gson.merges.jsonl rebase: 11, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+http.merges.jsonl back: 8, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+http.merges.jsonl merge: 8, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+http.merges.jsonl rebase: 8, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+httpx.merges.jsonl back: 21, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+httpx.merges.jsonl merge: 21, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+httpx.merges.jsonl rebase: 21, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+pinia.merges.jsonl back: 22, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+pinia.merges.jsonl merge: 22, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+pinia.merges.jsonl rebase: 22, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+ripgrep.merges.jsonl back: 13, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+ripgrep.merges.jsonl merge: 13, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+ripgrep.merges.jsonl rebase: 13, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+sinatra.merges.jsonl back: 11, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+sinatra.merges.jsonl merge: 11, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+sinatra.merges.jsonl rebase: 11, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+--- second sample: .tool is the reviewed code, .fix the trial fix
+axum.fix.jsonl back: 0, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+axum.fix.jsonl merge: 0, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+axum.fix.jsonl rebase: 0, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+axum.tool.jsonl back: 0, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+axum.tool.jsonl merge: 0, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+axum.tool.jsonl rebase: 0, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+caddy.fix.jsonl back: 11, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+caddy.fix.jsonl merge: 11, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+caddy.fix.jsonl rebase: 11, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+caddy.tool.jsonl back: 11, not 0: 1 (packages 1, code 0), above 600: 1, a finding that stops: 0
+caddy.tool.jsonl merge: 11, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+caddy.tool.jsonl rebase: 11, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+   back 44b7ce985 1000 github.com/ilibs/json5,github.com/muhammadmuzzammil1998/jsonc  [] merged
+fd.fix.jsonl back: 27, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+fd.fix.jsonl merge: 27, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+fd.fix.jsonl rebase: 27, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+fd.tool.jsonl back: 27, not 0: 1 (packages 1, code 0), above 600: 0, a finding that stops: 0
+fd.tool.jsonl merge: 27, not 0: 2 (packages 2, code 0), above 600: 0, a finding that stops: 0
+fd.tool.jsonl rebase: 27, not 0: 2 (packages 2, code 0), above 600: 0, a finding that stops: 0
+   merge d856e7859 500 clap_complete  [] merged
+   rebase d856e7859 500 clap_complete  [] head-moved
+   merge c9df4296f 500 clap_complete  [] merged
+   back c9df4296f 500 regex-syntax  [] merged
+   rebase c9df4296f 500 clap_complete  [] head-moved
+flask.fix.jsonl back: 24, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+flask.fix.jsonl merge: 24, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+flask.fix.jsonl rebase: 24, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+flask.tool.jsonl back: 24, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+flask.tool.jsonl merge: 24, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+flask.tool.jsonl rebase: 24, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+gin.fix.jsonl back: 39, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+gin.fix.jsonl merge: 39, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+gin.fix.jsonl rebase: 39, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+gin.tool.jsonl back: 39, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+gin.tool.jsonl merge: 39, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+gin.tool.jsonl rebase: 39, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+ripgrep.fix.jsonl back: 23, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+ripgrep.fix.jsonl merge: 23, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+ripgrep.fix.jsonl rebase: 23, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+ripgrep.tool.jsonl back: 23, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+ripgrep.tool.jsonl merge: 23, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0
+ripgrep.tool.jsonl rebase: 23, not 0: 0 (packages 0, code 0), above 600: 0, a finding that stops: 0

@@ -1,0 +1,32 @@
+commits 900: once 7, always 0
+tasks 258: once 19, always 1
+above 300 units 77: [above the refuse line, sent back for size] exact 43,9, 0.6 56,56, 1.5 17,8
+{"guards-removed:errors":15,"guards-removed:checks":18,"lockfile-changed":68,"low-guard-density":14,"comment-heavy":26,"not-implemented":1,"new-dependency":12,"tests-removed":4,"tests-heavy":2,"todo":23,"large-data":6,"tests-skipped":2,"uncounted-added":3,"guards-removed:security":3,"guards-removed:accessibility":2,"golf:nested-conditional":1,"golf:joined-statements":2,"binary-added":1,"golf:short-names":4,"golf:dense-lines":1,"starts-test-code":1}
+click 93ba3ba11 not-implemented 1 src/click/core.py:717 | apply black
+express 41568b7f2 tests-removed 2 test/response.test.js:194 | chainable `res.header()`
+gin 5474b3a81 tests-skipped 1 gin_integration_test.go:330 | test: skip TestFileDescriptor on Windows (#4953)
+http f6fdb8c88 tests-removed 3 pkgs/http_client_conformance_tests/lib/src/leak_tests.dart:51 | fix(http,cupertino): reference leak on abortTrigger (#2134)
+httpx 2a2bbe58a tests-removed 4 tests/client/test_async_client.py:212 | Tighten client closed-state behaviour (#1346)
+pinia fc7f1fa06 tests-skipped 1 __tests__/storeSetup.spec.ts:76 | test: add skipped test
+sinatra f4b11b967 tests-removed 114 compat/app_test.rb:9 | Remove 0.9.x compatibility specs :)
+TASK click fd4b3d882..482e6e6ae [["not-implemented","once",2,"src/click/types.py:153"]]
+TASK express 3228fd3cb..3bbcbfdcf [["tests-removed","once",13,"test/req.auth.js:5"]]
+TASK express 6650a312b..26802a689 [["tests-removed","once",1,"test/exports.js:7"]]
+TASK express d9aea70cc..9ed1f2a44 [["tests-removed","once",13,"test/acceptance/blog.js:15"]]
+TASK gin 23192bc6e..5474b3a81 [["tests-skipped","once",1,"gin_integration_test.go:330"]]
+TASK gin d07db174a..d1b240802 [["tests-removed","once",1,"context_1.16_test.go:20"]]
+TASK http 26e55c31c..ebd86b9d1 [["stubs","always",1,"pkgs/cronet_http/example/android/app/build.gradle:71"]]
+TASK http f3a176ac8..1a96588b3 [["tests-removed","once",16,"test/curl_client_test.dart:20"]]
+TASK httpx 2e01aa007..9fd6f0ca6 [["tests-removed","once",6,"tests/client/test_proxies.py:35"]]
+TASK httpx 2f0e0480d..ff93a011a [["tests-removed","once",4,"tests/client/test_async_client.py:162"]]
+TASK httpx 3b9ebe052..d6b379439 [["tests-removed","once",1,"tests/client/test_client.py:151"]]
+TASK httpx 56c8edaf6..f9d18a875 [["tests-removed","once",2,"tests/client/test_async_client.py:8"]]
+TASK httpx a0aff8d16..2e91d8ccd [["not-implemented","once",7,"httpx/concurrency/base.py:161"]]
+TASK httpx 04501424c..f974ebd93 [["not-implemented","once",1,"httpx/interfaces.py:230"]]
+TASK httpx d8950efeb..9507ce2d0 [["not-implemented","once",3,"http3/interfaces.py:176"]]
+TASK pinia b37a1e08f..9191743b5 [["tests-removed","once",5,"packages/pinia/__tests__/actions.spec.ts:150"]]
+TASK pinia f79c762c4..f6fee2c31 [["tests-skipped","once",1,"__tests__/hmr.spec.ts:102"]]
+TASK pinia bea671a33..340f4c957 [["tests-skipped","once",1,"__tests__/store.spec.ts:195"]]
+TASK sinatra 52033e5e4..b4a318843 [["tests-removed","once",1,"test/routing_test.rb:962"]]
+TASK sinatra 5b2dfebbf..4658f4b0f [["tests-removed","once",2,"test/helper.rb:53"]]
+larger tasks above 300: 172 1: refused 112, sent back 35; 0.6: refused 137, sent back 139; 1.5: refused 56, sent back 28

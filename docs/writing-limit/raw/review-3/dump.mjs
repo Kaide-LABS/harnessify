@@ -18,7 +18,7 @@ for (let i = 0, n = 0; i < all.length && n < Number(count); i += step) {
     const t = newTask("t", DEFAULTS); t.starting = null;
     if (estimate !== null) B.plan(t, estimate, kind, "agent");
     const w = weigh(changes, { max: t.refuse_above ?? Infinity });
-    const c = { measure: w.measure, evidence: w.evidence, notes: w.measure.notes, at: "" };
+    const c = { measure: w.measure, evidence: w.evidence, notes: w.measure.notes, at: "", fetched: 0 };
     const first = B.judge(t, c, false);
     const last = first.verdict === "send_back" ? B.judge(t, c, true) : first;
     return { first: first.verdict, reasons: first.reasons, message: first.message, last: last.summary, over: m.counted > (t.refuse_above ?? Infinity) };

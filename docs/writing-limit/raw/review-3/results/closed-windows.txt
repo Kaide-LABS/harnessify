@@ -1,0 +1,19 @@
+## B1 planted git
+control: a careless start runs it: true; exit codes 0,0,0,0,0 0; planted program ran: false
+## B2 names taken for documents
+notice.ts 160, LicenseService.java 160, authorsController.ts 160, CMakeLists.txt 160, changelog.py 160, COPYING.go 160, LICENSE.MIT 160, src/notice.ts 160
+## B3 zero byte, test folders
+x.cxx: 0 [] [source-not-counted:x.cxx]
+tool: 0 [] [source-not-counted:tool]
+x.clj: 0 [] [source-not-counted:x.clj]
+x.ts: 160 [golf:short-names] [zero-bytes:x.ts]
+spec/x.ts: 171 [imports-test-code] []
+specs/x.ts: 171 [imports-test-code] []
+e2e/x.ts: 171 [imports-test-code] []
+tests/x.ts: 171 [imports-test-code] []
+__tests__/x.ts: 171 [imports-test-code] []
+tests/index.ts: 169 [imports-test-code] []
+## B4 a list of billions of files
+measure 1115 ms hfy-limit: the change is too large to measure (exit 2)
+start 60238 ms [] hfy-limit: the size count did not run (git diff-index did not finish within 60 seconds and was stopped (is there a pipe where git expects a file?)). This task is not limited. Details in C:\Users\RU
+git programs left: 0

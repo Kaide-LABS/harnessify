@@ -1,0 +1,11 @@
+100000
+{"v":1,"task":"t","enabled":true,"mode":"limit","notes":[],"message":"This project measures how much code each task adds, with the command `hfy-limit`. One unit is one word, number or symbol of code. Tests, docs, lock files and generated files are measured but not limited.\nBefore a task writes more than a few lines of non-test 
+   104 ms
+Size so far: 0 units of code. Budget 450; refused above 600.
+   342 ms
+Size so far: 5 units of code. Budget 450; refused above 600. What a merge brought in from commits that were there at the start is not in this size.
+   557 ms
+{"v":1,"task":"t","enabled":true,"mode":"limit","verdict":"pass","reasons":[],"kind":"feature","estimate":600,"estimate_source":"host","factor":1,"ceiling":6000,"first_cap":600,"cap":600,"budget":450,"refuse_above":600,"send_back_above":600,"counted":5,"code_nc":5,"comments":0,"fetched":0,"over_by":0,"size":{"code":{"added":5,"r
+   565 ms
+{"v":1,"task":"t","enabled":true,"mode":"limit","verdict":"pass","reasons":[],"kind":"feature","estimate":600,"estimate_source":"host","factor":1,"ceiling":6000,"first_cap":600,"cap":600,"budget":450,"refuse_above":600,"send_back_above":600,"counted":5,"code_nc":5,"comments":0,"fetched":0,"over_by":0,"size":{"code":{"added":5,"r
+   561 ms

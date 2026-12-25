@@ -1,0 +1,6 @@
+## B1 planted git
+control: a careless start runs it: true; exit codes 0,0,0,0,0 0; planted program ran: false
+## B4 pipe in place of .git/index
+60156 ms [] hfy-limit: the size count did not run (git diff-index did not finish within 60 seconds and was stopped (is there a pipe where git expects a file?)). This task is not limited. Details in /tmp/rv-lYLndF/state/hfy-limit/; git left: 0
+## B4 pipe in place of .git/info/exclude
+60138 ms [] hfy-limit: the size count did not run (git diff-index did not finish within 60 seconds and was stopped (is there a pipe where git expects a file?)). This task is not limited. Details in /tmp/rv-LZCjnt/state/hfy-limit/; git left: 0

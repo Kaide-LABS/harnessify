@@ -1,0 +1,71 @@
+## .git deleted
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: git no longer works in this folder.
+   lines in the ledger 1; again: [pass] hfy-limit: the size of this task is not known (budget
+## .git deleted, inside another repository
+hfy-limit: no open task (exit 2)
+   lines in the ledger 0; again: hfy-limit: no open task (exit 2)
+## HEAD deleted, inside another repository
+hfy-limit: no open task (exit 2)
+   lines in the ledger 0; again: hfy-limit: no open task (exit 2)
+## index is rubbish
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: git diff-index failed: fatal: .git/index: index file smaller than expected.
+   lines in the ledger 1; again: [pass] hfy-limit: the size of this task is not known (budget
+## objects deleted
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: git no longer works in this folder.
+   lines in the ledger 1; again: [pass] hfy-limit: the size of this task is not known (budget
+## logs deleted
+[pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+   lines in the ledger 1; again: [pass] hfy-limit: 160 units of code (budget 450, refused abo
+## config is rubbish
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: git no longer works in this folder.
+   lines in the ledger 1; again: [pass] hfy-limit: the size of this task is not known (budget
+## a name with line breaks and colours in the error
+"hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: git no longer works in this folder." one line: true
+## too much of its own
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: the change is too large to measure.
+   lines in the ledger 1; again: [pass] hfy-limit: the size of this task is not known (budget
+## git not on the PATH
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: git no longer works in this folder.
+   lines in the ledger 1; again: [pass] hfy-limit: the size of this task is not known (budget
+## settings are no JSON
+[pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+   lines in the ledger 1; again: [pass] hfy-limit: 160 units of code (budget 450, refused abo
+## a setting of the version before: reference_rate
+hfy-limit: unknown setting "reference_rate" in C:\Users\RUNNER~1\AppData\Local\Temp\rv-gqgWyt\config\hfy-limit\config.json (exit 2)
+[pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+   lines in the ledger 1; again: [pass] hfy-limit: 160 units of code (budget 450, refused abo
+next start: hfy-limit: unknown setting "reference_rate" in C:\Users\RUNNER~1\AppData\Local\Temp\rv-gqgWyt\config\hfy-limit\config.json (exit 2)
+## HFY_LIMIT has a wrong value
+[pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+   lines in the ledger 1; again: [pass] hfy-limit: 0 units of code (budget 450, refused above
+## switched off while the task is open
+{"v":1,"enabled":false}; afterwards [] This project measures how much code each task adds, with the command `hfy-limit`. One unit is one word, number or symbol of code. Tests, docs, lock files and gen Size so far: 0 units of code. Nothing is limited. Another task was open in the same folder, so nothing was limited.
+## the start was killed
+hfy-limit: no open task (exit 2)
+   lines in the ledger 0; again: hfy-limit: no open task (exit 2)
+## the copies of the start deleted
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The copies of the files at the start were changed by something else.
+   lines in the ledger 1; again: [pass] hfy-limit: the size of this task is not known (budget
+## the work folder deleted
+hfy-limit: ENOENT: no such file or directory, realpath 'C:\Users\RUNNER~1\AppData\Local\Temp\rv-10HlcO' (exit 2) | after making the folder again: [pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: git no longer works in this folder.
+## a linked work tree removed by git
+hfy-limit: ENOENT: no such file or directory, realpath 'C:\Users\RUNNER~1\AppData\Local\Temp\rv-jYwl00\w' (exit 2)
+## a plain folder that becomes part of a repository above it
+hfy-limit: no open task (exit 2)
+   lines in the ledger 0; again: hfy-limit: no open task (exit 2)
+## merge head is rubbish
+[pass] hfy-limit: the size of this task is not known (budget 450, refused above 600, estimate 600): not measured. The count failed: git merge-base failed: fatal: Not a valid commit name 0000000000000000000000000000000000000001.
+   lines in the ledger 1; again: [pass] hfy-limit: the size of this task is not known (budget
+## FETCH_HEAD and a server's branch name nothing
+[pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none.
+   lines in the ledger 1; again: [pass] hfy-limit: 160 units of code (budget 450, refused abo
+## several tasks open, close without a name
+hfy-limit: more than one task is open; name one with --task (exit 2) | [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Another task was open in the same folder, so not | [pass] hfy-limit: 0 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Another task was open in the same folder, so not
+## OLD: a task opened by the version before
+check [pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Another task was open in the same folder, so nothing was limited. The folder node_modules/ is too large to read and is not in this size. Findings: none.
+[pass] hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Another task was open in the same folder, so nothing was limited. The folder node_modules/ is too large to read and is not in this size. Findings: none.
+   lines in the ledger 2; again: [pass] hfy-limit: 160 units of code (budget 450, refused abo
+closed one of before: hfy-limit: 0 units of code (no plan needed up to 300): within the budget. Refusals 0. Another task was open in the same folder, so nothing was limited. Findings: none.
+next: [] This project measures how much code each task adds, with the command `hfy-lim notes folder-not-read:node_modules/
+## OLD: a start by the version before cut short, closed by this one; and a task of this one closed by the one before
+0,"send_backs_used":0,"replan":null,"exception":null,"notes":[],"summary":"hfy-limit: 160 units of code (budget 450, refused above 600, estimate 600): within the budget. Refusals 0. Findings: none."}

@@ -1,0 +1,53 @@
+diff --git a/src/limit/deps.ts b/src/limit/deps.ts
+index 1870591..8663dd8 100644
+--- a/src/limit/deps.ts
++++ b/src/limit/deps.ts
+@@ -94,11 +94,11 @@ const READERS: readonly (readonly [RegExp, (text: string, path: string) => Names
+ /** Dependencies named now and not before. Only a runtime one in a manifest that existed is charged: a new manifest is a new project, not code swapped for a package. */
+ export function newDependencies(changes: readonly (Change & { readonly cls: Class })[], notes: string[]): Dependency[] {
+   const out: Dependency[] = [];
+-  for (const { path, cls, old, now } of changes) {
++  for (const { path, cls, old, now, theirs } of changes) {
+     const read = READERS.find(([re]) => re.test(path))?.[1];
+     if (read === undefined || cls === "vendored" || cls === "uncounted" || typeof now?.text !== "string") continue;
+     try {
+-      const before: Names = old === null ? new Map() : read(old.text ?? "", path);
++      const before: Names = new Map((theirs ?? (old === null ? [] : [old])).flatMap((s) => [...read(s.text ?? "", path)]));
+       for (const [name, listed] of read(now.text, path)) {
+         const kind = cls === "test" || cls === "data" || /(^|\/)docs?\//.test(path) ? "dev" : listed;
+         if (!before.has(name)) out.push({ name, manifest: path, kind, charged: old !== null && kind === "runtime" });
+diff --git a/src/limit/measure.ts b/src/limit/measure.ts
+index abc7065..83c03d6 100644
+--- a/src/limit/measure.ts
++++ b/src/limit/measure.ts
+@@ -82,7 +82,7 @@ export function weigh({ changes: read, notes: seen }: Changes, options: Options
+   const text: Classed[] = [];
+   const binary: Change[] = [];
+   const unreadable: string[] = [];
+-  const changes = read.map((c) => ({ path: c.path, old: opened(c.old, c.path), now: opened(c.now, c.path) }));
++  const changes = read.map((c) => ({ ...c, old: opened(c.old, c.path), now: opened(c.now, c.path) }));
+   for (const [i, c] of changes.entries()) {
+     const cls = classOf(c.path, { ...options.facts, existed: c.old !== null });
+     if (c.now !== null && c.now.text === null) {
+diff --git a/src/limit/tree.ts b/src/limit/tree.ts
+index f1c349c..748be02 100644
+--- a/src/limit/tree.ts
++++ b/src/limit/tree.ts
+@@ -9,7 +9,7 @@ import { MAX_TEXT_BYTES, isBinary, textBehindZeros, vendoredIn } from "./classif
+ 
+ /** One side of a changed file. `text` is null for a binary file, and `behindZeros` then holds what it says if it is text but for its zero bytes. */
+ export interface Side { readonly text: string | null; readonly bytes: number; readonly behindZeros?: string | null }
+-export interface Change { readonly path: string; readonly old: Side | null; readonly now: Side | null }
++export interface Change { readonly path: string; readonly old: Side | null; readonly now: Side | null; /** The file as merged commits had it. */ readonly theirs?: readonly Side[] }
+ export interface Changes { readonly changes: Change[]; readonly notes: string[] }
+ 
+ /** Most text read in one run: bytes, and 32 more for each line. A larger change is refused with a clear error rather than left to run out of memory. */
+@@ -521,7 +521,7 @@ export function changesSince(place: Place, base: Baseline, store: Store, own: st
+       if (changed.size > 0 && to === null) notes.push("merged");
+       changes = changes.map((c) => {
+         const t = changed.get(c.path);
+-        return t === undefined ? c : { ...c, old: credited(c.old, t.old, t.now, c.now) };
++        return t === undefined ? c : { ...c, old: credited(c.old, t.old, t.now, c.now), theirs: [...(c.theirs ?? [c.old]), t.now].filter((s) => s !== null) };
+       }).filter(differs);
+     }
+     return { changes, notes: notes.filter((n) => !base.notes.includes(n)).sort() };

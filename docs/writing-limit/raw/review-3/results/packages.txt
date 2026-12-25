@@ -1,0 +1,30 @@
+## Cargo.toml: main merged, both sides added one; own work 160, own packages none
+send_back 660 fetched 0 own 660, charged for: zzz, notes merged
+## Cargo.toml: main merged, then the task adds "own": want 660
+send_back 1160 fetched 0 own 1160, charged for: own,zzz, notes merged
+## Cargo.toml: a pull; the task added "aaa", a colleague "zzz": want own 660
+send_back 1160 fetched 0 own 1160, charged for: aaa,zzz, notes 
+## pyproject.toml: main merged, both sides added one; own work 160, own packages none
+send_back 660 fetched 0 own 660, charged for: zzz, notes merged
+## pyproject.toml: main merged, then the task adds "own": want 660
+send_back 1160 fetched 0 own 1160, charged for: own,zzz, notes merged
+## pyproject.toml: a pull; the task added "aaa", a colleague "zzz": want own 660
+send_back 1160 fetched 0 own 1160, charged for: aaa,zzz, notes 
+## go.mod: main merged, both sides added one; own work 160, own packages none
+send_back 660 fetched 0 own 660, charged for: zzz, notes merged
+## go.mod: main merged, then the task adds "own": want 660
+send_back 1160 fetched 0 own 1160, charged for: own,zzz, notes merged
+## go.mod: a pull; the task added "aaa", a colleague "zzz": want own 660
+send_back 1160 fetched 0 own 1160, charged for: aaa,zzz, notes 
+## requirements.txt: main merged, both sides added one; own work 160, own packages none
+pass 160 fetched 0 own 160, charged for: , notes merged
+## requirements.txt: main merged, then the task adds "own": want 660
+send_back 660 fetched 0 own 660, charged for: own, notes merged
+## requirements.txt: a pull; the task added "aaa", a colleague "zzz": want own 660
+send_back 1160 fetched 500 own 660, charged for: aaa,zzz, notes 
+## package.json: main merged, both sides added one; own work 160, own packages none
+pass 160 fetched 0 own 160, charged for: , notes manifest-unreadable:package.json,merged
+## package.json: main merged, then the task adds "own": want 660
+pass 160 fetched 0 own 160, charged for: , notes manifest-unreadable:package.json,merged
+## package.json: a pull; the task added "aaa", a colleague "zzz": want own 660
+pass 1160 fetched 1000 own 160, charged for: aaa,zzz, notes 

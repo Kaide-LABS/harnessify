@@ -1,0 +1,22 @@
+diff --git a/src/limit/task.ts b/src/limit/task.ts
+index fcc8945..f5dc357 100644
+--- a/src/limit/task.ts
++++ b/src/limit/task.ts
+@@ -28,7 +28,7 @@ export function at(repo: string, id?: string, closing = false): At | null {
+   const here = realpathSync.native(repo);
+   let around = enclosing(here) ?? here;
+   // Where git is gone nothing says how far up the folder of the task begins, but its records do.
+-  if (closing && around === here) for (let up = here; dirname(up) !== up; up = dirname(up)) if (existsSync(join(folderOf(up), "tasks"))) { around = up; break; }
++  if (closing && !existsSync(join(folderOf(around), "tasks"))) for (let up = here; dirname(up) !== up; up = dirname(up)) if (existsSync(join(folderOf(up), "tasks"))) { around = up; break; }
+   const known = existsSync(join(folderOf(around), "tasks"));
+   let settings = { ...DEFAULTS, enabled: process.env.HFY_LIMIT !== "0" };
+   try {
+@@ -43,7 +43,7 @@ export function at(repo: string, id?: string, closing = false): At | null {
+   } catch (e) {
+     if (!closing || !known) throw e;
+   }
+-  if (closing && place.git === null) place = { root: around, git: null };
++  if (closing && (place.git === null || place.root !== around)) place = { root: around, git: null };
+   return { place, settings, dir: folderOf(place.root), id };
+ }
+ const facts = (s: Settings) => ({ counted: s.counted_paths, uncounted: s.uncounted_paths, generated: s.generated_paths });
