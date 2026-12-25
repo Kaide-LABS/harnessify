@@ -91,9 +91,11 @@ test("finding 3: the words that are kept of a text never miss a name that stands
   const pick = <T>(l: readonly T[]): T => l[(seed = (seed * 1103515245 + 12345) & 0x7fffffff) % l.length] as T;
   const BITS = ["get", "x", "ab", "-", "-", "-", "_", "\\n", "\\", " ", "\n", "\u00e9", "\uff0d", "\\u002d", "\\u0061b", "\u200d", "GET", "\0"];
   const names = [["get", "x"], ["get", "ab", "x"], ["nget", "ab"], ["x", "x"], ["n", "x"], ["getab"], ["ab"]].map((p) => spelling(p.join(""), p));
+  const SURE = ["C:\\nget-ab", "\\nget-x", "a\\n-x", "x-get-x-ab", "get-_x_-ab-x", "\\\\nget-ab-x"];
   let hits = 0;
-  for (let i = 0; i < 40_000; i++) {
-    const text = Array.from({ length: 9 }, () => pick(BITS)).join("");
+  for (let i = -SURE.length; i < 40_000; i++) {
+    const text = i < 0 ? SURE.at(i) as string : Array.from({ length: 9 }, () => pick(BITS)).join("");
+    if (i < 0) assert.ok(names.some((n) => linesWith(text, [n]).size > 0), `guard: ${text}`);
     const words = new Set(new Uint32Array((wordsOf(Buffer.from(text), text) as Uint8Array).slice().buffer));
     for (const n of names) if (linesWith(text, [n]).size > 0) {
       if (n.sure && /-|\uff0d/.test(text)) continue; // "get-ab" is not taken for a name that is one word
@@ -117,6 +119,9 @@ test("finding 4: a tar and programs are named and not read as text, and other fi
       assert.match(text, /seen in one place only, but this was not looked at, or not clear, and may hold it: 3\.bin \(over the limit for files with zero bytes\)$/);
       assert.equal(read.includes("3.bin"), _ === 1, "it is known by then");
     }
+    const db = new DatabaseSync(join(e, ".hfy/index.db"));
+    assert.deepEqual({ ...db.prepare("SELECT words, zeros FROM words WHERE path = '3.bin'").get() }, { words: null, zeros: 1 }, "its words are not even looked for, which is what takes time");
+    db.close();
     OUTSIDE.zeros = 2000;
     assert.match(ask(e).text, /3\.bin:1/);
   } finally {
