@@ -24,7 +24,7 @@ It prints one line of JSON. Findings with `"blocking": true` (code that says it 
 
 **Known limits.** The number can be made smaller on purpose. Packed code costs little when it is cut into short pieces, written in rare letters, or written as spaces and tabs (a program of 3,300 units then counts 6 to 725). The simple forms give the note `maybe-packed`; pieces that are each named as a digest (`sha256: …`), and a program written into file names, give nothing. Not seen either: files git ignores through `.git/info/exclude` or a git setting, work that is stashed, on another branch, or staged and then removed, changes inside a submodule, and most programs in a document file (the note `code-in-docs` finds the plain ones).
 
-The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was checked is in `docs/writing-limit/BUILD_1_2.md`, `docs/writing-limit/COUNTER_FIXES.md` and `docs/writing-limit/REVIEW_FIXES_1_2.md`.
+The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was checked is in `docs/writing-limit/BUILD_1_2.md`, `docs/writing-limit/COUNTER_FIXES.md`, `docs/writing-limit/REVIEW_FIXES_1_2.md`, `docs/writing-limit/BUILD_3_4.md` (the budget of a task) and `docs/writing-limit/JOINED_1_4.md`.
 
 ## The retrieval core (branch `feat/index-v2-quality`)
 

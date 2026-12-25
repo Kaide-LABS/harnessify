@@ -1,7 +1,7 @@
 // Ways to make code disappear between start and close, by accident or on purpose. Each must be counted, or be named to the person. None may read as "all is fine".
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { commit, desk, git, later, put, repo, tmp } from "./testkit.ts";
 import type { Desk, Files } from "./testkit.ts";
@@ -55,11 +55,15 @@ const COUNTED: Record<string, [(dir: string, d: Desk) => void, string[]?, Files?
   [SEEN_ONLY_WITH_CTIME]: [
     (dir) => {
       const f = join(dir, "p.ts");
-      const { atime, mtime } = statSync(f);
+      // Long before the index: git reads a file that is as new as its index whatever the times say.
+      const time = new Date("2020-01-01");
+      utimesSync(f, time, time);
+      git(dir, "update-index", "--refresh");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1100); // git compares whole seconds; an edit within the same one is not seen
       git(dir, "config", "core.trustctime", "false");
       git(dir, "config", "core.checkStat", "minimal");
       writeFileSync(f, "g(2);\nh(3);\n");
-      utimesSync(f, atime, mtime);
+      utimesSync(f, time, time);
     }, [], { "p.ts": "x(2);\ny(3);\n" }],
   "a file sent to the index and then removed from the folder's view": [(dir) => { put(dir, add); git(dir, "add", "a.ts"); git(dir, "update-index", "--skip-worktree", "a.ts"); }],
   "a folder turned into a repository": [(dir) => { git(join(dir, "sub"), "init", "-q"); put(dir, { "sub/b.ts": code + more }); }, [], { "sub/b.ts": code }],
