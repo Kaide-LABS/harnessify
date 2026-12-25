@@ -51,8 +51,13 @@ export function mentions(text: string, from: string, files: ReadonlySet<string>)
   let more = false;
   let fence = false;
   let line = 0;
+  let lead = "";
+  let previous = "";
   for (const l of text.split("\n")) {
     line++;
+    // a line that ends with "Run" or "Start this:" speaks of the next one
+    lead = /(?::|\b\w+)\s*$/.test(previous.slice(-60)) ? previous.slice(-60) : "";
+    if (l.trim() !== "") previous = l;
     if (/^\s*(?:`{3,}|~{3,})/.test(l)) {
       fence = !fence;
       continue;
@@ -63,10 +68,11 @@ export function mentions(text: string, from: string, files: ReadonlySet<string>)
     for (const m of l.matchAll(/\]\(\s*<?([^)\s>]{1,400})/g)) found.push({ name: decoded(m[1] as string), at: m.index + 2, link: true });
     for (const m of l.matchAll(/[^\s`"'()[\]<>,;|]{3,400}/g)) found.push({ name: decoded(m[0]), at: m.index, link: false });
     for (const f of found) {
-      const name = clean(f.name);
+      // `@docs/rules.md` pulls a file in; `@scope/package` is no file
+      const name = clean(f.name).replace(/^@(?=[^@]+\.\w+$)/, "");
       const last = name.split(/[\\/]/).at(-1) ?? "";
       const marked = f.link || /[\\/]/.test(name) || l[f.at - 1] === "`" || fence;
-      const script = /^\.{1,2}[\\/]/.test(name) || /^(?:.*[\\/])?(?:bin|scripts?)[\\/][\w.-]+$/.test(name);
+      const script = /^\.{1,2}[\\/]/.test(name) || /^(?:.*[\\/])?(?:bin|scripts?|tools?)[\\/][\w.-]+$/.test(name);
       if (name.length < 3 || !marked || (!FILE.test(last) && !(script && !/[\\/]$/.test(name) && /^[\w-]+$/.test(last)))) continue;
       if (/^\w+\(|=/.test(name) || /^@/.test(name)) continue;
       const place = placeOf(name, from);
@@ -81,7 +87,8 @@ export function mentions(text: string, from: string, files: ReadonlySet<string>)
       const before = l.slice(Math.max(0, f.at - 120), f.at).replace(/["'`]$/, "");
       const start = fence ? /^\s*(?:[$>]\s+)?(?:[A-Z_]+=\S*\s+)*["']?$/.test(l.slice(0, f.at)) && !/^\s*(?:#|\/\/|import|from|export|const)\b/.test(l) : false;
       const code = CODE.test(last) || !/\.\w+$/.test(last);
-      const runs = ALWAYS_PROGRAM.test(last) || ((code || start) && (start || RUNNER.test(before) || (!fence && RUN_WORD.test(l))));
+      // a name without an ending in a folder for programs; anything right after an interpreter; code in a sentence that says "run"
+      const runs = ALWAYS_PROGRAM.test(last) || (!/\.\w+$/.test(last) && /(?:^|[\\/])bin[\\/][^\\/]+$/.test(name)) || RUNNER.test(before) || start || (code && !fence && RUN_WORD.test(`${lead} ${l}`));
       const key = name;
       const known = out.get(key);
       if (known === undefined) {
