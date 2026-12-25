@@ -1,0 +1,24 @@
+# The test that failed now and then on Windows (a run of Claude Code without a window), once on each of 20 fresh machines. It showed mostly at the first start on a machine.
+# Runs only when this file is changed. No sign-in and no model call: a listener on the same machine plays the model.
+name: collector, 20 fresh Windows machines
+on:
+  push:
+    paths: [.github/workflows/collect-windows-20.yml]
+permissions: { contents: read }
+jobs:
+  once:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      ADAPT_CLAUDE: ${{ github.workspace }}/../claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix ../claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+      - run: node --no-warnings --test src/adapt/collect/claude.test.ts
