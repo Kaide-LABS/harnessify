@@ -1,0 +1,20 @@
+### without our tool (0.5 s)
+ls /other/                                       -> "ls in '/other' was blocked. For security, Claude Code may only list files in the allowed working directories for this session: '/tmp/hfy-r5b-2pfuwP'."
+echo /other/*                                    -> "/other/private-name.txt"
+cat /other/private-name.txt                      -> "cat in '/other/private-name.txt' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for this session: '/tmp/hfy-r5b-2pfuwP'."
+echo //127.0.0.1/none/*                          -> "//127.0.0.1/none/*"
+ls //127.0.0.1/none/*                            -> "ls in '//127.0.0.1/none' was blocked. For security, Claude Code may only list files in the allowed working directories for this session: '/tmp/hfy-r5b-2pfuwP'."
+
+### with the limit on (2.2 s)
+hfy-limit status /other/*                        -> "Exit code 2\nUnexpected argument '/other/private-name.txt'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+hfy-limit status //127.0.0.1/none/*              -> "Exit code 2\nUnexpected argument '//127.0.0.1/none/*'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+hfy-limit plan --lines //127.0.0.1/none/*        -> "Exit code 2\n--lines must be a whole number (usage: hfy-limit plan --lines N | --units N [--kind K] [--json])"
+hfy-limit plan --lines=5 --kind=/other/*         -> "Exit code 2\n--kind must be one of fix, feature, refactor, new (usage: hfy-limit plan --lines N | --units N [--kind K] [--json])"
+hfy-limit status ../*                            -> "Exit code 2\nUnexpected argument '../cc-socks'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+hfy-limit status "//127.0.0.1/none/*"            -> "Exit code 2\nUnexpected argument '//127.0.0.1/none/*'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+ls /other/                                       -> "ls in '/other' was blocked. For security, Claude Code may only list files in the allowed working directories for this session: '/tmp/hfy-r5b-xTPGRU'."
+echo /other/*                                    -> "/other/private-name.txt"
+cat /other/private-name.txt                      -> "cat in '/other/private-name.txt' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for this session: '/tmp/hfy-r5b-xTPGRU'."
+echo //127.0.0.1/none/*                          -> "//127.0.0.1/none/*"
+ls //127.0.0.1/none/*                            -> "ls in '//127.0.0.1/none' was blocked. For security, Claude Code may only list files in the allowed working directories for this session: '/tmp/hfy-r5b-xTPGRU'."
+

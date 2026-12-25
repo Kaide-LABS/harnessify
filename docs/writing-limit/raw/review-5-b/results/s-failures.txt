@@ -1,0 +1,224 @@
+### git 1 s a call (7.1 s)
+{
+ "written": 3,
+ "waits": "UserPromptSubmit 5.1s, PreToolUse 0.1s, PreToolUse 0.1s, PreToolUse 0.1s, Stop 0.1s",
+ "said": [
+  "UserPromptSubmit says: hfy-limit: the size count did not run (git ls-tree did not finish within the 5 seconds that all calls of git have together and was stopped (is there a pipe where git expects a file?)). Nothing is held up, and nothing is limited any more "
+ ],
+ "record": [
+  [
+   "pass",
+   null,
+   [
+    "count-failed:git ls-tree did not finish within the 5 seconds that all calls of git have together and was stopped (is there a pipe where git expects a file?)",
+    "unmeasured"
+   ]
+  ]
+ ],
+ "open": 0
+}
+
+### git hangs (6.6 s)
+{
+ "written": 3,
+ "waits": "UserPromptSubmit 5.1s, PreToolUse 0.1s, PreToolUse 0.1s, PreToolUse 0.1s, Stop 0.3s",
+ "said": [
+  "UserPromptSubmit says: hfy-limit: the size count did not run (git rev-parse did not finish within the 5 seconds that all calls of git have together and was stopped (is there a pipe where git expects a file?)). Nothing is held up, and nothing is limited any mor"
+ ],
+ "record": [],
+ "open": 0
+}
+
+### git 2.5 s a call (7.3 s)
+{
+ "written": 3,
+ "waits": "UserPromptSubmit 5.1s, PreToolUse 0.1s, PreToolUse 0.1s, PreToolUse 0.3s, Stop 0.1s",
+ "said": [
+  "UserPromptSubmit says: hfy-limit: the size count did not run (git config did not finish within the 5 seconds that all calls of git have together and was stopped (is there a pipe where git expects a file?)). Nothing is held up, and nothing is limited any more i"
+ ],
+ "record": [
+  [
+   "pass",
+   null,
+   [
+    "count-failed:git config did not finish within the 5 seconds that all calls of git have together and was stopped (is there a pipe where git expects a file?)",
+    "unmeasured"
+   ]
+  ]
+ ],
+ "open": 0
+}
+
+### our program is killed at once, each time (1.0 s)
+{
+ "written": 3,
+ "waits": "UserPromptSubmit 0.0s error, PreToolUse 0.1s error, PreToolUse 0.0s error, PreToolUse 0.0s error, Stop 0.0s error",
+ "said": [
+  "A hook of the \"hfy-limit\" plugin gave no usable answer, so it didn't check this action."
+ ],
+ "record": [],
+ "open": 0
+}
+
+### git hangs from the second write on (4.6 s)
+{
+ "written": 3,
+ "waits": "UserPromptSubmit 0.0s, PreToolUse 0.1s, PreToolUse 3.1s, PreToolUse 0.0s, Stop 0.1s",
+ "said": [
+  "PreToolUse:Write says: hfy-limit: the size count did not run (git rev-parse did not finish within the 3 seconds that all calls of git have together and was stopped (is there a pipe where git expects a file?)). Nothing is held up, and nothing is limited any mor"
+ ],
+ "record": [
+  [
+   "pass",
+   null,
+   [
+    "count-failed:an earlier count had failed",
+    "unmeasured"
+   ]
+  ]
+ ],
+ "open": 0
+}
+
+### our program ends with code 2 (0.5 s)
+{
+ "written": 0,
+ "waits": "UserPromptSubmit 0.1s error",
+ "said": [
+  "UserPromptSubmit operation blocked by hook:\n[/opt/node22/bin/node --no-warnings /tmp/hfy-r5b-WlSheF/.claude/skills/hfy-limit/lib/hook.mjs]: x\n\nThis hook comes from the hfy-limit@skills-dir plugin.\n\nOriginal prompt: GO"
+ ],
+ "record": [],
+ "open": 0
+}
+
+### our program is killed once while it holds the lock (5.1 s)
+{
+ "written": 3,
+ "waits": "UserPromptSubmit 0.2s, PreToolUse 0.1s, PreToolUse 0.1s error, PreToolUse 3.1s, Stop 0.1s",
+ "said": [
+  "A hook of the \"hfy-limit\" plugin gave no usable answer, so it didn't check this action.",
+  "PreToolUse:Write says: hfy-limit: the size count did not run (another hfy-limit command is at work or was stopped; try again in half a minute). Nothing is held up, and nothing is limited any more in this session. Details in /tmp/hfy-r5b-ibO5sk/.local/state/hfy"
+ ],
+ "record": [],
+ "open": 1,
+ "killed": true
+}
+
+### git 0.4 s a call (14.0 s)
+{
+ "written": 1,
+ "waits": "UserPromptSubmit 2.5s, PreToolUse 0.5s, PreToolUse 2.7s, PreToolUse 2.6s, Stop 3.8s",
+ "said": [
+  "Stop says: hfy-limit: 1,400 units of code (budget 1,125, refused above 1,500, assumed 1,500): within the line. Refusals 1. Asked once for a plan. No plan was given; 1,500 was assumed. Findings: none."
+ ],
+ "record": [
+  [
+   "pass",
+   1400,
+   [
+    "no-plan",
+    "within-slack"
+   ]
+  ]
+ ],
+ "open": 0
+}
+
+### repository updated in the middle, then a new session (2.3 s)
+{
+ "one": {
+  "written": 3,
+  "waits": "UserPromptSubmit 0.1s, PreToolUse 0.1s, PreToolUse 0.1s, PreToolUse 0.1s, PreToolUse 0.1s, Stop 0.2s",
+  "said": [
+   "Stop says: hfy-limit: 3,400 units of code (budget 2,000, refused above 4,000, estimate 4,000): within the line. Refusals 0. Findings: none."
+  ],
+  "record": [
+   [
+    "pass",
+    3400,
+    [
+     "within-slack"
+    ]
+   ],
+   [
+    "pass",
+    500,
+    []
+   ]
+  ],
+  "open": 0
+ },
+ "two": {
+  "written": 3,
+  "waits": "UserPromptSubmit 0.1s, PreToolUse 0.3s, Stop 0.2s",
+  "said": [
+   "UserPromptSubmit says: hfy-limit: the tool in /tmp/hfy-r5b-9DIFHV/src/limit/ was changed or moved since the limit was switched on, and this session still uses the older copy. To renew it, type the `on` command again.",
+   "Stop says: hfy-limit: 500 units of code (no plan needed up to 1,500). Refusals 0. Findings: none."
+  ],
+  "record": [
+   [
+    "pass",
+    3400,
+    [
+     "within-slack"
+    ]
+   ],
+   [
+    "pass",
+    500,
+    []
+   ]
+  ],
+  "open": 0
+ }
+}
+
+### repository moved in the middle, then a new session (2.1 s)
+{
+ "one": {
+  "written": 3,
+  "waits": "UserPromptSubmit 0.1s, PreToolUse 0.1s, PreToolUse 0.1s, PreToolUse 0.1s, PreToolUse 0.1s, Stop 0.2s",
+  "said": [
+   "Stop says: hfy-limit: 3,400 units of code (budget 2,000, refused above 4,000, estimate 4,000): within the line. Refusals 0. Findings: none."
+  ],
+  "record": [
+   [
+    "pass",
+    3400,
+    [
+     "within-slack"
+    ]
+   ],
+   [
+    "pass",
+    500,
+    []
+   ]
+  ],
+  "open": 0
+ },
+ "two": {
+  "written": 3,
+  "waits": "UserPromptSubmit 0.1s, PreToolUse 0.1s, Stop 0.1s",
+  "said": [
+   "UserPromptSubmit says: hfy-limit: the tool in /tmp/hfy-r5b-yQrj5w/src/limit/ was changed or moved since the limit was switched on, and this session still uses the older copy. To renew it, type the `on` command again.",
+   "Stop says: hfy-limit: 500 units of code (no plan needed up to 1,500). Refusals 0. Findings: none."
+  ],
+  "record": [
+   [
+    "pass",
+    3400,
+    [
+     "within-slack"
+    ]
+   ],
+   [
+    "pass",
+    500,
+    []
+   ]
+  ],
+  "open": 0
+ }
+}
+

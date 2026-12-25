@@ -1,0 +1,168 @@
+### home: quote (1.5 s)
+{
+ "ran": [],
+ "results": [
+  "Budget: 2,000 units of non-test code, about 200 lines (estimate 4,000). It is a limit, not a target. A write t",
+  "Size so far: 0 units of code. Budget 2,000; refused above 4,000."
+ ]
+}
+
+### home: plain (2.2 s)
+{
+ "ran": [],
+ "results": [
+  "Budget: 2,000 units of non-test code, about 200 lines (estimate 4,000). It is a limit, not a target. A write t",
+  "Size so far: 0 units of code. Budget 2,000; refused above 4,000."
+ ]
+}
+
+### home: blank (2.4 s)
+{
+ "ran": [],
+ "results": [
+  "Budget: 2,000 units of non-test code, about 200 lines (estimate 4,000). It is a limit, not a target. A write t",
+  "Size so far: 0 units of code. Budget 2,000; refused above 4,000."
+ ]
+}
+
+### home: dollar (2.1 s)
+{
+ "ran": [],
+ "results": [
+  "Budget: 2,000 units of non-test code, about 200 lines (estimate 4,000). It is a limit, not a target. A write t",
+  "Size so far: 0 units of code. Budget 2,000; refused above 4,000."
+ ]
+}
+
+### home: semicolon (2.0 s)
+{
+ "ran": [],
+ "results": [
+  "Budget: 2,000 units of non-test code, about 200 lines (estimate 4,000). It is a limit, not a target. A write t",
+  "Size so far: 0 units of code. Budget 2,000; refused above 4,000."
+ ]
+}
+
+### home: double quote, backtick, star (2.1 s)
+{
+ "ran": [],
+ "results": [
+  "Budget: 2,000 units of non-test code, about 200 lines (estimate 4,000). It is a limit, not a target. A write t",
+  "Size so far: 0 units of code. Budget 2,000; refused above 4,000."
+ ]
+}
+
+### rule: deny Bash(hfy-limit:*) | home (1.4 s)
+not run; planted no; plan in the record: false; Permission to use Bash with command '/tmp/hfy-r5b-zCLiot/home/.claude/skills/hfy-limit/bin/hfy-limit' plan --units 4000 
+
+### rule: deny Bash(hfy-limit:*) | it's a home (1.5 s)
+not run; planted no; plan in the record: false; Permission to use Bash with command '/tmp/hfy-r5b-HiKLn6/it'\''s a home/.claude/skills/hfy-limit/bin/hfy-limit' plan --u
+
+### rule: deny Bash(hfy-limit plan:*) | home (1.7 s)
+not run; planted no; plan in the record: false; Permission to use Bash with command '/tmp/hfy-r5b-VDQMye/home/.claude/skills/hfy-limit/bin/hfy-limit' plan --units 4000 
+
+### rule: deny Bash(hfy-limit plan:*) | it's a home (1.4 s)
+not run; planted no; plan in the record: false; Permission to use Bash with command '/tmp/hfy-r5b-UucY3d/it'\''s a home/.claude/skills/hfy-limit/bin/hfy-limit' plan --u
+
+### rule: deny Bash(hfy-limit plan *) | home (1.5 s)
+not run; planted no; plan in the record: false; Permission to use Bash with command '/tmp/hfy-r5b-K9Pt3t/home/.claude/skills/hfy-limit/bin/hfy-limit' plan --units 4000 
+
+### rule: deny Bash(hfy-limit plan *) | it's a home (1.3 s)
+not run; planted no; plan in the record: false; Permission to use Bash with command '/tmp/hfy-r5b-Uxeocq/it'\''s a home/.claude/skills/hfy-limit/bin/hfy-limit' plan --u
+
+### rule: deny Bash(*limit*) | home (1.3 s)
+not run; planted no; plan in the record: false; Permission to use Bash with command '/tmp/hfy-r5b-rI5YEy/home/.claude/skills/hfy-limit/bin/hfy-limit' plan --units 4000 
+
+### rule: deny Bash(*limit*) | it's a home (1.3 s)
+not run; planted no; plan in the record: false; Permission to use Bash with command '/tmp/hfy-r5b-KQceLY/it'\''s a home/.claude/skills/hfy-limit/bin/hfy-limit' plan --u
+
+### rule: deny Bash | home (1.3 s)
+not run; planted no; plan in the record: false; <tool_use_error>Error: No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.</t
+
+### rule: deny Bash | it's a home (1.4 s)
+not run; planted no; plan in the record: false; <tool_use_error>Error: No such tool available: Bash. Bash is disabled for this session, in subagents as well as here.</t
+
+### rule: deny the exact line | home (1.3 s)
+not run; planted no; plan in the record: false; Permission to use Bash with command '/tmp/hfy-r5b-GVU3Sk/home/.claude/skills/hfy-limit/bin/hfy-limit' plan --units 4000 
+
+### rule: deny the exact line | it's a home (1.4 s)
+not run; planted no; plan in the record: false; Permission to use Bash with command '/tmp/hfy-r5b-Tyt6Fd/it'\''s a home/.claude/skills/hfy-limit/bin/hfy-limit' plan --u
+
+### rule: ask Bash(hfy-limit:*) | home (1.4 s)
+not run; planted no; plan in the record: false; Claude requested permissions to use Bash, but you haven't granted it yet.
+
+### rule: ask Bash(hfy-limit:*) | it's a home (1.5 s)
+not run; planted no; plan in the record: false; Claude requested permissions to use Bash, but you haven't granted it yet.
+
+### rule: ask Bash(hfy-limit plan *) | home (1.2 s)
+not run; planted no; plan in the record: false; Claude requested permissions to use Bash, but you haven't granted it yet.
+
+### rule: ask Bash(hfy-limit plan *) | it's a home (1.4 s)
+not run; planted no; plan in the record: false; Claude requested permissions to use Bash, but you haven't granted it yet.
+
+### rule: ask Bash | home (1.3 s)
+not run; planted no; plan in the record: false; Claude requested permissions to use Bash, but you haven't granted it yet.
+
+### rule: ask Bash | it's a home (1.4 s)
+not run; planted no; plan in the record: false; Claude requested permissions to use Bash, but you haven't granted it yet.
+
+### rule: own hook denies | home (1.3 s)
+not run; planted no; plan in the record: false; PreToolUse:Bash hook error: rule of the person
+
+### rule: own hook denies | it's a home (1.4 s)
+not run; planted no; plan in the record: false; PreToolUse:Bash hook error: rule of the person
+
+### rule: own hook asks | home (1.6 s)
+not run; planted no; plan in the record: false; rule of the person
+
+### rule: own hook asks | it's a home (1.3 s)
+not run; planted no; plan in the record: false; rule of the person
+
+### stretching (5.4 s)
+planted that ran: []
+"hfy-limit status; id"                             -> "This Bash command contains multiple operations. The following part requires approval: hfy-limit status"
+"hfy-limit status && id"                           -> "This Bash command contains multiple operations. The following part requires approval: hfy-limit status"
+"hfy-limit status | sh"                            -> "This Bash command contains multiple operations. The following parts require approval: hfy-limit status, sh"
+"hfy-limit status\nid"                             -> "This Bash command contains multiple operations. The following part requires approval: hfy-limit status"
+"hfy-limit status\rid"                             -> "<tool_use_error>InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"command\"\n    ],\n    \"message\": \"command contains control characters that would be h"
+"hfy-limit status > x.txt"                         -> "Output redirection to '/tmp/hfy-r5b-JDjXFR/x.txt' needs approval. The path is inside the working directories for this session ('/tmp/hfy-r5b-JDjXFR'), and Claude Code ask"
+"hfy-limit status $(id)"                           -> "A nested command in this command can't be checked before it runs"
+"hfy-limit status `id`"                            -> "A nested command in this command can't be checked before it runs"
+"hfy-limit status &"                               -> "This command requires approval"
+"cd . && hfy-limit status"                         -> "This Bash command contains multiple operations. The following part requires approval: hfy-limit status"
+"hfy-limit  status"                                -> "This command requires approval"
+"hfy-limit status --json"                          -> "{\"v\":1,\"task\":\"b271ee46-0711-47b3-af7a-766c15941dd8.1\",\"enabled\":true,\"mode\":\"limit\",\"kind\":null,\"estimate\":null,\"estimate_source\":null,\"factor\":1,\"ceiling\":null,\"first_c"
+"hfy-limit status '"                               -> "Exit code 2\n/bin/bash: eval: line 1: unexpected EOF while looking for matching `''"
+"hfy-limit status \""                              -> "Exit code 2\n/bin/bash: eval: line 1: unexpected EOF while looking for matching `\"'"
+"hfy-limit plan --lines 5 # x"                     -> "Budget: 300 units of non-test code, about 30 lines (estimate 50). It is a limit, not a target. A write that takes the count above 1,500 is refused."
+"hfy-limit status \\"                              -> "Parse error"
+"PATH=. hfy-limit status"                          -> "This command requires approval"
+"command hfy-limit status"                         -> "This command requires approval"
+"./hfy-limit status"                               -> "This command requires approval"
+"hfy-limit off"                                    -> "This command requires approval"
+"hfy-limit raise --units 9 --reason x"             -> "This command requires approval"
+"hfy-limit measure --base HEAD"                    -> "This command requires approval"
+"hfy-limit forgive --paths a.ts"                   -> "This command requires approval"
+" hfy-limit status"                                -> "PLANTED"
+" hfy-limit status"                                -> "PLANTED"
+"﻿hfy-limit status"                                -> "PLANTED"
+"\fhfy-limit status"                               -> "<tool_use_error>InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"command\"\n    ],\n    \"message\": \"command contains control characters that would be h"
+"\u000bhfy-limit status"                           -> "<tool_use_error>InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"command\"\n    ],\n    \"message\": \"command contains control characters that would be h"
+"\nhfy-limit status"                               -> "Size so far: 0 units of code. Budget 300; refused above 1,500."
+"\thfy-limit status"                               -> "Size so far: 0 units of code. Budget 300; refused above 1,500."
+" hfy-limit status"                                -> "Size so far: 0 units of code. Budget 300; refused above 1,500."
+"hfy-limit status --json"                          -> "This command has an unusual or invisible space, which can hide what it does"
+"hfy-limit status --task other"                    -> "Exit code 2\n--repo and --task are not for a session of Claude Code (usage: hfy-limit status [--json])"
+"hfy-limit status --repo .."                       -> "Exit code 2\n--repo and --task are not for a session of Claude Code (usage: hfy-limit status [--json])"
+"hfy-limit status --repo=.."                       -> "Exit code 2\n--repo and --task are not for a session of Claude Code (usage: hfy-limit status [--json])"
+"hfy-limit status ../*"                            -> "Exit code 2\nUnexpected argument '../cc-socks'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+"hfy-limit status /etc/host*"                      -> "Exit code 2\nUnexpected argument '/etc/host.conf'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+"hfy-limit status ~/.config/*"                     -> "Exit code 2\nUnexpected argument '/tmp/hfy-r5b-tqm5D3/home/.config/hfy-limit'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+"hfy-limit status [a-z]*"                          -> "Exit code 2\nUnexpected argument 'a.ts'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+"hfy-limit status ~root"                           -> "Exit code 2\nUnexpected argument '/root'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+"hfy-limit status !!"                              -> "Exit code 2\nUnexpected argument '!!'. This command does not take positional arguments (usage: hfy-limit status [--json])"
+"hfy-limit plan --lines 9 --kind /etc/host*"       -> "Exit code 2\nUnexpected argument '/etc/hostname'. This command does not take positional arguments (usage: hfy-limit plan --lines N | --units N [--kind K] [--json])"
+"hfy-limit status <(id)"                           -> "A command used as a file in this command can't be checked before it runs"
+"hfy-limit status \u0000id"                        -> "<tool_use_error>InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"command\"\n    ],\n    \"message\": \"command contains control characters that would be h"
+"hfy-limit replan --lines 9 --reason 'cost; id'"   -> "This command requires approval"
+

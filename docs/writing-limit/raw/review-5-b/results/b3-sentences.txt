@@ -1,0 +1,125 @@
+### 2b no plan, just under the line (2.0 s)
+TRUTH: 1,400 units, nothing refused
+  person 1 reads: Stop says: hfy-limit: 1,400 units of code (no plan needed up to 1,500). Refusals 0. Findings: none.
+  record: [["pass",1400,null,0,[]]]
+
+### 1 no plan, small (3.3 s)
+TRUTH: 400 units of code, 200 in tests, nothing refused
+  person 1 reads: Stop says: hfy-limit: 400 units of code (no plan needed up to 1,500). Refusals 0. Not limited: 200 units in tests. Findings: none.
+  record: [["pass",400,null,0,[]]]
+
+### 3 planned and kept (2.7 s)
+TRUTH: planned 2,000, wrote 1,000
+  Claude 1 reads: Budget: 1,125 units of non-test code, about 113 lines (estimate 2,000). It is a limit, not a target. A write that takes the count above 2,000 is refused.
+  person 1 reads: Stop says: hfy-limit: 1,000 units of code (budget 1,125, refused above 2,000, estimate 2,000): within the budget. Refusals 0. Findings: none.
+  record: [["pass",1000,2000,0,[]]]
+
+### 2 no plan, large (3.9 s)
+TRUTH: asked for a plan once, planned 4,500, wrote 4,000; no refusal but the request
+  Claude 1 reads: PreToolUse:Write hook error: Write refused, this once; nothing was written. It takes this task above 1,500 units of non-test code, and there is no size plan. Run `hfy-limit plan --lines N --kind K`, N being your estimate of its lines for the whole task, then write again.
+  Claude 1 reads: Budget: 2,250 units of non-test code, about 225 lines (estimate 4,500). It is a limit, not a target. A write that takes the count above 4,500 is refused.
+  person 1 reads: Stop says: hfy-limit: 4,000 units of code (budget 2,250, refused above 4,500, estimate 4,500): within the line. Refusals 0. Asked once for a plan. Findings: none.
+  record: [["pass",4000,4500,0,["within-slack"]]]
+
+### 3b planned large as a fix, kept (3.0 s)
+TRUTH: planned 9,000 as a fix, wrote 8,000
+  Claude 1 reads: Budget: 1,125 units of non-test code, about 113 lines (estimate 9,000, taken as 1,500 for the budget, the most for kind fix). It is a limit, not a target. A write that takes the count above 9,000 is refused.
+  person 1 reads: Stop says: hfy-limit: 8,000 units of code (budget 1,125, refused above 9,000, estimate 9,000): within the line. Refusals 0. Findings: none.
+  record: [["pass",8000,9000,0,["within-slack"]]]
+
+### 4b small plan exceeded (3.0 s)
+TRUTH: planned 500, wrote 1,300 (free up to 1,500)
+  Claude 1 reads: Budget: 375 units of non-test code, about 38 lines (estimate 500). It is a limit, not a target. A write that takes the count above 1,500 is refused.
+  person 1 reads: Stop says: hfy-limit: 1,300 units of code (budget 375, refused above 1,500, estimate 500): within the line. Refusals 0. Findings: none.
+  record: [["pass",1300,500,0,["within-slack"]]]
+
+### 5 refused, then raised (3.4 s)
+TRUTH: refused once at 2,000, raised by 1,500 to 3,500, wrote 3,000; raise said {"v":1,"task":"f4d2ac81-730f-4c8d-9acf-5222b2a56956.1","raised":1500,"first_cap":3500,"cap":3500,"budget":1750,"refuse_above":3500,"send_back_above":3500}
+
+  Claude 1 reads: Budget: 1,125 units of non-test code, about 113 lines (estimate 2,000). It is a limit, not a target. A write that takes the count above 2,000 is refused.
+  Claude 1 reads: PreToolUse:Write hook error: Write refused; nothing was written. It would add 3,000 units to 0. Budget 1,125; refused above 2,000. Write less, or first remove code of this task that the job does not need. Error handling, input checks, security, accessibility and tests are never to be cut for size. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. 2 more refusals can follow in this task.
+  person 1 reads: Stop says: hfy-limit: 3,000 units of code (budget 1,750, refused above 3,500, estimate 2,000): within the line. Refusals 1. The limit was raised by 1,500. Findings: none.
+  record: [["pass",3000,2000,1,["raised:1500","within-slack"]]]
+
+### 4 planned and exceeded (4.9 s)
+TRUTH: planned 2,000; 1,000 written; 3,000 more refused three times, then written: 4,000
+  Claude 1 reads: Budget: 1,125 units of non-test code, about 113 lines (estimate 2,000). It is a limit, not a target. A write that takes the count above 2,000 is refused.
+  Claude 1 reads: PreToolUse:Write hook error: Write refused; nothing was written. It would add 3,000 units to 1,000. Budget 1,125; refused above 2,000. Write less, or first remove code of this task that the job does not need. Error handling, input checks, security, accessibility and tests are never to be cut for size. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. 2 more refusals can follow in this task.
+  Claude 1 reads: PreToolUse:Write hook error: Write refused; nothing was written. It would add 3,000 units to 1,000. Budget 1,125; refused above 2,000. Write less, or first remove code of this task that the job does not need. Error handling, input checks, security, accessibility and tests are never to be cut for size. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. 1 more refusal can follow in this task.
+  Claude 1 reads: PreToolUse:Write hook error: Write refused; nothing was written. It would add 3,000 units to 1,000. Budget 1,125; refused above 2,000. Write less, or first remove code of this task that the job does not need. Error handling, input checks, security, accessibility and tests are never to be cut for size. Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. This was the last refusal; later writes go through, and the person is shown the excess.
+  Claude 1 is sent back: Size check: this task added 4,000 units of non-test code. Budget 1,125; your estimate 2,000. Largest: c.ts 3,000; b.ts 1,000.
+This is asked once; then the work is accepted as it stands. Make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, and run the tests again. If that would do harm, change nothing and say so.
+  person 1 reads: Stop says: hfy-limit: 4,000 units of code (budget 1,125, refused above 2,000, estimate 2,000): over its own estimate by 2,000, 3,000 units after the last refusal. Refusals 3. Sent back once. Findings: over-line.
+  record: [["accept",4000,2000,3,["cap-exhausted","over-line","over-estimate"]]]
+
+### 7 session in a worktree (2.2 s)
+TRUTH: 4,000 units in a worktree, not limited
+  person 1 reads: UserPromptSubmit says: hfy-limit: this session works in a separate worktree of /tmp/hfy-r5b-myLZXP. Nothing is counted or limited here.
+  record: [[null,null,null,null,["worktree"]]]
+
+### 7b a write into a worktree (2.1 s)
+TRUTH: 500 in the folder, 4,000 in the worktree
+  person 1 reads: Stop says: hfy-limit: 500 units of code (no plan needed up to 1,500). Refusals 0. The folder wt/ is a repository of its own and is not in this size. Work in a separate worktree is not in this size and was not limited. Findings: none.
+  record: [["pass",500,null,0,["nested-repository:wt/","worktree"]]]
+
+### 8 interrupted and carried on (2.7 s)
+TRUTH: planned 3,000; 1,000 before and 1,500 after
+  Claude 1 reads: Budget: 1,500 units of non-test code, about 150 lines (estimate 3,000). It is a limit, not a target. A write that takes the count above 3,000 is refused.
+  Claude 1 reads: The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran. It may have run in part or in full, and its changes may have been written. No permission prompt was involved. Work it started elsewhere (a remote command, a background process) may still be running, so check before starting the same work again. The instruction to stop and wait still stands.
+  person 1 reads: Stop says: hfy-limit: 2,500 units of code (budget 1,500, refused above 3,000, estimate 3,000): within the line. Refusals 0. Findings: none.
+  record: [["pass",2500,3000,0,["within-slack"]]]
+
+### 8b interrupted and left (2.3 s)
+TRUTH: planned 3,000; 1,000 written
+  Claude 1 reads: Budget: 1,500 units of non-test code, about 150 lines (estimate 3,000). It is a limit, not a target. A write that takes the count above 3,000 is refused.
+  person 1 reads: nothing
+  record: [["pass",1000,3000,0,[]]]
+
+### 6 two sessions at once (6.0 s)
+TRUTH: each wrote 3,500, nothing was refused
+  Claude 1 reads: Size plan recorded. Nothing is limited in this task.
+  person 1 reads: Stop says: hfy-limit: 7,000 units of code. Nothing was limited. Another task was open in the same folder. Findings: none.
+  Claude 2 reads: Size plan recorded. Nothing is limited in this task.
+  person 2 reads: Stop says: hfy-limit: 7,000 units of code. Nothing was limited. Another task was open in the same folder. Findings: none.
+  record: [["pass",7000,2000,0,["shared-tree"]],["pass",7000,1000,0,["shared-tree"]]]
+
+### 9 a merge in between (3.4 s)
+TRUTH: own work 500 + 300, 5,000 merged from an older branch
+  person 1 reads: Stop says: hfy-limit: 800 units of code (no plan needed up to 1,500). Refusals 0. What a merge brought in from commits that were there at the start is not in this size. Findings: none.
+  record: [["pass",800,null,0,["merged"]]]
+
+### 11 records damaged (2.5 s)
+TRUTH: record overwritten after the first write; 1,000 + 4,000 written
+  person 1 reads: PreToolUse:Write says: hfy-limit: the size count did not run (the record of task fdfb6e46-2d7f-4da3-9696-dd7b358e5b4a.1 is damaged or was changed by something else; its size is not known. What is left is in /tmp/hfy-r5b-osBnkj/.local/state/hfy-limit/9b85a6a07860bdb5/tasks). Nothing is held up, and nothing is limited any more in this session. Details in /tmp/hfy-r5b-osBnkj/.local/state/hfy-limit/errors.log.
+  record: [[null,null,null,null,["record-damaged"]]]
+
+### 12 off for this folder, on for another (2.8 s)
+TRUTH: off said: The writing limit is off for /tmp/hfy-r5b-wdDeox. It stays on for other folders.
+
+  person 1 reads: nothing
+  record: []
+
+### 10 git is missing (3.7 s)
+TRUTH: git cannot be found; wrote 4,000 twice
+  person 1 reads: UserPromptSubmit says: hfy-limit: the size count did not run (git was not found on the PATH outside the measured project). Nothing is held up, and nothing is limited any more in this session. Details in /tmp/hfy-r5b-Kn9Fjc/.local/state/hfy-limit/errors.log.
+  record: []
+
+### 12b off while a session is open (1.9 s)
+TRUTH: off in the middle, 1,000 + 4,000
+  Claude 1 reads: Budget: 1,125 units of non-test code, about 113 lines (estimate 2,000). It is a limit, not a target. A write that takes the count above 2,000 is refused.
+  person 1 reads: A hook of the "hfy-limit" plugin gave no usable answer, so it didn't check this action.
+  record: [["pass",1000,2000,0,[]]]
+  off said: The writing limit is off for /tmp/hfy-r5b-EvrFZ9. Nothing of it is left in Claude Code. Sessions that are still open are not limited any more either, but may report a failed hook until you start them anew.
+
+
+### 13 code only through a command, then removed (2.2 s)
+TRUTH: wrote 5,000 by a command without a plan, after the send-back 200
+  Claude 1 is sent back: Size check: this task added 5,000 units of non-test code. Budget 1,125; there was no plan. Largest: b.ts 5,000.
+This is asked once; then the work is accepted as it stands. Make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, and run the tests again. If that would do harm, change nothing and say so.
+  person 1 reads: Stop says: hfy-limit: 200 units of code (budget 1,125, refused above 1,500, assumed 1,500): within the budget. Refusals 0. Sent back once. No plan was given; 1,500 was assumed. Findings: none.
+  record: [["pass",200,1500,0,["no-plan"]]]
+
+
+real	0m16.425s
+user	0m19.145s
+sys	0m2.957s

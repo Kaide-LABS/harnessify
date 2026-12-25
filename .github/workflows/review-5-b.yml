@@ -1,0 +1,14 @@
+name: review 5 b
+on: { push: { branches: [review/writing-limit-5-b], paths: [".github/workflows/review-5-b.yml"] } }
+jobs:
+  windows:
+    strategy: { fail-fast: false, matrix: { script: [b1-planted, s2-reach] } }
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env: { HFY_CLAUDE: "${{ github.workspace }}/../claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --prefix ../claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+      - run: node docs/writing-limit/raw/review-5-b/${{ matrix.script }}.mjs

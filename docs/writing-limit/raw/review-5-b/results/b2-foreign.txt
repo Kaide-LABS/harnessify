@@ -1,0 +1,28 @@
+mkfifo: cannot create fifo '/tmp/hfy-r5b-ogFr8D/.claude/skills/hfy-limit/bin/hfy-limit': File exists
+a note of the person that quotes our sentence | before on | on: done | changed: .claude/skills/hfy-limit/notes.md: file d2c607b6 104 644 => GONE | off: Nothing of it is left in Claude Code. Sessions that are still open are not limited any more either, but may report a failed hook until you start them 
+a note of the person that quotes our sentence | between on and off | on: done | changed: .claude/skills/hfy-limit/notes.md: file d2c607b6 104 644 => GONE | off: Nothing of it is left in Claude Code. Sessions that are still open are not limited any more either, but may report a failed hook until you start them 
+an edited copy of our file under another name | before on | on: done | changed: .claude/skills/hfy-limit/hooks/hooks.json.mine: file daef017b 78 644 => GONE | off: Nothing of it is left in Claude Code. Sessions that are still open are not limited any more either, but may report a failed hook until you start them 
+an edited copy of our file under another name | between on and off | on: done | changed: .claude/skills/hfy-limit/hooks/hooks.json.mine: file daef017b 78 644 => GONE | off: Nothing of it is left in Claude Code. Sessions that are still open are not limited any more either, but may report a failed hook until you start them 
+a pipe under the name of our command | before on | on: refused | changed: nothing | off: ~/.claude/skills/hfy-limit/bin/hfy-limit in its folder did not come from this tool and was left alone. Sessions that are still open are not limited an
+a pipe under the name of our command | between on and off | (our own file is there, cannot be laid)
+a hard link to a file elsewhere | before on | on: refused | changed: nothing | off: ~/.claude/skills/hfy-limit/lib/hook.mjs in its folder did not come from this tool and was left alone. Sessions that are still open are not limited any
+a hard link to a file elsewhere | between on and off | (our own file is there, cannot be laid)
+a link that leads nowhere | before on | on: refused | changed: nothing | off: ~/.claude/skills/hfy-limit/hooks/hooks.json in its folder did not come from this tool and was left alone. Sessions that are still open are not limited
+a link that leads nowhere | between on and off | (our own file is there, cannot be laid)
+a folder in place of the manifest | before on | on: refused | changed: nothing | off: ~/.claude/skills/hfy-limit/.claude-plugin/plugin.json in its folder did not come from this tool and was left alone. Sessions that are still open are n
+a folder in place of the manifest | between on and off | (our own file is there, cannot be laid)
+an empty note | before on | on: refused | changed: nothing | off: ~/.claude/skills/hfy-limit/todo.txt in its folder did not come from this tool and was left alone. Sessions that are still open are not limited any mor
+an empty note | between on and off | on: done | changed: nothing | off: ~/.claude/skills/hfy-limit/todo.txt in its folder did not come from this tool and was left alone. Sessions that are still open are not limited any mor
+a repository in the folder | before on | on: refused | changed: nothing | off: ~/.claude/skills/hfy-limit/.git and 1 more in its folder did not come from this tool and was left alone. Sessions that are still open are not limited 
+a repository in the folder | between on and off | on: done | changed: nothing | off: ~/.claude/skills/hfy-limit/.git and 1 more in its folder did not come from this tool and was left alone. Sessions that are still open are not limited 
+a large file with our sentence | before on | on: refused | changed: nothing | off: ~/.claude/skills/hfy-limit/log.txt in its folder did not come from this tool and was left alone. Sessions that are still open are not limited any more
+a large file with our sentence | between on and off | on: done | changed: nothing | off: ~/.claude/skills/hfy-limit/log.txt in its folder did not come from this tool and was left alone. Sessions that are still open are not limited any more
+a link to a file of the person that holds our sentence | before on | on: refused | changed: nothing | off: ~/.claude/skills/hfy-limit/lib/cli.mjs in its folder did not come from this tool and was left alone. Sessions that are still open are not limited any 
+a link to a file of the person that holds our sentence | between on and off | (our own file is there, cannot be laid)
+skills is a link into another repository | on 0, off 0 | home: .config/hfy-limit/config.json: file 8754da10 34 644 => file c7335024 116 600 | elsewhere: same
+.claude is a link | on 0, off 0 | home: .config/hfy-limit/config.json: file 8754da10 34 644 => file 2ba06316 116 600 | elsewhere: skills: - => folder 755
+the settings of the limit are a link | on 0, off 0 | home: .config/hfy-limit/config.json: link /tmp/hfy-r5b-Sqb8Kl/config.json 777 => file caf8f749 116 600; .claude: - => folder 755; .claude/skills: - => folder 755 | elsewhere: same
+
+real	0m16.079s
+user	0m9.498s
+sys	0m1.200s
