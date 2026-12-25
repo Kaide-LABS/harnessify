@@ -8,8 +8,20 @@ import { delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep, wi
 import { MAX_TEXT_BYTES, isBinary, textBehindZeros, vendoredIn } from "./classify.ts";
 
 /** One side of a changed file. `text` is null for a binary file, and `behindZeros` then holds what it says if it is text but for its zero bytes. */
-export interface Side { readonly text: string | null; readonly bytes: number; readonly behindZeros?: string | null }
-export interface Change { readonly path: string; readonly old: Side | null; readonly now: Side | null }
+export interface Side {
+  readonly text: string | null;
+  readonly bytes: number;
+  readonly behindZeros?: string | null;
+  /** Of an old side put together from several: the whole file at the start and in each commit merged since. */
+  readonly versions?: readonly (Side | null)[];
+}
+export interface Change {
+  readonly path: string;
+  readonly old: Side | null;
+  readonly now: Side | null;
+  /** Neither there at the start nor now: `old` is what merged commits did to it. If it was renamed that is in another file; if not, nobody removed it. */
+  readonly elsewhere?: true;
+}
 export interface Changes { readonly changes: Change[]; readonly notes: string[] }
 
 /** Most text read in one run: bytes, and 32 more for each line. A larger change is refused with a clear error rather than left to run out of memory. */
@@ -352,7 +364,7 @@ export interface Baseline {
 export interface Store { put(bytes: Buffer): string; get(sha256: string): Buffer }
 
 const MAX_COPIES = { files: 2000, bytes: 50_000_000 };
-const SECRET = /(^|\/)(\.env[^\/]*|[^\/]*\.(pem|key|p12|pfx|jks|keystore|kdbx|tfstate(\.backup)?)|id_(rsa|dsa|ecdsa|ed25519)[^\/]*|[._]netrc|\.(npmrc|pypirc|pgpass|htpasswd|git-credentials|dockercfg)|\.docker\/config\.json|(credentials|secrets?|service[-_]?account[^\/]*)(\.(json|ya?ml|toml|ini|cfg|xml))?)$/i;
+const SECRET = /(^|\/)(\.env[^\/]*|[^\/]*\.(env|pem|key|ppk|p8|p12|pfx|jks|keystore|kdbx|ovpn|tfvars(\.json)?|tfstate(\.backup)?)|id_(rsa|dsa|ecdsa|ed25519)[^\/]*|[._]netrc|\.(npmrc|pypirc|pgpass|htpasswd|git-credentials|dockercfg|vault-token|s3cfg|boto|my\.cnf)|\.docker\/config\.json|\.kube\/config|kubeconfig|(auth|token|client[-_]secrets?[^\/]*|[^\/]*[-_]credentials)\.json|(credentials|secrets?|service[-_]?account[^\/]*)(\.(json|ya?ml|toml|ini|cfg|xml))?)$/i;
 /** Outside git these folders are not looked at. */
 const PASSED_OVER = new Set([".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", "target", ".next", ".cache", "coverage", ".tox"]);
 
@@ -465,9 +477,9 @@ function fetched(root: string, heads: readonly string[], known: string): string[
   return fresh(heads.join("\n")).filter((id) => id !== "" && held.has(id) && !mine.has(id));
 }
 
-/** The old side of a file that merged commits changed too, `was` before them and `theirs` with them: what they added was there already, and what they took away the task did not. Only as far as the file shows it now. */
+/** The old side of a file that merged commits changed too, `was` before them and `theirs` with them: what they added was there already, and what they took away the task did not. Only as far as the file shows it now; of one that is gone, all of it. */
 function credited(old: Side | null, was: Side | null, theirs: Side | null, now: Side | null): Side | null {
-  if (theirs?.text === now?.text) return theirs;
+  if (theirs !== null && theirs.text === now?.text) return theirs;
   if ([old, was, theirs, now].some((s) => s?.text === null)) return old;
   const lines = (s: Side | null): string[] => s?.text?.split("\n") ?? [];
   const key = (l: string): string => l.replace(/\s+/g, "");
@@ -480,7 +492,7 @@ function credited(old: Side | null, was: Side | null, theirs: Side | null, now: 
   const wanted = tally(now, old);
   const take = (l: string, by: 1 | -1): boolean => {
     const [b, w] = [brought.get(key(l)) ?? 0, wanted.get(key(l)) ?? 0];
-    if (b * by <= 0 || w * by <= 0) return false;
+    if (b * by <= 0 || (now !== null && w * by <= 0)) return false;
     brought.set(key(l), b - by);
     wanted.set(key(l), w - by);
     return true;
@@ -492,6 +504,7 @@ function credited(old: Side | null, was: Side | null, theirs: Side | null, now: 
 /** What changed since the task began. `own` is the same without what commits fetched from a server brought in; null when there are none. */
 export function changesSince(place: Place, base: Baseline, store: Store, own: string): Changes & { readonly own: Changes | null } {
   const { root, git: repository } = place;
+  if (!existsSync(root)) throw new Error("the folder of this task is gone");
   if (base.tree !== null && repository === null) throw new Error("git no longer works in this folder");
   const refs = base.refs === null ? "" : store.get(base.refs).toString("utf8").trim();
   const heads = base.tree === null ? [] : [repository?.head ?? null, repository?.merging ?? null].filter((h) => h !== null);
@@ -522,19 +535,29 @@ export function changesSince(place: Place, base: Baseline, store: Store, own: st
     }
     leaveOut(root, entries, notes, base.notes);
     let { changes } = load(root, entries, notes);
+    /** What the commits from one to the other did is no work of the task. Lines are compared over all files, so what they did to a file that is gone finds its new name. */
+    const credit = (from: string, tip: string, only?: ReadonlySet<string>): void => {
+      const paths = new Set(changes.map((c) => c.path));
+      const there = new Set(records(git(root, ["ls-files", "-z"])));
+      const touched = [...between(root, from, tip, [])].filter(([raw]) => (only === undefined || only.has(raw)) && (paths.has(shown(raw)) || !there.has(raw)));
+      const theirs = new Map(load(root, new Map(touched), []).changes.map((c) => [c.path, c]));
+      // After a move to another branch, files that only the first one had are not renamed: they are not here.
+      const lost = [...theirs.values()].filter((t) => !paths.has(t.path) && (to === null || t.old !== null));
+      changes = [...changes, ...lost.map(({ path }): Change => ({ path, old: null, now: null, elsewhere: true }))].map((c) => {
+        const t = theirs.get(c.path);
+        const old = t === undefined ? null : credited(c.old, t.old, t.now, c.now);
+        return t === undefined ? c : { ...c, old: old === null ? null : { ...old, versions: [...(c.old?.versions ?? [c.old]), t.now] } };
+      }).filter(differs);
+    };
+    // A file that was not as in the commit is compared with its copy, and that knows nothing of the commits moved to.
+    if (to !== null && base.dirty.length > 0) credit(base.tree as string, tree as string, new Set(base.dirty.map((f) => f.path)));
     // Merged or rebased onto: what was there already is no work of the task.
     const ours = to ?? base.head;
     for (const tip of !moved ? [] : foundations(root, [...heads, ...(to === null || base.head === null ? [] : [base.head])], known)) {
       const shared = ours === null ? "" : meeting(root, tip, ours);
       if (shared === tip) continue;
-      const paths = new Set(changes.map((c) => c.path));
-      const theirs = new Map([...between(root, shared === "" ? emptyTree(root) : shared, tip, [])].filter(([raw]) => paths.has(shown(raw))));
-      const changed = new Map(load(root, theirs, []).changes.map((c) => [c.path, c]));
-      if (changed.size > 0 && to === null) notes.push("merged");
-      changes = changes.map((c) => {
-        const t = changed.get(c.path);
-        return t === undefined ? c : { ...c, old: credited(c.old, t.old, t.now, c.now) };
-      }).filter(differs);
+      credit(shared === "" ? emptyTree(root) : shared, tip);
+      if (to === null) notes.push("merged");
     }
     return { changes, notes: notes.filter((n) => !base.notes.includes(n)).sort() };
   }

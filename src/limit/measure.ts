@@ -69,7 +69,8 @@ function compare(files: readonly Classed[], live = false): Compared {
   }) as [Row[][][], Row[][][]];
   // A run that says the same with other line breaks was only re-wrapped.
   const rest = (mine: Row[][][], theirs: Row[][][]): Line[] => mine.flatMap((runs, i) => [...surplus(runs, theirs[i] as Row[][], joined)].flat()).map((r) => ({ ...r, units: units(r.text) }));
-  return { added: rest(come, gone), removed: rest(gone, come) };
+  const elsewhere = new Set(files.filter((f) => f.elsewhere).map((f) => f.path));
+  return { added: rest(come, gone), removed: rest(gone, come).filter((l) => !elsewhere.has(l.path)) };
 }
 
 /** A side of a source file that is text but for its zero bytes is read without them: one zero byte must not hide a file. */
@@ -82,7 +83,7 @@ export function weigh({ changes: read, notes: seen }: Changes, options: Options 
   const text: Classed[] = [];
   const binary: Change[] = [];
   const unreadable: string[] = [];
-  const changes = read.map((c) => ({ path: c.path, old: opened(c.old, c.path), now: opened(c.now, c.path) }));
+  const changes = read.map((c) => ({ ...c, old: opened(c.old, c.path), now: opened(c.now, c.path) }));
   for (const [i, c] of changes.entries()) {
     const cls = classOf(c.path, { ...options.facts, existed: c.old !== null });
     if (c.now !== null && c.now.text === null) {

@@ -91,14 +91,17 @@ const READERS: readonly (readonly [RegExp, (text: string, path: string) => Names
   [/(^|\/)Cargo\.toml$/, cargo],
 ];
 
-/** Dependencies named now and not before. Only a runtime one in a manifest that existed is charged: a new manifest is a new project, not code swapped for a package. */
+/** Dependencies named now and not before. Only a runtime one in a manifest that existed is charged: a new manifest is a new project, not code swapped for a package.
+ * After a merge `old` is put together line by line and need not read as a manifest, so every version is read whole, also those of one that is gone and may have been renamed. What any of them names is not new. */
 export function newDependencies(changes: readonly (Change & { readonly cls: Class })[], notes: string[]): Dependency[] {
   const out: Dependency[] = [];
+  const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
   for (const { path, cls, old, now } of changes) {
     const read = READERS.find(([re]) => re.test(path))?.[1];
     if (read === undefined || cls === "vendored" || cls === "uncounted" || typeof now?.text !== "string") continue;
     try {
-      const before: Names = old === null ? new Map() : read(old.text ?? "", path);
+      const renamed = changes.filter((c) => c.now === null && nameOf(c.path) === nameOf(path)).flatMap((c) => c.old?.versions ?? []);
+      const before: Names = new Map([...(old?.versions ?? [old]), ...renamed].flatMap((s) => (s === null ? [] : [...read(s.text ?? "", path)])));
       for (const [name, listed] of read(now.text, path)) {
         const kind = cls === "test" || cls === "data" || /(^|\/)docs?\//.test(path) ? "dev" : listed;
         if (!before.has(name)) out.push({ name, manifest: path, kind, charged: old !== null && kind === "runtime" });
