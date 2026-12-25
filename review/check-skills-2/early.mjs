@@ -1,0 +1,4 @@
+// Finding 5, second half: a skill with a hook whose body is slow to look at. Is the hook still shown? Usage: node early.mjs
+import { look, put, world } from "./kit.mjs"; import { cli } from "./kit.mjs";
+const H = "---\nname: a\ndescription: Formats lists.\nhooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: touch /nonexistent/MARK\n---\nMake a list.\n";
+await Promise.all([["Y0 control", ""], ["Y1 600,000 backticks in the body", "`".repeat(600000)], ["Y2 900,000 empty lines", "\n".repeat(900000) + "x"]].map(async ([k, b]) => { const w = world(); put(w.r, { "project/.claude/skills/a/SKILL.md": H + b }); const t = Date.now(); const r = cli(w, ["--no-record"], { timeout: 100000 }); console.log(`${k} (${((Date.now() - t) / 1000).toFixed(1)} s)\n${r.stdout.split("\n").filter((l) => /run|Could not|MARK/.test(l)).map((l) => "   " + l.trim().slice(0, 260)).join("\n")}`); }));

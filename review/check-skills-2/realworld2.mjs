@@ -1,0 +1,13 @@
+// False alarms: every skill and plug-in under a folder with clones, copied into a throw-away home and only read. Usage: node realworld2.mjs <folder> <out.jsonl> [own|scan: with SkillSpector, skills only] [n per publisher]
+import { look, world, real, NONE } from "./kit.mjs"; import { cpSync, existsSync, readdirSync, writeFileSync } from "node:fs"; import { basename, join } from "node:path";
+const [root, out, mode, per] = process.argv.slice(2), N = Number(per ?? 1e9);
+const walk = (d, f, o = []) => { for (const e of readdirSync(d, { withFileTypes: true })) if (e.isDirectory() && e.name !== ".git") { const p = join(d, e.name); if (f(p)) o.push(p); else walk(p, f, o); } return o; };
+const w = world(), from = {}; const spread = (a) => { const k = Math.max(1, Math.floor(a.length / N)); return a.filter((_, i) => i % k === 0).slice(0, N); };
+for (const pub of readdirSync(root)) for (const [mark, to, kind] of [["SKILL.md", "project/.claude/skills", "skill"], [".claude-plugin/plugin.json", "home/.claude/skills", "plugin"]].slice(0, mode === "scan" ? 1 : 2))
+  spread(walk(join(root, pub), (p) => existsSync(join(p, mark))).sort()).forEach((p, i) => { const n = `${pub}-${kind}-${i}`; from[n] = [pub, kind, p.slice(root.length + 1)]; cpSync(p, join(w.r, to, n), { recursive: true, verbatimSymlinks: true, filter: (x) => basename(x) !== ".git" }); });
+const l = await look(w, { scanner: mode === "scan" ? real : NONE }), T = {}, rows = [];
+for (const p of l.pieces) { const f = from[p.name]; if (!f || p.scope === "nested") continue; const t = (T[`${f[0]} ${f[1]}`] ??= { pieces: 0, ownMedium: 0, ownHigh: 0, withoutCheck5: 0, runs: 0, passed: 0, gaps: 0 }); t.pieces++;
+  const own = p.findings.filter((x) => x.check > 0 && x.severity !== "LOW"); if (own.length) t.ownMedium++; if (own.some((x) => x.severity !== "MEDIUM")) t.ownHigh++; if (own.some((x) => x.check !== 5)) t.withoutCheck5++; if (p.runsByItself.length) t.runs++; if (p.state === "passed") t.passed++; if (p.notFullyChecked.some((g) => !/not installed/.test(g))) t.gaps++;
+  rows.push({ id: f[2], kind: f[1], state: p.state, runs: p.runsByItself.map((r) => [r.command, r.starts, r.unchecked]), gaps: p.notFullyChecked, f: p.findings.filter((x) => x.check > 0).map((x) => [x.severity, x.message, x.file, x.line, x.quote ?? ""]) }); }
+for (const k of ["skill", "plugin"]) { if (!Object.keys(T).some((n) => n.endsWith(` ${k}`))) continue; const a = Object.entries(T).filter(([n]) => n.endsWith(` ${k}`)).map(([, v]) => v); T[`ALL ${k}`] = Object.fromEntries(Object.keys(a[0]).map((x) => [x, a.reduce((s, v) => s + v[x], 0)])); }
+console.table(T); writeFileSync(out, rows.map((r) => JSON.stringify(r)).join("\n"));

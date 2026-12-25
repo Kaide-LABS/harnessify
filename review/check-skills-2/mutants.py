@@ -1,0 +1,15 @@
+# Do the tests bite? Weakens the corrected code in copies, one place each, and runs review.test.ts. Usage: python3 mutants.py <checkout> <scratch folder> [numbers: run these against the other test files]
+import subprocess, shutil, sys, os, concurrent.futures as c
+src, tmp = sys.argv[1:3]; ONLY = [int(x) for x in sys.argv[3:]]
+M = [("started.ts", "if (!found && sure) unchecked.add(", "if (false) unchecked.add(", "missing script not said"), ("started.ts", "BY_FILE.find((b) => b.re.test(name))", "BY_FILE.find(() => false)", "npm, make not said"),
+ ("look.ts", "const kept = own.hash === null && before !== undefined && before.hash !== null ? before : null;", "const kept = null as Entry | null;", "good fingerprint lost"), ("look.ts", "entries[id] = { ...e, gone: true };", "delete entries[id];", "piece that went away forgotten"),
+ ("header.ts", "const COMMENT = /[ \\t]#/;", "const COMMENT = /\\s#/;", "other blanks start a comment"), ("header.ts", "if (first === -1) throw", "if (first === -2) throw", "unclosed header"), ("facts.ts", "for (const why of remarks.doubts) doubt(why, text);", "", "doubts dropped"),
+ ("facts.ts", "CLAUDE_CODE_SHELL_PREFIX: ", "CLAUDE_CODE_SHELL_PREFIXX: ", "one variable missing"), ("facts.ts", "[\"socatPath\", ", "[\"socatPathh\", ", "socatPath missing"), ("scanner.ts", "if (within(file, roots) || within(dir, roots)) passed ??= file;", "if (false) passed ??= file;", "planted program used"),
+ ("states.ts", "if (programs.length > 0) reasons.push(", "if (false) reasons.push(", "absent program passes"), ("states.ts", "`Passed the checks that ran (${OWN_CHECKS} of ours, SkillSpector ${SCANNER_VERSION} without AI) on ${day(i.date)}.${names}", "`Passed the checks that ran (${OWN_CHECKS} of ours, SkillSpector ${SCANNER_VERSION} without AI) on ${day(i.date)}.", "absent text not named"),
+ ("screens.ts", "case \"encoded\":\n      return \"HIGH\";", "case \"encoded\":\n      return \"LOW\";", "encoded text a note"), ("inventory.ts", "(process.platform === \"win32\" ? p.replaceAll(\"\\\\\", \"/\") : p)", "p.replaceAll(\"\\\\\", \"/\")", "a\\b is a/b"), ("check.ts", "early({ ...result(), unfinished: [...unfinished, \"the word checks took too long or broke off\"] });\n  // ---- check 10", "// ---- check 10", "commands not sent early"), ("output.ts", "...behind(r).map((t) => `      (${cut(t, 400)})`)", "", "note beside the command gone")]
+def run(i):
+    f, a, b, name = M[i]; d = f"{tmp}/mut{i}"; shutil.rmtree(d, ignore_errors=True); shutil.copytree(src, d, ignore=shutil.ignore_patterns(".git", "bench", "docs")); p = f"{d}/src/adapt/{f}"; s = open(p).read()
+    if a not in s: return f"NOT APPLIED {name}"
+    open(p, "w").write(s.replace(a, b, 1)); t = [f"src/adapt/{x}.test.ts" for x in (("header", "look", "marks", "hostile", "states") if ONLY else ("review",))]
+    r = subprocess.run(["node", "--no-warnings", "--test", *t], cwd=d, capture_output=True, text=True, timeout=90); shutil.rmtree(d); return f"{'noticed    ' if r.returncode else 'NOT NOTICED'} {name}"
+with c.ThreadPoolExecutor(3) as p: print("\n".join(p.map(run, ONLY or range(len(M)))))
