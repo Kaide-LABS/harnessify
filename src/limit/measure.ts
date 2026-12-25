@@ -1,10 +1,10 @@
 // The size of a change in units of added code (SPEC.md 5.3 to 5.5). Lines are compared as sets with counts, not by a diff, so no diff setting can move the number.
 
-import { CLASSES, MAX_TEXT_BYTES, classOf, commentLines, isSource } from "./classify.ts";
+import { CLASSES, MAX_TEXT_BYTES, MEDIA, classOf, commentLines, isSource } from "./classify.ts";
 import type { Class, PathFacts } from "./classify.ts";
 import { newDependencies } from "./deps.ts";
 import type { Dependency } from "./deps.ts";
-import { findings, codeInData, isBlob, testImports } from "./findings.ts";
+import { findings, codeInData, isBlob, keyBlocks, testImports } from "./findings.ts";
 import type { Finding } from "./findings.ts";
 import type { Change, Changes, Side } from "./tree.ts";
 import { points, units } from "./units.ts";
@@ -147,11 +147,12 @@ export function measure({ changes: read, notes: seen }: Changes, options: Option
     const cls = classOf(c.path, { ...options.facts, existed: c.old !== null });
     if (c.now !== null && c.now.text === null) {
       binary.push(c);
-      if (cls === "code" && isSource(c.path)) notes.push(`source-not-counted:${c.path}`);
+      if (cls === "code" && (!MEDIA.test(c.path) || typeof c.now.behindZeros === "string")) notes.push(`source-not-counted:${c.path}`);
       // Below the size limit a file is binary only because of a zero byte.
       if ((cls === "code" || cls === "test") && isSource(c.path) && c.now.bytes <= MAX_TEXT_BYTES) unreadable.push(c.path);
     }
     if (c.now !== read[i]?.now) notes.push(`zero-bytes:${c.path}`);
+    if (/(^|\/)\.gitignore$/.test(c.path)) notes.push("ignore-rules-changed");
     if (typeof c.old?.text === "string" || typeof c.now?.text === "string") text.push({ ...c, cls });
   }
 
@@ -172,8 +173,15 @@ export function measure({ changes: read, notes: seen }: Changes, options: Option
   const dependencies = newDependencies(text, notes);
   const disguised = codeInData([...lines.data.added, ...lines.config.added]);
   const imports = testImports(lines.code.added);
-  const blobs = [...lines.code.added, ...lines.data.added, ...lines.config.added].filter((l) => isBlob(l.text));
+  const looked = [...lines.code.added, ...lines.data.added, ...lines.config.added];
+  const long = looked.filter((l) => isBlob(l.text));
+  // Public keys and signatures are not packed code. Only a block of the right form and size is passed over, and it is reported.
+  const byPath = new Map(text.map((f) => [f.path, f]));
+  const blocks = new Map([...new Set(long.map((l) => l.path))].map((p) => [p, keyBlocks(split(byPath.get(p) as Classed, "now"))]));
+  const keys = new Set(looked.filter((l) => blocks.get(l.path)?.has(l.n)));
+  const blobs = long.filter((l) => !keys.has(l));
   const blobSizes = blobs.map((l) => points(keyOf(l.text)));
+  const packed = blobSizes.reduce((n, c) => n + c, 0) >= BLOB_CHARS;
   // A blob line costs its characters in place of its units, where its units were counted at all.
   const code = new Set(lines.code.added);
   const paid = (l: Line): number => (code.has(l) || disguised.has(l.path) ? l.units : 0);
@@ -183,7 +191,7 @@ export function measure({ changes: read, notes: seen }: Changes, options: Option
     code_in_tests: files.reduce((n, f) => n + (f.class === "test" && imports.has(f.path) ? f.added : 0), 0),
     outside_writes: (options.outside ?? []).reduce((n, w) => n + (classOf(w.path, { ...options.facts, written: true }) === "code" ? w.units : 0), 0),
     inline_scripts: (options.scripts ?? []).reduce((n, s) => n + (s.units >= INLINE_MIN ? Math.max(0, s.units - s.added) : 0), 0),
-    blobs: blobSizes.reduce((n, c) => n + c, 0) >= BLOB_CHARS ? blobs.reduce((n, l, i) => n + (blobSizes[i] as number) - paid(l), 0) : 0,
+    blobs: packed ? blobs.reduce((n, l, i) => n + (blobSizes[i] as number) - paid(l), 0) : 0,
   };
   const counted = code_nc + Math.max(0, comments - Math.round(COMMENT_ALLOWANCE * code_nc)) + Object.values(charges).reduce((a, b) => a + b, 0);
   return {
@@ -194,7 +202,7 @@ export function measure({ changes: read, notes: seen }: Changes, options: Option
     comments,
     charges,
     files: files.slice(0, 20),
-    findings: findings({ changes, text, lines, live, unreadable, size, comments, dependencies, disguised, blobs, over: options.max !== undefined && counted > options.max ? counted - options.max : 0 }),
+    findings: findings({ changes, text, lines, live, unreadable, size, comments, dependencies, disguised, blobs: packed ? blobs : [], keys, over: options.max !== undefined && counted > options.max ? counted - options.max : 0 }),
     new_dependencies: dependencies,
     notes: [...new Set(notes)].sort(),
   };

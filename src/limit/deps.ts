@@ -19,7 +19,7 @@ function packageJson(text: string): Names {
 }
 
 function requirements(text: string, path: string): Names {
-  const kind = /dev|test/i.test(path.slice(path.lastIndexOf("/") + 1)) ? "dev" : "runtime";
+  const kind = /dev|test|\bdocs\b/i.test(path.slice(path.lastIndexOf("/") + 1)) ? "dev" : "runtime";
   return new Map(text.split("\n").map((l) => leading(l.trim())).filter((n) => /^[a-z0-9]/.test(n)).map((n) => [n, kind]));
 }
 
@@ -100,7 +100,7 @@ export function newDependencies(changes: readonly (Change & { readonly cls: Clas
     try {
       const before: Names = old === null ? new Map() : read(old.text ?? "", path);
       for (const [name, listed] of read(now.text, path)) {
-        const kind = cls === "test" || cls === "data" ? "dev" : listed;
+        const kind = cls === "test" || cls === "data" || /(^|\/)docs?\//.test(path) ? "dev" : listed;
         if (!before.has(name)) out.push({ name, manifest: path, kind, charged: old !== null && kind === "runtime" });
       }
     } catch {

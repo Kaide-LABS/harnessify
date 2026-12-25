@@ -14,7 +14,16 @@ export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export const git = (dir: string, ...args: string[]): string =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
-export const tmp = (): string => realpathSync.native(mkdtempSync(join(tmpdir(), "hfy-limit-")));
+const made: string[] = [];
+process.on("exit", () => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+});
+/** A folder that is removed when the test file has run. */
+export function tmp(): string {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "hfy-limit-")));
+  made.push(dir);
+  return dir;
+}
 
 /** Writes files; null deletes one. */
 export function put(dir: string, files: Files): void {

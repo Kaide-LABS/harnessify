@@ -2,8 +2,8 @@
 // remote helper it configures may run, nothing outside its root is read, nothing is written to it, and what is read has a fixed ceiling.
 
 import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
-import { sep } from "node:path";
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { delimiter, dirname, isAbsolute, join, posix, sep, win32 } from "node:path";
 import { MAX_TEXT_BYTES, isBinary, textBehindZeros } from "./classify.ts";
 
 /** One side of a changed file. `text` is null for a binary file, and `behindZeros` then holds what it says if it is text but for its zero bytes. */
@@ -21,21 +21,58 @@ const cost = (s: Side): number => {
 const MAX_LIST_BYTES = 1 << 27;
 const BATCH_BYTES = 1 << 26;
 
+const within = (dir: string, path: string): boolean => path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+
+const programs = new Map<string, string>();
+/** Where git is. Left to itself the system may look in the measured folder first (Windows) or in one the project put on the PATH; a program that lies in the project must never be started. */
+function program(dir: string): string {
+  const known = programs.get(dir);
+  if (known !== undefined) return known;
+  let top = dir;
+  while (!existsSync(join(top, ".git")) && dirname(top) !== top) top = dirname(top);
+  if (dirname(top) === top) top = dir; // no repository: the folder itself
+  for (const folder of (process.env.PATH ?? "").split(delimiter)) {
+    const file = join(folder.replaceAll('"', ""), process.platform === "win32" ? "git.exe" : "git");
+    if (!isAbsolute(file) || lstatSync(file, { throwIfNoEntry: false }) === undefined) continue;
+    try {
+      if (within(top, realpathSync.native(dirname(file))) || within(top, realpathSync.native(file))) continue;
+    } catch {
+      continue; // a link to nothing
+    }
+    programs.set(dir, file);
+    return file;
+  }
+  throw new Error("git was not found on the PATH outside the measured project");
+}
+
+/** The longest one call of git may take. A pipe or an endless file in place of one of git's own files would hold it for ever. */
+export const GIT_TIME = { ms: 60_000 };
+/** `status` is null when git was stopped before it could answer. */
+class GitError extends Error {
+  readonly status: number | null;
+  constructor(status: number | null, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 type Settings = readonly (readonly [string, string])[];
 /** Runs git without a shell. Settings go through the environment, where a name may hold any character. */
 function git(dir: string, args: readonly string[], input = "", settings: Settings = [], maxBuffer = MAX_LIST_BYTES): Buffer {
   const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.toUpperCase().startsWith("GIT_")));
-  const all: Settings = [["core.fsmonitor", "false"], ["core.quotePath", "false"], ...settings];
+  const all: Settings = [["core.fsmonitor", "false"], ["core.quotePath", "false"], ["core.attributesFile", ""], ...settings];
   all.forEach(([k, v], i) => Object.assign(env, { [`GIT_CONFIG_KEY_${i}`]: k, [`GIT_CONFIG_VALUE_${i}`]: v }));
   // No protocol is allowed, so a partial clone cannot fetch: a missing object is an error, not a connection.
   Object.assign(env, { GIT_CONFIG_COUNT: String(all.length), GIT_ALLOW_PROTOCOL: "none", GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" });
   try {
-    return execFileSync("git", ["--no-pager", "--no-replace-objects", ...args], { cwd: dir, env, input, maxBuffer, stdio: ["pipe", "pipe", "pipe"] });
+    return execFileSync(program(dir), ["--no-pager", "--no-replace-objects", ...args], { cwd: dir, env, input, maxBuffer, timeout: GIT_TIME.ms, stdio: ["pipe", "pipe", "pipe"] });
   } catch (e) {
-    const { code, stderr } = e as { code?: string; stderr?: Buffer };
-    if (code === "ENOBUFS") throw new Error("the change is too large to measure");
+    const { code, status = null, stderr } = e as { code?: string; status?: number | null; stderr?: Buffer };
+    if (stderr === undefined) throw e; // git was not found
+    if (code === "ENOBUFS") throw new GitError(null, "the change is too large to measure");
+    if (code === "ETIMEDOUT") throw new GitError(null, `git ${args[0]} did not finish within ${GIT_TIME.ms / 1000} seconds and was stopped (is there a pipe where git expects a file?)`);
     const why = String(stderr ?? "").trim().split("\n")[0];
-    throw new Error(`git ${args[0]} failed: ${why !== "" ? why : (code ?? "no message")}`);
+    throw new GitError(status, `git ${args[0]} failed: ${why !== "" ? why : (code ?? "no message")}`);
   }
 }
 
@@ -48,7 +85,8 @@ function treeOf(dir: string, rev: string): string {
   let tree: string;
   try {
     tree = one(git(dir, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${rev}^{tree}`]));
-  } catch {
+  } catch (e) {
+    if ((e as GitError).status == null) throw e;
     // Before the first commit HEAD names nothing; everything is new.
     if (rev === "HEAD" && one(git(dir, ["rev-list", "-n", "1", "--all"])) === "") return one(git(dir, ["hash-object", "-t", "tree", "--stdin"]));
     throw new Error(`no such revision: ${JSON.stringify(rev)}`);
@@ -62,17 +100,18 @@ function treeOf(dir: string, rev: string): string {
 function rootOf(dir: string): string {
   const root = realpathSync.native(one(git(dir, ["rev-parse", "--show-toplevel"])));
   const at = realpathSync.native(dir);
-  if (lstatSync(`${root}/.git`, { throwIfNoEntry: false }) === undefined || (at !== root && !at.startsWith(root.endsWith(sep) ? root : root + sep))) throw new Error("the work tree lies outside the repository folder");
+  if (lstatSync(`${root}/.git`, { throwIfNoEntry: false }) === undefined || !within(root, at)) throw new Error("the work tree lies outside the repository folder");
   return root;
 }
 
-/** Where a side's content is: a git object, the working file, or nowhere. */
-type Source = { readonly oid: string } | "file" | null;
+/** Where a side's content is: a git object, the working file, or nowhere. A symbolic link holds no code and counts as nothing; it is only looked at to see where it leads. */
+type Source = { readonly oid: string; readonly link?: true } | "file" | "link" | null;
 interface Entry { old: Source; now: Source }
 const FILE_MODE = /^100/;
+const SYMLINK = "120000";
 const LINK = "160000";
 
-/** Reads `git diff-tree` or `git diff-index` output in raw form. Symbolic links hold no code and count as nothing. */
+/** Reads `git diff-tree` or `git diff-index` output in raw form. */
 function rawEntries(out: Buffer, notes: string[]): Map<string, Entry> {
   const entries = new Map<string, Entry>();
   const r = records(out);
@@ -82,7 +121,8 @@ function rawEntries(out: Buffer, notes: string[]): Map<string, Entry> {
     if (oldMode === LINK || newMode === LINK) notes.push(`submodule:${shown(path)}`);
     const side = (mode: string, oid: string): Source => (!FILE_MODE.test(mode) ? null : /^0+$/.test(oid) ? "file" : { oid });
     const before = entries.get(path)?.old ?? null; // an unmerged path is listed twice
-    entries.set(path, { old: side(oldMode, oldOid) ?? before, now: side(newMode, newOid) });
+    const now = newMode !== SYMLINK ? side(newMode, newOid) : /^0+$/.test(newOid) ? "link" : ({ oid: newOid, link: true } as const);
+    entries.set(path, { old: side(oldMode, oldOid) ?? before, now });
   }
   return entries;
 }
@@ -93,8 +133,8 @@ function workEntries(root: string, base: string, notes: string[]): Map<string, E
   let names: string[] = [];
   try {
     names = git(root, ["config", "-z", "--name-only", "--get-regexp", "^filter\\."]).toString("utf8").split("\0").slice(0, -1);
-  } catch {
-    // none is set
+  } catch (e) {
+    if ((e as GitError).status !== 1) throw e; // 1: none is set
   }
   const drivers = new Set(names.map((n) => n.slice(0, n.lastIndexOf("."))));
   const off = [...drivers].flatMap((d) => [[`${d}.clean`, ""], [`${d}.process`, ""], [`${d}.required`, "false"]] as const);
@@ -170,18 +210,26 @@ export function readChanges(repo: string, base: string, head?: string): Changes 
     left -= amount;
     if (left < 0) throw new Error("the change is too large to measure");
   };
-  const oids = [...entries.values()].flatMap((e) => [e.old, e.now]).flatMap((s) => (s !== null && s !== "file" ? [s.oid] : []));
+  const oids = [...entries.values()].flatMap((e) => [e.old, e.now]).flatMap((s) => (s !== null && typeof s === "object" ? [s.oid] : []));
   const objects = readObjects(dir, oids, spend);
+  const follow = (raw: string, to: string): void => {
+    const target = posix.normalize(posix.join(posix.dirname(raw), sep === "/" ? to : to.replaceAll("\\", "/")));
+    if (win32.isAbsolute(to) || /^\.\.(\/|$)/.test(target)) notes.push(`link-outside:${shown(raw)}`);
+  };
   const inside = new Map<string, boolean>();
   const read = (raw: string): Side | null => {
     const path = bytesPath(dir, raw);
     try {
       const st = lstatSync(path);
+      if (st.isSymbolicLink()) follow(raw, readlinkSync(path, "latin1"));
       if (!st.isFile()) return null;
       const folder = raw.slice(0, raw.lastIndexOf("/") + 1);
       // A folder swapped for a symbolic link must not lead out of the repository.
-      if (!inside.has(folder)) inside.set(folder, `${realpathSync.native(bytesPath(dir, folder))}${sep}`.startsWith(dir.endsWith(sep) ? dir : dir + sep));
-      if (inside.get(folder) !== true) return null;
+      if (!inside.has(folder)) inside.set(folder, within(dir, realpathSync.native(bytesPath(dir, folder))));
+      if (inside.get(folder) !== true) {
+        notes.push(`link-outside:${shown(folder)}`);
+        return null;
+      }
       if (st.size > MAX_TEXT_BYTES) return { text: null, bytes: st.size };
       const s = side(readFileSync(path));
       spend(cost(s));
@@ -193,7 +241,14 @@ export function readChanges(repo: string, base: string, head?: string): Changes 
       return null;
     }
   };
-  const load = (raw: string, s: Source): Side | null => (s === null ? null : s === "file" ? read(raw) : (objects.get(s.oid) as Side));
+  const load = (raw: string, s: Source): Side | null => {
+    if (s === null) return null;
+    if (typeof s === "string") return s === "file" ? read(raw) : (read(raw), null);
+    const found = objects.get(s.oid) as Side;
+    if (s.link !== true) return found;
+    follow(raw, found.text ?? "");
+    return null;
+  };
   const changes = [...entries].map(([raw, e]) => ({ path: shown(raw), old: load(raw, e.old), now: load(raw, e.now) }));
   // A binary file with the same size on both sides is kept: it was listed because it differs.
   const differs = (c: Change): boolean => (c.old ?? c.now) !== null && !(c.old !== null && c.now !== null && c.old.text !== null && c.old.text === c.now.text);

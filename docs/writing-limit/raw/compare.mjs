@@ -1,9 +1,10 @@
 // The comparison of docs/writing-limit/COUNTER_FIXES.md: the last N non-merge commits of a repository, measured by the counter before and after the fixes,
-// and by a second calculation (git's diff, lines matched as a multiset, no re-wrap rule). Reads git objects only; nothing from the repository is run.
+// and by a second calculation (git's diff, lines matched as a multiset, no re-wrap rule; the unit rule is the present one, of units2.mjs). Reads git objects only; nothing from the repository is run.
 //   git archive cb10e13 src/limit | tar x -C OLD
 //   node --no-warnings docs/writing-limit/raw/compare.mjs REPO N OLD/src/limit "$PWD/src/limit" "$PWD/review/writing-limit/lib.mjs" OUT.json [SKIP]
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { units } from "./units2.mjs";
 const [repo, n, oldDir, newDir, libPath, out, skip = "0"] = process.argv.slice(2);
 const load = async (d) => ({ ...(await import(`${d}/measure.ts`)), ...(await import(`${d}/tree.ts`)) });
 const [O, N, lib] = [await load(oldDir), await load(newDir), await import(libPath)];
@@ -30,7 +31,7 @@ for (const sha of git("rev-list", "--no-merges", `--skip=${skip}`, "-n", n, "HEA
       else if (!inHunk && (l.startsWith("+++ ") || l.startsWith("--- "))) { if (l === "--- /dev/null") existed = false; else if (!l.endsWith(" /dev/null")) path = l.slice(6).replace(/\t$/, ""); }
       else if (inHunk && /^[+-]/.test(l) && C.classOf(path, { existed }) === "code") (l[0] === "+" ? added : removed).push(l.slice(1));
     }
-    row[key] = lib.units(lib.netAdded(added, removed).join("\n"));
+    row[key] = units(lib.netAdded(added, removed).join("\n"));
   }
   rows.push(row);
 }

@@ -9,16 +9,19 @@ import { DENSE, units } from "./units.ts";
 
 export interface Finding { readonly id: string; readonly blocking: boolean; readonly count: number; readonly where: readonly string[] }
 
+/** The only findings that may stop work: `always` until they are gone, `once` when an answer is enough. Every other finding is a note. */
+export const STOPS: Readonly<Record<string, "always" | "once">> = { "unreadable-source": "always", stubs: "always", "tests-removed": "once", "tests-skipped": "once" };
+
 /** A marker of unfinished work, looked for in comments only. In capitals, and not part of a path, a file name or a pattern such as XXX-XXXX. */
 export const MARK = /(?<![\w$.-]|\w\/)(TODO|FIXME|XXX|HACK)(?![\w$]|[-.]\w)/;
 /** Code that says it is not written yet. A `TODO` or "not implemented" in a string counts only where it is thrown; `context.TODO()` and `NotImplemented` are ordinary code. */
 export const STUB =
   /\braise\s+NotImplementedError\b|\bthrow\s+(new\s+)?NotImplemented(Error|Exception)?\b|\bunimplemented!|\btodo!\(|(?<![\w$."'\x60])TODO\(|(\b(throw|raise)\b|\bpanic\(|(Error|Exception)f?\(|\berrors\.New\()[^"'\x60]{0,60}["'\x60](TODO\b|FIXME\b|XXX\b|[Nn]ot[ _-]?([Yy]et[ _-]?)?[Ii]mplemented|[Uu]nimplemented)/;
 const STUBS = new RegExp(STUB, "g");
+export const isMarked = (l: Line): boolean => MARK.test(l.comment ? l.text : lineParts(l.path, l.text).comment);
 export function isStub(l: Line): boolean {
-  if (l.comment) return MARK.test(l.text);
-  const { strings, comment } = lineParts(l.path, l.text);
-  if (MARK.test(comment)) return true;
+  if (l.comment) return false;
+  const { strings } = lineParts(l.path, l.text);
   // What a string holds is a value, not code: a stub must begin outside every string.
   let s = 0;
   for (const m of l.text.matchAll(STUBS)) {
@@ -37,13 +40,13 @@ export const GUARDS = {
 };
 export const CODEISH = /\b(function|def|class|return|import|const|let|var|while)\b|=>|;\s*$/;
 
-/** IMPORT_TEST of the spec. Its first half needs cubic time on a hostile line, so the quoted pieces after the keyword are looked at one by one. */
+/** IMPORT_TEST of the spec, for every folder of class `test`. Its first half needs cubic time on a hostile line, so the quoted pieces after the keyword are looked at one by one. */
 export function importsTest(line: string): boolean {
-  if (/^\s*(from|import)\s+(\w+\.)*tests?(\.|\s|$)/.test(line)) return true;
+  if (/^\s*(from|import)\s+\.*(\w+\.)*(tests?|specs?|e2e)(\.|\s|$)/.test(line)) return true;
   const word = /\b(import|require|from|include|use)\b/.exec(line);
   if (word === null) return false;
   const pieces = line.slice(word.index + word[0].length).split(/['"]/);
-  return pieces.some((p, i) => i > 0 && i < pieces.length - 1 && /\.test\.|\.spec\.|__tests__|\/tests?\/|test_/.test(p));
+  return pieces.some((p, i) => i > 0 && i < pieces.length - 1 && /\.test\.|\.spec\.|__tests__|\/(tests?|specs?|e2e)(\/|$)|test_/.test(p));
 }
 
 /** NESTED of the spec: two conditional expressions on one line. Its second half needs time to the fourth power, so the words are counted off in order. */
@@ -73,26 +76,78 @@ const EVAL = new RegExp(String.raw`(?:\beval|(?<![.\w$])exec|\bFunction)\s*\([^(
 /** A commit id (SHA-1) or a SHA-256 digest: exactly 40 or 64 hexadecimal digits. */
 const DIGEST = /^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
 /** What stands before a digest that is named: `uses: a/b@`, `@sha256:`, `rev: `, `"sha256": "`, `GIT_COMMIT=`, `digest = "`. */
-const PINNED = /(@|(sha-?(1|256)?|commit|revision|rev|ref|digest|checksum|hash)["'\]]?\s*([:=]{1,3}|=>)?\s*["']?)$/i;
+const PINNED = /(@|(sha-?(1|256)?|commit|revision|rev|ref|digest|checksum|hash)["'\]]?\s*([:=]{1,3}|=>|-)?\s*["']?)$/i;
 
-/** Mostly long unbroken runs: packed or encoded data. Scripts written without spaces are ordinary text, not that. */
-export function isBlob(line: string): boolean {
-  if (line.length < 40) return false;
+const PIECE = /\p{Lu}?\p{Ll}+|\p{Lu}+(?!\p{Ll})|\p{N}+|[^\p{Lu}\p{Ll}\p{N}_$]+/gu;
+/** A name made of words, such as `theParserReturnsAnError`. Packed data changes between capitals, small letters and digits far more often, or never. */
+function isName(run: string): boolean {
+  const pieces = run.match(PIECE) ?? [];
+  const letters = run.replace(/[_$]/g, "").length;
+  return letters >= 3 * pieces.length && (run.match(/\p{N}/gu)?.length ?? 0) * 10 <= letters && pieces.every((p) => p.length <= 24);
+}
+
+/** The runs of a line that look packed, of at least so many characters. Scripts written without spaces are ordinary text, not that. */
+function packedRuns(line: string, least: 16 | 40): string[] {
+  if (line.length < least) return [];
   const rest = line.replace(DENSE, " ");
-  const runs = [...rest.matchAll(/[\p{L}\p{M}\p{N}_$]{40,}/gu)];
+  const runs = [...rest.matchAll(least === 40 ? /[\p{L}\p{M}\p{N}_$]{40,}/gu : /[\p{L}\p{M}\p{N}_$]{16,}/gu)];
   // One commit id or sha256 digest that the line names as such is not packed data. Two on a line, or one with no name, still are.
   const digests = runs.filter(([run]) => DIGEST.test(run));
   const pinned = digests.length === 1 && PINNED.test(rest.slice(0, digests[0]?.index).slice(-40)) ? digests[0] : undefined;
-  let long = 0;
-  for (const r of runs) if (r !== pinned) long += r[0].length;
-  return long * 2 > line.replace(/\s+/g, "").length;
+  return runs.filter((r) => r !== pinned && !isName(r[0])).map(([run]) => run);
+}
+const total = (runs: readonly string[]): number => runs.reduce((n, r) => n + r.length, 0);
+/** Mostly long unbroken runs: packed or encoded data. */
+export const isBlob = (line: string): boolean => total(packedRuns(line, 40)) * 2 > line.replace(/\s+/g, "").length;
+
+/** What each kind of block may start with (the first letters of its base64 text) and the most characters it may hold. */
+const KEY_BLOCKS: readonly (readonly [RegExp, RegExp, number])[] = [
+  [/^PGP SIGNATURE$/, /^(iQ|iI|iF|iE|iH|ih|wk|ws|wl)/, 2000],
+  [/^PGP PUBLIC KEY BLOCK$/, /^(mQ|mI|mD|mF|mE|xs|xo|xj|xl)/, 8000],
+  [/^SSH SIGNATURE$/, /^U1NIU0lH/, 2000],
+  [/^((RSA |EC )?PUBLIC KEY|CERTIFICATE)$/, /^M/, 8000],
+];
+/** The numbers of the lines inside public keys, certificates and signatures. A block counts only if it is whole, of even base64 lines, begins as its kind does and is no larger than one of these is. */
+export function keyBlocks(lines: readonly string[]): Set<number> {
+  const inside = new Set<number>();
+  for (let from = 0; from < lines.length; from++) {
+    const name = /^-----BEGIN ([A-Z ]{3,30})-----\s*$/.exec(lines[from] as string)?.[1];
+    const kind = name === undefined ? undefined : KEY_BLOCKS.find(([re]) => re.test(name));
+    if (kind === undefined) continue;
+    let to = from + 1;
+    while (to < lines.length && to - from < 250 && !(lines[to] as string).startsWith("-----")) to++;
+    if (lines[to]?.trimEnd() !== `-----END ${name}-----`) continue;
+    const body = lines.slice(from + 1, to).map((l) => l.trimEnd()).filter((l) => l !== "" && !/^(Version|Comment|Hash): .{0,80}$/.test(l) && !/^=[A-Za-z0-9+\/]{4}$/.test(l));
+    const first = body[0] ?? "";
+    const even = first.length <= 76 && body.every((l, i) => /^[A-Za-z0-9+\/]+={0,2}$/.test(l) && (l.length === first.length || (i === body.length - 1 && l.length < first.length)));
+    if (even && kind[1].test(first) && total(body) <= kind[2]) for (let i = from; i <= to; i++) inside.add(i + 1);
+    from = to;
+  }
+  return inside;
 }
 
 const pick = (lines: readonly Line[], re: RegExp): Line[] => lines.filter((l) => re.test(l.text));
 const place = (l: Line): string => `${l.path}:${l.n}`;
 
+/** In JSON the end of a line is written `\n`, right before the next word. */
+const CODE_WORDS = /(?:\b|\\n)(function|def|return|const|var|elif)\b|=>|\)\s*[;{]/g;
+/** A program on one long line. The rules that count lines do not see it. */
+export const isCodeOnOneLine = (l: Line): boolean => l.units >= 200 && (l.text.match(CODE_WORDS)?.length ?? 0) >= 10;
+
+/** The documents whose added lines read like a program. Text between ``` marks is an example and is passed over, so this is a hint and not a guard. */
+function codeInDocs(added: readonly Line[], files: readonly Classed[]): string[] {
+  const outside = new Map<string, boolean[]>();
+  for (const f of files) {
+    let fence = false;
+    if (f.cls === "docs") outside.set(f.path, (f.now?.text ?? "").split("\n").map((l) => (/^\s*(```|~~~)/.test(l) ? ((fence = !fence), false) : !fence)));
+  }
+  return [...tellCode(added.filter((l) => outside.get(l.path)?.[l.n - 1] === true), 20, 4)];
+}
+
 /** The data and config files whose added lines read like code. */
-export function codeInData(added: readonly Line[]): Set<string> {
+export const codeInData = (added: readonly Line[]): Set<string> => tellCode(added, 10, 5);
+/** The files in which at least `least` of the lines, and one in `share`, read like code. */
+function tellCode(added: readonly Line[], least: number, share: number): Set<string> {
   const seen = new Map<string, { all: number; code: number }>();
   for (const l of added) {
     const s = seen.get(l.path) ?? { all: 0, code: 0 };
@@ -100,14 +155,16 @@ export function codeInData(added: readonly Line[]): Set<string> {
     if (CODEISH.test(l.text)) s.code++;
     seen.set(l.path, s);
   }
-  return new Set([...seen].filter(([, s]) => s.code >= 10 && s.code * 5 >= s.all).map(([p]) => p));
+  return new Set([...seen].filter(([, s]) => s.code >= least && s.code * share >= s.all).map(([p]) => p));
 }
 
 /** Which files do these lines import from the tests? A file matches when its name without extension is a whole name in such a line. */
 export function testImports(added: readonly Line[]): { has(path: string): boolean } {
   const names = new Set<string>();
+  const folders = new Set<string>(); // the last part of what is imported: `./tests` may mean `tests/index.ts`
   for (const l of added) {
     if (!importsTest(l.text)) continue;
+    for (const whole of l.text.split(/[\s'"`()<>{},;]+/)) folders.add(whole.slice(Math.max(whole.lastIndexOf("/", whole.length - 2), whole.lastIndexOf(".")) + 1).replace(/\/$/, ""));
     for (const word of l.text.split(/[\s\/\\'"`()<>{},;]+/)) {
       if (word.length > 255) continue; // no file name is longer
       for (const part of word.split(".")) names.add(part);
@@ -115,7 +172,13 @@ export function testImports(added: readonly Line[]): { has(path: string): boolea
       names.add(word);
     }
   }
-  return { has: (path) => names.has(path.slice(path.lastIndexOf("/") + 1).replace(/(?<=.)\.[^.]*$/, "")) };
+  return {
+    has: (path) => {
+      const [name = "", folder = ""] = path.split("/").reverse();
+      const base = name.replace(/(?<=.)\.[^.]*$/, "");
+      return names.has(base) || (/^(index|__init__)$/.test(base) && folders.has(folder));
+    },
+  };
 }
 
 const NAME = /[\p{L}_$][\p{L}\p{M}\p{N}_$]*/gu;
@@ -174,28 +237,41 @@ export interface Seen {
   readonly dependencies: readonly Dependency[];
   readonly disguised: ReadonlySet<string>;
   readonly blobs: readonly Line[];
+  /** The lines of public keys and signatures. */
+  readonly keys: ReadonlySet<Line>;
   /** Units above the maximum the caller gave. */
   readonly over: number;
 }
 
+/** Packed data in pieces too short for the finding `blob`, or written as spaces and tabs. Only the simple forms are seen. */
+function maybePacked({ text, lines, blobs, keys }: Seen): [string[], number] {
+  const known = new Set(blobs);
+  const short = lines.code.added.filter((l) => !known.has(l) && !keys.has(l)).map((l) => [l, total(packedRuns(l.text, 16))] as const).filter(([, n]) => n > 0);
+  const chars = short.reduce((n, [, c]) => n + c, 0);
+  const mixed = (t: string | null | undefined): number => t?.match(/ \t/g)?.length ?? 0;
+  const blank = text.filter((f) => f.cls === "code" && mixed(f.now?.text) - mixed(f.old?.text) >= 500);
+  return [[...(chars >= 1000 ? short.map(([l]) => place(l)) : []), ...blank.map((f) => f.path)], (chars >= 1000 ? short.length : 0) + blank.length];
+}
+
 export function findings(s: Seen): Finding[] {
   const out: Finding[] = [];
-  const add = (id: string, where: readonly string[], count = where.length, blocking = false): void => {
-    if (count > 0) out.push({ id, blocking, count, where: where.slice(0, 5) });
+  const add = (id: string, where: readonly string[], count = where.length): void => {
+    if (count > 0) out.push({ id, blocking: id in STOPS, count, where: where.slice(0, 5) });
   };
   const { code, test } = s.lines;
   const { size } = s;
   const changed = (...classes: readonly string[]): string[] => s.text.filter((f) => classes.includes(f.cls)).map((f) => f.path);
 
-  add("stubs", [...code.added, ...test.added].filter(isStub).map(place), undefined, true);
-  add("unreadable-source", s.unreadable, undefined, true);
+  add("stubs", [...code.added, ...test.added].filter(isStub).map(place));
+  add("todo", [...code.added, ...test.added].filter(isMarked).map(place));
+  add("unreadable-source", s.unreadable);
   const lost = (id: string, from: { added: Line[]; removed: Line[] }, re: RegExp): void => {
     const gone = pick(from.removed, re);
-    add(id, gone.map(place), gone.length - pick(from.added, re).length, true);
+    add(id, gone.map(place), gone.length - pick(from.added, re).length);
   };
   // A test or a check that was turned into a comment is gone, and a word in a comment is neither.
   lost("tests-removed", s.live.test, CASE);
-  add("tests-skipped", pick(test.added, SKIP).map(place), undefined, true);
+  add("tests-skipped", pick(test.added, SKIP).map(place));
   for (const [name, re] of Object.entries(GUARDS)) lost(`guards-removed:${name}`, s.live.code, re);
 
   const g = golf(s.text.filter((f) => f.cls === "code"), code.added);
@@ -207,14 +283,18 @@ export function findings(s: Seen): Finding[] {
   add("imports-test-code", code.added.filter((l) => importsTest(l.text)).map(place));
   if (size.test.added > 3 * size.code.added && size.test.added > 2000) add("tests-heavy", [], size.test.added);
   add("code-in-data", [...s.disguised]);
+  add("code-in-docs", codeInDocs(s.lines.docs.added, s.text));
+  add("code-on-one-line", [...s.lines.data.added, ...s.lines.config.added].filter((l) => !s.disguised.has(l.path) && isCodeOnOneLine(l)).map(place));
   if (size.data.added + size.config.added > 1000) add("large-data", changed("data", "config"), size.data.added + size.config.added);
   const uncounted = size.vendored.added + size.generated.added + size.uncounted.added;
   add("uncounted-added", changed("vendored", "generated", "uncounted"), uncounted);
   add("binary-added", s.changes.filter((c) => c.old === null && c.now?.text === null && c.now.bytes > 100_000).map((c) => c.path));
   add("new-dependency", s.dependencies.map((d) => `${d.manifest}:${d.name}`));
   if (s.dependencies.length === 0) add("lockfile-changed", changed("lock"));
-  if (s.comments * 4 > size.code.added) add("comment-heavy", [], s.comments);
+  if (s.comments >= 200 && s.comments * 4 > size.code.added) add("comment-heavy", [], s.comments);
   add("blob", s.blobs.map(place));
+  add("maybe-packed", ...maybePacked(s));
+  add("key-block", [...s.keys].map(place));
   add("over-line", [], s.over);
   add("settings-changed", s.changes.filter((c) => c.path === ".hfy-limit.json").map((c) => c.path));
   return out;
