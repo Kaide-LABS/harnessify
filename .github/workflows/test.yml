@@ -26,7 +26,7 @@ jobs:
       - name: TEMPORARY timing of the command before and after the fixes
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/old" && git archive cb10e13 src/limit | tar x -C "$RUNNER_TEMP/old"
+          mkdir -p "$RUNNER_TEMP/old" && git archive cb10e13 src/limit | (cd "$RUNNER_TEMP/old" && tar x)
           now() { date +%s%N; }
           for round in 1 2 3; do for cli in "$RUNNER_TEMP/old/src/limit/cli.ts" src/limit/cli.ts; do
             t=$(now); for s in $(git log --no-merges -20 --format=%H c1e1351); do node --no-warnings "$cli" measure --repo . --base "$s^" --head "$s" > /dev/null; done
