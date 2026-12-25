@@ -45,7 +45,7 @@ test("a second script in Python gets every figure equal, and notices one wrong f
     assert.equal(out.status, 0, `seed ${seed}: ${out.stdout.slice(0, 2000)}${out.stderr}`);
     if (seed > 1) continue;
     r.all.helper.likely += 0.001;
-    assert.match(compare(dir, r).stdout, /^\$\.all\.helper\.likely: .*\n$/);
+    assert.match(compare(dir, r).stdout, /^\$\.all\.helper\.likely: .*\r?\n$/); // Python on Windows ends lines with \r\n
   }
   rmSync(root, { recursive: true, force: true });
 });
