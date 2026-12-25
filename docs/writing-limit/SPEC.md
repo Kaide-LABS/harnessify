@@ -10,6 +10,13 @@ Written 2026-12-25. Nothing in this document is built yet, and no paid session w
 
 These rules differ from the text: `raise NotImplementedError` is asked about once and is no stub (8.2); code that a merge or rebase brings in from commits that were there at the start is not counted, and code from a server's commits is named and not held against the task (5.7, 9.6); `close` closes a task also when the count fails, with the reason (9.6); a large folder of packages is left out and named (5.6).
 
+**Changed by phase 5** ([BUILD_5.md](BUILD_5.md)). Where the text below says otherwise, this holds:
+
+- The setting `refuse_at` chooses where a write is refused: `"budget"` (4.2 as written) or `"estimate"`, the default: refuse line = the larger of the line of 4.2 and the cap. Cap and budget are the same in both.
+- The setting `plan_above` (1,500) replaces 300 as the size up to which no plan is asked for (4.4), and no less than it is assumed when no plan comes. `min_units` stays the least budget.
+- The connector (9.5) is a plugin in the person's own `skills` folder of Claude Code, put there by `hfy-limit on` and taken away by `hfy-limit off`; `install` is not built. It has no hook after a tool call and none for sub-agents, reads no shell commands, and refuses only writes of the tools `Write` and `Edit`. A task ends with the turn that finished it.
+- The messages for the agent (9.3) are shorter; `text.ts` holds them. W1b, W5 and W5b are gone, and so is the setting `on_error`: a failure never holds up a write (9.6).
+
 **Labels used throughout.** A number that was not measured is marked **(guess)** or **(estimate)**. A pass mark is marked **(pass mark, fixed in advance)**. Measured figures name their source. Every sum in this document is printed by a script in `docs/writing-limit/raw/` and can be rerun; no script calls a model.
 
 | Script | Prints | Recorded output |

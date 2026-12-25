@@ -247,8 +247,8 @@ test("R-S2, R-S3: hooks write nothing into the project, and no record keeps a pr
   for (const f of Object.keys(print(join(d.home, "state")))) assert.doesNotMatch(readFileSync(f, "utf8"), /MARKER/);
 });
 
-/** What a hook adds to a tool call. The marks are for quiet machines: a slow turn is taken again, and the best of three counts. */
-test("the time of each hook", (t) => {
+/** What a hook adds to a tool call. The marks are for a machine that does nothing else, so this runs on its own; a slow turn is taken again, and the best of three counts. */
+test("the time of each hook", { skip: process.env.HFY_QUIET === undefined }, (t) => {
   const mark = process.platform === "win32" ? 400 : 150;
   const d = desk(Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`d${i % 20}/f${i}.ts`, `let a${i} = ${i};\n`])), usual);
   const time = (name: string, limit: number, run: () => void): void => {

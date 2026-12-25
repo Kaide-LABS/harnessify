@@ -13,6 +13,8 @@ jobs:
         with:
           node-version: 22
       - run: node --version
+      - run: node --no-warnings --test --test-name-pattern="the time of each hook" src/limit/hook.test.ts
+        env: { HFY_QUIET: "1" }
       - run: npm test
   limit-windows:
     runs-on: windows-latest
@@ -26,7 +28,8 @@ jobs:
       # The speed tests first, while the machine is quiet: it has a fixed mark, and process starts are slow here. Then every other test.
       - run: node --no-warnings --test --test-name-pattern="under 10 seconds" src/limit/measure.test.ts
       - run: node --no-warnings --test --test-name-pattern="the time of each hook" src/limit/hook.test.ts
-      - run: node --no-warnings --test --test-skip-pattern="under 10 seconds" --test-skip-pattern="the time of each hook" "src/limit/*.test.ts"
+        env: { HFY_QUIET: "1" }
+      - run: node --no-warnings --test --test-skip-pattern="under 10 seconds" "src/limit/*.test.ts"
   # The hooks in Claude Code itself, with a listener on the same machine in place of the model. No sign-in, no model call.
   limit-claude-code:
     strategy:
