@@ -22,7 +22,7 @@ process.on("exit", () => {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
     } catch (e) {
-      console.error("HELD", String(e), dir, from.get(dir));
+      console.error("HELD", spawnSync("where.exe", ["git"], { encoding: "utf8" }).stdout, spawnSync("powershell", ["-NoProfile", "-Command", "Get-ChildItem 'C:\\Program Files\\Git', 'C:\\Program Files\\Git\\*\\bin\\git.exe' | ForEach-Object { $_.FullName }"], { encoding: "utf8" }).stdout, String(e), dir, from.get(dir));
       console.error(spawnSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'git|sh|cat|node|mkfifo' } | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name) $($_.CommandLine)\" }"], { encoding: "utf8" }).stdout);
     }
   }

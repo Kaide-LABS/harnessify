@@ -2,7 +2,7 @@
 // remote helper it configures may run, nothing outside its root is read, nothing is written to it, and what is read has a fixed ceiling.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, posix, resolve, sep, win32 } from "node:path";
 import { MAX_TEXT_BYTES, isBinary, textBehindZeros } from "./classify.ts";
 
@@ -41,7 +41,8 @@ function program(dir: string): string {
       continue; // a link to nothing
     }
     // Git for Windows puts a small starter on the PATH. Stopping that would leave the git it started running, so the real one is started.
-    const real = ["mingw64", "clangarm64", "mingw32"].map((d) => join(dirname(folder), d, "bin", "git.exe")).find((f) => process.platform === "win32" && !within(top, f) && existsSync(f));
+    const starter = process.platform === "win32" && /[\\/](cmd|bin)$/i.test(folder);
+    const real = (starter ? readdirSync(dirname(folder)) : []).filter((d) => /(64|32)$/.test(d)).map((d) => join(dirname(folder), d, "bin", "git.exe")).find((f) => !within(top, f) && existsSync(f));
     programs.set(dir, real ?? file);
     return real ?? file;
   }
