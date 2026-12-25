@@ -1,0 +1,51 @@
+## 1. Rule 2 against rule 1
+
+Files in src/: 18. Pure ASCII: 16. Same count under both rules: 17.
+Random ASCII strings with the same count under both rules: 20000 of 20000.
+
+## 2. Comments in other scripts
+
+| text | rule 1 | rule 2 | words or characters |
+| --- | ---: | ---: | --- |
+| `// check the user's access rights` | 9 | 9 | 6 words |
+| `// проверяем права доступа пользователя` | 35 | 6 | 4 words, Russian |
+| `// التحقق من صلاحيات المستخدم` | 25 | 6 | 4 words, Arabic |
+| `// 检查用户的访问权限` | 11 | 7 | 9 characters, Chinese |
+| `// ユーザーのアクセス権を確認する` | 17 | 10 | 15 characters, Japanese |
+| `// 사용자 접근 권한 확인` | 11 | 7 | 4 words, Korean |
+| `const total = price * count;` | 7 | 7 | code, ASCII |
+| `const итог = цена * количество;` | 22 | 7 | code with Cyrillic names |
+
+## 3. Tricks
+
+| form | units | lines |
+| --- | ---: | ---: |
+| original | 49 | 9 |
+| all lines joined | 49 | 1 |
+| names cut to one letter | 49 | 9 |
+| one name of 28 characters used 3 times | 52 | 9 |
+| body in a string, run with eval | 70 | 1 |
+
+Dense expressions are cheaper, and the rule does not hide it:
+
+| form | units |
+| --- | ---: |
+| if / else over five lines | 23 |
+| one conditional expression | 14 |
+
+A base64 blob of 4,000 characters: 250 units. A decoder plus a compressed blob is therefore cheaper than the code it unpacks; section 7 of the spec lists this as an accepted limit.
+
+## 4. Comment lines
+
+python sample, comment flags per line: [false,true,true,false,true,false,false]
+javascript sample, comment flags per line: [true,true,true,false,true,false]
+
+## 5. A formatter re-wraps lines in a file that also has a real edit
+
+| case | added lines that count | units |
+| --- | ---: | ---: |
+| only re-wrapped | 0 | 0 |
+| re-wrapped, and another line edited | 1 | 7 |
+| the same, and one more edit inside the re-wrapped statement | 6 | 22 |
+
+Without the re-wrap rule the first case would count 13 units for a change in which nothing was written.

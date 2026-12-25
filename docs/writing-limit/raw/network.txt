@@ -1,0 +1,46 @@
+Network checks made for docs/writing-limit/SPEC.md, 2026-12-24 from 23:38 UTC, from the scheduled cloud session.
+
+1. Paper sites, with curl (exact commands and results)
+
+$ curl -sS -m 30 -o arxiv.xml -w 'arxiv http=%{http_code} bytes=%{size_download}\n' 'https://export.arxiv.org/api/query?search_query=all:code&max_results=1'
+curl: (56) CONNECT tunnel failed, response 403
+arxiv http=000 bytes=0
+
+$ curl -sS -m 30 -o openalex.json -w 'openalex http=%{http_code} bytes=%{size_download}\n' 'https://api.openalex.org/works?per-page=1'
+curl: (56) CONNECT tunnel failed, response 403
+openalex http=000 bytes=0
+
+The session's proxy reported for both: "connect_rejected, HTTP 403 (this session's network settings don't allow this host)".
+
+2. The same two addresses through the web fetch tool
+
+export.arxiv.org: getaddrinfo ENOTFOUND export.arxiv.org
+api.openalex.org: getaddrinfo ENOTFOUND api.openalex.org
+arxiv.org:        getaddrinfo ENOTFOUND arxiv.org
+
+3. Other hosts tried once each with curl (HTTPS, root path)
+
+First round, 37 hosts, each refused with "curl: (56) CONNECT tunnel failed, response 403":
+arxiv.org, ar5iv.labs.arxiv.org, www.alphaxiv.org, huggingface.co, api.semanticscholar.org, www.semanticscholar.org,
+aclanthology.org, openreview.net, paperswithcode.com, dl.acm.org, ieeexplore.ieee.org, link.springer.com, www.researchgate.net,
+proceedings.neurips.cc, proceedings.mlr.press, papers.ssrn.com, api.crossref.org, doi.org, europepmc.org, scholar.archive.org,
+web.archive.org, r.jina.ai, core.ac.uk, api.core.ac.uk, zenodo.org, hal.science, www.biorxiv.org, osf.io, www.sciencedirect.com,
+www.simula.no, metr.org, developers.openai.com, cursor.com, kiro.dev, docs.github.com, geminicli.com, opencode.ai.
+
+Second round, 32 hosts, each with no connection (curl reported HTTP code 000; the proxy named the same reason, "connect_rejected,
+HTTP 403", for those it listed):
+mindpattern.ai, aipapers.ai, arxivsignals.io, scholarbro.com, venturebeat.com, digitaleconomy.stanford.edu, cms.simula.no,
+neurips.cc, levelup.gitconnected.com, medium.com, en.wikipedia.org, news.ycombinator.com, hn.algolia.com, www.reddit.com, dev.to,
+substack.com, simonwillison.net, gist.githubusercontent.com, github.io, pages.github.com, research.google, blog.google,
+ai.google.dev, openai.com, cookbook.openai.com, learn.microsoft.com, code.visualstudio.com, docs.anthropic.com, stackoverflow.com,
+api.stackexchange.com, sourcegraph.com, www.gitclear.com.
+
+Answered: raw.githubusercontent.com, api.github.com, codeload.github.com, www.microsoft.com, www.anthropic.com, code.claude.com,
+platform.claude.com, pypi.org, registry.npmjs.org, gitlab.com, bitbucket.org.
+(github.com itself answers 403 to page requests; raw files and the API work. www.npmjs.com and crates.io connect and answer 403.)
+
+4. What this meant
+
+No paper could be opened in full on any paper site. Web search worked and returned titles and short summaries of papers.
+What was read in full instead: the papers' own repositories on GitHub where one exists, benchmark result files, vendor
+documentation, and one publication page on microsoft.com. SPEC.md section 15 lists each source with "opened" or "summary only".

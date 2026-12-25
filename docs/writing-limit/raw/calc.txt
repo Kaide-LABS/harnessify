@@ -1,0 +1,147 @@
+## 1. Prices per token
+
+One written token: 32 dollars per million (output 20 + cache write 8 + 20 later cache reads, a guess).
+One token of message text added to the context: 12 dollars per million.
+One token read by a later session: 13 dollars per million (cache write 8 + 25 cache reads, a guess).
+One extra request re-reading a context of 80,000 tokens (a guess): $0.016.
+
+## 2. The budget rule, worked
+
+cap = clamp(estimate x calibration factor, 300, ceiling of the kind). budget = max(300, max(0.50 x cap, min(0.75 x cap, 1125))).
+refuse line = budget + max(150, 0.30 x budget). end line = max(refuse line, min(cap, budget + 1500 + 0.20 x budget)).
+
+| stated estimate | kind | cap | budget (told) | budget / estimate | refuse line | refuse line / estimate | end line | end line / estimate | exception limit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 100 | fix | 300 | 300 | 3.00 | 450 | 4.50 | 450 | 4.50 | 450 |
+| 299 | fix | 300 | 300 | 1.00 | 450 | 1.51 | 450 | 1.51 | 450 |
+| 300 | feature | 300 | 300 | 1.00 | 450 | 1.50 | 450 | 1.50 | 450 |
+| 600 | feature | 600 | 450 | 0.75 | 600 | 1.00 | 600 | 1.00 | 600 |
+| 1,000 | feature | 1,000 | 750 | 0.75 | 975 | 0.97 | 1,000 | 1.00 | 1,000 |
+| 1,499 | feature | 1,499 | 1,124 | 0.75 | 1,461 | 0.97 | 1,499 | 1.00 | 1,499 |
+| 1,500 | feature | 1,500 | 1,125 | 0.75 | 1,463 | 0.98 | 1,500 | 1.00 | 1,500 |
+| 2,000 | feature | 2,000 | 1,125 | 0.56 | 1,463 | 0.73 | 2,000 | 1.00 | 2,000 |
+| 2,250 | feature | 2,250 | 1,125 | 0.50 | 1,463 | 0.65 | 2,250 | 1.00 | 2,250 |
+| 3,000 | feature | 3,000 | 1,500 | 0.50 | 1,950 | 0.65 | 3,000 | 1.00 | 3,000 |
+| 6,000 | feature | 6,000 | 3,000 | 0.50 | 3,900 | 0.65 | 5,100 | 0.85 | 6,000 |
+| 9,000 | feature | 6,000 | 3,000 | 0.33 | 3,900 | 0.43 | 5,100 | 0.57 | 6,000 |
+| 5,000 | fix | 1,500 | 1,125 | 0.23 | 1,463 | 0.29 | 1,500 | 0.30 | 1,500 |
+| 12,000 | new | 12,000 | 6,000 | 0.50 | 7,800 | 0.65 | 8,700 | 0.72 | 12,000 |
+| 40,000 | new | 12,000 | 6,000 | 0.15 | 7,800 | 0.20 | 8,700 | 0.22 | 12,000 |
+
+Budget and refuse line never fall when the cap rises by one unit, for every cap from 300 to 12,000: true.
+
+The most counted units an agent can land with no person involved, as a multiple of its first accepted estimate E (first cap):
+
+| first cap E | plain (refuse line) | one replan at 1.5 x | exception | replan and exception | unprojected shell batch, no send-back up to | all 3 refusals used, mode accept |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1,000 | 0.97 | 1.00 | 1.00 | 1.00 | 1.00 | no bound (recorded) |
+| 1,500 | 0.98 | 0.98 | 1.00 | 1.00 | 1.00 | no bound (recorded) |
+| 3,000 | 0.65 | 0.97 | 1.00 | 1.00 | 1.00 | no bound (recorded) |
+| 6,000 | 0.65 | 0.65 | 1.00 | 1.00 | 0.85 | no bound (recorded) |
+
+## 3. Direct saving in the session that writes the code (percent of session cost)
+
+saving = written-code share x fraction of written code that the budget applies to x cut. The fraction 0.5 is a guess (half of written code is non-test code).
+
+| work | written-code share | fraction limited | cut 15% (the pass mark) | cut 35% (every task at the refuse line) | cut 50% (every task at the told budget) |
+| --- | --- | --- | --- | --- | --- |
+| pooled | 6.3% | 1 | 0.94% | 2.20% | 3.15% |
+| pooled | 6.3% | 0.5 | 0.47% | 1.10% | 1.57% |
+| t5 | 23.5% | 1 | 3.52% | 8.22% | 11.75% |
+| t5 | 23.5% | 0.5 | 1.76% | 4.11% | 5.88% |
+| t6 | 15.0% | 1 | 2.25% | 5.25% | 7.50% |
+| t6 | 15.0% | 0.5 | 1.13% | 2.63% | 3.75% |
+
+Cut needed for a direct saving of 5 percent of session cost:
+
+| work | fraction limited | cut needed |
+| --- | --- | --- |
+| pooled | 1 | 79.4% |
+| pooled | 0.5 | not reachable (above 100%) |
+| t5 | 1 | 21.3% |
+| t5 | 0.5 | 42.6% |
+| t6 | 1 | 33.3% |
+| t6 | 0.5 | 66.7% |
+
+Later sessions (a guess on a guess): saving = reading share 35.0 x share of what is read that is limited code x cut.
+
+| share of reads that is limited code (guess) | cut 15% | cut 35% | cut 50% |
+| --- | --- | --- | --- |
+| 0.2 | 1.05% | 2.45% | 3.50% |
+| 0.5 | 2.63% | 6.13% | 8.75% |
+
+## 4. What the feature itself costs per task (all token counts are guesses)
+
+| step | what is paid | cost |
+| --- | --- | --- |
+| telling (W1) | 110 tokens of context | $0.0013 |
+| plan, chained to another command | 40 written tokens + 110 tokens of reply | $0.0026 |
+| plan, as a request of its own | the same + one extra request | $0.0186 |
+| one refused write of 500 units | the write is generated and stays in the conversation + one extra request + W3 | $0.033 |
+| one refused write of 1,000 units | the write is generated and stays in the conversation + one extra request + W3 | $0.049 |
+| one refused write of 3,000 units | the write is generated and stays in the conversation + one extra request + W3 | $0.113 |
+| one refused write of 6,000 units | the write is generated and stays in the conversation + one extra request + W3 | $0.209 |
+| one send-back, 1,500 units rewritten | 6 extra requests + the rewrite | $0.144 |
+| one send-back, 3,000 units rewritten | 6 extra requests + the rewrite | $0.192 |
+
+Smallest estimate at which an obeyed budget repays the plan step and W1 (saving = cut x estimate x written price):
+
+| cut actually achieved | plan chained | plan as its own request |
+| --- | --- | --- |
+| 15% | 817 | 4,150 |
+| 25% | 490 | 2,490 |
+| 35% | 350 | 1,779 |
+| 50% | 245 | 1,245 |
+
+The 6,000-unit example (unlimited size 6,000, budget 3,000):
+
+| route | cost of the code | against no limit |
+| --- | --- | --- |
+| told and obeyed | $0.096 | -$0.096 |
+| no limit (allowed) | $0.192 | +$0.000 |
+| refused once: 6,000 generated and refused, then 3,000 written | $0.304 | +$0.112 |
+| send-back, rewritten: 6,000 written, 3,000 rewritten, 6 requests | $0.384 | +$0.192 |
+| send-back, edited: 6,000 written, 9,000 more of edit text, 6 requests | $0.576 | +$0.384 |
+
+Plan as its own request: an obeyed budget saves $0.076; a task that meets one such refusal loses $0.132. The feature breaks even when 36.6% of tasks meet a refusal and the rest obey.
+  at a refusal rate of 10%: net $0.055 per task
+  at a refusal rate of 20%: net $0.034 per task
+  at a refusal rate of 30%: net $0.014 per task
+
+Plan as chained: an obeyed budget saves $0.092; a task that meets one such refusal loses $0.116. The feature breaks even when 44.3% of tasks meet a refusal and the rest obey.
+  at a refusal rate of 10%: net $0.071 per task
+  at a refusal rate of 20%: net $0.050 per task
+  at a refusal rate of 30%: net $0.030 per task
+
+Break-even share of tasks that meet one refusal, by the size of the refused write (plan chained). 'Complies' means the task still ends at the budget; 'full size' means it ends at its unlimited size, through an exception:
+
+| refused write, units | cost of the refusal | break-even if the task then complies | break-even if it then writes the full size |
+| --- | --- | --- | --- |
+| 1,000 | $0.049 | never loses | 63.3% |
+| 2,000 | $0.081 | never loses | 51.9% |
+| 3,000 | $0.113 | 81.2% | 44.0% |
+| 6,000 | $0.209 | 44.0% | 30.1% |
+
+Worst case allowed by the rules (one plan-first refusal of a 1,000-unit write, three refusals of 3,000 units each, one send-back with 3,000 units rewritten, plan as its own request): $0.60 on top of the task, against a best saving of $0.092.
+Full reads by later sessions needed to repay one send-back that removes 3,000 units: 4.9; to repay one refusal of 3,000 units that leads to 3,000 fewer units: 2.9.
+
+## 5. Reference runs and calibration
+
+| reference rate | reference runs needed | tasks until the factor first acts | share of tasks with no limit |
+| --- | --- | --- | --- |
+| 1 in 5 | 8 | 40 | 20% |
+| 1 in 10 | 8 | 80 | 10% |
+| 1 in 10 | 20 | 200 | 10% |
+
+## 6. Price of the first test (estimate; list prices; per-session figures are guesses)
+
+| design | sessions | Opus-class low | middle | high | Sonnet-class low | middle | high |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| recommended: 6 tasks x 2 repeats x 5 arms + 4 pilot sessions | 64 | $70.40 | $105.60 | $211.20 | $35.20 | $52.80 | $105.60 |
+| smaller: 6 tasks x 2 repeats x 4 arms (S, P, L, LS) + 4 pilot | 52 | $57.20 | $85.80 | $171.60 | $28.60 | $42.90 | $85.80 |
+| larger: 8 tasks x 2 repeats x 5 arms + 4 pilot | 84 | $92.40 | $138.60 | $277.20 | $46.20 | $69.30 | $138.60 |
+| the earlier design: 6 x 2 x 3 arms, no pilot | 36 | $39.60 | $59.40 | $118.80 | $19.80 | $29.70 | $59.40 |
+
+Per session: low $1.00, middle $1.50, high $3.00 (guesses; the measured mean of the eight mixed sessions is $0.6925 and half of those were investigations). Retry factor 1.1. Sonnet-class is half because each of its three prices is half on the pricing page.
+Follow-up measurement (section 13 of the spec): 6 tasks x 2 trees x 2 repeats = 24 sessions: Opus-class $26.40 / $39.60 / $79.20.
+Pairs needed to see a later-session saving, at 80% power, two-sided 5%, guessed spread of paired differences 30%: 5% effect: 283; 10% effect: 71; 15% effect: 32.
