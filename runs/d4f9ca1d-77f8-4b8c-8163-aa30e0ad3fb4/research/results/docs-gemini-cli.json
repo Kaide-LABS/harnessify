@@ -1,0 +1,285 @@
+{
+  "summary": "Gemini CLI's current stable version is 0.74.1 (npm, Node >=20, Apache-2.0), and it offers command hooks, GEMINI.md context files, TOML commands, Agent Skills, user-level policies and local JSONL session files that an adapter can use. The largest fact for this build is that on June 18, 2026 it stopped serving free, Google AI Pro and Google AI Ultra individual accounts, which were sent to Antigravity CLI; enterprise Code Assist licences and API-key users keep access. No output-style feature appeared on the pages I opened, so that rung has no direct Gemini CLI equivalent, and workspace-level policy files are documented as having no effect.",
+  "key_findings": [
+    "Version: the npm registry and GitHub releases give 0.74.1 as latest stable (GitHub shows 17 Dec; the year 2026 follows from v0.74.0, dated 2026-12-15). On 17 Dec the preview was v0.75.0-preview.1, and v0.76.0 nightlies existed by 18 Dec.",
+    "Install: `npm install -g @google/gemini-cli`, `brew install gemini-cli` or `sudo port install gemini-cli`. Channels are @latest and @preview (weekly) and @nightly (daily). Node 20 or later.",
+    "Access: Google announced on 2026-05-19 that from 2026-06-18 Gemini CLI stops serving Google AI Pro, Ultra and free individual users. Enterprise Code Assist Standard/Enterprise is unchanged. The blog says access stays through \"paid\" Gemini and Gemini Enterprise Agent Platform API keys; the GitHub announcement says API-key users are unaffected without saying \"paid\".",
+    "Hooks are enabled by default from v0.26.0. The reference lists 11 events: SessionStart, SessionEnd, BeforeAgent, AfterAgent, BeforeModel, AfterModel, BeforeToolSelection, BeforeTool, AfterTool, PreCompress, Notification. Only type \"command\" is supported; the timeout is in milliseconds, default 60000.",
+    "Hook I/O: JSON on stdin and stdout, logs on stderr. Exit 0 means stdout is parsed, exit 2 blocks, any other code warns and continues. Base input: session_id, transcript_path, cwd, hook_event_name, timestamp.",
+    "AfterAgent receives prompt, prompt_response and stop_hook_active; decision \"deny\" forces a retry with reason as the new prompt. AfterTool can append hookSpecificOutput.additionalContext or hide a result. BeforeAgent can add context for one turn.",
+    "Hook environment variables: GEMINI_PROJECT_DIR, GEMINI_PLANS_DIR, GEMINI_SESSION_ID, GEMINI_CWD, plus CLAUDE_PROJECT_DIR as a compatibility alias. Project hooks are fingerprinted; a changed name or command is treated as untrusted and warned about.",
+    "Context files: ~/.gemini/GEMINI.md, GEMINI.md in workspace directories and their parents, and just-in-time loading when a tool touches a directory. @file imports work. context.fileName renames the file or lists several. No size limit is stated.",
+    "Skills: enabled by default from v0.26.0. They live in ~/.gemini/skills or ~/.agents/skills (user) and .gemini/skills or .agents/skills (workspace). The name and description of every enabled skill go into the system prompt; the body loads on activate_skill after a user confirmation. Settings: skills.enabled (default true), skills.disabled (default []).",
+    "Custom commands: TOML files in ~/.gemini/commands or <project>/.gemini/commands; `prompt` required, `description` optional; {{args}}, !{shell} (asks for confirmation) and @{file}. A project command beats a user command of the same name.",
+    "Sessions: ~/.gemini/tmp/<project identifier>/chats/session-<timestamp>-<shortId>.jsonl, append-only, including $set, $patch and $rewindTo records. Message types are user, gemini, info, error, warning; gemini records can carry tokens {input, output, cached, thoughts, tool, total}, model and toolCalls. Default retention is 30 days (general.sessionRetention.maxAge \"30d\").",
+    "The project identifier is now a short ID from a registry backed by projects.json. The SHA-256 project hash named in the session-management docs is used in the source only to migrate old directories.",
+    "The project temp directory also holds logs.json (sessionId, messageId, timestamp, type, message). The interactive UI logs the trimmed input string before slash, shell-mode or @ processing, so it is closer to what the person typed than the session record's sent content.",
+    "Settings precedence, low to high: defaults, system-defaults file, user ~/.gemini/settings.json, project .gemini/settings.json, system settings file, environment variables, command-line arguments.",
+    "Headless mode: -p or a non-TTY; --output-format text|json|stream-json; JSON holds response, stats (tokens and latency) and an optional error. Exit codes 0, 1, 42 (input error), 53 (turn limit). Model aliases: auto, pro, flash, flash-lite.",
+    "Gemini API terms (effective 2026-03-23): on unpaid services Google uses submitted content to improve products and human reviewers may read it; on paid services prompts and responses are not used to improve products but are logged for a limited time for abuse and legal purposes.",
+    "Auto Memory (experimental, off by default, experimental.autoMemory) reviews past sessions and proposes memory patches and SKILL.md drafts that apply only after approval in /memory inbox. It is close prior art for this design."
+  ],
+  "recommendations": [
+    "In the spec's Gemini CLI part, state first that reach is limited to enterprise Code Assist and API-key users since 2026-06-18, and name Antigravity CLI as a separate host that needs its own adapter.",
+    "Check rung: run one Adapt hook program from AfterTool (matcher such as write_file|replace|run_shell_command) and AfterAgent. Use BeforeTool only where a rule must block. Always honour stop_hook_active so AfterAgent cannot loop.",
+    "Command rung: write ~/.gemini/commands/<name>.toml; undo by deleting the file and running /commands reload. Keep !{...} out of generated commands.",
+    "Scoped-rule rung: use a subdirectory GEMINI.md (just-in-time loading) or BeforeAgent additionalContext. No glob-scoped rule files were documented on the pages read [uncertain].",
+    "Output-style rung: record it as not available on Gemini CLI and fall through to a standing sentence. Do not use GEMINI_SYSTEM_MD, which replaces the whole built-in system prompt.",
+    "Standing-sentence rung: write one marked Adapt block, or one @-imported Adapt file, referenced from ~/.gemini/GEMINI.md so undo is one step.",
+    "Settings rung: use skills.disabled, model.name and modelConfigs.customAliases/overrides (thinkingConfig.thinkingBudget). Do not promise name-only skill listing: none is documented on the pages read [uncertain]. Do not use tools.exclude (deprecated) or --allowed-tools (deprecated in v0.30.0).",
+    "Read typed words from logs.json, joined to session files by sessionId. Drop slash commands and shell-mode commands. Never take `content` from a user record as typed text; it is what was sent to the model and can include expansions.",
+    "Run the check for agreement between logs.json and session records on a test install before relying on it, including @file, custom commands, retries and headless runs (none was tested here).",
+    "If the reader is called through `gemini -p -m flash-lite`, pass a user-tier policy with toolName \"*\" and decision \"deny\" (--policy), isolate it from the person's GEMINI.md, hooks and skills, and exclude its own sessions from the signal source. Whether this gives a clean tool-free, context-free call is a guess that needs a test [uncertain].",
+    "Tell the person before the priced send whether their key is unpaid or paid, because the data terms differ. Adapt cannot assume it can detect this [uncertain].",
+    "Install Adapt's hooks in user settings (~/.gemini/settings.json), never in the repository, and treat project .gemini/ content (GEMINI.md, commands, skills, hooks, settings) as untrusted input.",
+    "Do not put Adapt's block rules in .gemini/policies inside the workspace; the docs say they have no effect. Use ~/.gemini/policies or a BeforeTool hook."
+  ],
+  "as_of": "2026-12-25 (Gemini CLI 0.74.1)",
+  "sources": [
+    {
+      "title": "npm registry: @google/gemini-cli latest",
+      "url": "https://registry.npmjs.org/@google/gemini-cli/latest",
+      "type": "other",
+      "quote": "\"version\":\"0.74.1\" ... \"engines\":{\"node\":\">=20\"}"
+    },
+    {
+      "title": "GitHub releases, google-gemini/gemini-cli",
+      "url": "https://github.com/google-gemini/gemini-cli/releases",
+      "type": "repo",
+      "quote": "v0.74.1, Latest, 17 Dec"
+    },
+    {
+      "title": "Latest stable release changelog",
+      "url": "https://geminicli.com/docs/changelogs/latest/",
+      "type": "official-docs",
+      "quote": "Unpaid tier and Google One users: Gemini CLI was replaced by Antigravity CLI on June 18th, 2026."
+    },
+    {
+      "title": "Gemini CLI release notes",
+      "url": "https://geminicli.com/docs/changelogs/",
+      "type": "official-docs",
+      "quote": "deprecated `--allowed-tools` in favor of the policy engine."
+    },
+    {
+      "title": "An important update: Transitioning Gemini CLI to Antigravity CLI",
+      "url": "https://developers.googleblog.com/en/an-important-update-transitioning-gemini-cli-to-antigravity-cli/",
+      "type": "official-docs",
+      "quote": "Gemini CLI will remain accessible via paid Gemini and Gemini Enterprise Agent Platform API keys."
+    },
+    {
+      "title": "Discussion #28017: Gemini CLI has stopped serving requests for individual accounts",
+      "url": "https://github.com/google-gemini/gemini-cli/discussions/28017",
+      "type": "repo",
+      "quote": "Gemini CLI will stop serving requests for Google AI Pro, Google AI Ultra, and free tier individual accounts."
+    },
+    {
+      "title": "Installation",
+      "url": "https://geminicli.com/docs/get-started/installation/",
+      "type": "official-docs",
+      "quote": "npm install -g @google/gemini-cli"
+    },
+    {
+      "title": "Gemini CLI hooks",
+      "url": "https://geminicli.com/docs/hooks/",
+      "type": "official-docs",
+      "quote": "Hooks execute arbitrary code with your user privileges."
+    },
+    {
+      "title": "Hooks reference",
+      "url": "https://geminicli.com/docs/hooks/reference/",
+      "type": "official-docs",
+      "quote": "Only \"command\" is supported."
+    },
+    {
+      "title": "Tailor Gemini CLI to your workflow with hooks",
+      "url": "https://developers.googleblog.com/en/tailor-gemini-cli-to-your-workflow-with-hooks/",
+      "type": "official-docs",
+      "quote": "enabled by default in Gemini CLI as of v0.26.0+."
+    },
+    {
+      "title": "GEMINI.md context files",
+      "url": "https://geminicli.com/docs/cli/gemini-md/",
+      "type": "official-docs",
+      "quote": "up to a trusted root"
+    },
+    {
+      "title": "Agent Skills",
+      "url": "https://geminicli.com/docs/cli/skills/",
+      "type": "official-docs",
+      "quote": "injects the name and description of all enabled skills into the system prompt."
+    },
+    {
+      "title": "Creating skills",
+      "url": "https://geminicli.com/docs/cli/creating-skills/",
+      "type": "official-docs",
+      "quote": "A unique identifier for the skill. This should match the directory name."
+    },
+    {
+      "title": "Custom commands",
+      "url": "https://geminicli.com/docs/cli/custom-commands/",
+      "type": "official-docs",
+      "quote": "the project command will always be used."
+    },
+    {
+      "title": "Configuration reference",
+      "url": "https://geminicli.com/docs/reference/configuration/",
+      "type": "official-docs",
+      "quote": "skills.disabled (array, [], requires restart)"
+    },
+    {
+      "title": "Policy engine",
+      "url": "https://geminicli.com/docs/reference/policy-engine/",
+      "type": "official-docs",
+      "quote": "Defining policies in a workspace's `.gemini/policies` directory will not have any effect."
+    },
+    {
+      "title": "Session management",
+      "url": "https://geminicli.com/docs/cli/session-management/",
+      "type": "official-docs",
+      "quote": "~/.gemini/tmp/<project_hash>/chats/"
+    },
+    {
+      "title": "Headless mode",
+      "url": "https://geminicli.com/docs/cli/headless/",
+      "type": "official-docs",
+      "quote": "Returns a single JSON object containing the response and usage statistics."
+    },
+    {
+      "title": "CLI reference",
+      "url": "https://geminicli.com/docs/cli/cli-reference/",
+      "type": "official-docs",
+      "quote": "Prompt text. Appended to stdin input if provided. Forces non-interactive mode."
+    },
+    {
+      "title": "Slash commands reference",
+      "url": "https://geminicli.com/docs/reference/commands/",
+      "type": "official-docs",
+      "quote": "Manage Agent Skills, which provide on-demand expertise and specialized workflows."
+    },
+    {
+      "title": "Trusted folders",
+      "url": "https://geminicli.com/docs/cli/trusted-folders/",
+      "type": "official-docs",
+      "quote": "will throw a `FatalUntrustedWorkspaceError` and exit."
+    },
+    {
+      "title": "System prompt override",
+      "url": "https://geminicli.com/docs/cli/system-prompt/",
+      "type": "official-docs",
+      "quote": "completely overriding the built-in default."
+    },
+    {
+      "title": "Generation settings",
+      "url": "https://geminicli.com/docs/cli/generation-settings/",
+      "type": "official-docs",
+      "quote": "Aliases are named, reusable configuration presets."
+    },
+    {
+      "title": "Extensions reference",
+      "url": "https://geminicli.com/docs/extensions/reference/",
+      "type": "official-docs",
+      "quote": "Gemini CLI creates a copy of the extension during installation."
+    },
+    {
+      "title": "Auto Memory",
+      "url": "https://geminicli.com/docs/cli/auto-memory/",
+      "type": "official-docs",
+      "quote": "off by default"
+    },
+    {
+      "title": "chatRecordingService.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/services/chatRecordingService.ts",
+      "type": "repo",
+      "quote": "JSON.stringify(record) + '\\n'"
+    },
+    {
+      "title": "chatRecordingTypes.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/services/chatRecordingTypes.ts",
+      "type": "repo",
+      "quote": "type: 'user' | 'info' | 'error' | 'warning';"
+    },
+    {
+      "title": "logger.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/core/logger.ts",
+      "type": "repo",
+      "quote": "logs.json"
+    },
+    {
+      "title": "useGeminiStream.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/cli/src/ui/hooks/useGeminiStream.ts",
+      "type": "repo",
+      "quote": "await logger?.logMessage(MessageSenderType.USER, trimmedQuery);"
+    },
+    {
+      "title": "geminiChat.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/core/geminiChat.ts",
+      "type": "repo",
+      "quote": "skip recording function responses (tool call results) as they should be stored in tool call records"
+    },
+    {
+      "title": "client.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/core/client.ts",
+      "type": "repo",
+      "quote": "{ text: `<hook_context>${additionalContext}</hook_context>` }"
+    },
+    {
+      "title": "storage.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/config/storage.ts",
+      "type": "repo",
+      "quote": "this.projectIdentifier = await registry.getShortId(this.getProjectRoot());"
+    },
+    {
+      "title": "Antigravity CLI: migrating from Gemini CLI",
+      "url": "https://antigravity.google/docs/cli/gcli-migration",
+      "type": "official-docs",
+      "quote": "BeforeTool becomes PreToolUse, and AfterTool becomes PostToolUse."
+    },
+    {
+      "title": "Gemini API Additional Terms of Service",
+      "url": "https://aistudio.google.com/docs/terms",
+      "type": "official-docs",
+      "quote": "human reviewers may read, annotate, and process your API input and output."
+    }
+  ],
+  "current_version": "0.74.1",
+  "api_surface": [
+    "Settings files: ~/.gemini/settings.json (user), .gemini/settings.json (project), /etc/gemini-cli/settings.json (system, Linux)",
+    "hooks.<Event>[] = {matcher?, sequential?, hooks:[{type:\"command\", command, name?, timeout?, description?}]}",
+    "Events used: AfterTool, AfterAgent, BeforeTool, BeforeAgent, SessionStart (source: startup|resume|clear), SessionEnd",
+    "Hook output: decision (allow|deny, alias block), reason, continue, stopReason, systemMessage, suppressOutput, hookSpecificOutput.additionalContext",
+    "hooksConfig.enabled, hooksConfig.disabled, hooksConfig.notifications; /hooks list|enable|disable|enable-all|disable-all",
+    "GEMINI.md (~/.gemini/GEMINI.md and workspace), context.fileName, @file imports; /memory show and /memory reload",
+    "~/.gemini/commands/*.toml and .gemini/commands/*.toml (prompt, description); /commands list|reload",
+    "~/.gemini/skills/<name>/SKILL.md and .gemini/skills/ (or .agents/skills/), frontmatter name and description; skills.enabled, skills.disabled; /skills list|enable|disable|reload [--scope workspace]",
+    "model.name, modelConfigs.customAliases, modelConfigs.overrides (generateContentConfig.thinkingConfig.thinkingBudget); /model set <name> [--persist]",
+    "~/.gemini/policies/*.toml: [[rule]] toolName, commandPrefix, commandRegex, argsPattern, decision (allow|deny|ask_user), priority 0-999; --policy",
+    "general.sessionRetention.{enabled,maxAge,maxCount,minRetention}; --list-sessions, -r/--resume",
+    "~/.gemini/tmp/<project identifier>/chats/*.jsonl and ~/.gemini/tmp/<project identifier>/logs.json",
+    "gemini -p \"...\" -m flash-lite -o json (response, stats, error)",
+    "gemini extensions install <source> [--ref] [--auto-update] [--consent]; gemini-extension.json, hooks/hooks.json, ${extensionPath}"
+  ],
+  "pitfalls": [
+    "Individual Google-account access ended 2026-06-18. Banners on the docs also say Gemini CLI has not been optimized for Gemini 4 Neon.",
+    "Antigravity CLI is not a drop-in: hooks move to a standalone hooks.json, BeforeTool/AfterTool become PreToolUse/PostToolUse, global skills move to ~/.gemini/config/skills and workspace skills to .agents/skills. Its full hook contract was not checked here.",
+    "Exit 2 differs by event: on BeforeTool/AfterTool the turn continues, on BeforeAgent it aborts and erases the prompt, on AfterAgent it retries.",
+    "Any plain text on stdout from a hook breaks the JSON contract.",
+    "SessionStart does not fire on compaction; PreCompress is advisory and cannot inject context. SessionEnd is not waited for.",
+    "v0.68.0 notes mention a SubagentStop hook mapping, but the hooks reference lists no such event; do not rely on it.",
+    "Workspace policies are documented as non-functional (issue #18186), although the v0.31.0 notes announced project-level policies.",
+    "The docs disagree on folder trust: the trusted-folders page says it is disabled by default, the configuration reference gives security.folderTrust.enabled default true. Do not rely on either default for defence.",
+    "The trusted-folders page does not say hooks, skills or GEMINI.md are disabled in untrusted folders.",
+    "The hooks page lists project settings as highest precedence, while the configuration reference says system settings override project settings.",
+    "With folder trust on, headless runs in an untrusted folder exit with FatalUntrustedWorkspaceError unless --skip-trust or GEMINI_CLI_TRUST_WORKSPACE=true is set; using either on a hostile repository removes that protection.",
+    "BeforeAgent context is appended to the request inside <hook_context> tags and may end up in recorded user content when context management is on; this is inferred from client.ts [uncertain].",
+    "A session user record's content can include @file or command expansions, with the typed text in displayContent only when they differ; how each input type is recorded was not tested [uncertain].",
+    "logs.json also holds slash and shell-mode input; a loop-detection retry may log a prompt twice, and headless runs may not be logged at all. Both are inferred from the source [uncertain].",
+    "Session files are an internal format on the main branch, not a documented API: legacy .json files are converted to .jsonl, directories moved from hash to short ID, and v0.64.0 changed to delta patching. The adapter must tolerate unknown records and apply $patch and $rewindTo.",
+    "Project hook fingerprinting covers name and command; a changed script behind the same command may not be flagged [uncertain].",
+    "v0.41.0 (2026-05-05) began enforcing workspace trust and hardened .env loading in headless mode; v0.74.0 stops workspace .env files overriding proxy and TLS variables.",
+    "The generation-settings page documents thinkingBudget only; a thinking-level key was not confirmed [uncertain]."
+  ],
+  "uncertain": [
+    "recommendations",
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "summary": "At current prices, a short piece of cached standing text costs little: 200 tokens comes to about $0.01-0.03 per person per day on Sonnet 5.6 or Opus 5.6, and a Haiku 5.5-class reader to under $0.01 a day and about $0.07 for the first 30-day read (all from guessed volumes) [uncertain]. The larger costs are behaviour (context files raised agent cost by about 20% in one study), mid-session model switches, repeated hook injections and crowded skill lists. Large skill libraries hurt selection, but the studies read here disagree on why, none measured savings from removing unused skills, and none clearly tests a personal-sized library [uncertain]. None of the supplied candidate papers bears on this item.",
+  "key_findings": [
+    "Claude prices, $ per MTok as input / 5m cache write / 1h write / cache read / output: Fable 5.2 8/10/16/0.20/40; Opus 5.6 4/5/8/0.20/20; Sonnet 5.6 2/2.50/4/0.10/10; Haiku 5.5 up to 100k prompt 0.10/0.125/0.20/0.01/0.50; Haiku 5.5 over 100k 0.50/0.625/1/0.05/2.50; Haiku 4.5 1/1.25/2/0.10/5. Batch is 50% off. Minimum cacheable prompt on current 5.x models is 512 tokens.",
+    "Other providers: gpt-6-luna $0.10 input / $0.01 cached / $0.125 30m write / $0.50 output; gpt-6.2-sol $2 / $0.10 / $2.50 / $10. Gemini 2.5 Flash-Lite $0.10 input / $0.40 output; Gemini 3.5 Flash-Lite $0.30 / $2.50. Gemini also charges cache storage per hour.",
+    "Claude 4.7 and later tokenizers give about 30% more tokens for the same text than earlier ones. The models page says 1M tokens is about 555k words or 2.5M characters, so 200 tokens is roughly 500 characters or 110 English words (arithmetic; real text varies) [uncertain].",
+    "Claude Code loading: CLAUDE.md and the active output style go with every request; skill names and descriptions load at start and go with every request; path-scoped rules load when a matching file is opened and then stay in the conversation; hooks cost nothing unless they return text. A skill with disable-model-invocation: true costs nothing until invoked.",
+    "Skill listing: the budget scales at 1% of the model's context window; each entry is capped at 1,536 characters; on overflow, descriptions of the least-invoked skills are dropped first and names always stay. Controls are skillListingBudgetFraction, SLASH_COMMAND_TOOL_CHAR_BUDGET, skillListingMaxDescChars and skillOverrides ('on', 'name-only', 'user-invocable-only', 'off'). skillOverrides does not affect skills from marketplace plugins.",
+    "Inference from the budget rule: when the listing is already over budget, setting one skill to name-only or off may save few or no tokens, because other skills' descriptions can take the freed room [uncertain].",
+    "Counting hooks that exist: /skill-doctor (v2.1.252+) shows per-skill cost and use, excluding bundled and enterprise skills. The OpenTelemetry event claude_code.skill_activated carries invocation_trigger (user-slash, claude-proactive, nested-skill). PreToolUse on the Skill tool misses typed /skill calls; UserPromptExpansion catches them. InstructionsLoaded fires when CLAUDE.md or .claude/rules files load.",
+    "Cache effects: editing CLAUDE.md mid-session keeps the cache and does not apply until /clear, /compact or restart. Switching output style arrives as a message and keeps the cache. Switching model re-reads the whole conversation uncached. Changing effort keeps the cache only on Fable 5.1+, Opus 5.5+, Sonnet 5.5+ and Haiku 5.5, with platform and configuration conditions. Default TTL is 1h for a subscription's main conversation within plan usage, and 5m for API keys and subagents.",
+    "Hook additionalContext is capped at 10,000 characters per string, is inserted where the hook fired and is saved in the transcript. So text added on every prompt piles up. Hook-added context is summarized at compaction.",
+    "Official size guidance: keep CLAUDE.md under 200 lines, since longer files use more context and may reduce adherence. CLAUDE.md is sent as a user message with no guarantee of compliance. MEMORY.md loads its first 200 lines or 25KB.",
+    "Codex: the skills list is capped at 2% of the context window (8,000 characters if unknown; configurable up to 10,000 tokens). Descriptions are shortened first, then skills are dropped with a warning; [[skills.config]] disables one. Combined AGENTS.md is limited to 32 KiB by default.",
+    "Context files, arXiv 2602.11988 v3 (29 Sep 2026): LLM-written files raised cost about 20% and 23% on two benchmarks; developer-written files raised it by up to 19%. No significant gain in success over no file. Tested agents included Claude Code with Sonnet 4.5 and Codex with GPT-5.2.",
+    "Counter-evidence, both known only from the abstract: arXiv 2601.20404 found AGENTS.md associated with 28.64% lower median runtime and 16.58% fewer output tokens on 124 pull requests (associational). arXiv 2607.27250 found no measurable correctness change across 288 runs.",
+    "Look-alike skills, arXiv 2605.24050 v2 (Haiku 4.5, Sonnet 4.6): performance fell by up to 21 points as the library grew to 202 skills; wrong-skill use rose from about 4% of runs at 52 skills to about 9% at 202. The pooled shadowing effect (0.14) was clear; the pure context-size effect (0.07) was not statistically distinct from zero.",
+    "arXiv 2610.18522 v1 (13 Oct 2026): with 1,000 irrelevant skills added, recall of needed skills fell from 73.6% to 27.4% and runs loading none rose from 9.3% to 51.6%. It finds the failure is mainly under-loading; loading a wrong skill was 2.32% of evaluations. This differs from 2605.24050 on the main mechanism.",
+    "SkillsBench, arXiv 2602.12670 v4: tasks with 1 skill gained 18.0 points, with 2-3 gained 19.0, with 4 or more only 10.1. Agent-written skills scored 8.1-11.5 points below no skills on three configurations. Exhaustive skill documents gained only 0.7 points.",
+    "Anthropic's tool-search page says ability to pick the right tool degrades past 30-50 available tools. That is about tools, not skills.",
+    "Instruction count, arXiv 2507.11538 (IFScale, 2025, keyword-inclusion task, older models): at 100 instructions claude-3.7-sonnet followed 94.8% and claude-3.5-haiku 43.4%. arXiv 2608.11095 (abstract only) reports instruction files growing +226% over their lifetime.",
+    "Claude Code's enterprise average is about $13 per developer per active day ($150-250 a month), under $30 per active day for 90% of users.",
+    "Added-text cost per day = tokens x (requests x read price + cache writes x write price). With guesses of 300 requests and 10 writes a day [uncertain], 200 tokens costs $0.011 on Sonnet 5.6 (5m writes), $0.028 on Opus 5.6 (1h writes), $0.24 on Opus 5.6 with no caching. A 5,000-token skill list (guessed size) costs about $0.28 and $0.70 in the two cached cases [uncertain].",
+    "Repeat injection: 200 tokens added on each of 30 prompts, with 10 requests per prompt (guesses), is about 930,000 token-reads per session against 60,000 for one standing copy, roughly 15 times more [uncertain].",
+    "One mid-session model switch at 150k tokens of context (guessed size) costs a cache write of about $0.38-0.60 on Sonnet 5.6 and $0.75-1.20 on Opus 5.6 [uncertain]. That is far more than a day of 200 standing tokens.",
+    "Reader, daily: guessing 22,000 input and 4,000 output tokens over two passes [uncertain], cost is about $0.004 on Haiku 5.5 or gpt-6-luna, $0.017 on Gemini 3.5 Flash-Lite, $0.042 on Haiku 4.5. First 30 days: guessing 520,000 input and 40,000 output, about $0.07 on Haiku 5.5, $0.26 on Gemini 3.5 Flash-Lite, $0.72 on Haiku 4.5 [uncertain].",
+    "Haiku 5.5 (released 7 Oct 2026): adaptive thinking is on by default, can be disabled at effort high or below, and counts toward max_tokens. Omit temperature, top_p and top_k. Prompts that ask it to write out its reasoning can be refused (reasoning_extraction).",
+    "claude -p loads hooks, CLAUDE.md, skills and MCP like an interactive session. --bare skips them but does not use a subscription login. --safe-mode disables customizations while authentication works normally. --tools \"\" disables built-in tools, and --system-prompt replaces the default prompt."
+  ],
+  "recommendations": [
+    "Ledger in tokens first, money second. Take token counts from the usage fields (cache_read and cache_creation), and compute money from a dated price table held as data, per model and provider. For subscription users label money as a list-price estimate, not a bill.",
+    "Put the cost formula in the spec and mark requests per day, cache writes per day, listing size and typed volume as guesses until counted from the person's 30 days of transcripts, which the first-hour plain-code step can do.",
+    "Do not sell the 200-token budget or small text removals as money savings; they are cents. Justify them by adherence and noise. Enforce the budget with a local estimate of about 500 characters, marked as a guess, or a per-model count; the tokenizer differs by model generation [uncertain].",
+    "Put standing sentences in one copy (rules file or SessionStart), never re-injected by UserPromptSubmit on every prompt. Re-add through a SessionStart hook with the compact source only if the copy would be lost.",
+    "Settings rung: never change the model mid-session by table. Set it for a new session, or run that kind of task in a subagent or a skill with context: fork. Before any switch in a warm session, show the cache rebuild price. Change effort mid-session only where the documented cache-keeping conditions hold.",
+    "Skill switch-off: use skillOverrides in the local settings file, name-only before off, record the value before (absent means on). Exclude marketplace plugin skills from this path and point to /plugin. Count saving as the change in the after-budget Skills row of /context, not as the sum of description lengths.",
+    "Fill 'times called' from PreToolUse (Skill) plus UserPromptExpansion, or skill_activated where telemetry is on, and 'rode along' for rules from InstructionsLoaded. State that the count shows loading, not that the rule was followed.",
+    "Do not price a rule only by its text. Also record requests and output tokens per turn and compare rules at work with rules waiting, since context files changed agent cost by about 20% in one study and lowered output tokens in another. Say plainly that with one person this comparison will be noisy [uncertain].",
+    "Do not promise better skill choice from pruning a small library. The measured effects are at 52-1,000 skills, or for tools at 30-50; mark any benefit for smaller libraries as a guess [uncertain]. Offer at most a few focused skills, and keep the plan's rule that a skill is switched on only after adapt check-skills.",
+    "Reader: claude-haiku-5-5 or the same provider's cheapest class; keep each request well under 100,000 tokens (for example 50,000, a guess) to avoid the 5x price tier; use thinking disabled or effort low and test which holds quote accuracy; ask for quotes and verdicts, never written reasoning [uncertain].",
+    "Reader transport: with an API key call the API directly. With a subscription, specify claude -p with --safe-mode, --tools \"\", --system-prompt-file, --strict-mcp-config, --no-session-persistence, --output-format json and --json-schema, not --bare. This keeps Adapt's recorder from capturing its own reader prompt. The flag combination is untested, so the first phase must verify it and measure its overhead [uncertain].",
+    "Spending rule that works for any provider: show the computed estimate before the priced send, cap at 3x the estimate, with hard ceilings of $1.00 for the first 30-day send and $0.10 a day. All three numbers are guesses; replace the estimate with measured usage after week one [uncertain].",
+    "Keep per-host limits as data (Claude Code listing 1% of window; Codex 2% or 8,000 characters and AGENTS.md 32 KiB) so the same ledger works on other hosts."
+  ],
+  "as_of": "2026-12-25 (vendor pages fetched on this date; Haiku 5.5 released 2026-10-07; arXiv versions as noted)",
+  "sources": [
+    {
+      "title": "Anthropic pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 (for prompts up to 100,000 tokens) | $0.10 / MTok | $0.125 / MTok | $0.20 / MTok | $0.01 / MTok | $0.50 / MTok"
+    },
+    {
+      "title": "Prompt caching (API)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Fetch-tool summary, not verbatim: minimum cacheable length 512 tokens for Opus 5.6, Sonnet 5.6, Haiku 5.5; prefix order tools, system, messages"
+    },
+    {
+      "title": "Claude models overview",
+      "url": "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "type": "official-docs",
+      "quote": "1M tokens is roughly 555k words or 2.5M Unicode characters on the current tokenizer"
+    },
+    {
+      "title": "Claude Haiku 5.5 overview",
+      "url": "https://platform.claude.com/docs/en/models/haiku-5-5/overview",
+      "type": "official-docs",
+      "quote": "Released October 7, 2026."
+    },
+    {
+      "title": "Prompting Claude Haiku 5.5",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5",
+      "type": "official-docs",
+      "quote": "At `high` effort or below, you can also turn thinking off with `thinking: {\"type\": \"disabled\"}`."
+    },
+    {
+      "title": "Tool search tool",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool",
+      "type": "official-docs",
+      "quote": "Claude’s ability to pick the right tool degrades once you exceed 30–50 available tools."
+    },
+    {
+      "title": "Claude Code: skills",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "The budget scales at 1% of the model's context window. When the listing overflows, Claude Code drops descriptions starting with the skills you invoke least"
+    },
+    {
+      "title": "Claude Code: costs",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "the average cost is around $13 per developer per active day"
+    },
+    {
+      "title": "Claude Code: prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching with /model means the next request reads the entire conversation history with no cache hits"
+    },
+    {
+      "title": "Claude Code: context window",
+      "url": "https://code.claude.com/docs/en/context-window",
+      "type": "official-docs",
+      "quote": "Context that hooks added earlier | Summarized with the rest of the conversation"
+    },
+    {
+      "title": "Claude Code: extend (context costs)",
+      "url": "https://code.claude.com/docs/en/features-overview",
+      "type": "official-docs",
+      "quote": "Hooks | On trigger | Nothing (runs externally) | Zero, unless hook returns additional context"
+    },
+    {
+      "title": "Claude Code: memory",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "Files over 200 lines consume more context and may reduce adherence."
+    },
+    {
+      "title": "Claude Code: hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "A hook's `additionalContext`, `systemMessage`, and `initialUserMessage` strings, and its plain stdout, are capped at 10,000 characters"
+    },
+    {
+      "title": "Claude Code docs search: skill_activated and UserPromptExpansion",
+      "url": "https://code.claude.com/docs/.well-known/search?q=skill_activated+event+invocation_trigger",
+      "type": "official-docs",
+      "quote": "typing `/skillname` directly bypasses `PreToolUse`. `UserPromptExpansion` fires on that direct path."
+    },
+    {
+      "title": "Claude Code docs search: InstructionsLoaded",
+      "url": "https://code.claude.com/docs/.well-known/search?q=InstructionsLoaded+hook+load_reason+UserPromptExpansion+slash+command+skill",
+      "type": "official-docs",
+      "quote": "Added `InstructionsLoaded` hook event that fires when CLAUDE.md or `.claude/rules/*.md` files are loaded into context"
+    },
+    {
+      "title": "Claude Code: output styles",
+      "url": "https://code.claude.com/docs/en/output-styles",
+      "type": "official-docs",
+      "quote": "Claude Code sends the active style's instructions with every request."
+    },
+    {
+      "title": "Claude Code: run programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "bare mode doesn't use your subscription login"
+    },
+    {
+      "title": "Claude Code: CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Use `\"\"` to disable all, `\"default\"` for the default set"
+    },
+    {
+      "title": "Claude Code: settings reference",
+      "url": "https://code.claude.com/docs/en/settings-reference",
+      "type": "official-docs",
+      "quote": "Set a default effort level for models you haven't saved a level for."
+    },
+    {
+      "title": "OpenAI API pricing",
+      "url": "https://developers.openai.com/api/docs/pricing",
+      "type": "official-docs",
+      "quote": "gpt-6-luna | $0.10 | $0.01 | $0.125 | $0.25 | $0.50"
+    },
+    {
+      "title": "Gemini API pricing",
+      "url": "https://aistudio.google.com/docs/pricing",
+      "type": "official-docs",
+      "quote": "Fetch-tool summary: Gemini 3.5 Flash-Lite $0.30 input, $2.50 output, $0.03 caching"
+    },
+    {
+      "title": "Codex: build skills",
+      "url": "https://learn.chatgpt.com/docs/build-skills.md",
+      "type": "official-docs",
+      "quote": "If the list exceeds the limit, Codex shortens any descriptions first."
+    },
+    {
+      "title": "Codex: AGENTS.md",
+      "url": "https://learn.chatgpt.com/docs/agent-configuration/agents-md.md",
+      "type": "official-docs",
+      "quote": "(32 KiB by default)"
+    },
+    {
+      "title": "Evaluating AGENTS.md (arXiv 2602.11988), abstract and versions",
+      "url": "https://arxiv.org/abs/2602.11988",
+      "type": "paper",
+      "quote": "providing context files does not generally improve task success rates"
+    },
+    {
+      "title": "Evaluating AGENTS.md, v3 full text",
+      "url": "https://arxiv.org/html/2602.11988v3",
+      "type": "paper",
+      "quote": "Fetch-tool summary: LLM-generated files raised cost about 20% and 23%; developer files at most 19%"
+    },
+    {
+      "title": "On the Impact of AGENTS.md Files on the Efficiency of AI Coding Agents (abstract only)",
+      "url": "https://arxiv.org/abs/2601.20404",
+      "type": "paper",
+      "quote": "Fetch-tool summary: 28.64% lower median runtime, 16.58% lower output tokens; results are associational"
+    },
+    {
+      "title": "Do Context Files Help Coding Agents? (abstract only)",
+      "url": "https://arxiv.org/abs/2607.27250",
+      "type": "paper",
+      "quote": "Fetch-tool summary: context strategy did not measurably change correctness for either agent"
+    },
+    {
+      "title": "More Skills, Worse Agents? Skill Shadowing",
+      "url": "https://arxiv.org/html/2605.24050",
+      "type": "paper",
+      "quote": "skill shadowing effect grows with library size and significantly contributes to the performance degradation"
+    },
+    {
+      "title": "Lost in Implicit Routing",
+      "url": "https://arxiv.org/html/2610.18522v1",
+      "type": "paper",
+      "quote": "Fetch-tool summary: with 1,000 irrelevant skills, loaded-skill recall falls from 73.6% to 27.4%"
+    },
+    {
+      "title": "SkillsBench",
+      "url": "https://arxiv.org/html/2602.12670",
+      "type": "paper",
+      "quote": "Fetch-tool summary: 2-3 skills +19.0 pp, 4 or more +10.1 pp"
+    },
+    {
+      "title": "How Many Instructions Can LLMs Follow at Once? (IFScale)",
+      "url": "https://arxiv.org/html/2507.11538v1",
+      "type": "paper",
+      "quote": "Fetch-tool summary: at 100 instructions claude-3.7-sonnet 94.8%, claude-3.5-haiku 43.4%"
+    },
+    {
+      "title": "Why Does CLAUDE.md Keep Growing? (abstract only)",
+      "url": "https://arxiv.org/abs/2608.11095",
+      "type": "paper",
+      "quote": "Fetch-tool summary: prompts more than tripled over their lifetime (+226%)"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

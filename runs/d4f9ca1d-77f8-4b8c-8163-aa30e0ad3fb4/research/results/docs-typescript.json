@@ -1,0 +1,131 @@
+{
+  "summary": "The current stable TypeScript is 7.1 (npm `latest` is 7.1.2; the 7.1 announcement is dated 2026-12-17), installed as a development dependency with `npm install -D typescript` and licensed Apache-2.0. Adapt needs only `tsc` for type-checking or building, plus Node to run the code, so TypeScript can stay out of its runtime dependencies. The main traps for the spec are the new 6.0/7.0 defaults and removed options, and Node's type stripping, which ignores tsconfig, refuses `.ts` files under `node_modules`, and is only a release candidate on Node 22.",
+  "key_findings": [
+    "The official download page gives 7.1 as the latest version, and the npm registry `latest` manifest gives 7.1.2, licence Apache-2.0, engines node >=16.20.0, bin `tsc`. Checked 2026-12-25.",
+    "TypeScript 6.0 (2026-03-23) changed defaults: `strict` true, `module` esnext, `target` the current-year ES version, `types` [], `rootDir` the tsconfig directory, `noUncheckedSideEffectImports` true, `libReplacement` false.",
+    "TypeScript 7.0 (2026-07-08) is the native port and turns 6.0 deprecations into hard errors. These include `target: es5`, `downlevelIteration`, `moduleResolution` node/node10/classic, `module` amd/umd/systemjs/none, `baseUrl`, and setting `esModuleInterop` or `alwaysStrict` to false.",
+    "7.0 shipped without a programmatic API. 7.1 adds a new one under `typescript/sync`, `typescript/async`, `typescript/fs` and `typescript/ast`, plus an experimental `typescript/wasm`. The 7.0 post names `@typescript/typescript6` for tools that still need the 6.0 API.",
+    "The 7.x npm package pulls in per-platform native binary packages (`@typescript/typescript-<os>-<arch>`, listed as optional dependencies).",
+    "Node type stripping is stable from v25.2.0 and v24.12.0. On the Node 22 line it is enabled by default from v22.18.0 but labelled Stability 1.2, release candidate.",
+    "Node's type stripping ignores `tsconfig.json`, does no type checking of settings such as `paths`, requires file extensions in imports, requires the `type` keyword on type-only imports, does not support `.tsx`, and refuses TypeScript files under `node_modules`.",
+    "Node 26 removed `--experimental-transform-types`, so `enum`, runtime `namespace`, parameter properties and import aliases cannot be run from source there. Decorators cause a parser error.",
+    "Node release status on the check date: v26 LTS (26.15.1), v24 LTS (24.24.0), v22 LTS (22.24.0); v20 and v25 are end of life.",
+    "typescript-eslint documents support for `>=4.8.4 <6.1.0`, so it does not list TypeScript 7 as supported."
+  ],
+  "recommendations": [
+    "In the spec, pin `typescript` 7.1.x exactly as a devDependency (with `@types/node` if Node APIs are used). Never list it in `dependencies`, which keeps the no-runtime-dependency policy.",
+    "State the compiler settings explicitly instead of relying on defaults: `strict`, `target`, `module: \"nodenext\"`, `types: [\"node\"]`, `rootDir`, `erasableSyntaxOnly: true`, `verbatimModuleSyntax: true`, `rewriteRelativeImportExtensions: true`, and `\"type\": \"module\"` in package.json.",
+    "Write erasable-only TypeScript: union types or `as const` objects instead of `enum`, explicit class fields, `import type` for types, `.ts` extensions on relative imports, no decorators and no `paths` aliases.",
+    "Ship compiled `.js` for Adapt's hook program and `adapt` commands if they can be installed under `node_modules` or run on Node below 24.12. Run `.ts` directly only for development or from a source checkout on a supported Node. Keep what the repository already does if it meets these conditions (not checked here).",
+    "Set the Node floor in the spec. Suggested default: Node 24.12 or later if `.ts` is run directly. If Node 22 must be supported, require compiled JavaScript.",
+    "Run `tsc --noEmit` as a separate type-check step and test, because Node's type stripping does not type-check.",
+    "Do not import the TypeScript compiler API in Adapt's hook. It would make `typescript` a runtime dependency, and the 7.1 API is new. If a fixed check kind would need a TypeScript syntax tree, say that it is outside what the check can cover.",
+    "Validate signal envelopes, candidate rules, check data and ledger records with hand-written runtime validators that have pass and fail tests. TypeScript types are erased and check nothing on data read from files or returned by a model.",
+    "If linting with typescript-eslint is wanted, keep TypeScript 6 beside 7 for that tool only, or leave type-aware linting out."
+  ],
+  "as_of": "2026-12-25 (TypeScript 7.1.2; 7.1 announcement dated 2026-12-17)",
+  "sources": [
+    {
+      "title": "TypeScript: How to set up TypeScript (Download)",
+      "url": "https://www.typescriptlang.org/download/",
+      "type": "official-docs",
+      "quote": "This will install the latest version (currently 7.1)."
+    },
+    {
+      "title": "npm registry: typescript latest manifest",
+      "url": "https://registry.npmjs.org/typescript/latest",
+      "type": "repo",
+      "quote": "version 7.1.2; license Apache-2.0; engines node >=16.20.0"
+    },
+    {
+      "title": "Announcing TypeScript 7.1",
+      "url": "https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/",
+      "type": "official-docs",
+      "quote": "TypeScript 7.2 will have a strong emphasis on unlocking improvements in build speed and memory efficiency."
+    },
+    {
+      "title": "Announcing TypeScript 7.0",
+      "url": "https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/",
+      "type": "official-docs",
+      "quote": "While TypeScript 7.0 is here, it does not ship with an API."
+    },
+    {
+      "title": "Announcing TypeScript 6.0",
+      "url": "https://devblogs.microsoft.com/typescript/announcing-typescript-6-0/",
+      "type": "official-docs",
+      "quote": "`strict` is now `true` by default"
+    },
+    {
+      "title": "Announcing TypeScript 5.8",
+      "url": "https://devblogs.microsoft.com/typescript/announcing-typescript-5-8/",
+      "type": "official-docs",
+      "quote": "Published February 28, 2025; introduces --erasableSyntaxOnly, recommended with --verbatimModuleSyntax."
+    },
+    {
+      "title": "TSConfig: erasableSyntaxOnly",
+      "url": "https://www.typescriptlang.org/tsconfig/erasableSyntaxOnly.html",
+      "type": "official-docs",
+      "quote": "it must be possible to easily _erase_ any TypeScript-specific syntax from a file, leaving behind a valid JavaScript file."
+    },
+    {
+      "title": "TSConfig: rewriteRelativeImportExtensions",
+      "url": "https://www.typescriptlang.org/tsconfig/rewriteRelativeImportExtensions.html",
+      "type": "official-docs",
+      "quote": "Rewrite `.ts`, `.tsx`, `.mts`, and `.cts` file extensions in relative import paths to their JavaScript equivalent in output files."
+    },
+    {
+      "title": "TypeScript Modules Reference",
+      "url": "https://www.typescriptlang.org/docs/handbook/modules/reference.html",
+      "type": "official-docs",
+      "quote": "the `nodenext` mode changes with the latest stable versions of Node.js."
+    },
+    {
+      "title": "Node.js: Modules: TypeScript (current)",
+      "url": "https://nodejs.org/api/typescript.html",
+      "type": "official-docs",
+      "quote": "Node.js refuses to handle TypeScript files inside folders under a `node_modules` path."
+    },
+    {
+      "title": "Node.js 22: Modules: TypeScript",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/typescript.html",
+      "type": "official-docs",
+      "quote": "Stability: 1.2 - Release candidate."
+    },
+    {
+      "title": "Node.js Releases",
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "type": "official-docs",
+      "quote": "Production applications should use only Active LTS or Maintenance LTS releases (paraphrase of the page's guidance); v26, v24 and v22 are listed as LTS."
+    },
+    {
+      "title": "typescript-eslint: Dependency Versions",
+      "url": "https://typescript-eslint.io/users/dependency-versions",
+      "type": "official-docs",
+      "quote": "The version range of TypeScript currently supported is `>=4.8.4 <6.1.0`."
+    }
+  ],
+  "current_version": "7.1.2 (7.1 release line, stable)",
+  "api_surface": [
+    "Install: `npm install -D typescript` (per project; run with `npx tsc`)",
+    "`tsc --noEmit` for type-checking; `tsc` with a tsconfig.json to emit JavaScript",
+    "tsconfig `compilerOptions`: `strict`, `target`, `module: \"nodenext\"`, `types: [\"node\"]`, `rootDir`, `erasableSyntaxOnly`, `verbatimModuleSyntax`, `rewriteRelativeImportExtensions`, `noEmit`",
+    "package.json `\"type\": \"module\"` so that `.ts` and `.js` files are ES modules under `nodenext`",
+    "`import type { ... }` for type-only imports; relative imports with explicit extensions",
+    "`node file.ts` (built-in type stripping, stable on Node 24.12+) or `node file.js` for compiled output",
+    "Not used by this build: the `typescript/sync`, `typescript/async`, `typescript/fs`, `typescript/ast` and `typescript/wasm` API entry points"
+  ],
+  "pitfalls": [
+    "`types` now defaults to [], so Node globals and modules fail to type-check unless `types: [\"node\"]` is set.",
+    "`rootDir` now defaults to the tsconfig directory, which can change the output layout of a project with sources under `src/`.",
+    "7.0 rejects the options 6.0 deprecated. `ignoreDeprecations: \"6.0\"` only silences them on 6.0.",
+    "Passing file names to `tsc` in a directory with a tsconfig.json is error TS5112 unless `--ignoreConfig` is used.",
+    "7.0 reworked JavaScript/JSDoc checking: `@enum` and `@class` are no longer specially treated, Closure-style function types and postfix `!` are unsupported.",
+    "7.0 infers template literal types by Unicode code point, not UTF-16 code unit.",
+    "7.1 is stricter about distributive type parameters (some conditional types now fail their constraint), its DOM types may change type-check results, and some dynamic imports under `rewriteRelativeImportExtensions` with content mappers now error.",
+    "Tools built on the old compiler API (for example typescript-eslint) do not work on 7.x as documented and need TypeScript 6 alongside.",
+    "Node type stripping ignores tsconfig.json, does not work on `.ts` under `node_modules` or on `.tsx`, and a type import without `type` fails at run time.",
+    "Node's parser for type stripping requires WebAssembly and throws `ERR_WEBASSEMBLY_NOT_SUPPORTED` without it.",
+    "Node 22 type stripping is still a release candidate, and Node 22 releases before 22.18.0 do not enable it by default."
+  ],
+  "uncertain": []
+}

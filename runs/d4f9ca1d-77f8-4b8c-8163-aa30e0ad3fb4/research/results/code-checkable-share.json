@@ -1,0 +1,126 @@
+{
+  "summary": "Plan on a small fixed set of data-driven checks covering about one quarter of real coding rules, with a working range of 20-40% [uncertain]. The closest figure found is 281 of 1,077 changed Cursor-style rules (26%) judged checkable by a simple script; TellOnce's small test gives 39% checkable and 26% passing validation. No opened study measures the coverage of a fixed check set, or the share of developers' corrections that code can check. I could not find TellOnce's 'about one quarter in document work' in the paper or in the repo pages I opened [uncertain], so there is no sound basis for saying coding does better or worse than document work.",
+  "key_findings": [
+    "Strict estimate (arXiv 2606.12231, v2 of 1 Dec 2026): of 1,540 changed rules, 1,077 remained after removing 296 deletions and 167 in categories with no static artifact. Three LLMs unanimously marked 275 verifiable and human review added 6, giving 281. That is 26.1% of 1,077, or 22.6% if the 167 are counted back (my arithmetic).",
+    "That study calls a rule verifiable only if a simple script (regex, AST parsing) could check it without false positives. It excluded rules needing runtime execution, complex control-flow tracing or judgement of intent. It did not restrict itself to a fixed set of check kinds, and its sample is changed rules, not all 7,310 extracted.",
+    "TellOnce (arXiv 2606.13174v2, 25 Oct 2026), Appendix D.3: of 31 correctly specified rules, 19 could not be judged from the observable event, 12 were checkable (39%), 11 produced a check (35%) and 8 passed all validation cases (26%). The percentages are mine; the passage read names no task domain and does not mention document work.",
+    "TellOnce v2 implements only three programmatic check types: required JSON reply fields, an explicit word limit, and comparing a field of an action, artifact or reply with a required literal. Rules needing interpretation go to an LLM checker, stay as guidance only, or stay inactive.",
+    "TellOnce v1 (June 2026) says its semantic tier was not required by any rule in its 47-entry library. It gives no per-tier count and also has reminder-only rules, so it is not a coverage figure.",
+    "Upper bound with model-written code (arXiv 2611.13709): from 14,902 candidate instructions, 8,726 were explicit and actionable, 6,552 observable and 4,123 got an accepted script (47% of actionable, my arithmetic). A spot check found only 67 of 94 scripts (71.3%) correct. The commonest error was hard-coding an example from the context file.",
+    "The same study measured mean adherence of 59.8% over evaluated instructions: Testing 49.2%, Development Process 34.0%. The authors call their compliance figure optimistic.",
+    "ContextCov (arXiv 2603.00822v1) reports about 74% of 46,316 synthesized checks as code-based (shell shims, Tree-sitter queries, dependency graphs). This is a share of generated checks, not of human rules, and no precision or false-positive rate is reported.",
+    "Configuration Smells (arXiv 2606.15828): rules already enforced by linters or formatters appeared in 58 of 100 AGENTS.md or CLAUDE.md files after manual review (62 flagged). This is a share of files, not of rules.",
+    "A single-project case study (arXiv 2610.32578) enforces 38 of 61 lessons by code. Those are bespoke hooks, lint checks, scripts and service configurations, so it does not predict what a fixed set covers.",
+    "Correction side (arXiv 2605.29442v2, 20,574 sessions): developer-constraint violation is the largest symptom at 38.33% of misalignment episodes, and 73.68% of those are attributed to instruction-following failure. No split by command, path, format or language, and no checkability share, was found in the parts read.",
+    "Claude Code hook inputs (docs read 25 Dec 2026): Bash `tool_input.command`; Write `file_path`, `content`; Edit `file_path`, `old_string`, `new_string`, `replace_all`; `file_path` is absolute. Stop receives `stop_hook_active` and `last_assistant_message`; UserPromptSubmit receives `prompt`.",
+    "Limits of after-the-act checks in Claude Code: PostToolUse cannot undo. An `Edit|Write` matcher misses files changed through Bash, and the docs suggest a Stop hook that scans the working tree. The `if` filter is best-effort. A Stop hook is overridden after eight consecutive blocks with no tool call in between (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` raises it).",
+    "Prior art for checks as data: Anthropic's hookify plugin keeps rules as frontmatter files with event (bash, file, stop, prompt, all), field, operator (regex_match, contains, equals, not_contains, starts_with, ends_with) and action (warn, block). TellOnce's code carries an MIT licence.",
+    "The six paper leads supplied with this item were not used; their titles and abstracts do not address how many developer rules code can check. This research sent nothing to export.arxiv.org or api.openalex.org, but did fetch arxiv.org pages, several at once without spacing."
+  ],
+  "recommendations": [
+    "State the coverage as 'about one quarter of rules (measured elsewhere: 23-39% depending on denominator and method); not measured for this set'. Do not claim coding is better than document work.",
+    "Mark the document-work quarter as unverified unless EVIDENCE.md names a section or file for it. If the source was Appendix D.3, correct the wording: it is 8 of 31 rules passing validation, with no domain stated.",
+    "Proposed check kind 1, command: data = tool, regex, forbid or require; runs on PostToolUse Bash and PowerShell; on a miss, `decision: block` with the rule and quote. Guessed share of all rules: 8% [uncertain, guess]. Commit-message and branch rules fit here.",
+    "Kind 2, ran-before-done: data = changed-path glob and required command regex; runs on Stop; blocks if no matching command ran after the last matching edit. Guessed share: 3% [uncertain, guess]. Use it to require the project's own linter, formatter or tests instead of re-implementing style rules.",
+    "Kind 3, added-text: data = path glob, regex, forbid or require; runs on PostToolUse Edit and Write, plus a Stop scan of added lines in the git diff (including untracked files); on a miss, block with file and line. Guessed share: 7% [uncertain, guess].",
+    "Kind 4, path: data = glob and one of never-change, new-files-only-under, name-must-match; same events as kind 3. Guessed share: 4% [uncertain, guess]. Kind 5, co-change (if A changed, B must change): runs on Stop. Guessed share: 1% [uncertain, guess].",
+    "Kind 6, reply-shape: data = max words or lines, required or forbidden string or heading; runs on Stop over `last_assistant_message`. Guessed share: 1.5% [uncertain, guess]. Kind 7, script-of-language: Unicode script ratio on reply or added comments. Guessed share: 0.5% [uncertain, guess]. Do not claim it can tell apart languages that share a script.",
+    "The seven guesses add to 25% [uncertain, guess]. Label each one a guess in the spec and give each a pass-or-fail test.",
+    "Say which rules the kinds cannot cover: design and architecture judgement, scope restraint ('minimal change'), explanation quality, tone, and whether a claim is true. Send these to a lower rung and never present a reminder as a check.",
+    "For 'never run X' rules, say that an after-the-act check only detects. Prevention needs the settings rung (permission deny or ask rules, to be named from the permissions docs) or a pre-action guard; keep the owner's sequencing for the hook guard.",
+    "Make Stop checks idempotent: read `stop_hook_active`, block at most once per rule per turn, then record the miss and let the turn end.",
+    "Keep checks as data with a closed list of kinds and operators. Before activation, run each against one passing and one failing example built from the rule, and reject patterns that only repeat an example literal when the rule is general. Bound regex run time and length, since patterns come from model output.",
+    "In the first, unpaid phase, measure coverage by hand-labelling every accepted or candidate rule with a kind or 'none', and report the count per kind. Suggested sample and stop line: at least 40 rules; if fewer than 15% fit any kind, stop adding check kinds and rely on lower rungs [uncertain, guess]."
+  ],
+  "as_of": "2026-12-25. Claude Code docs as served that day (they mention v2.1.269+ and v2.1.328); arXiv 2606.12231 v2 (1 Dec 2026), 2606.13174 v2 (25 Oct 2026), 2603.00822 v2 listed (4 May 2026; v1 HTML read). Long pages were read in part, through a summarising fetch tool.",
+  "sources": [
+    {
+      "title": "Rule Taxonomy and Evolution in AI IDEs: A Mining and Survey Study",
+      "url": "https://arxiv.org/html/2606.12231",
+      "type": "paper",
+      "quote": "a rule is verifiable only if its compliance can theoretically be checked by a simple script"
+    },
+    {
+      "title": "Rule Taxonomy and Evolution in AI IDEs (abstract page)",
+      "url": "https://arxiv.org/abs/2606.12231",
+      "type": "paper",
+      "quote": "v2 revised 1 December 2026; 83 open-source projects, 7,310 extracted rules"
+    },
+    {
+      "title": "TellOnce: Correcting Coding Agents Once, Improving Their Future Actions (v2)",
+      "url": "https://arxiv.org/html/2606.13174v2",
+      "type": "paper",
+      "quote": "Nineteen rules cannot be reliably judged from the observable runtime event"
+    },
+    {
+      "title": "Getting Better at Working With You: Compiling User Corrections into Runtime Enforcement for Coding Agents (v1)",
+      "url": "https://arxiv.org/html/2606.13174v1",
+      "type": "paper",
+      "quote": "the semantic tier remained available as a fallback but was not required by any rule in this snapshot"
+    },
+    {
+      "title": "Do They Do as They Are Told? Investigating Coding Agents' Adherence to Explicit Instructions in Context Files",
+      "url": "https://arxiv.org/html/2611.13709",
+      "type": "paper",
+      "quote": "compliance must be checkable through produced or modified development artifacts"
+    },
+    {
+      "title": "ContextCov: Deriving and Enforcing Executable Constraints from Agent Instruction Files",
+      "url": "https://arxiv.org/html/2603.00822v1",
+      "type": "paper",
+      "quote": "723 repositories; 46,316 synthesized checks; Source, Process, Architectural deterministic and semantic"
+    },
+    {
+      "title": "Configuration Smells in AGENTS.md Files",
+      "url": "https://arxiv.org/html/2606.15828",
+      "type": "paper",
+      "quote": "includes rules that are already checked by linters, formatters, or other static analysis tools."
+    },
+    {
+      "title": "How Coding Agents Fail Their Users: 20,574 Real-World Sessions",
+      "url": "https://arxiv.org/html/2605.29442v2",
+      "type": "paper",
+      "quote": "73.68% of S3 episodes are attributed to C6 (Instruction-Following Failure)."
+    },
+    {
+      "title": "Lessons Outlive Their Failures: A Case Study of Rules for AI Coding Agents",
+      "url": "https://arxiv.org/html/2610.32578",
+      "type": "paper",
+      "quote": "61 lessons from 118 agent failures, 38 of them enforced by code"
+    },
+    {
+      "title": "Claude Code hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Stop hooks receive `stop_hook_active`, `last_assistant_message`, `background_tasks`, and `session_crons`."
+    },
+    {
+      "title": "Claude Code: Automate actions with hooks",
+      "url": "https://code.claude.com/docs/en/hooks-guide",
+      "type": "official-docs",
+      "quote": "Claude Code overrides a Stop hook after it blocks eight times in a row with no tool call from Claude in between."
+    },
+    {
+      "title": "hookify plugin README (anthropics/claude-plugins-official)",
+      "url": "https://github.com/anthropics/claude-plugins-official/blob/main/plugins/hookify/README.md",
+      "type": "repo",
+      "quote": "`regex_match`: Pattern must match (most common)"
+    },
+    {
+      "title": "YujunZhou/tellonce LICENSE",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/LICENSE",
+      "type": "repo",
+      "quote": "MIT License, Copyright (c) 2026 Tellonce contributors"
+    },
+    {
+      "title": "YujunZhou/tellonce README",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/README.md",
+      "type": "repo",
+      "quote": "88% of rules were right on the first write"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "recommendations"
+  ]
+}

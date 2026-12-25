@@ -1,0 +1,116 @@
+{
+  "summary": "'Said again' holds as a proposal that the person confirms, not as an automatic measure: I found no study of the exact question 'does this turn restate rule N', and in nearby tasks model labels are clearly imperfect, with false yeses piling up over many turns. A shown lot of about a third of 6 to 15 rules controls for calendar time and, on average, regression to the mean, but it is very weak: with 6 rules it cannot reach one-sided p<.05 at all, and at 12 rules my hand calculation gives roughly 17% to 57% power under guessed rates [uncertain]. The plan should print it as counts from a small lot, never as proof that Adapt or any single rule works. Waiting rules leaking into effect (Claude Code auto memory is on by default) and changed behaviour while waiting are the main fragilities.",
+  "key_findings": [
+    "Floor on a randomisation test (arithmetic): with n rules and k drawn to wait there are C(n,k) possible lots, so the smallest one-sided p is 1/C(n,k). With k = round(n/3): n=6, k=2 gives 1/15 = .067; n=7, k=2 gives 1/21 = .048; n=9, k=3 gives 1/84; n=12, k=4 gives 1/495; n=15, k=5 gives 1/3003. Bouwmeester and Jongerling (PLOS ONE, Feb 2020) state that with fewer than 20 permutations p cannot go below .05.",
+    "[uncertain] Power, computed by me by hand, not taken from a source. Assumptions: independent rules, one yes/no 'said again' per rule over 14 days, exact one-sided test at .05, p_wait and p_work = chance a waiting or working rule is said again (all rates are guesses). At p_wait=.5, p_work=.1: n=6: 0%; n=9: about 11%; n=12: about 17%; n=15: about 29%. At .7 vs .1: about 30%, 41% and 61% for n=9, 12, 15. At .8 vs .1: about 45%, 57% and 78%. At .3 vs .05, n=12: about 6%.",
+    "[uncertain] Worked example of how strict the result is at n=12 (8 at work, 4 waiting), my own calculation: significance needs waiting/working said-again counts of 3/0, 4/0, 4/1 or 4/2. Three of four waiting against one of eight working does not reach .05.",
+    "The same PLOS paper, on multiple-baseline designs across participants rather than rules, found that autocorrelation lowers power, that a gradually emerging effect strongly reduces it, and that start points must be specified in advance and drawn at random. Its power figures do not transfer to yes/no counts per rule.",
+    "Tiers are only useful if independent. Slocum et al. (2022, older than the last 12 months) require that no single outside event could plausibly cause the changes in several tiers, say three tiers can give strong control under ideal conditions, and note that the within-design logic is weakened when effects spread across tiers. Rules from one person in the same sessions are not independent units [my inference].",
+    "Carry-over in N-of-1 work means effects lingering past a switch (Daza primer, arXiv 2608.15526, Aug 2026, quoting the AHRQ guide); washout is the remedy when the duration is known. In the locked waiting list nothing is withdrawn before the comparison, so the relevant risk is spillover from working rules to waiting ones, not washout [my inference].",
+    "Contamination route: Claude Code's auto memory is on by default in local sessions and saves 'feedback: corrections you give Claude and approaches you confirm' under ~/.claude/projects/<project>/memory/. It is controlled by the `autoMemoryEnabled` setting or `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. A 'waiting' rule may therefore already be at work.",
+    "Regression to the mean: Barnett et al. (2005, older source) say it makes natural variation look like real change and is stronger when follow-up is limited to a group selected on a baseline value. Rules chosen because they were said more than once in the last 30 days are selected exactly that way, so before/after counts will tend to fall without any help. Random lot among the selected rules balances this in expectation, not in any one small draw.",
+    "Waiting is not a neutral control, by analogy from psychotherapy only. Cuijpers et al. (online Nov 2024) found g = 0.95 in waitlist-controlled trials against g = 0.63 in usual-care-controlled trials, probably because waitlisted people improved less. Furukawa et al. (2014, older) suggest waiting lists may act as a nocebo. I found no study of people ceasing to restate instructions while waiting, or giving up on a coding agent's rules, so the direction of that effect here is unknown.",
+    "Being 'at work' does not mean being followed. In arXiv 2611.04367 (Nov 2026; one marker-comment policy, 86 tasks) compliance was 35.6% to 71.6% for Claude Code with claude-sonnet-5 across three positive wordings, 17.3% for prohibitive wording, and 64.2% to 78.0% with claude-opus-5. A low said-again rate for working rules (such as the .1 assumed above) may be optimistic.",
+    "Nearest human-checked proxy for the question: SWE-chat (arXiv 2604.20779v2) binary pushback detection. Two annotators, both paper authors, reached 94.4% agreement (kappa .888) on 90 items; model accuracy against 100 gold labels was 0.83 (gpt-5.4), 0.79 (qwen-3.5-9b) and 0.73 (gpt-5-mini, qwen-3.5-27b). Claude Haiku 4.5 is reported to have produced invalid labels on this task, which fed the model the full session transcript. It is a different task from rule restatement.",
+    "Model judges are not stable across repeated runs: on a binary task (SummaC, 3 runs), Krippendorff's alpha was .33 (Llama 3.1), .63 (DeepSeek-R1) and .79 (Qwen 3) in Haldar and Hockenmaier (arXiv 2510.27106, Oct 2025).",
+    "A small model with a threshold set for few false yeses can get there by abstaining. In arXiv 2611.23716 (Nov 2026; a fine-tuned Qwen3-0.6B reading user reactions) the latest version kept 44% of the teacher's yeses at 95% agreement on the verdicts it gave. The labels are a teacher model's, not people's.",
+    "[uncertain] False yeses accumulate per turn (my arithmetic, assuming independent errors and a guessed 200 typed turns per 14 days): a 1% false-yes rate per rule-turn gives an 87% chance that a rule never restated gets at least one false yes, and about 24 wrong prompts across 12 rules; at 0.1% it is 18% and about 2.4.",
+    "Judge error biases counts, not just adds noise: the apparent rate is (sensitivity + specificity − 1) × true rate + (1 − specificity), so rare events are overstated (arXiv 2511.21140v3, Feb 2026). Correcting it needs a human-labelled calibration set; its example needs about 200 items for an interval narrower than 0.1.",
+    "TellOnce (arXiv 2606.13174v2, Oct 2026) scores preference violations with a model judge that is blind to the method. In the parts I read I found no human-agreement figure for that judge, so it does not validate a restatement question.",
+    "None of the candidate papers supplied with this task bears on trial design or on the reliability of the restatement question."
+  ],
+  "recommendations": [
+    "Keep the locked waiting list, and state in the plan's fragile-points part that it is a small check that can miss large real effects. Print it as 'x of k waiting rules said again, y of m working rules said again', with the number of possible lots. With 6 rules print 'too few to tell apart from chance'. Never print a verdict on a single rule, and never read 'no difference' as 'no effect'.",
+    "Fix every analysis choice before the draw, as defaults the builder does not choose: k = round(n/3); unit = rule; outcome = at least one person-confirmed restatement in days 1 to 14 after acceptance closes; one-sided comparison; lot, seed and date stored in the ledger. Test: the same stored seed and rule list reproduce the same lot.",
+    "Compare by the lot, not by what happened afterwards. A waiting rule switched on early, or a working rule undone, stays in its drawn group and is flagged. Optionally draw within bands of past say-count so one group does not get all the frequent rules; if so, the chance calculation must use the same bands.",
+    "Show opportunity beside each count: typed turns and sessions in which the rule's scope applied. A rule with no opportunity is printed as 'no chance to be said', not as a success.",
+    "Before and during the wait, have plain code search the CLAUDE.md files, .claude/rules/ and the auto memory folder for each waiting rule's words, and mark hits as 'already in effect'. State that paraphrases can slip past this. Do not switch auto memory off for the person without consent.",
+    "Treat only weeks 1 to 2 as the controlled comparison. Label everything after the waiting rules start, and every 30-day-history comparison, as before/after only, with regression to the mean named as a reason counts fall by themselves.",
+    "Make the 'said again' call strict and three-valued (yes, no, unsure). A yes must carry an exact quote that code checks against the typed record. Only a person's confirmation counts; an ignored prompt is stored as 'unsettled', not as 'no'. Store model proposals and person answers as separate numbers.",
+    "Do not show the waiting/working group inside the confirm question, even though the lot itself is shown. State that the person can still remember it, so confirmation is not blind.",
+    "Cap and batch confirm questions (for example, one list per day; the cap is a guess) so false yeses do not tire the person into giving up. Ask one call per turn over all accepted rules rather than treating each rule-turn answer as independently reliable.",
+    "The person only settles proposed yeses, so misses stay invisible. Add an optional hand check of a random sample of turns the model answered 'no' (20 per two weeks is a guess), and report misses found.",
+    "Before trusting the count, measure the question on an invented labelled set with paraphrases, near-misses, one-off requests and quoted or pasted text, run at least three times with the exact Haiku-class reader. Suggested pass marks, all guesses: false yes at most 0.5% per rule-turn, at least 60% of real restatements caught, same answer on repeat for at least 95% of items. If it fails, show 'said again' as suggestions only and leave it out of the waiting-list comparison.",
+    "State the giving-up risk plainly: fewer restatements can mean the rule works, the person stopped bothering, fixed it by hand, or did less of that kind of work. The opportunity counts and the share of changes undone help tell these apart but do not settle it.",
+    "Avoid: p-values or percentages presented as evidence of effect, pooling the before/after history with the lot comparison, hidden off sessions (already excluded by the design), and citing the psychotherapy waitlist figures as a size estimate for this setting."
+  ],
+  "as_of": "2026-12-25. Claude Code memory page read on that date (it mentions features up to v2.1.347). Older than the last 12 months and relied on: Barnett 2005, Furukawa 2014, Bouwmeester and Jongerling 2020, Slocum 2022 (all older than 3 years), and Haldar and Hockenmaier Oct 2025.",
+  "sources": [
+    {
+      "title": "Bouwmeester & Jongerling, Power of a randomization test in a single case multiple baseline AB design (PLOS ONE, 2020)",
+      "url": "https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0228355",
+      "type": "paper",
+      "quote": "with less than 20 permutations, the p value cannot become smaller than a Type I error rate of .05."
+    },
+    {
+      "title": "Slocum et al., Threats to Internal Validity in Multiple-Baseline Design Variations (2022), full text via Europe PMC",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC9458807/fullTextXML",
+      "type": "paper",
+      "quote": "no single extraneous event could plausibly cause the observed changes in multiple tiers."
+    },
+    {
+      "title": "Daza, A Primer on Digital Health N-of-1 Studies and Single-Case Designs (arXiv 2608.15526v1, Aug 2026)",
+      "url": "https://arxiv.org/html/2608.15526",
+      "type": "paper",
+      "quote": "the tendency for treatment effects to linger beyond the crossover"
+    },
+    {
+      "title": "Europe PMC records (abstracts only) for Barnett et al. 2005, Regression to the mean, and Furukawa et al. 2014, Waiting list may be a nocebo condition",
+      "url": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:15333621%20OR%20EXT_ID:24697518&resultType=core&format=json",
+      "type": "paper",
+      "quote": "Regression to the mean (RTM) is a statistical phenomenon that can make natural variation"
+    },
+    {
+      "title": "Cuijpers et al., Overestimation of effect sizes in waitlist-controlled trials (Epidemiology and Psychiatric Sciences, 2024)",
+      "url": "https://www.cambridge.org/core/journals/epidemiology-and-psychiatric-sciences/article/overestimation-of-the-effect-sizes-of-psychotherapies-for-depression-in-waitlist-controlled-trials-a-metaanalytic-comparison-with-usual-care-controlled-trials/C3C7E018609626AA01C4A9E0A8367B07",
+      "type": "paper",
+      "quote": "This overestimation is probably caused by a smaller improvement within the WL condition"
+    },
+    {
+      "title": "Claude Code docs: How Claude remembers your project",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "Auto memory is on by default in local sessions."
+    },
+    {
+      "title": "Do Coding Agents Follow AGENTS.md? (arXiv 2611.04367v1, Nov 2026)",
+      "url": "https://arxiv.org/html/2611.04367",
+      "type": "paper",
+      "quote": "Conditional phrasing was followed less often than Prescriptive and Explanatory."
+    },
+    {
+      "title": "SWE-chat: Coding Agent Interactions From Real Users in the Wild (arXiv 2604.20779v2)",
+      "url": "https://arxiv.org/html/2604.20779v2",
+      "type": "paper",
+      "quote": "Users push back after roughly 46% of prompts, regardless of coding mode."
+    },
+    {
+      "title": "Haldar & Hockenmaier, Rating Roulette: Self-Inconsistency in LLM-As-A-Judge Frameworks (arXiv 2510.27106)",
+      "url": "https://arxiv.org/html/2510.27106",
+      "type": "paper",
+      "quote": "low for all models for all runs"
+    },
+    {
+      "title": "Learning through Discernment: when a small language model learns from user feedback on the job (arXiv 2611.23716v1, Nov 2026)",
+      "url": "https://arxiv.org/html/2611.23716v1",
+      "type": "paper",
+      "quote": "On held-out WildFB reactions it gave a verdict on 66%, 94% of them on the right side, with 2.9% false accepts."
+    },
+    {
+      "title": "How to Correctly Report LLM-as-a-Judge Evaluations (arXiv 2511.21140v3, Feb 2026)",
+      "url": "https://arxiv.org/html/2511.21140v3",
+      "type": "paper",
+      "quote": "achieving an interval shorter than 0.1 requires m≈200 calibration examples."
+    },
+    {
+      "title": "TellOnce: Correcting Coding Agents Once, Improving Their Future Actions (arXiv 2606.13174v2)",
+      "url": "https://arxiv.org/html/2606.13174v2",
+      "type": "paper",
+      "quote": "The evaluator does not observe the method identity, stored memory, or internal checking and repair results."
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings"
+  ]
+}

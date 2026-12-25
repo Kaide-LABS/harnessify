@@ -1,0 +1,264 @@
+{
+  "summary": "All five named targets except KStack have documented hooks, rule files, skills and model settings, so Adapt can reach them with one adapter per host, but no host supports all seven rungs the same way. None of the pages I opened documents an output style for these hosts, and in the Grok Build terminal app (formerly the Cursor CLI) an after-action check can detect and count a miss but cannot push the agent back. Gemini CLI stopped serving individual free, Pro and Ultra users on 2026-06-18 (Antigravity CLI replaces it), and Cursor was renamed Grok Build on 2026-11-30. I found no public documentation for the KStack this build means, so everything about reaching it is [uncertain].",
+  "key_findings": [
+    "CODEX CLI, hooks (stable 0.180.0, released 2026-12-23): events are SessionStart, SessionEnd, SubagentStart, PreToolUse, PermissionRequest, PostToolUse, PreModelRequest, PostModelRequest, PreCompact, PostCompact, UserPromptSubmit, SubagentStop, Stop, Interrupt. Files are $CODEX_HOME/hooks.json (default ~/.codex), a trusted project's .codex/hooks.json, /etc/codex/hooks.json, or [hooks] in config.toml. Handler types are command and mcp_tool; prompt and agent are parsed but skipped. Exit 2 with a stderr reason blocks on several events.",
+    "CODEX, checks and trust: PostToolUse 'decision: block' replaces the tool result with feedback but does not undo side effects. Stop 'decision: block' continues the turn, using 'reason' as a new prompt. File edits report tool_name 'apply_patch' (matchers also accept Edit or Write). Hosted tools such as WebSearch are not hooked. A non-managed hook is skipped until the person trusts its exact definition (/hooks), and trust is tied to its current hash.",
+    "CODEX, rules: ~/.codex/AGENTS.md (AGENTS.override.md wins), then one file per directory from the project root down to the current directory, built once per run and capped by project_doc_max_bytes (32 KiB default). No glob-scoped instruction file appears on that page. Codex '.rules' files are a different thing: experimental command allow, prompt and forbid policy.",
+    "CODEX, commands and skills: custom prompts were removed completely in 0.117.0 (maintainer answer, 2026-03-27). Skills live in .agents/skills, ~/.agents/skills and /etc/codex/skills and are called with $name. A skill is switched off with [[skills.config]] enabled=false in ~/.codex/config.toml (restart needed). agents/openai.yaml policy.allow_implicit_invocation=false makes it explicit-only. From 0.176.0 descriptions are left out of the initial skill list by default (features.omit_skill_descriptions), so name-only is global, not per skill.",
+    "CODEX, model and effort: config.toml 'model' and 'model_reasoning_effort' (values the model advertises, e.g. low to max or ultra). Custom agents in ~/.codex/agents/*.toml or .codex/agents/ can set both, which gives a host-native table by kind of task. 'personality' is deprecated and friendly/pragmatic no longer select a style. PostModelRequest carries token_usage (null when unavailable), so per-request tokens can be measured by a hook.",
+    "GEMINI CLI, status (latest stable v0.74.1, 17 December): since 2026-06-18 it no longer serves Google AI Pro, Ultra or free individual users. Code Assist Standard and Enterprise, Google Cloud users and paid API keys keep it. The successor is Antigravity CLI ('agy').",
+    "GEMINI CLI, hooks: BeforeTool, AfterTool, BeforeAgent, AfterAgent, BeforeModel, BeforeToolSelection, AfterModel, SessionStart, SessionEnd, Notification, PreCompress, set in settings.json 'hooks' (command type only; timeout in ms, default 60000). AfterAgent exit 2 rejects the response and retries with stderr as the feedback prompt. AfterTool exit 2 replaces the result with stderr. Project hooks are fingerprinted by name and command and warn again when changed. hooksConfig.enabled and hooksConfig.disabled switch hooks off.",
+    "GEMINI CLI, rules, commands, skills, model: ~/.gemini/GEMINI.md plus workspace and parent files, with just-in-time loading of a directory's GEMINI.md when a tool touches it (context.fileName can add AGENTS.md). Commands are TOML in ~/.gemini/commands or .gemini/commands ('prompt' required; /commands reload). Skills are in .gemini/skills or .agents/skills, switched with /skills enable|disable or the skills.disabled setting. model.name selects the model; thinking is set per alias in modelConfigs (thinkingBudget for 2.5, thinkingLevel for 3).",
+    "ANTIGRAVITY CLI (where many former Gemini CLI users now are): hook events are SessionStart, PreToolUse, PostToolUse, PreInvocation, PostInvocation, Stop, in .agents/hooks.json or ~/.gemini/config/hooks.json. No user-prompt event or prompt input field is listed. A decision must be exit 0 plus valid JSON; user and workspace hook failures fail open. Stop 'decision: continue' keeps the loop going. PostToolUse can only overwrite the result.",
+    "ANTIGRAVITY, rules and settings: .agents/rules/*.md with a 'trigger' of always_on, model_decision, glob or manual (a missing or invalid trigger means the file is silently discarded). Files over 24,000 bytes are truncated, and always-on rules share a 20,000-token budget. ~/.gemini/antigravity-cli/settings.json has 'model' but no effort key (/effort or --effort) and no key to disable skills.",
+    "COPILOT CLI, hooks: sessionStart, sessionEnd, userPromptSubmitted, userPromptTransformed, preToolUse, postToolUse, postToolUseFailure, agentStop, subagentStart, subagentStop, errorOccurred, preCompact, permissionRequest, notification. Files are ~/.copilot/hooks/*.json (CLI only), .github/hooks/*.json (CLI and cloud agent) and inline in settings files; the CLI also reads repository .claude/settings*.json. agentStop 'block' forces another turn (overridden after 8 in a row). postToolUse can add context or modify the result. A command preToolUse error denies the call, but timeouts always fail open.",
+    "COPILOT, rules, commands, skills, model: .github/copilot-instructions.md, AGENTS.md, CLAUDE.md, GEMINI.md, and .github/instructions/*.instructions.md with applyTo. The how-to page says path-specific files are supported only for cloud agent and code review, so their effect in Copilot CLI is [uncertain]. .claude/commands/*.md work as commands. Skills are in .github/.claude/.agents skills folders and ~/.copilot or ~/.agents skills, with user-invocable and disable-model-invocation. ~/.copilot/settings.json has model, effortLevel, disabledSkills; custom agents take model and reasoningEffort; /usage shows per-model token totals. VS Code agent hooks are in preview.",
+    "CURSOR is now GROK BUILD (2026-11-30): cursor.com/docs/agent/hooks returned a 308 to docs.grok.com, while .cursor paths remain. The desktop Agents Window and the terminal app differ, so the adapter needs two profiles.",
+    "GROK BUILD desktop: hooks in .cursor/hooks.json and ~/.cursor/hooks.json (version 1), including preToolUse, postToolUse, afterFileEdit, beforeSubmitPrompt, stop, sessionStart. stop can return followup_message (loop_limit default 5), postToolUse can return additional_context, and hooks fail open unless failClosed. Common hook input includes user_email. Rules are .cursor/rules/*.mdc (alwaysApply, globs, description), AGENTS.md, and User Rules that live in the Customize UI, not on the file system. Skills are in .cursor/skills or .agents/skills; disable-model-invocation makes a slash command, and no full off switch is documented.",
+    "GROK BUILD terminal: hooks in ~/.grok/hooks/*.json and trusted .grok/hooks, plus .claude/settings.json and .cursor/hooks.json. Only PreToolUse and UserPromptSubmit block; stdout from passive events, including Stop and PostToolUse, is ignored, and the page documents no way for them to send text to the model. Rules: AGENTS.md, CLAUDE.md, .grok/rules, .claude/rules, .cursor/rules, global ~/.grok/, no size cap. ~/.grok/config.toml sets [models] default and default_reasoning_effort and [skills] disabled; /model and /effort act in session. Third-party config loading is on by default.",
+    "KSTACK: I found no official documentation, hook list, rule format, skill mechanism or model setting for the KStack in this build [uncertain]. Searches showed only several unrelated repositories named 'kstack'. All seven rungs are therefore unverified there [uncertain].",
+    "RUNG 1 (check after the agent acts): Codex yes (PostToolUse, Stop); Gemini CLI yes (AfterTool, AfterAgent); Antigravity partial (Stop continue, result overwrite); Copilot CLI yes (postToolUse, agentStop); Grok desktop yes (postToolUse, stop followup); Grok terminal detect and count only, with prevention possible only through PreToolUse.",
+    "RUNG 2 (repeated prompt as command): Codex as an explicit-only skill; Gemini CLI as a TOML command; Antigravity as a skill; Copilot CLI as a .claude/commands file or skill; Grok Build as a disable-model-invocation skill. RUNG 3 (scoped rule): Antigravity glob rules and Grok desktop .mdc globs yes; Codex and Gemini CLI by directory only; Copilot CLI [uncertain]; Grok terminal treats a globbed .mdc as a pointer, not a full load.",
+    "RUNG 4 (output style): none documented on the pages opened for any of these hosts, so treat it as not available (absence, not a vendor statement). RUNG 5 (standing sentence): a file exists for Codex, Gemini CLI, Antigravity and the Grok terminal; the Grok desktop global level is UI-only; Copilot's personal instructions file path was not opened [uncertain].",
+    "RUNG 6 (settings) and 7 (skill on): per-skill off exists in Codex, Gemini CLI, Copilot CLI and the Grok terminal; not documented as a setting for Antigravity or Grok desktop. No host above documents a per-skill 'name-only' setting. Model and effort by file: Codex yes, Copilot CLI yes, Grok terminal yes, Gemini CLI through model aliases, Antigravity model only, Grok desktop none found."
+  ],
+  "recommendations": [
+    "Write each host part as a capability table (rung by applied, measured, undone) with the values 'yes', 'partial', 'not available' or 'unverified'. When a rung is not available, the default is to offer the next rung on the ladder that the host supports, and to record the reason in the ledger. Never imitate a missing rung with an undocumented file.",
+    "Install one static Adapt hook command per host and keep every check as data. Rule changes then do not alter the hook definition, so Codex does not ask for trust again and Gemini CLI does not see a new hook. Never use --dangerously-bypass-hook-trust or --trust to get around host review; show the person the trust step.",
+    "Normalise hook input and output in one program with a per-host table: snake_case or camelCase fields, tool names (apply_patch, Shell, Bash), and block or continue output shapes. Test each host with recorded sample payloads.",
+    "Guard against double running. Copilot CLI reads repository .claude/settings*.json and the Grok terminal reads .claude and .cursor hooks, so hooks written for Claude Code can fire there. Identify the host from the input, make the event idempotent with a session and event key, and count each miss once.",
+    "Mark hook-made prompts as not typed by the person. Codex Stop 'reason', Grok desktop followup_message and Gemini AfterAgent retry feedback all create model-facing prompts. The recorder should tag and exclude any text Adapt itself sent. Whether these also fire the user-prompt hook is [uncertain] and needs a test per host.",
+    "Treat a silent hook as 'not measured', never as zero misses, because hooks mostly fail open. Keep a per-session heartbeat from SessionStart, and do not switch a change off under the 30-day rule on a host or period with no heartbeat.",
+    "Drop user_email and every field not needed (transcript_path contents, tool results, last_assistant_message) at the adapter boundary before anything is stored.",
+    "Measure tokens with what each host gives, and label the source: Codex PostModelRequest token_usage (measured); Copilot CLI /usage (read by the person); Grok terminal 'grok inspect' approximate tokens per rule file; elsewhere an estimate from file size, marked as a guess. 'How often it rode along' for rule files should be inferred from session starts and marked inferred.",
+    "Undo by restoring the exact prior bytes of the one file Adapt changed, after checking that the file is still what Adapt wrote; if not, show a diff and do not overwrite. For Grok desktop User Rules, offer text for the person to paste and remove by hand, and mark it 'not undoable by Adapt'.",
+    "Do not write a .claude/rules scoped rule and assume it stays scoped elsewhere. The Grok terminal reads that folder and strips some frontmatter, so it will likely load such a rule everywhere [uncertain]. Warn when a repository is used by both.",
+    "In the Gemini CLI part, state the 2026-06-18 cut-off and set the default: support Gemini CLI for enterprise and paid API-key users, and describe Antigravity CLI as a separate adapter that is planned but not built, with no prompt capture through hooks. In the Cursor part, write 'Cursor (now Grok Build)' and keep separate desktop and terminal profiles.",
+    "Do not target removed or unstable mechanisms: Codex custom prompts, Codex 'personality', Codex '.rules' for working rules, or the VS Code preview hooks in a first version.",
+    "For KStack, set a stated default so nothing stays open: the spec writer reads KStack's own local source if it is available. Otherwise KStack is treated as a host with no verified surfaces: Adapt writes nothing into it, reaches it only through whatever underlying host it runs in [uncertain], and marks all seven rungs 'unverified'. Do not borrow facts from the unrelated public 'kstack' repositories."
+  ],
+  "as_of": "2026-12-25 (official pages fetched that day; Codex 0.180.0, Gemini CLI v0.74.1, Grok Build after the 2026-11-30 rename)",
+  "sources": [
+    {
+      "title": "Codex: Hooks",
+      "url": "https://learn.chatgpt.com/docs/hooks",
+      "type": "official-docs",
+      "quote": "Before a non-managed hook can run, Codex requires you to review and trust the exact hook definition."
+    },
+    {
+      "title": "Codex: AGENTS.md",
+      "url": "https://learn.chatgpt.com/docs/agent-configuration/agents-md",
+      "type": "official-docs",
+      "quote": "unless you set `CODEX_HOME`"
+    },
+    {
+      "title": "Codex: Build skills",
+      "url": "https://learn.chatgpt.com/docs/build-skills",
+      "type": "official-docs",
+      "quote": "Starting in version 0.176.0, Codex CLI omits skill descriptions from the model's initial skill list by default."
+    },
+    {
+      "title": "Codex: Configuration reference",
+      "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md",
+      "type": "official-docs",
+      "quote": "`friendly` and `pragmatic` no longer select a style."
+    },
+    {
+      "title": "Codex: Subagents",
+      "url": "https://learn.chatgpt.com/docs/agent-configuration/subagents",
+      "type": "official-docs",
+      "quote": "If a custom agent file sets `model` or `model_reasoning_effort`, the value in the file takes precedence."
+    },
+    {
+      "title": "Codex: Rules (execpolicy)",
+      "url": "https://learn.chatgpt.com/docs/agent-configuration/rules",
+      "type": "official-docs",
+      "quote": "Rules are experimental and may change."
+    },
+    {
+      "title": "openai/codex issue #15941: custom prompts no longer appear",
+      "url": "https://github.com/openai/codex/issues/15941",
+      "type": "repo",
+      "quote": "They have been removed completely starting in 0.117.0."
+    },
+    {
+      "title": "openai/codex releases",
+      "url": "https://github.com/openai/codex/releases",
+      "type": "repo",
+      "quote": "0.180.0 marked Latest, released 23 December"
+    },
+    {
+      "title": "Gemini CLI: Hooks reference",
+      "url": "https://geminicli.com/docs/hooks/reference/",
+      "type": "official-docs",
+      "quote": "Startup is never blocked."
+    },
+    {
+      "title": "Gemini CLI: Hooks overview",
+      "url": "https://geminicli.com/docs/hooks/",
+      "type": "official-docs",
+      "quote": "Project-level hooks are particularly risky when opening untrusted projects."
+    },
+    {
+      "title": "Gemini CLI: GEMINI.md context files",
+      "url": "https://geminicli.com/docs/cli/gemini-md/",
+      "type": "official-docs",
+      "quote": "Provides default instructions for all your projects."
+    },
+    {
+      "title": "Gemini CLI: Agent skills",
+      "url": "https://geminicli.com/docs/cli/skills/",
+      "type": "official-docs",
+      "quote": "`/skills disable` and `/skills enable` default to the `user` scope."
+    },
+    {
+      "title": "Gemini CLI: Custom commands",
+      "url": "https://geminicli.com/docs/cli/custom-commands/",
+      "type": "official-docs",
+      "quote": "project command will always be used."
+    },
+    {
+      "title": "Gemini CLI: Configuration reference",
+      "url": "https://geminicli.com/docs/reference/configuration/",
+      "type": "official-docs",
+      "quote": "List of disabled skills."
+    },
+    {
+      "title": "google-gemini/gemini-cli releases",
+      "url": "https://github.com/google-gemini/gemini-cli/releases",
+      "type": "repo",
+      "quote": "v0.74.1 marked Latest, released 17 December"
+    },
+    {
+      "title": "Transitioning Gemini CLI to Antigravity CLI (Discussion #27274)",
+      "url": "https://github.com/google-gemini/gemini-cli/discussions/27274",
+      "type": "repo",
+      "quote": "On June 18, 2026, Gemini CLI will stop serving requests for Google AI Pro and Ultra."
+    },
+    {
+      "title": "Antigravity: Hooks",
+      "url": "https://antigravity.google/docs/hooks/",
+      "type": "official-docs",
+      "quote": "exit with code `0` and write a valid JSON decision to `stdout`"
+    },
+    {
+      "title": "Antigravity: Rules",
+      "url": "https://antigravity.google/docs/rules-workflows/",
+      "type": "official-docs",
+      "quote": "Antigravity automatically demotes the largest rule files"
+    },
+    {
+      "title": "Antigravity CLI: Migrating from Gemini CLI",
+      "url": "https://antigravity.google/docs/cli/gcli-migration/",
+      "type": "official-docs",
+      "quote": "relocate the folder to `.agents/skills/`"
+    },
+    {
+      "title": "Antigravity CLI: Reference",
+      "url": "https://antigravity.google/docs/cli/reference/",
+      "type": "official-docs",
+      "quote": "The model you chose with `/model`, saved by its label."
+    },
+    {
+      "title": "GitHub Copilot: Hooks reference",
+      "url": "https://docs.github.com/en/copilot/reference/hooks-configuration",
+      "type": "official-docs",
+      "quote": "Timeouts are always fail-open, even for `preToolUse` and admin-deployed policy hooks."
+    },
+    {
+      "title": "GitHub Copilot: Repository custom instructions",
+      "url": "https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions",
+      "type": "official-docs",
+      "quote": "path-specific custom instructions are only supported for Copilot cloud agent and Copilot code review."
+    },
+    {
+      "title": "GitHub Copilot CLI: Command reference",
+      "url": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference",
+      "type": "official-docs",
+      "quote": "Commands have lower priority than skills with the same name."
+    },
+    {
+      "title": "GitHub Copilot CLI: Configuration directory reference",
+      "url": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference",
+      "type": "official-docs",
+      "quote": "Skill names to disable. Listed skills are discovered but not loaded."
+    },
+    {
+      "title": "GitHub Copilot CLI: Adding agent skills",
+      "url": "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills",
+      "type": "official-docs",
+      "quote": "This deletes the skill's files."
+    },
+    {
+      "title": "VS Code: Agent hooks",
+      "url": "https://code.visualstudio.com/docs/copilot/customization/hooks",
+      "type": "official-docs",
+      "quote": "is in preview and might change before it becomes generally available."
+    },
+    {
+      "title": "Grok Build (Agents Window): Hooks",
+      "url": "https://docs.grok.com/build/agents-window/hooks",
+      "type": "official-docs",
+      "quote": "Hook failed, action proceeds (fail-open by default)"
+    },
+    {
+      "title": "Grok Build (terminal): Hooks",
+      "url": "https://docs.grok.com/build/features/hooks.md",
+      "type": "official-docs",
+      "quote": "For passive events, stdout is ignored; exit 0 on success."
+    },
+    {
+      "title": "Grok Build: Third-party hooks",
+      "url": "https://docs.grok.com/build/agents-window/reference/third-party-hooks.md",
+      "type": "official-docs",
+      "quote": "All matching hooks from every source run."
+    },
+    {
+      "title": "Grok Build (Agents Window): Rules",
+      "url": "https://docs.grok.com/build/agents-window/rules.md",
+      "type": "official-docs",
+      "quote": "A plain `.md` file in `.cursor/rules` is ignored by the rules system"
+    },
+    {
+      "title": "Grok Build (terminal): Project rules",
+      "url": "https://docs.grok.com/build/features/project-rules.md",
+      "type": "official-docs",
+      "quote": "Files are loaded in full, with no size cap."
+    },
+    {
+      "title": "Grok Build (Agents Window): Skills",
+      "url": "https://docs.grok.com/build/agents-window/skills.md",
+      "type": "official-docs",
+      "quote": "Set `disable-model-invocation: true` to make a skill behave like a traditional slash command."
+    },
+    {
+      "title": "Grok Build (terminal): Skills, plugins and marketplaces",
+      "url": "https://docs.grok.com/build/features/skills-plugins-marketplaces.md",
+      "type": "official-docs",
+      "quote": "hides it from you and from the model."
+    },
+    {
+      "title": "Grok Build: Settings reference",
+      "url": "https://docs.grok.com/build/settings/reference.md",
+      "type": "official-docs",
+      "quote": "Default reasoning effort for the default model."
+    },
+    {
+      "title": "Grok Build: Modes and commands",
+      "url": "https://docs.grok.com/build/modes-and-commands.md",
+      "type": "official-docs",
+      "quote": "Set reasoning effort for the current model"
+    },
+    {
+      "title": "Cursor Is Now Grok Build (secondary coverage)",
+      "url": "https://letsdatascience.com/blog/cursor-is-now-grok-build-openai-models-on-a-countdown",
+      "type": "article",
+      "quote": "The core app experience is unchanged."
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

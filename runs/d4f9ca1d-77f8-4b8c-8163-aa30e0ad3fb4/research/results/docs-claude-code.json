@@ -1,0 +1,202 @@
+{
+  "summary": "Claude Code's npm 'stable' tag is 2.1.352 (2026-12-17) and 'latest' is 2.1.358 (2026-12-24). Its documented hooks, settings keys, rules files, output styles and skill overrides cover all seven rungs, but with limits the spec must state. UserPromptSubmit also fires for prompts nobody typed and has no author field, the transcript format is internal and changes between versions, and model and effort cannot be set per task kind through settings.",
+  "key_findings": [
+    "Versions: npm dist-tags are stable 2.1.352 and latest 2.1.358. The changelog dates them 2026-12-17 and 2026-12-24. The stable channel is typically about one week behind latest.",
+    "Install: native installer (recommended, auto-updates), Homebrew, WinGet, apt, dnf, apk, or npm '@anthropic-ai/claude-code' (Node 18+, installs a native binary). The release channel is set by 'autoUpdatesChannel'. A paid plan, Console account or third-party provider is required.",
+    "Hooks are enabled by a 'hooks' block in ~/.claude/settings.json, .claude/settings.json, .claude/settings.local.json, managed settings, a plugin's hooks/hooks.json, or skill and subagent frontmatter. Entries merge across levels. Matching hooks run in parallel, and an identical handler in two settings files runs once.",
+    "The lifecycle table lists 34 hook events. The relevant ones are SessionStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, SubagentStop, InstructionsLoaded, ConfigChange, PreModelSwitch and SessionEnd. Handler types are command, http, mcp_tool, prompt and agent (experimental).",
+    "UserPromptSubmit receives 'prompt', plus 'session_title' and, from 2.1.348, 'attachments'. It also fires for scheduled tasks and /loop, background subagents reporting back, and messages from other sessions. No documented field says who wrote the prompt.",
+    "Exit code 0 applies JSON output. Exit 2 blocks on PreToolUse and UserPromptSubmit, only shows stderr to Claude on PostToolUse (the tool already ran), and keeps Claude working on Stop. Other exit codes and timeouts let the action proceed unless 'onFailure': 'block' (2.1.295+), which has no effect on Stop, SubagentStop or async hooks.",
+    "Default timeouts: command 600 s, UserPromptSubmit 30 s, SessionEnd 1.5 s. additionalContext, systemMessage and plain stdout are capped at 10,000 characters; beyond that the text is saved to a file and replaced by a preview of up to 2,000 characters.",
+    "After Stop hooks have continued a turn eight times in a row, the next block is overridden (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP raises the cap). Stop input includes 'stop_hook_active' and 'last_assistant_message'.",
+    "InstructionsLoaded reports file_path, memory_type (User, Project, Local, Managed) and load_reason (session_start, nested_traversal, path_glob_match, include, compact). It cannot block or change anything, which makes it suited to counting how often a rule file loaded.",
+    "Settings precedence, highest first: managed, --settings, .claude/settings.local.json, .claude/settings.json, ~/.claude/settings.json. Lists merge; single values override. Files are strict JSON.",
+    "'skillOverrides' takes 'on', 'name-only', 'user-invocable-only' or 'off' per skill, in any settings file. It does not affect marketplace plugin skills. The skill listing is budgeted at 1% of the context window ('skillListingBudgetFraction' 0.01), with 1,536 characters per skill ('skillListingMaxDescChars').",
+    "'model' and 'effortLevel' (low, medium, high, xhigh) are settings keys. 'modelSettings' (2.1.251+) holds per-model effort and outranks 'effortLevel' in the same file. 'model' and effort keys are read once at session start. Skill and subagent frontmatter can set model and effort for that skill or subagent.",
+    "Default effort is medium on Fable 5.2, Opus 5.5+, Sonnet 5.5+ and Haiku 5.5. The 'haiku' alias is Haiku 5.5 on the Anthropic API but Haiku 4.5 on Bedrock, Google Cloud, Claude Platform on AWS and Foundry.",
+    "Anthropic list price per million tokens: Haiku 5.5 is $0.10 input and $0.50 output for prompts up to 100,000 tokens, and $0.50 and $2.50 above that. Haiku 4.5 is $1 and $5. The Batch API halves these.",
+    "The docs give an enterprise average of about $13 per developer per active day and $150-250 per month, with 90% of users below $30 per active day.",
+    "Path-scoped rules (.claude/rules/*.md or ~/.claude/rules/*.md with 'paths' frontmatter, the only field read) load when Claude uses Read, Write or Edit on a matching file, or a read-like Bash command. 'sed -i' does not trigger them. User-level 'paths' are relative to the session's primary working directory.",
+    "Transcripts are at ~/.claude/projects/<project>/<session-id>.jsonl, deleted after 'cleanupPeriodDays' (default 30, minimum 1). Desktop and Cowork transcripts are kept longer. The docs say the entry format is internal and can break parsers on any release.",
+    "~/.claude/history.jsonl holds typed prompts with timestamp and project path. Apart from HIPAA configurations, the retention sweep does not remove it. Transcripts and history are plaintext, and a blocking hook does not keep a secret off disk.",
+    "'claude -p' without --bare runs a project's hooks and connects its .mcp.json servers even in a folder never trusted. Settings hooks, 'env' and project skill 'allowed-tools' are used there too."
+  ],
+  "recommendations": [
+    "Set the supported floor at 2.1.352, the current stable tag. It covers onFailure (2.1.295) and the UserPromptSubmit attachments field (2.1.348). Check 'claude --version' and disable Adapt's enforcement with a stated message on older builds.",
+    "Treat UserPromptSubmit text as 'possibly not typed by the person'. Record provenance as inferred unless it can be established, and filter scheduled, subagent and cross-session prompts by their shape, with a test for each. Strip <pasted_content> blocks, and handle the VS Code extension placing the open file path or selected text in 'prompt'.",
+    "Make Adapt's UserPromptSubmit hook print nothing to stdout on exit 0, because plain stdout enters Claude's context and costs tokens. Keep it fast and local. Do not rely on blocking to protect secrets.",
+    "Run checks as exec-form command hooks ('command': 'node', 'args': [...]) that read rules as data. Use PostToolUse with matcher 'Edit|Write' for after-the-act checks (decision 'block' plus reason), PreToolUse 'deny' only where prevention is wanted, and Stop only with a stop_hook_active guard.",
+    "State in the spec that Edit|Write matchers do not see files changed through Bash (inference from matcher semantics). Name the fallback: a Stop-time or PostToolUse Bash check over changed files, with its own coverage figure.",
+    "Put standing sentences and scoped rules in Adapt-owned files under ~/.claude/rules/ (or .claude/rules/ inside a project). Never create a project CLAUDE.md or CLAUDE.local.md, because that stops Claude Code reading the project's AGENTS.md by default. Honor CLAUDE_CONFIG_DIR for every path.",
+    "For the undo of each rung, say when it takes effect. CLAUDE.md and unscoped rules already loaded stay until /clear, /compact or restart. A loaded scoped rule stays in conversation history. A new or edited output style file needs a restart in the terminal. A 'model' or 'effortLevel' edit applies to new sessions.",
+    "For the output-style rung, write 'keep-coding-instructions: true'. Because 'outputStyle' holds one name, save the previous value, never silently replace a style the person chose, and restore it on undo.",
+    "For the settings rung, say plainly that Claude Code has no per-task-kind model or effort setting and that the documented UserPromptSubmit output has no model field. Either offer model and effort through skill or subagent frontmatter, or mark that part as not reachable. Write personal values to user or local settings, never the shared project file, and record the value before.",
+    "For the reader, use a one-shot call along the lines of 'claude -p --model haiku --tools \"\" --safe-mode --no-session-persistence --output-format json --json-schema <schema> --max-budget-usd <cap>'. [uncertain] whether --json-schema works with --tools \"\" and whether --safe-mode suppresses every user and project hook; the spec should require a test of both, so the reader's own prompt is never recorded.",
+    "Do not build the reader on --bare if it must work on a subscription login, since bare mode needs ANTHROPIC_API_KEY or apiKeyHelper. Read total_cost_usd from the JSON as an estimate, check is_error before using the result, and check that structured_output exists.",
+    "Price the reader per provider: Haiku 4.5 costs ten times Haiku 5.5 at the base tier, and 'haiku' resolves to it on cloud providers. Keep each batch under 100,000 input tokens.",
+    "For the first hour, make the transcript reader a versioned adapter that fails closed on unknown entry shapes and reports how many records it skipped. Consider history.jsonl as the typed-prompt source, but its schema is also not a documented contract. Say that 30 days is a default retention and may be shorter.",
+    "For ledger counts, use InstructionsLoaded for rule files, UserPromptExpansion for typed skills and commands, and /skill-doctor (2.1.252+) as a human check. Counting model-invoked skills with a tool hook on the Skill tool is [uncertain] and needs a test.",
+    "In the hostile-repository and planting parts, cover project hooks, env and skill allowed-tools running under -p without trust; repository rules and CLAUDE.md files; auto memory (on by default, model-written); and mods, which in unmanaged setups can approve a call a PreToolUse hook blocked. Adapt must take no rules, check data or config from a repository without the person's acceptance.",
+    "Keep Adapt's hooks in user settings. Add a failure case for 'hooks disabled or not running' (disableAllHooks, --bare, safe mode, allowManagedHooksOnly), detected by a heartbeat and reported in the ledger so zero counts are not read as 'rule not needed'."
+  ],
+  "as_of": "2026-12-25 (official docs read that day; latest 2.1.358 of 2026-12-24, stable 2.1.352)",
+  "sources": [
+    {
+      "title": "Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "`UserPromptSubmit` hooks don't fire only on prompts you type."
+    },
+    {
+      "title": "Settings files and precedence",
+      "url": "https://code.claude.com/docs/en/settings",
+      "type": "official-docs",
+      "quote": "Claude Code reads some keys only once, at session start, so an edit to one of them doesn't reach the running session."
+    },
+    {
+      "title": "All settings (reference)",
+      "url": "https://code.claude.com/docs/en/settings-reference",
+      "type": "official-docs",
+      "quote": "Hide or collapse a skill without editing its `SKILL.md`."
+    },
+    {
+      "title": "How Claude remembers your project",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "By default, Claude reads `AGENTS.md` only when you have no `CLAUDE.md` in your working directory or above it."
+    },
+    {
+      "title": "Skills",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "Skills from plugins installed from a marketplace aren't affected by `skillOverrides`."
+    },
+    {
+      "title": "Output styles",
+      "url": "https://code.claude.com/docs/en/output-styles",
+      "type": "official-docs",
+      "quote": "In the terminal, Claude Code reads style files when it starts, so if you create or edit one during a running session, restart Claude Code to pick up the change."
+    },
+    {
+      "title": "Manage sessions",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions, so scripts that parse these files directly can break on any release."
+    },
+    {
+      "title": "Explore the .claude directory",
+      "url": "https://code.claude.com/docs/en/claude-directory",
+      "type": "official-docs",
+      "quote": "Transcripts and history are not encrypted at rest. OS file permissions are the only protection."
+    },
+    {
+      "title": "Configure permissions",
+      "url": "https://code.claude.com/docs/en/permissions",
+      "type": "official-docs",
+      "quote": "In that setup, the mod can approve a call that a `PreToolUse` hook blocked"
+    },
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "`--bare` is the recommended mode for scripted and SDK calls that don't need hooks, and will become the default for `-p` in a future release."
+    },
+    {
+      "title": "CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Use `\"\"` to disable all, `\"default\"` for the default set"
+    },
+    {
+      "title": "Prompt caching in Claude Code",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Claude Code reads these files at session start and holds them in memory. To reload them, run `/clear` or `/compact`, or restart Claude Code."
+    },
+    {
+      "title": "Model configuration",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "`effortLevel` in settings accepts `low`, `medium`, `high`, or `xhigh`, not `max`."
+    },
+    {
+      "title": "Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "the average cost is around $13 per developer per active day and $150-250 per developer per month"
+    },
+    {
+      "title": "Advanced setup",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "`\"stable\"`: use a version that is typically about one week old, skipping releases with major regressions"
+    },
+    {
+      "title": "Claude Code changelog",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "Changed `disableAllHooks`, `disableSkillShellExecution` and `\"skipWebFetchPreflight\": false` in user settings to win over a project's `.claude/settings.json`, but not over `settings.local.json`"
+    },
+    {
+      "title": "anthropics/claude-code CHANGELOG.md at v2.1.92",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/v2.1.92/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Deprecated `/output-style` command — use `/config` instead."
+    },
+    {
+      "title": "npm dist-tags for @anthropic-ai/claude-code",
+      "url": "https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags",
+      "type": "other",
+      "quote": "{\"stable\":\"2.1.352\",\"latest\":\"2.1.358\",\"next\":\"2.1.358\"}"
+    },
+    {
+      "title": "Claude API pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 (for prompts up to 100,000 tokens) | $0.10 / MTok"
+    }
+  ],
+  "current_version": "2.1.352 (npm 'stable' tag, 2026-12-17); newest release 2.1.358 ('latest' tag, 2026-12-24)",
+  "api_surface": [
+    "Settings files: ~/.claude/settings.json, .claude/settings.json, .claude/settings.local.json (CLAUDE_CONFIG_DIR moves the user directory)",
+    "Hook config: hooks.<EventName>[].matcher and .hooks[] with type 'command', command, args, timeout, async, onFailure, if (tool events only, one permission rule, best-effort)",
+    "Matchers: '*' or omitted matches all; letters, digits, _, -, spaces, ',' and '|' give an exact name or list; anything else is an unanchored JavaScript regex",
+    "Common hook input: session_id, prompt_id, transcript_path, cwd, scratchpad_dir, permission_mode, effort, model, context_window, hook_event_name",
+    "UserPromptSubmit: input prompt, session_title, attachments; output decision 'block', reason, hookSpecificOutput.additionalContext, suppressOriginalPrompt",
+    "SessionStart: input source (startup, resume, clear, compact, fork), optional model; output additionalContext",
+    "PreToolUse: input tool_name, tool_input, tool_use_id; output hookSpecificOutput.permissionDecision allow, deny, ask or defer (deny wins), permissionDecisionReason, updatedInput, additionalContext",
+    "PostToolUse: input tool_name, tool_input, tool_response, tool_use_id, duration_ms; output decision 'block', reason, additionalContext, updatedToolOutput",
+    "Stop: input stop_hook_active, last_assistant_message; output decision 'block', reason, or hookSpecificOutput.additionalContext",
+    "InstructionsLoaded: file_path, memory_type, load_reason, globs, trigger_file_path (observe only)",
+    "UserPromptExpansion: expansion_type, command_name, command_args, command_source, prompt",
+    "Settings keys: skillOverrides, outputStyle, model, effortLevel, modelSettings.<model>.effortLevel, claudeMdExcludes, autoMemoryEnabled, cleanupPeriodDays, disableAllHooks, skillListingBudgetFraction, skillListingMaxDescChars, disableBundledSkills, autoUpdatesChannel",
+    "Instruction files: ~/.claude/CLAUDE.md, ~/.claude/rules/*.md, .claude/rules/*.md with 'paths' frontmatter",
+    "Output styles: ~/.claude/output-styles/*.md or .claude/output-styles/*.md with name, description, keep-coding-instructions",
+    "Skills and commands: ~/.claude/skills/<name>/SKILL.md, .claude/skills/<name>/SKILL.md, .claude/commands/*.md (same mechanism); frontmatter description, disable-model-invocation, user-invocable, paths, model, effort, allowed-tools",
+    "Reader call: claude -p with --model, --tools, --safe-mode, --no-session-persistence, --output-format json, --json-schema, --max-budget-usd; output fields result, is_error, structured_output, total_cost_usd",
+    "Local data: ~/.claude/projects/<project>/<session-id>.jsonl, ~/.claude/history.jsonl",
+    "In-session checks for the person: /status, /hooks, /context, /memory, /usage, /skill-doctor, claude doctor"
+  ],
+  "pitfalls": [
+    "disableAllHooks changed in 2.1.353 (2026-12-18): a user-settings value now wins over the project's .claude/settings.json. The hooks and permissions pages read the same week still say a project 'false' overrides a user 'true'. Stable 2.1.352 predates the change, so the two channels behave differently.",
+    "UserPromptSubmit fires for non-typed prompts and has no author field.",
+    "Hooks fail open by default: a crash, bad JSON or timeout lets the action proceed and discards output.",
+    "onFailure 'block' does nothing on Stop, SubagentStop or async hooks. From 2.1.354, mcp_tool hooks retry and may run twice; from 2.1.345, a background hook listed in both host and project settings can run twice.",
+    "Transcript JSONL format is internal and unstable.",
+    "/output-style was deprecated in 2.1.73 (output style then fixed at session start). Current docs document it again, with a mid-session switch applying to the next message (2.1.251+). Behavior therefore depends on version.",
+    "Slash commands were merged into skills. .claude/commands/ files still work, but a skill with the same name wins.",
+    "2.1.346 (2026-12-11): positional '$N' skill arguments are now one digit; 2.1.347 changed '$N' written after capitals. 'claude -p' exits 1 when a skill cannot build its prompt.",
+    "2.1.347: with CLAUDE_CONFIG_DIR set, ~/.claude instruction files stop loading.",
+    "2.1.347: 'Bash(rm *)'-style rules no longer cover commands run by xargs.",
+    "A project CLAUDE.md or CLAUDE.local.md suppresses AGENTS.md by default (direct AGENTS.md reading needs 2.1.277+).",
+    "Rule files over the per-file limit that load on demand are truncated (150,000 characters on 1M-context models later than Claude 4.6, 40,000 on 200K). Malformed rule frontmatter makes the rule load everywhere.",
+    "Switching model (including a skill's 'model' field) re-reads the whole conversation uncached. An effort change keeps the cache only on newer models and supported setups.",
+    "modelSettings silently outranks effortLevel, and environment variables (ANTHROPIC_MODEL, CLAUDE_CODE_EFFORT_LEVEL) or flags outrank both, so a written setting may have no effect. Adapt should report that rather than count it as applied.",
+    "If the skill listing exceeds its budget, the least-used skills lose their descriptions, which changes when Claude picks them.",
+    "--bare skips hooks, CLAUDE.md, auto memory and skills discovery, needs an API key or apiKeyHelper, and is announced as the future default for -p.",
+    "Claude Code releases several times a week (five releases dated 2026-12-17 to 2026-12-24 were checked), so any pinned behavior needs a re-check test."
+  ],
+  "uncertain": [
+    "recommendations"
+  ]
+}

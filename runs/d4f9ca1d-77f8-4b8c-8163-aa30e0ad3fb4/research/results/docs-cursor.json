@@ -1,0 +1,250 @@
+{
+  "summary": "Cursor was renamed Grok Build on 30 November 2026, after SpaceX acquired it in August. The desktop app's latest listed version is 3.36, `cursor.com/docs` now redirects to `docs.grok.com`, and the `.cursor/` paths and `CURSOR_*` variables remain in the docs. Adapt can reach the desktop app through user-level hooks in `~/.cursor/hooks.json`, `.mdc` rules, AGENTS.md and SKILL.md folders. It should not depend on hook context injection or on blocking a prompt, and it must allow for Cursor also running Adapt's Claude Code hooks, which third-party import does by default.",
+  "key_findings": [
+    "Rename (announced 2026-11-30): Cursor became the Grok Build desktop app, and the Cursor CLI's features moved into the Grok Build TUI (`grok`). Command-line automations that call `agent` keep working. The spec should say 'Cursor (now Grok Build)'.",
+    "Versions: the download page marks 3.36 as latest. As of 2026-12-04 the minimum supported version is 3.24. Versions below 3.18 stop working on 2026-12-14, and versions below 3.24 on 2027-01-14. These dates may change.",
+    "Install: the desktop app is available for macOS, Windows and Linux (apt, dnf, AppImage or archive on Linux) and needs an account. The terminal product installs separately from x.ai. A CLI version starting with `2.` is the new unified one. The latest exact CLI version was not verified [uncertain].",
+    "Hooks: `hooks.json` has `version: 1` and camelCase events. Precedence is enterprise, team, project `.cursor/hooks.json`, then user `~/.cursor/hooks.json`. Entry keys are `command`, `type` (command or prompt), `timeout`, `loop_limit`, `failClosed` and `matcher`.",
+    "Common hook input includes `conversation_id`, `generation_id`, `model`, `hook_event_name`, `cursor_version`, `workspace_roots`, `user_email` and `transcript_path` (null if transcripts are disabled).",
+    "`beforeSubmitPrompt` receives `prompt` and `attachments`, and can return only `continue` and `user_message`. It cannot inject context.",
+    "`stop` receives `status` and `loop_count`. A non-empty `followup_message` is submitted as the next user message, with a default limit of 5 follow-ups per script. `afterFileEdit` receives `file_path` and `edits` and documents no output.",
+    "`preToolUse` returns `permission` allow or deny (`ask` is accepted but not enforced), `user_message`, `agent_message` and `updated_input`. Exit code 2 denies. Other failures are fail-open unless `failClosed: true`.",
+    "Third-party import is on by default ('Include Third-Party Plugins, Skills, and Other Configs'). It loads Claude Code hooks from `.claude/settings.local.json`, `.claude/settings.json` and `~/.claude/settings.json`, below the Cursor hooks in priority. `UserPromptSubmit` maps to `beforeSubmitPrompt`, `Bash` to `Shell`, and `Edit` to `Write`. `Notification` and `PermissionRequest` are unsupported.",
+    "A Claude `Stop` or `SubagentStop` result of `decision: \"block\"` with a `reason` is treated as a follow-up message in Cursor.",
+    "Rules: `.cursor/rules/*.mdc` with `description`, `globs` and `alwaysApply`. A plain `.md` file there is ignored by the Agents Window. Precedence is Team, Project, User. The advised size is under 500 lines. Rules do not apply to Tab.",
+    "User rules live either on the account (synced) or as files in `~/.cursor/rules` (local, not synced). AGENTS.md (root and nested) is supported, and CLAUDE.md is read the same way. `.cursorrules` is legacy.",
+    "Skills load from `.agents/skills/`, `.cursor/skills/` and their home-folder versions, plus the `.claude/skills` and `.codex/skills` locations. Frontmatter: `name` (must match the folder), `description`, `paths`, `disable-model-invocation`, `metadata`. The pages opened document no per-skill off switch for the Agents Window.",
+    "Commands are now skills: `/migrate-to-skills` (2.4) turns slash commands into skills with `disable-model-invocation: true`.",
+    "Subagent files (`.cursor/agents/`, `~/.cursor/agents/`) accept `model` values with parameters such as `claude-opus-5[effort=high]`. Plan limits or team blocks can override the configured model.",
+    "The terminal product differs: hooks use Claude-style event names in `~/.grok/hooks/*.json`, `.cursor/hooks.json` and `.claude/settings.json` are also read, and project hooks need `/hooks-trust`. `[compat.cursor]` and `[compat.claude]` toggle skills, rules, agents, mcps and hooks. `[models] default_reasoning_effort` sets effort."
+  ],
+  "recommendations": [
+    "Title the spec part 'Cursor (renamed Grok Build, 2026-11-30)'. Cover the desktop app, and state that the terminal `grok` is a separate surface with different hook names, rule loading and skill folders. Pin a minimum of 3.24 and record `cursor_version` in the ledger.",
+    "Install only user-level hooks in `~/.cursor/hooks.json`, after consent and off by default. Write no project hooks, so nothing executable enters a repository. User-level hooks do not run in cloud agents, so state that Adapt does not cover them.",
+    "Recorder: use `beforeSubmitPrompt.prompt` and always let the prompt through. Keep only an allow-list of fields, and drop `user_email` and `CURSOR_USER_EMAIL` before anything is stored or sent.",
+    "Recorder trust: do not assume every string Cursor submits was typed. Tag and exclude Adapt's own `followup_message` text (it is submitted as a user message), for example by remembering its hash and `conversation_id`.",
+    "Check rung: collect edited files with `afterFileEdit`, run Adapt's check at `stop`, and return one `followup_message` on a miss, with `loop_limit: 1`. Use `preToolUse` deny only for rules that must stop an action before it happens. All checks stay data read by Adapt's own program.",
+    "Do not carry any rule on `sessionStart` or `postToolUse` `additional_context`. Staff-confirmed bugs drop it. Use rule files instead.",
+    "Do not block prompts with `beforeSubmitPrompt`: a blocked message can still be sent on the next turn. The small filter therefore applies to Adapt's own sends only, which matches the owner decision.",
+    "Claude Code overlap: detect Cursor by `cursor_version` in the payload. In Adapt's Claude hook program, either no-op when the native Cursor hook is installed or deduplicate by `conversation_id` plus event, so nothing is recorded or counted twice. Accept `Shell` as well as `Bash`, and add `\"matcher\": \"\"` to Claude `UserPromptSubmit` and `SessionStart` entries.",
+    "Ledger overlap: a rule in CLAUDE.md, `.claude/rules` or `.claude/skills` may also reach Cursor. Count it once per host and do not write a second copy for Cursor without checking.",
+    "Scoped rule rung: write one `.mdc` file per rule with `globs`, `alwaysApply: false` and an `adapt-` prefix. Undo restores the previous bytes. Note that the terminal product loads a globbed `.mdc` only as a pointer.",
+    "Standing sentences: use one local Adapt-owned file in `~/.cursor/rules` within the 200-token budget. The exact format and which surfaces read it are unverified [uncertain], so test it in the Cursor phase and fall back to project AGENTS.md with consent. Never write account-stored User Rules, because they sync to the vendor's cloud.",
+    "Command rung: a user skill in `~/.cursor/skills/<name>/SKILL.md` with `disable-model-invocation: true`. Switch skills on only through `adapt check-skills`. Take one away by moving its folder, with the old path kept in the ledger. State that Cursor has no documented equivalent of name-only.",
+    "Output style rung: state that no Cursor equivalent was found in the pages opened [uncertain], and fall through to a scoped rule or standing sentence. Effort and model: set only in Adapt-owned subagent files, and mark the main-session model as not settable by Adapt in the desktop app [uncertain].",
+    "First hour: use `transcript_path` from hooks going forward. Treat any 30-day backfill from `~/.cursor/projects/*/agent-transcripts/` as undocumented and best-effort, with a version check and a clear 'could not read' result [uncertain].",
+    "Show hook coverage per surface and version. Mark counts from legacy CLI non-interactive runs and queued messages as incomplete, not as zero misses.",
+    "Hostile repository part: treat a repository's `.cursor/` and `.claude/` content (hooks, rules, skills, agents) as untrusted, and cite GHSA-pc9j-3qc2-95wv."
+  ],
+  "as_of": "2026-12-25 (desktop 3.36 listed as latest; rename announced 2026-11-30; minimum-version schedule dated 2026-12-04; forum bug statuses are as of the dates given in each thread)",
+  "sources": [
+    {
+      "title": "Cursor is now Grok Build (vendor forum announcement)",
+      "url": "https://forum.cursor.com/t/cursor-is-now-grok-build/179623",
+      "type": "forum",
+      "quote": "The core app experience is unchanged."
+    },
+    {
+      "title": "Joining SpaceX (Cursor blog, 2026-08-14)",
+      "url": "https://cursor.com/blog/joining-spacex",
+      "type": "official-docs",
+      "quote": "has officially been acquired by SpaceX"
+    },
+    {
+      "title": "Cursor download page",
+      "url": "https://cursor.com/download",
+      "type": "official-docs",
+      "quote": "The Cursor desktop app is available for macOS, Windows, and Linux."
+    },
+    {
+      "title": "Install (Grok Build docs)",
+      "url": "https://docs.grok.com/build/agents-window/help/getting-started/install",
+      "type": "official-docs",
+      "quote": "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]"
+    },
+    {
+      "title": "Minimum version",
+      "url": "https://docs.grok.com/build/agents-window/help/troubleshooting/minimum-version.md",
+      "type": "official-docs",
+      "quote": "Minimum supported version is now 3.24"
+    },
+    {
+      "title": "What's new: CLI unification",
+      "url": "https://docs.grok.com/build/whats-new",
+      "type": "official-docs",
+      "quote": "cursor-agent update --channel grok"
+    },
+    {
+      "title": "Agents Window hooks",
+      "url": "https://docs.grok.com/build/agents-window/hooks.md",
+      "type": "official-docs",
+      "quote": "When provided and non-empty, Grok Build will automatically submit it as the next user message."
+    },
+    {
+      "title": "Third party hooks",
+      "url": "https://docs.grok.com/build/agents-window/reference/third-party-hooks.md",
+      "type": "official-docs",
+      "quote": "The setting is on by default."
+    },
+    {
+      "title": "Agents Window rules",
+      "url": "https://docs.grok.com/build/agents-window/rules.md",
+      "type": "official-docs",
+      "quote": "A plain `.md` file in `.cursor/rules` is ignored by the rules system"
+    },
+    {
+      "title": "Rules help",
+      "url": "https://docs.grok.com/build/agents-window/help/customization/rules.md",
+      "type": "official-docs",
+      "quote": "User rule files in `~/.cursor/rules` ... stay on the machine and do not sync."
+    },
+    {
+      "title": "Agent skills",
+      "url": "https://docs.grok.com/build/agents-window/skills",
+      "type": "official-docs",
+      "quote": "Must match the parent folder name"
+    },
+    {
+      "title": "Subagents",
+      "url": "https://docs.grok.com/build/agents-window/subagents",
+      "type": "official-docs",
+      "quote": "claude-opus-5[effort=high]"
+    },
+    {
+      "title": "Plugins",
+      "url": "https://docs.grok.com/build/agents-window/plugins",
+      "type": "official-docs",
+      "quote": "~/.cursor/plugins/local/"
+    },
+    {
+      "title": "Permissions reference",
+      "url": "https://docs.grok.com/build/agents-window/reference/permissions",
+      "type": "official-docs",
+      "quote": "permissions.json"
+    },
+    {
+      "title": "Privacy help",
+      "url": "https://docs.grok.com/build/agents-window/help/security-and-privacy/privacy",
+      "type": "official-docs",
+      "quote": "your code is never used for training"
+    },
+    {
+      "title": "Terminal UI hooks",
+      "url": "https://docs.grok.com/build/features/hooks.md",
+      "type": "official-docs",
+      "quote": "Project hooks require trust before they run."
+    },
+    {
+      "title": "Terminal UI project rules",
+      "url": "https://docs.grok.com/build/features/project-rules",
+      "type": "official-docs",
+      "quote": "CLAUDE.local.md"
+    },
+    {
+      "title": "Terminal UI settings reference",
+      "url": "https://docs.grok.com/build/settings/reference.md",
+      "type": "official-docs",
+      "quote": "default_reasoning_effort"
+    },
+    {
+      "title": "GHSA-pc9j-3qc2-95wv: sandbox escape via Claude hook configuration",
+      "url": "https://github.com/cursor/cursor/security/advisories/GHSA-pc9j-3qc2-95wv",
+      "type": "repo",
+      "quote": "Cursor Desktop sandbox escape via Claude hook configuration"
+    },
+    {
+      "title": "cursor/cursor security advisories",
+      "url": "https://github.com/cursor/cursor/security",
+      "type": "repo",
+      "quote": "Cursor Desktop extension signature verification bypass"
+    },
+    {
+      "title": "CLI omits beforeSubmitPrompt, afterAgentResponse and stop hooks (Aug 2026)",
+      "url": "https://forum.cursor.com/t/cursor-cli-omits-beforesubmitprompt-afteragentresponse-and-stop-hooks-loses-token-usage-and-emits-inconsistent-generation-id-values/169059",
+      "type": "forum",
+      "quote": "a separate session-teardown event"
+    },
+    {
+      "title": "beforeSubmitPrompt hook block is broken (Apr 2026)",
+      "url": "https://forum.cursor.com/t/beforesubmitprompt-hook-block-is-broken/156823",
+      "type": "forum",
+      "quote": "The team is aware, and your report helps with prioritization."
+    },
+    {
+      "title": "Queued agent messages not triggering hooks (Mar-Apr 2026)",
+      "url": "https://forum.cursor.com/t/queued-agent-messages-not-triggering-expected-hooks/155183",
+      "type": "forum",
+      "quote": "Confirmed, this is a bug."
+    },
+    {
+      "title": "sessionStart additional_context never injected (Apr-May 2026)",
+      "url": "https://forum.cursor.com/t/sessionstart-hook-additional-context-is-never-injected-into-agents-initial-system-context/158452",
+      "type": "forum",
+      "quote": "This is a bug on our side"
+    },
+    {
+      "title": "Agents Window ignores sessionStart additional_context (Oct-Dec 2026)",
+      "url": "https://forum.cursor.com/t/agents-window-ignores-sessionstart-additional-context-claude-code-project-hooks-no-longer-load-3-24-9/174143",
+      "type": "forum",
+      "quote": "NO HUMANS.MD"
+    },
+    {
+      "title": "postToolUse additional_context not injected (Mar 2026)",
+      "url": "https://forum.cursor.com/t/cursor-hooks-additional-context-not-injected-in-agent-context-in-posttooluse/156157",
+      "type": "forum",
+      "quote": "confirmed bug"
+    },
+    {
+      "title": "Claude Code project hooks no longer run (Oct 2026)",
+      "url": "https://forum.cursor.com/t/claude-code-project-hooks-claude-settings-json-are-no-longer-run-3-24-9/174144",
+      "type": "forum",
+      "quote": "\"matcher\": \"\""
+    },
+    {
+      "title": "Imported Claude Code plugin hooks get a Cursor-shaped payload (Sep 2026)",
+      "url": "https://forum.cursor.com/t/cursor-agent-imported-claude-code-plugin-hooks-get-a-cursor-shaped-payload-so-pretooluse-gates-fail-open/173171",
+      "type": "forum",
+      "quote": "isn't intended"
+    }
+  ],
+  "current_version": "Desktop app 3.36, listed as latest on the download page (product renamed Grok Build on 2026-11-30). The unified terminal CLI is a 2.x release; its exact latest number was not verified [uncertain].",
+  "api_surface": [
+    "User hooks file `~/.cursor/hooks.json`: {\"version\":1,\"hooks\":{\"<event>\":[{\"command\",\"type\":\"command\",\"timeout\",\"matcher\",\"failClosed\",\"loop_limit\"}]}}; user hook commands run from `~/.cursor/`",
+    "`beforeSubmitPrompt`: input `prompt`, `attachments[]{type,file_path}`; output `continue`, `user_message`",
+    "`afterFileEdit`: input `file_path`, `edits[]{old_string,new_string}`; no documented output",
+    "`stop`: input `status` (completed|aborted|error), `loop_count`; output `followup_message`",
+    "`preToolUse`: input `tool_name`, `tool_input`, `tool_use_id`, `cwd`; output `permission`, `user_message`, `agent_message`, `updated_input`; matcher tool types `Shell`, `Read`, `Write`, `Grep`, `Delete`, `Task`, `MCP:<tool>`",
+    "Common input: `conversation_id`, `generation_id`, `model`, `hook_event_name`, `cursor_version`, `workspace_roots`, `transcript_path` (ignore `user_email`)",
+    "Environment: `CURSOR_PROJECT_DIR`, `CURSOR_VERSION`, `CURSOR_TRANSCRIPT_PATH`, `CURSOR_CODE_REMOTE`, `CLAUDE_PROJECT_DIR`",
+    "Rules: `.cursor/rules/*.mdc` with `description`, `globs`, `alwaysApply`; `AGENTS.md`; local user rule files in `~/.cursor/rules` (format and surface coverage unverified [uncertain])",
+    "Skills: `~/.cursor/skills/<name>/SKILL.md` and `.cursor/skills/<name>/SKILL.md` with `name`, `description`, `paths`, `disable-model-invocation`; also reads `.agents/skills` and `.claude/skills`",
+    "Subagents: `~/.cursor/agents/*.md` with `name`, `description`, `model` (for example `<id>[effort=high]`), `readonly`, `is_background`",
+    "Third-party switch: Settings, Agents, Third-Party Imports, 'Include Third-Party Plugins, Skills, and Other Configs' (on by default)",
+    "Terminal surface, only if covered: `~/.grok/hooks/*.json`, `~/.grok/config.toml` (`[compat.cursor]`, `[compat.claude]`, `[models] default_reasoning_effort`), `grok inspect --json`"
+  ],
+  "pitfalls": [
+    "Rename and docs move: `cursor.com/docs` URLs return 308 redirects to `docs.grok.com`. Pages are branded Grok Build but still use `.cursor/` paths, so re-check links and behaviour at build time.",
+    "The Agents Window was rewritten and no longer runs on the IDE's VS Code internals. Hook behaviour may differ between it, the editor agent panel and the CLI.",
+    "Old versions stop working on a rolling schedule (3.18 floor on 2026-12-14, 3.24 floor on 2027-01-14).",
+    "`sessionStart` `additional_context` is not delivered in the Agents Window. A user reported it still failing on 3.32.25 on 2026-12-03, and no fix was seen.",
+    "`postToolUse` `additional_context` was confirmed logged but not sent to the model (March 2026). No fix was seen.",
+    "A blocked `beforeSubmitPrompt` message stays in history and can reach the model on the next turn (April 2026, still described as open in October 2026).",
+    "Legacy CLI non-interactive mode (`-p`) does not emit `beforeSubmitPrompt`, `afterAgentResponse` or `stop` (August 2026). Whether the unified CLI fixes this is unverified [uncertain].",
+    "Queued messages skip `beforeSubmitPrompt`, `afterAgentResponse` and `stop` except for the last one (March-April 2026).",
+    "Claude settings hooks are skipped unless entries have a `matcher` key (October 2026, open).",
+    "Imported Claude Code plugin hooks get `Shell` instead of `Bash`, can have an empty `cwd`, lose `args`, are converted as `failClosed: false`, and have legacy `{\"decision\":\"block\"}` ignored on PreToolUse (September 2026).",
+    "Project hooks run without a separate trust step in the Agents Window, although another passage of the same page says they require a trusted workspace. Do not rely on trust as a defence.",
+    "Security: CVE-2026-48124 (workspace `.claude/settings.local.json` hooks ran without approval) was fixed in 3.0.0. The advisory list also shows further high and critical sandbox escapes in 2026, the latest listed advisory dated 2026-12-04.",
+    "Hook failures are fail-open by default, so a crashed Adapt check silently passes. Count hook errors, not only misses.",
+    "A hook `followup_message` is submitted as a user message, so it can pollute the recorder with words the person never typed.",
+    "`.md` versus `.mdc`: the Agents Window ignores `.md` in `.cursor/rules`, while the terminal product loads such files in full every session.",
+    "The on-disk transcript layout `~/.cursor/projects/<project>/agent-transcripts/` comes only from third-party write-ups seen in search results, not from official documentation [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "current_version",
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}

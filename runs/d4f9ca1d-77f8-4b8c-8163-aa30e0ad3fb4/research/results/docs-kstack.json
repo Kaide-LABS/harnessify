@@ -1,0 +1,217 @@
+{
+  "summary": "The KStack this build means is taken to be Kaide-LABS/kstack (Apache-2.0); its README, package.json and NOTICE on main still call the product Harnessify, at package version 0.5.0, installed from a clone. It starts Claude Code with `claude -p ... --setting-sources project --strict-mcp-config`, so Adapt's user-level and local hooks, rules and settings do not load in KStack's Claude turns, while project-level ones do. The spec's KStack part therefore needs its own reach path (project files, or a new off-by-default KStack switch), and must keep KStack's model-written prompts and sessions from being read as words the person typed. KStack's memory is read into intake as fenced untrusted data, so it does not work as an instruction channel to builders.",
+  "key_findings": [
+    "Identity (inferred from the Apache-2.0 licence and the OSA lineage): the repository is github.com/Kaide-LABS/kstack. Many unrelated projects are also named kstack. The GitHub description says \"KStack\" and main-branch commit messages use it, but README, package.json and NOTICE say \"Harnessify\" (formerly OSA).",
+    "Version: package `@kaide-labs/harnessify` 0.5.0, called v0 (\"flags, files and defaults can still change\"). Not published to npm; the releases page shows none; the one tag is `lineage-2026-12-07`. Newest main commit seen: 953724b (2026-12-25 03:14 UTC). Branch `handover/kstack` was 79 commits ahead of main, and its HANDOVER.md reports part of its work as unfinished.",
+    "Licence: Apache-2.0; versions before 2026-12-07 were MIT. NOTICE excludes the names \"Harnessify\" and \"OSA\" and logos from the licence, and records a port from the MIT-licensed Harness Anything (pre-mortem).",
+    "Requirements: Node >=22.0.0 per package.json, git, and one signed-in AI tool; CONTRIBUTING says running from source targets Node 22.18+ and 24. Install: clone, then `npm ci && npm run build && npm link`. It gives `harnessify`, with `osa` as alias.",
+    "KStack has three runtime dependencies (`@agentclientprotocol/sdk` 2.15.0, `@modelcontextprotocol/sdk` 1.30.0, `zod` 4.4.3), so it does not share this repository's no-runtime-dependency policy.",
+    "Hosts: Claude Code, Codex CLI, Antigravity CLI, OpenCode, GitHub Copilot CLI (experimental) and Kiro CLI (listed with a terms warning). Gemini CLI and Cursor are not listed as build tools; Cursor can only be an MCP client.",
+    "`harnessify setup` runs `claude mcp add --scope user --transport stdio osa -- node <entry> mcp`. The README and the setup code read show no hooks or skills being installed. The MCP server is still named `osa`.",
+    "Claude turns (src/adapters/claude-code.ts on main): `claude -p --output-format json --effort <tier> --permission-mode bypassPermissions --setting-sources project --strict-mcp-config`, plus `--allowedTools` (build) or `--tools` (text calls), optional `--model`, and `--session-id`/`--resume`. The prompt goes through stdin. No `--bare`, `--settings` or `--no-session-persistence` appears in that builder.",
+    "Claude Code docs: the `project` source loads project settings.json and hooks, CLAUDE.md, `.claude/rules`, and project skills. User settings, user CLAUDE.md, `~/.claude/rules`, user skills, settings.local.json and CLAUDE.local.md belong to the excluded sources. Managed policy still loads.",
+    "Claude Code docs: without `--bare`, `claude -p` runs a project's `.claude/settings.json` hooks even in a folder never trusted. `--bare` is said to become the default for `-p` in a future release.",
+    "Claude Code docs: UserPromptSubmit also fires on turns Claude Code starts itself (scheduled tasks, background subagent reports, messages from other sessions). The section read documents no field saying who wrote the prompt.",
+    "Project memory is `.osa/memory/{decisions,conventions,failures,preferences}.md`, one fact per line, 200 facts per file, 300 characters per fact, 3000-character read budget. KStack writes a `*` .gitignore there. It is read at the next intake, fenced as untrusted data; no evidence was found that builder or reviewer prompts receive it [uncertain].",
+    "`preferences.md` is derived by code from what the person changed between the generated and locked PRD (for example \"Added acceptance criterion\"). This is an existing inferred signal from the person's own edits.",
+    "Global memory is SQLite at `~/.osa/memory.db` (override `OSA_MEMORY_DB`), on by default for capture (`memory.global.capture`). MCP `memory_save`/`memory_append` let a calling model write facts. Secret redaction is pattern-based with documented gaps (plain-word passwords, short bearer values).",
+    "Run records: `runs/<run-id>/` (committed: PRD, spec, summary.md and others); `.osa/runs/<run-id>/` (events.jsonl, build-turns.json, measurements.json, not committed); `.osa/chat-log/<id>.jsonl` holds full prompts and replies, secret-redacted. measurements.json holds no prompt text, and MEASURING.md lists no token fields; where token counts are recorded was not verified [uncertain].",
+    "Prior art inside KStack: `intake.quoteStatedRules` (off by default) copies the person's stated rules into acceptance criteria; the README justifies the default with \"most quoted criteria were trivial noise (Suite 9)\". docs/adaptation-signals.md inventories local signals one user already produces.",
+    "No `adapt` directory appears among the 19 entries of KStack's `src/` on main, so `adapt check-skills` should be treated as belonging to the Adapt repository, not to KStack."
+  ],
+  "recommendations": [
+    "In the KStack part, say which product is meant: repository Kaide-LABS/kstack, product strings Harnessify, legacy `osa` identifiers (`.osa/`, `osa.config.json`, MCP server `osa`, `OSA_*`). Quote paths and keys exactly; do not invent `kstack` commands or `.kstack` paths.",
+    "State plainly that installing Adapt in Claude Code user settings does not reach KStack's Claude turns. Do not claim 'KStack second' comes free with the Claude Code host.",
+    "Specify reach per rung. Path-scoped rules go in project `.claude/rules/`, and checks in project `.claude/settings.json` hooks, each only after the person accepts, with a warning that these are repository files others may see. The alternative is a KStack change that passes Adapt's own `--settings` file. Mark it as a change KStack does not have today, behind one switch in `osa.config.json`, off by default, running no code when off (CONTRIBUTING's rule for optional features).",
+    "Keep the recorder and reader in user settings only, never in project hooks. Otherwise KStack's model-composed stdin prompts would arrive as `prompt` and be recorded as the person's words (inference from the flags and hook docs).",
+    "In the first-hour 30-day scan, exclude sessions KStack started: its turns persist as ordinary Claude sessions (inference, since no `--no-session-persistence` is passed). Use session IDs from the run records where present, skip the repository when authorship is unclear, and test this with a planted model-written 'correction'.",
+    "Make any project Stop or PostToolUse check safe under `-p` and in KStack's reviewer and text turns: warn rather than block unless tested, because exit 2 on Stop sends Claude back to work and may disturb the structured reply KStack parses (inference).",
+    "For the settings rung, record that `--effort` and `--model` flags override settings, so the effort/model table does not take effect in KStack turns that pass them. Map it to KStack's `roles` and `level` config, or mark it unreachable.",
+    "Do not count skills or output styles as reaching KStack without a test: user-level ones are excluded, and text calls restrict `--tools` to a list without the Skill tool (inference).",
+    "Do not use `.osa/memory` or `~/.osa/memory.db` as the place a rule takes effect. Treat them as possible planting routes and, at most, as a separate opt-in signal adapter.",
+    "A KStack signal adapter could read the generated-versus-locked PRD differences (kind: inferred from the person's edits). It should not read `.osa/chat-log`, which contains agent replies.",
+    "Cover other KStack providers (Codex, Antigravity, OpenCode, Copilot, Kiro) separately: Claude hooks and rules do not reach them.",
+    "Reuse KStack code (for example `src/memory/secrets.ts`) only under Apache-2.0 with NOTICE attribution, without pulling in KStack's runtime dependencies, and measure it against the 150-secret set rather than assuming it does better.",
+    "Add a KStack probe to the spec: check the installed version and its Claude argv before claiming reach, since v0 flags and Claude Code's `-p` defaults can both change."
+  ],
+  "as_of": "2026-12-25. KStack main at 953724b, package 0.5.0; Claude Code documentation as served that day. Pages were read through a fetch tool that summarises them, so re-check exact source lines before building against them.",
+  "sources": [
+    {
+      "title": "KStack README (product name Harnessify)",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/README.md",
+      "type": "official-docs",
+      "quote": "Licensed under Apache-2.0; versions before 2026-12-07 were MIT."
+    },
+    {
+      "title": "KStack repository front page",
+      "url": "https://github.com/Kaide-LABS/kstack",
+      "type": "repo",
+      "quote": "Prompt in, locked plan, researched spec, built and independently reviewed result."
+    },
+    {
+      "title": "KStack package.json",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/package.json",
+      "type": "repo",
+      "quote": "\"version\": \"0.5.0\""
+    },
+    {
+      "title": "KStack rename guide (OSA is now Harnessify)",
+      "url": "https://github.com/Kaide-LABS/kstack/blob/main/docs/RENAME.md",
+      "type": "official-docs",
+      "quote": "OSA is now Harnessify"
+    },
+    {
+      "title": "KStack NOTICE",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/NOTICE",
+      "type": "repo",
+      "quote": "Versions published before 2026-12-07 were released under the MIT License."
+    },
+    {
+      "title": "KStack CONTRIBUTING",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/CONTRIBUTING.md",
+      "type": "official-docs",
+      "quote": "osa.config.json"
+    },
+    {
+      "title": "KStack releases",
+      "url": "https://github.com/Kaide-LABS/kstack/releases",
+      "type": "repo",
+      "quote": "There aren't any releases here."
+    },
+    {
+      "title": "KStack tags (API)",
+      "url": "https://api.github.com/repos/Kaide-LABS/kstack/tags",
+      "type": "repo",
+      "quote": "lineage-2026-12-07"
+    },
+    {
+      "title": "KStack recent commits (API)",
+      "url": "https://api.github.com/repos/Kaide-LABS/kstack/commits?per_page=30",
+      "type": "repo",
+      "quote": "Merge feat/acp: drive KStack from T3 Code over the Agent Client Protocol"
+    },
+    {
+      "title": "KStack compare main...handover/kstack",
+      "url": "https://api.github.com/repos/Kaide-LABS/kstack/compare/main...handover/kstack",
+      "type": "repo",
+      "quote": "ahead_by: 79"
+    },
+    {
+      "title": "KStack HANDOVER.md (handover branch)",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/handover/kstack/HANDOVER.md",
+      "type": "repo",
+      "quote": "join/four-fixes"
+    },
+    {
+      "title": "KStack src directory listing",
+      "url": "https://api.github.com/repos/Kaide-LABS/kstack/contents/src",
+      "type": "repo",
+      "quote": "acp, adapters, agents, cli, code-index ... memory, ... setup, ... verify"
+    },
+    {
+      "title": "KStack Claude Code adapter",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/src/adapters/claude-code.ts",
+      "type": "repo",
+      "quote": "--setting-sources project"
+    },
+    {
+      "title": "KStack setup registry",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/src/setup/registry.ts",
+      "type": "repo",
+      "quote": "[\"mcp\", \"add\", \"--scope\", \"user\", \"--transport\", \"stdio\", name, \"--\", launch.command, ...launch.args]"
+    },
+    {
+      "title": "KStack setup servers",
+      "url": "https://github.com/Kaide-LABS/kstack/blob/main/src/setup/servers.ts",
+      "type": "repo",
+      "quote": "kind: \"self\""
+    },
+    {
+      "title": "KStack global memory documentation",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/docs/osa/MEMORY.md",
+      "type": "official-docs",
+      "quote": "~/.osa/memory.db"
+    },
+    {
+      "title": "KStack project memory store",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/src/memory/store.ts",
+      "type": "repo",
+      "quote": "memory never stores secrets"
+    },
+    {
+      "title": "KStack memory derivation",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/src/memory/derive.ts",
+      "type": "repo",
+      "quote": "Preferences = what the person changed between the generated PRD and the one they locked."
+    },
+    {
+      "title": "KStack memory injection test",
+      "url": "https://raw.githubusercontent.com/Kaide-LABS/kstack/main/src/memory/memory-injection.test.ts",
+      "type": "repo",
+      "quote": "is read into the NEXT run's intake prompt"
+    },
+    {
+      "title": "KStack measuring documentation",
+      "url": "https://github.com/Kaide-LABS/kstack/blob/main/docs/osa/MEASURING.md?plain=1",
+      "type": "official-docs",
+      "quote": "is never committed, so the record creates no commits"
+    },
+    {
+      "title": "KStack adaptation signals inventory",
+      "url": "https://github.com/Kaide-LABS/kstack/blob/main/docs/adaptation-signals.md",
+      "type": "official-docs",
+      "quote": "a harness that adapts to how one person works, with consent"
+    },
+    {
+      "title": "Claude Code: features in the Agent SDK (settingSources)",
+      "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features",
+      "type": "official-docs",
+      "quote": "Project `settings.json` and hooks; project CLAUDE.md and `.claude/rules/*.md`; project skills, commands, and subagents"
+    },
+    {
+      "title": "Claude Code: run programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "If you omit `--bare`, `claude -p` runs the hooks in a project's `.claude/settings.json`"
+    },
+    {
+      "title": "Claude Code: hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "doesn't fire only on prompts you type"
+    },
+    {
+      "title": "Claude Code: CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Comma-separated list of setting sources to load (`user`, `project`, `local`)."
+    }
+  ],
+  "current_version": "0.5.0 (v0; package @kaide-labs/harnessify in repository Kaide-LABS/kstack; not on npm, no GitHub releases; main at 953724b, 2026-12-25)",
+  "api_surface": [
+    "CLI: `harnessify \"<goal>\"` (alias `osa`), with `--spec-only`, `--json`, `--yes`, `--accept-risky`, `--repo-dir`, `--file`",
+    "CLI: `harnessify watch|status|resume|cancel <run-id>`, `doctor`, `features`, `setup`, `mcp`, `mcp-config`, `acp`, `memory search|save|forget`",
+    "MCP server `osa` (stdio): `osa_plan`, `osa_spec`, `osa_status`, `osa_build`, `osa_cancel`, `memory_read`, `memory_append`, `memory_save`, `memory_search`",
+    "Project config: `harnessify.config.json`, else `osa.config.json` (the two are not merged); user config `~/.osa/config.json` or `OSA_USER_CONFIG`, merged underneath",
+    "Config keys: `memory.enabled`, `memory.maxFactsPerFile`, `memory.readBudgetChars`, `memory.global.capture`, `intake.quoteStatedRules`, `roles`, `level`",
+    "Files: `.osa/memory/{decisions,conventions,failures,preferences}.md`, `runs/<run-id>/`, `.osa/runs/<run-id>/{events.jsonl,build-turns.json,measurements.json}`, `.osa/chat-log/<id>.jsonl`, `~/.osa/memory.db`",
+    "Claude Code launch: `claude -p --output-format json --effort <v> --permission-mode bypassPermissions --setting-sources project --strict-mcp-config` plus `--allowedTools` or `--tools`, `--model`, `--session-id`/`--resume`",
+    "What loads in those turns, so what Adapt can use today: project `.claude/settings.json` (hooks), project `CLAUDE.md` and `.claude/rules/*.md`, project `.claude/skills/`"
+  ],
+  "pitfalls": [
+    "Renames: LOOPR, multi-loopr, OSA, Harnessify, now KStack as the repository name. Product strings, package name and README clone URL still say harnessify; `osa` identifiers still work. Saved `mcp__osa__...` permissions need a new prefix only if the person re-registers under a new server name.",
+    "Licence changed from MIT to Apache-2.0 on 2026-12-07; cite the version when reusing code.",
+    "v0: flags, files and defaults can change, and main is moving quickly, with many commits on 2026-12-25 alone.",
+    "`--setting-sources project` silently drops user and local hooks, rules, skills and settings, so a user-level Adapt is absent from KStack's Claude turns.",
+    "Project hooks run under `claude -p` even in untrusted folders: a hostile repository's hooks would run in KStack turns, which also use `bypassPermissions`.",
+    "KStack's prompts are model-composed. A project-level UserPromptSubmit recorder, or a transcript scan, can mistake them for typed words.",
+    "Claude Code says `--bare` will become the `-p` default. KStack passes neither `--bare` nor an opt-out, so project hooks and CLAUDE.md could stop loading and subscription login would not be used in bare mode.",
+    "Memory is fenced as untrusted data at intake, so a rule written there is not an obeyed instruction.",
+    "Global memory capture is on by default, unlike Adapt's everything-off rule; do not treat its contents as consented signals.",
+    "Chat logs hold full prompts and replies, which the Adapt reader must never receive.",
+    "Secret filtering in KStack memory is pattern-based with documented gaps."
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

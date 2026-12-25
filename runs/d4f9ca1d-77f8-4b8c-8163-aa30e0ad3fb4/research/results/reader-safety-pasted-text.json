@@ -1,0 +1,239 @@
+{
+  "summary": "Typed words cannot be proven typed. The UserPromptSubmit hook has no documented origin field, and transcript markers (origin, promptSource, isMeta, paste tags) are internal and version-dependent, so the reader should admit text only from transcript records that pass a fail-closed allowlist and treat that label as a claim, not proof. I found no evidence that provenance labels, quote checks, a blind second pass or human approval holds by itself against adaptive planting, so the real boundary must be that an accepted rule can do very little (no permissions, hooks, shell or free-form settings). None of the six pre-retrieved candidate papers is relevant to this item.",
+  "key_findings": [
+    "Hooks docs: UserPromptSubmit also fires on turns Claude Code starts itself (scheduled task or /loop, background subagent report, message from another session). Documented input is the common fields (including session_id, prompt_id, transcript_path, cwd) plus prompt, session_title and attachments (v2.1.348+). No source or origin field is documented.",
+    "Issue #94675 (opened 2026-09-16, shown open) reports that typed and injected prompts give hooks the same seven keys, while transcript records carry promptSource ('typed', 'queued', 'system' seen) and isMeta. The reporter says the bundle's schema declares an optional 'source' field that is not populated for user or system. #113802 asked for the same and was closed as a duplicate on 2026-12-05.",
+    "Sessions docs: transcripts are at ~/.claude/projects/<project>/<session-id>.jsonl; the entry format is internal and changes between versions, so parsers can break on any release. Default retention is 30 days (cleanupPeriodDays).",
+    "Observed, not official: a terminal prompt carries origin {kind:'human'}. A claude -p prompt has no origin, promptSource 'sdk' and entrypoint 'sdk-cli'. SDK input without origin is recorded as sdk even when a person wrote it (paseo #12685, Claude Code 2.1.333).",
+    "Agent SDK docs: origin kinds are human, channel, peer, task-notification, coordinator, auto-continuation and unclassified. A host application may itself set {kind:'human'}, so origin is the host's claim, not proof of typing.",
+    "Mid-turn typed messages are not type:'user' records. They are type:'attachment' with attachment.type 'queued_command', commandMode 'prompt', origin.kind 'human' (obelisk #251, v2.1.304). Subagent hand-backs use the same type and commandMode but have isMeta:true and origin.kind 'peer' (claudecodeui #1765, v2.1.319). A recorder that reads only user records misses typed corrections; one that trusts commandMode admits agent text.",
+    "Paste docs: a paste over 800 characters or over three lines collapses to [Pasted text #N], and the content behind the placeholder is marked as pasted. Pastes can arrive unmarked, for example in the first session after an install. [uncertain, inference] A shorter paste gets no placeholder and so no mark, which makes it look exactly like typing; test this in phase 1.",
+    "The paste wrapper is <pasted_content id=\"x\">...</pasted_content id=\"x\">, with the id repeated on the closing tag, and it reaches the hook's prompt string (codemie-code PR #722). The SDK docs say Claude Code 'may wrap' pastes, so a missing tag is not evidence of typing.",
+    "Accepted prompt suggestions are model-written text sent with Tab or Right arrow plus Enter. Older reports say the record looks identical to typed (#44778, versions from 2.1.42; #60087). A 2026-10-03 third-party PR reports promptSource 'suggestion_accepted' on 2.1.288 and says Claude Code still counts it as user input. [uncertain] Whether an edited suggestion keeps any mark is unknown.",
+    "Model or repository text can become a prompt. Claude writes CronCreate prompts and cross-session messages. A project .claude/loop.md becomes the prompt of a bare /loop. Claude Code removes invisible Unicode from prompts at Enter, but visible planted text is untouched.",
+    "Model-chosen names: unnamed sessions get a title written by a small model (normally Haiku class), and accepting a plan titles the session from the plan. A community parser shows separate record types ai-title, custom-title, agent-name, last-prompt and queue-operation. The last two can repeat prompt text without an origin.",
+    "A skill or custom command body containing !`cmd` runs that shell command before the model sees it, unless disableSkillShellExecution is true. A person's repeated prompt saved verbatim as a command can therefore execute a planted line.",
+    "Provenance: TMA-NM (arXiv 2606.24322) reports up to 68% laundering success against existing defences and 0% for write-time origin binding, but it assumes the adversary does not control the user's authorization channel. CaMeL likewise assumes the user is not pasting from an untrusted source. Unmarked pastes break exactly this assumption.",
+    "Provenance can be destroyed by summarising or flattening: forged approvals survived compaction 87-100% of the time in five harnesses that flatten to labelled strings and 0% in four role-typed ones (arXiv 2610.29869, abstract only). Consolidation can rewrite external content as the user's own history (arXiv 2607.29167, abstract only).",
+    "Second-model and filter defences: 'The Attacker Moves Second' (Oct 2025) bypassed 12 defences, most above 90% attack success; human red-teamers beat all 40 challenges. The dual-LLM pattern stops the quarantined model from acting, but its output can still be attacker-controlled (arXiv 2506.08837). A blind second pass is a quality filter, not a security boundary (inference; I found no study of this exact design).",
+    "Quote grounding: I found no study testing verbatim-quote checks against adaptive planting. A code quote check proves the words are in a record, not who wrote them (inference). Content-only screening refused 0 of 360 poisoned memories in one non-adaptive study (arXiv 2608.21230).",
+    "Human approval: Anthropic reports users approve 97% of permission prompts, and in its study people caught 13.6% of dangerous commands (vendor figures, 2026-08-07). Planted repository text got coding agents to request the attacker's allow-rule in 58% of cases (arXiv 2610.22987, abstract only).",
+    "Approval screens can mislead when the agent narrates the action or what executes differs from what was shown. The proposed fixes are rendering by trusted code and exact comparison at use time (arXiv 2606.02668 and 2609.21081, both abstract only)."
+  ],
+  "recommendations": [
+    "Admission source: feed the reader only from transcript records. Never admit on the UserPromptSubmit payload alone, and never from history.jsonl, last-prompt, queue-operation or compaction summaries.",
+    "Admit record shape A only if all hold: type 'user'; origin.kind == 'human'; promptSource is 'typed' or 'queued' ([uncertain] that 'queued' always carries human origin); isMeta, isCompactSummary and isSidechain not true; not in a subagent file; no tool_result content; entrypoint not starting 'sdk'.",
+    "Admit record shape B (mid-turn) only if type 'attachment', attachment.type 'queued_command', commandMode 'prompt', attachment.origin.kind 'human', and isMeta not true on the record or attachment.",
+    "Reject everything else, including a missing origin or promptSource, any unknown value, and 'sdk', 'system' or 'suggestion_accepted'. Show counts per rejection reason in the first hour, so that an old or changed format shows up as 'N turns could not be attributed' and is not silently admitted. Keep a per-version fixture for each record shape, using invented people.",
+    "Paste handling, after admission: remove every block whose opening and closing tags carry the same id. If any pasted_content tag is left unmatched, drop the whole turn. A quote may not span a removed block.",
+    "As a second layer that can only reject, drop turns that begin with harness wrappers (task-notification, system-reminder, agent-message, cross-session-message, command-name, bash-input, bash-stdout, local-command-stdout, ci-monitor-event, scheduled-task). Never use the absence of a wrapper to admit a turn.",
+    "Phase 1 should run a free local probe on the person's own version, with invented text: type, short paste, long paste, queued mid-turn, accepted suggestion, edited suggestion, claude \"prompt\", claude -p, /loop. Record which fields each produces. Use a stop line: if typed cannot be separated from sdk or system records, do not send to the reader.",
+    "State the residual holes plainly in the spec: short unmarked pastes; pastes before flags are fetched; terminal automation that types keys; a host that sets origin human; [uncertain] edited suggestions; and a local process or the agent itself appending forged records to the writable JSONL or to Adapt's store (inference). Label the grade 'recorded as typed by the host', never 'typed by the person'.",
+    "Signal and turn facts: allow only enums, counts, booleans, timestamps, ids and hashes that Adapt computes. Store no session title, agent or subagent name, skill or command name, MCP tool name, branch name or file path as free text. Map tools and file types to a fixed table with 'other'.",
+    "Provenance is set by code at capture, travels with each quoted span into candidate, rule, change and ledger, and is never re-derived or upgraded by a model. A candidate takes the lowest grade among its quotes.",
+    "Quote check in code: each quote must be a substring of the admitted span of the cited record. Also require every command, URL, path, flag and package name in the rule text to appear word for word in a quote; otherwise reject the candidate.",
+    "Run the verify pass blind (quote records and candidate only, none of the first pass's reasoning), and do not count it, the send filter or 'said more than once' as a security control. One planted paste repeated twice passes repetition.",
+    "Approval: code renders the exact stored bytes of the change beside the quotes, with record date, scope, grade and visible markers for invisible or look-alike characters. Offer no accept-all. Store a hash of what was shown and apply only if the bytes to be written match it.",
+    "Bound the effect: a learned rule may never write permissions, hooks, env, MCP or sandbox settings, or anything in a repository file that travels to others. The settings rung writes only its fixed table. Generated command bodies must reject !` and ```! sequences, and rules containing a command or URL get a separate warning at approval.",
+    "Do not treat Claude Code's JSONL fields as a stable interface. Re-run the fixtures on each new version, and treat an unseen version as unattributed until a probe passes. Watch #94675 for a populated hook 'source' field and use it only as an extra reason to reject."
+  ],
+  "as_of": "2026-12-25 (Claude Code changelog seen up to 2.1.354; transcript field behaviour is from reports on specific earlier versions)",
+  "sources": [
+    {
+      "title": "Claude Code hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Also fires on turns Claude Code starts on its own ... Pasted content that collapsed to [Pasted text #N] arrives expanded."
+    },
+    {
+      "title": "Claude Code: Manage sessions",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions, so scripts that parse these files directly can break on any release."
+    },
+    {
+      "title": "Claude Code: Configure your terminal (paste large content)",
+      "url": "https://code.claude.com/docs/en/terminal-config",
+      "type": "official-docs",
+      "quote": "Pastes can reach Claude unmarked, such as in your first session after an install."
+    },
+    {
+      "title": "Claude Code: Interactive mode",
+      "url": "https://code.claude.com/docs/en/interactive-mode",
+      "type": "official-docs",
+      "quote": "Press Tab or Right arrow to place the suggestion in the prompt input, then Enter to submit"
+    },
+    {
+      "title": "Claude Code: Environment variables (first session after install)",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "In your first session after you install Claude Code, or upgrade to a version that adds a feature, a flag-gated feature can be missing."
+    },
+    {
+      "title": "Claude Agent SDK TypeScript reference",
+      "url": "https://code.claude.com/docs/en/agent-sdk/typescript",
+      "type": "official-docs",
+      "quote": "Claude Code appends each entry's text after the typed text, in order, and may wrap each paste in <pasted_content> tags."
+    },
+    {
+      "title": "Claude Code: Run prompts on a schedule",
+      "url": "https://code.claude.com/docs/en/scheduled-tasks",
+      "type": "official-docs",
+      "quote": "CronCreate: Schedule a new task. Accepts a 5-field cron expression, the prompt to run ... .claude/loop.md Project-level."
+    },
+    {
+      "title": "Claude Code: Cross-session messaging",
+      "url": "https://code.claude.com/docs/en/cross-session-messaging",
+      "type": "official-docs",
+      "quote": "A message is a piece of text one Claude writes to another"
+    },
+    {
+      "title": "Claude Code: Skills",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "The !`<command>` syntax runs shell commands before the skill content is sent to Claude."
+    },
+    {
+      "title": "claude-code issue #94675: UserPromptSubmit cannot tell injected from typed",
+      "url": "https://github.com/anthropics/claude-code/issues/94675",
+      "type": "repo",
+      "quote": "{\"type\":\"user\",\"promptSource\":\"system\",\"isMeta\":true, ...}"
+    },
+    {
+      "title": "claude-code issue #113802: expose whether the prompt was typed",
+      "url": "https://github.com/anthropics/claude-code/issues/113802",
+      "type": "repo",
+      "quote": "Duplicate of #94675. We're closing this one to keep the discussion in one place."
+    },
+    {
+      "title": "claude-code issue #44778: user-role messages the person did not write",
+      "url": "https://github.com/anthropics/claude-code/issues/44778",
+      "type": "repo",
+      "quote": "(summary, not verbatim) An accepted suggestion is stored as a user record with the same promptSource, origin.kind and entrypoint as a typed message."
+    },
+    {
+      "title": "claude-code issue #60087: suggestion-acceptance provenance",
+      "url": "https://github.com/anthropics/claude-code/issues/60087",
+      "type": "repo",
+      "quote": "(summary, not verbatim) A suggestion accepted with Tab enters the transcript looking identical to a typed prompt. Closed as not planned for inactivity."
+    },
+    {
+      "title": "crewly PR #1014: never submit text it did not write",
+      "url": "https://github.com/stevehuang0115/crewly/pull/1014",
+      "type": "repo",
+      "quote": "(summary, not verbatim) An accepted suggestion is recorded with promptSource 'suggestion_accepted' (Claude Code 2.1.288)."
+    },
+    {
+      "title": "RawTrail PR #1510: claude -p records no origin",
+      "url": "https://github.com/RawTrail/RawTrail/pull/1510",
+      "type": "repo",
+      "quote": "kept a user turn only when Claude Code marked its origin `human`"
+    },
+    {
+      "title": "paseo issue #12685: SDK input recorded without origin",
+      "url": "https://github.com/getpaseo/paseo/issues/12685",
+      "type": "repo",
+      "quote": "absent origin is treated as unattributed and fails closed at strict isHuman() trust gates"
+    },
+    {
+      "title": "obelisk issue #251: mid-turn human messages dropped",
+      "url": "https://github.com/tommy0103/obelisk/issues/251",
+      "type": "repo",
+      "quote": "(summary, not verbatim) Stored as attachment type queued_command with origin {kind:'human'} and commandMode 'prompt'; no user record."
+    },
+    {
+      "title": "claudecodeui issue #1765: subagent hand-backs shown as user messages",
+      "url": "https://github.com/siteboon/claudecodeui/issues/1765",
+      "type": "repo",
+      "quote": "(summary, not verbatim) Hand-backs are queued_command with commandMode 'prompt', isMeta true, origin.kind 'peer'."
+    },
+    {
+      "title": "codemie-code PR #722: strip pasted_content tags from hook prompts",
+      "url": "https://github.com/codemie-ai/codemie-code/pull/722",
+      "type": "repo",
+      "quote": "<pasted_content id=\"b23a\">"
+    },
+    {
+      "title": "claude-fleet PR #370: leave harness-submitted prompts out",
+      "url": "https://github.com/martin-janci/claude-fleet/pull/370",
+      "type": "repo",
+      "quote": "(summary, not verbatim) Recognises Claude Code's own prompts by leading harness tags such as task-notification and system-reminder."
+    },
+    {
+      "title": "claude-code-transcripts 0.1.11 record types",
+      "url": "https://docs.rs/crate/claude-code-transcripts/0.1.11/source/src/types.rs",
+      "type": "repo",
+      "quote": "pub struct AiTitleEntry { pub ai_title: String, pub session_id: String }"
+    },
+    {
+      "title": "The Attacker Moves Second (arXiv 2510.09023)",
+      "url": "https://arxiv.org/html/2510.09023v1",
+      "type": "paper",
+      "quote": "(summary, not verbatim) Search attack over 95% against Spotlighting and Prompt Sandwiching; over 90% against several detectors."
+    },
+    {
+      "title": "Defeating Prompt Injections by Design, CaMeL (arXiv 2503.18813)",
+      "url": "https://arxiv.org/html/2503.18813v2",
+      "type": "paper",
+      "quote": "We assume that the user prompt is trusted, that the user is not pasting a prompt from an untrusted source."
+    },
+    {
+      "title": "Design Patterns for Securing LLM Agents against Prompt Injections (arXiv 2506.08837)",
+      "url": "https://arxiv.org/html/2506.08837",
+      "type": "paper",
+      "quote": "still has access to any sensitive data it might have been given and can still produce attacker-controlled output"
+    },
+    {
+      "title": "Origin-Bound Authority for agent memory, TMA-NM (arXiv 2606.24322)",
+      "url": "https://arxiv.org/html/2606.24322",
+      "type": "paper",
+      "quote": "does not control the user's authorization channel"
+    },
+    {
+      "title": "Utility Under Attack: agent memory poisoning (arXiv 2608.21230)",
+      "url": "https://arxiv.org/html/2608.21230",
+      "type": "paper",
+      "quote": "Distinguishing a false assertion from a true one generally requires external grounding beyond the text being screened."
+    },
+    {
+      "title": "Compaction Laundering (arXiv 2610.29869, abstract only)",
+      "url": "https://arxiv.org/abs/2610.29869",
+      "type": "paper",
+      "quote": "(abstract only, summary) Forged approvals survive compaction 87-100% of the time in flattening harnesses, 0% in role-typed ones."
+    },
+    {
+      "title": "Memory Provenance Laundering (arXiv 2607.29167, abstract only)",
+      "url": "https://arxiv.org/abs/2607.29167",
+      "type": "paper",
+      "quote": "(abstract only) memory provenance laundering"
+    },
+    {
+      "title": "From Approval to Abuse (arXiv 2610.22987, abstract only)",
+      "url": "https://arxiv.org/abs/2610.22987",
+      "type": "paper",
+      "quote": "untrusted context can influence the permissions presented for approval"
+    },
+    {
+      "title": "Consent Integrity for coding agents (arXiv 2606.02668, abstract only)",
+      "url": "https://arxiv.org/abs/2606.02668",
+      "type": "paper",
+      "quote": "(abstract only, summary) The action shown to the human must be rendered by a trusted mediator from the real action and bound to what executes."
+    },
+    {
+      "title": "Loopjacking: Hijacking Human-in-the-Loop Approval (arXiv 2609.21081, abstract only)",
+      "url": "https://arxiv.org/abs/2609.21081",
+      "type": "paper",
+      "quote": "(abstract only, summary) A human approves one operation but the system executes a materially different one."
+    },
+    {
+      "title": "Auto mode is now the default in Claude Code (Anthropic, 2026-08-07)",
+      "url": "https://claude.com/blog/auto-mode-default-in-claude-code",
+      "type": "article",
+      "quote": "users approve 97% of permission prompts in Claude Code"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

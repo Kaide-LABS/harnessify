@@ -1,0 +1,242 @@
+{
+  "summary": "As of 2026-12-25, learning rules from use is widely shipped (Claude Code, Copilot, Codex, Grok Build, Antigravity), and approval, expiry, automatic disabling and context-cost reporting each exist somewhere. None of the pages I opened shows one product that joins word-for-word quotes, acceptance before effect, compilation into a code check, a price and a count per change with automatic switch-off, one-step undo and a waiting-list comparison. The spec should rest its case on that combination, not on memory. My guess is that Claude Code and Copilot are the likeliest to close much of the gap within a year.",
+  "key_findings": [
+    "Claude Code, learned rules: auto memory is on by default in local sessions. Claude saves four note types (user, feedback, project, reference) under ~/.claude/projects/<project>/memory/. The first 200 lines or 25KB of MEMORY.md load at session start. Files stay until edited or deleted. The memory page describes no approval step, age expiry, per-note price or use count.",
+    "Claude Code, scoped rules: .claude/rules/*.md reads only the `paths` frontmatter field. A path-scoped rule loads on Read, Write or Edit (or a Bash command that counts as a read), and does not load when Claude changes a matching file with `sed -i`. If a user rule and a project rule conflict, Claude may follow either.",
+    "Claude Code already prices and prunes. `/doctor` compares unused skills, MCP servers and plugins with their context cost, flags slow hooks, offers CLAUDE.md trims and asks before changing anything. `/skill-doctor` (v2.1.252+) shows each skill's cost and use and flags never-invoked ones. `/usage` shows rows such as `Trim ~/code/api/CLAUDE.md · 49k tokens per request`, with an `f` fix key (v2.1.305+). `/insights` reads up to 200 new sessions for friction and suggestions.",
+    "Claude Code controls: `skillOverrides` takes on, name-only, user-invocable-only or off, and does not affect marketplace plugin skills. `autoMemoryEnabled` turns auto memory off. The hooks page (first 100,000 characters read) lists 35 events; PostToolUse cannot stop a tool that already ran, while Stop and PostToolBatch can block. Latest changelog seen: 2.1.358 (2026-12-24). 2.1.348 stopped presenting MEMORY.md as instructions to follow exactly.",
+    "Claude Code consolidation (dreaming): the commands page read lists no /dream. Issue #86209 (opened 2026-08-12, closed by bot as not planned, no maintainer reply) reports that `autoDreamEnabled` is ignored behind a rollout flag. Its availability and next step are unknown [uncertain].",
+    "Claude Code, to make Adapt pointless: turn /insights friction and auto-memory feedback into proposals that show quotes and scope and wait for acceptance; compile them into hooks; add a ledger with per-rule tokens, hit counts, undo and idle switch-off. It already has most of the parts. That it will join them within a year is a guess [uncertain].",
+    "TellOnce today: MIT per README; hosts are Claude Code, Codex (experimental) and Copilot CLI with one local SQLite store. Modes are observe (default, never blocks), enforce and full (model judge, costs time or credit). The deterministic block layer ships with no rules. Background recording is on by default and sends a redacted copy of each user turn to the platform's CLI model.",
+    "TellOnce rule lifecycle: operations are NOOP, UPDATE, SUPERSEDE, SPLIT, NEW, NEEDS_USER, REJECT, ARCHIVE and RESTORE, and changes must cite exact spans of the user's turn. The README describes no approval screen, time expiry, probe or per-rule price. Claude Code and Codex inject rules on every UserPromptSubmit; Copilot once at SessionStart.",
+    "TellOnce versions: the releases page shows no GitHub releases; the repo page suggested version 1.8.5 [uncertain]. The paper is arXiv 2606.13174 (v1 2026-06-11, v2 2026-10-25) and is known here from its abstract only. To make Adapt pointless it would need accept-before-effect, a price and count ledger with idle switch-off, off-by-default recording and cheapest-place routing. Whether it plans these is unknown; no roadmap is listed.",
+    "Copilot today: Memory became generally available on paid plans on 2026-10-28. Current docs say memories expire after 90 days without reinforcement; repository facts can be set to 7-180 days. Earlier 2026 announcements, seen only in search results, said 28 days [uncertain]. The app and interactive CLI can ask approval before storing; cloud agent and code review do not. User preferences are on by default for Pro, Pro+ and Max.",
+    "Copilot Dreaming (public preview, opt-in, uses AI credits on every run): adds, updates and deletes memories with no per-change approval; proposes changes to checked-in instructions and skills as pull requests; turning it off does not undo its changes. The docs say it is not available on Copilot Pro.",
+    "Copilot, to make Adapt pointless: show the user's own quotes and scope at every approval, add per-memory token cost and use count, compile rules into preToolUse hooks and give one-step undo. It already consolidates past sessions and prunes memories. Arrival within a year is a guess [uncertain].",
+    "Cursor, now Grok Build (banner on cursor.com/changelog): Memories was removed from the editor from version 2.1.17, per a staff forum reply. Rules are Always Apply, Apply Intelligently, Apply to Specific Files or Apply Manually, plus User and Team rules, with `/create-rule`. The rules page describes no automatic learning.",
+    "Bugbot learned rules (2026-04-08) are the closest shipped earn-its-place loop: candidates come from reactions, replies and reviewer comments, are promoted when they gather signal and disabled when they stop being useful. Each rule has analytics (issues found, PRs reviewed, accepted issues, acceptance rate) and each learning run counts toward usage. No approval step is described. It covers PR review, not the coding agent.",
+    "Grok Build terminal memory (announced 2026-09-16): after each turn it saves conventions, decisions and facts as markdown; /dream consolidates, also in the background. The announcement states no approval or expiry. To make Adapt pointless, Cursor/Grok Build would need to apply Bugbot's promote, disable and analytics loop to agent rules, with approval and quotes (arrival is a guess [uncertain]). Its Agents Window stop hook can only send a follow-up message, not block.",
+    "Codex today: memories are off by default (`features.memories`); once on, `generate_memories` and `use_memories` default to true. `max_unused_days` defaults to 30 (0-365), `max_rollout_age_days` to 30, `min_rollout_idle_hours` to 6. Consolidation ranks by `usage_count`, then recency, drops memories unused past the window and runs with no approvals.",
+    "Codex hooks are enabled by default, include UserPromptSubmit, PreToolUse, PostToolUse and Stop, and non-managed hooks must be trusted by hash before they run. To make Adapt pointless, Codex would need per-memory review with quotes, a visible cost and count, and rules compiled into hooks. It already keeps use counts internally. Arrival is a guess [uncertain].",
+    "Gemini CLI today: Auto Memory is experimental, off by default (`experimental.autoMemory`), reads sessions idle 3+ hours with 10+ user messages, and applies nothing until approved in `/memory inbox`. No expiry is stated. It stopped serving free, AI Pro and Ultra individual accounts on 2026-06-18; enterprise licences and API keys are unaffected. Successor: Antigravity CLI.",
+    "Antigravity CLI: `/learn` is run by the user, drafts learning_proposal.md and writes rules or skills only after explicit approval. Rules are limited to 24,000 bytes per file and a 20,000-token budget for global and always-on rules. To make Adapt pointless, Google would need automatic mining with quotes, checks, price and count, and removal. Arrival is a guess [uncertain].",
+    "Windsurf, now Devin Desktop (rename known from secondary search results [uncertain]): Devin Local rules use always_on, glob, model_decision or manual triggers, and hooks can be a shell command or an LLM prompt. The page opened describes no memory feature. That Memories remains only in legacy Cascade comes from a search snippet [uncertain]. To make Adapt pointless it would need learning, approval, checks, price and count; no sign of these was found."
+  ],
+  "recommendations": [
+    "Do not claim in the spec that no tool prices context, asks before saving, expires rules or switches rules off. Claude Code /doctor, /skill-doctor and /usage; Gemini inbox and Antigravity /learn; Codex and Copilot expiry; and Bugbot auto-disable each disprove one of those claims.",
+    "State the differentiator as the joined chain: verified quotes, acceptance before effect, cheapest place including a code check after the action, a ledger with price and count, 30-day switch-off, one-step undo and the waiting-list comparison. Say that each link alone is copyable.",
+    "In the wrong-or-fragile part, add a per-host obsolescence watch with a stated default, for example: at each phase stop line, re-read the host's memory, commands and changelog pages; if the host ships quote-backed approval plus per-rule counts, stop building that part and only read the host's figures. The likelihood of this within a year should be marked as a guess.",
+    "Address Claude Code auto memory directly: it is on by default and can carry a correction to the agent before Adapt's user accepts anything. Say that the accept-first promise covers Adapt's changes only, list auto memory in the first-hour cost report, and offer `autoMemoryEnabled: false` only as an accepted, ledgered, undoable change.",
+    "Use the documented `sed -i` gap as evidence that a path-scoped rule is not enforcement. Where compliance matters and a fixed check fits, place the rule on the check rung.",
+    "Do not duplicate or contradict the host's checkup in the first hour. Name /usage, /skill-doctor and /doctor as existing tools, say what Adapt's plain-code report adds (history, recorded prior value, undo), and test that Adapt does not count the same saving twice.",
+    "Specify per-host limits honestly. Codex needs the person to trust hooks in /hooks, and again after any hook change. Grok Build Agents Window stop cannot block. The Copilot page read documents blocking only for preToolUse. Claude Code PostToolUse cannot undo an action.",
+    "In the Gemini CLI part, keep Gemini CLI as required for enterprise and API-key users, and say individual accounts moved to Antigravity CLI with its own rule files, budgets and /learn.",
+    "If TellOnce code is reused, keep the MIT notice and do not inherit its defaults: recording on by default and rule injection on every prompt conflict with everything off by default and with the 200-token standing budget.",
+    "Cite Copilot expiry as 90 days from the current docs, not 28. Treat Devin Desktop details and Claude Code dreaming as unverified."
+  ],
+  "as_of": "2026-12-25 (Claude Code changelog up to 2.1.358 of 2026-12-24; TellOnce paper v2 of 2026-10-25; Copilot changelog of 2026-10-28)",
+  "sources": [
+    {
+      "title": "How Claude remembers your project",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "Auto memory is on by default in local sessions."
+    },
+    {
+      "title": "Claude Code commands reference",
+      "url": "https://code.claude.com/docs/en/commands",
+      "type": "official-docs",
+      "quote": "Show what each of your skills costs in context and how often it gets used, so you can find skills to turn off."
+    },
+    {
+      "title": "Claude Code skills",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "Claude reports its findings first and asks for confirmation before changing anything."
+    },
+    {
+      "title": "Claude Code: manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Each row starts with a share of your recent usage, at least 10%, as in `25%  Trim ~/code/api/CLAUDE.md · 49k tokens per request`."
+    },
+    {
+      "title": "Claude Code changelog",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "Added a start-up warning and a /status line when auto memory's MEMORY.md exceeds its load limit (2.1.354, summarised)."
+    },
+    {
+      "title": "Claude Code hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "PostToolUse and PostToolUseFailure can't stop the tool, since it already ran."
+    },
+    {
+      "title": "autoDreamEnabled silently ignored when rollout flag is closed (#86209)",
+      "url": "https://github.com/anthropics/claude-code/issues/86209",
+      "type": "repo",
+      "quote": "autoDreamEnabled is documented as overriding the server-side default, but is silently ignored when the rollout flag is closed"
+    },
+    {
+      "title": "YujunZhou/tellonce",
+      "url": "https://github.com/YujunZhou/tellonce",
+      "type": "repo",
+      "quote": "context cannot authorize a rule"
+    },
+    {
+      "title": "TellOnce README (raw)",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/README.md",
+      "type": "repo",
+      "quote": "ARCHIVE removes an explicitly identified rule from retrieval while preserving its SQLite version history."
+    },
+    {
+      "title": "TellOnce releases page",
+      "url": "https://github.com/YujunZhou/tellonce/releases",
+      "type": "repo",
+      "quote": "There aren't any releases here"
+    },
+    {
+      "title": "TellOnce: Correcting Coding Agents Once, Improving Their Future Actions (abstract only)",
+      "url": "https://arxiv.org/abs/2606.13174",
+      "type": "paper",
+      "quote": "turns corrections into persistent, scoped, and revisable behavioral rules (paraphrase of abstract)"
+    },
+    {
+      "title": "About GitHub Copilot Memory",
+      "url": "https://docs.github.com/en/copilot/concepts/agents/copilot-memory",
+      "type": "official-docs",
+      "quote": "Memories expire after 90 days without reinforcement (summarised)."
+    },
+    {
+      "title": "GitHub intelligence puts your code, context, and history to work",
+      "url": "https://blog.github.com/changelog/2026-10-28-github-intelligence-puts-your-code-context-and-history-to-work/",
+      "type": "official-docs",
+      "quote": "GitHub Copilot Memory is now generally available on paid Copilot plans."
+    },
+    {
+      "title": "About GitHub Copilot Dreaming",
+      "url": "https://docs.github.com/en/copilot/concepts/prompting-and-context/copilot-dreaming",
+      "type": "official-docs",
+      "quote": "Turning Dreaming off doesn't undo its changes or restore deleted memories (summarised)."
+    },
+    {
+      "title": "Copilot Memory has more controls for deletion, scope, and the Copilot CLI",
+      "url": "https://blog.github.com/changelog/2026-05-26-copilot-memory-has-more-controls-for-deletion-scope-and-the-copilot-cli/",
+      "type": "official-docs",
+      "quote": "whether the entry will be a user-level preference"
+    },
+    {
+      "title": "GitHub Copilot hooks",
+      "url": "https://docs.github.com/en/copilot/concepts/agents/hooks",
+      "type": "official-docs",
+      "quote": "approve or deny tool executions"
+    },
+    {
+      "title": "Bugbot docs (Grok Build)",
+      "url": "https://docs.grok.com/build/agents-window/bugbot",
+      "type": "official-docs",
+      "quote": "Grok Build automatically enables or disables rules as it learns more about your team's activity"
+    },
+    {
+      "title": "Bugbot Learned Rules and MCP Support",
+      "url": "https://cursor.com/changelog/04-08-26",
+      "type": "official-docs",
+      "quote": "Rules that stop being useful are automatically disabled (summarised)."
+    },
+    {
+      "title": "Cursor changelog",
+      "url": "https://cursor.com/changelog",
+      "type": "official-docs",
+      "quote": "Cursor is now Grok Build"
+    },
+    {
+      "title": "Forum: Memories not showing (staff reply)",
+      "url": "https://forum.cursor.com/t/memories-not-showing/143820",
+      "type": "forum",
+      "quote": "The Memories feature was removed starting from version 2.1.17"
+    },
+    {
+      "title": "Grok Build rules",
+      "url": "https://docs.grok.com/build/agents-window/rules",
+      "type": "official-docs",
+      "quote": "Apply Intelligently: Agent includes it when the description matches the task."
+    },
+    {
+      "title": "Grok Build hooks",
+      "url": "https://docs.grok.com/build/agents-window/hooks",
+      "type": "official-docs",
+      "quote": "stop and subagentStop can return a followup_message but not block (summarised)."
+    },
+    {
+      "title": "Memory in Grok Build",
+      "url": "https://grok.com/news/grok-build-memory",
+      "type": "article",
+      "quote": "After each completed turn, Grok reviews the turn in the background and saves lasting conventions, decisions, and project facts (summarised)."
+    },
+    {
+      "title": "Codex memories",
+      "url": "https://learn.chatgpt.com/docs/customization/memories",
+      "type": "official-docs",
+      "quote": "Local Codex memories are off by default."
+    },
+    {
+      "title": "Codex configuration reference",
+      "url": "https://learn.chatgpt.com/docs/config-file/config-reference",
+      "type": "official-docs",
+      "quote": "Maximum days since a memory was last used before it becomes ineligible for consolidation."
+    },
+    {
+      "title": "codex-rs/memories README",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/memories/README.md",
+      "type": "repo",
+      "quote": "ranks eligible memories by `usage_count` first, then by the most recent `last_usage` / `generated_at`"
+    },
+    {
+      "title": "Codex hooks",
+      "url": "https://learn.chatgpt.com/docs/hooks.md",
+      "type": "official-docs",
+      "quote": "Non-managed hooks must be reviewed and trusted before they run."
+    },
+    {
+      "title": "Gemini CLI Auto Memory",
+      "url": "https://geminicli.com/docs/cli/auto-memory/",
+      "type": "official-docs",
+      "quote": "Auto Memory is off by default."
+    },
+    {
+      "title": "Gemini CLI hooks",
+      "url": "https://geminicli.com/docs/hooks/",
+      "type": "official-docs",
+      "quote": "Hooks execute arbitrary code with your user privileges."
+    },
+    {
+      "title": "Gemini CLI has stopped serving requests for individual accounts (#28017)",
+      "url": "https://github.com/google-gemini/gemini-cli/discussions/28017",
+      "type": "repo",
+      "quote": "remain completely unaffected"
+    },
+    {
+      "title": "Antigravity /learn command",
+      "url": "https://antigravity.google/docs/commands/learn.md",
+      "type": "official-docs",
+      "quote": "never edits configuration files immediately"
+    },
+    {
+      "title": "Antigravity rules",
+      "url": "https://antigravity.google/docs/rules",
+      "type": "official-docs",
+      "quote": "A 20,000-token budget shared by all global and always_on rules (summarised)."
+    },
+    {
+      "title": "Devin Local customizations",
+      "url": "https://docs.devin.ai/desktop/devin-local/customizations.md",
+      "type": "official-docs",
+      "quote": "neither load nor run while a workspace is open in Restricted Mode"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

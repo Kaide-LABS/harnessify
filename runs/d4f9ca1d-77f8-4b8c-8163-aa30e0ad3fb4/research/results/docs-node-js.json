@@ -1,0 +1,236 @@
+{
+  "summary": "As of 2026-12-25 the newest stable Node.js is 26.15.1 (LTS 'Lithium', 2026-12-17). Lines 24 (24.24.0) and 22 (22.24.0) are still supported, and 27 is alpha only. This build needs only built-in modules, and Node runs erasable TypeScript without a flag or build step (stable from 24.12.0 in the 24 line). The points that shape the spec are that a missing or crashing hook program fails open in Claude Code, native Claude Code installs do not provide Node, `.ts` files under `node_modules` are refused, and the permission model is not a security boundary.",
+  "key_findings": [
+    "Release lines: v26 first released 2026-05-05, LTS from 2026-10-28, maintenance from 2027-10-20, end of life 2029-04-30. v24 'Krypton' has been in maintenance since 2026-10-20 and ends 2028-04-30. v22 'Jod' ends 2027-04-30. v20 ended 2026-04-30. v25 is not LTS and has ended.",
+    "Latest patches: 26.15.1 (2026-12-17) and 24.24.0 (2026-12-09, security release). 22.24.0 and 26.15.0 were also December 2026 security-fix targets.",
+    "From Node 27 there is one major release a year and every release becomes LTS. 27.0.0 is due April 2027, with LTS in October 2027. Alpha builds are not for production.",
+    "Type stripping is on by default from 23.6.0 and 22.18.0. It is stable from 25.2.0 and 24.12.0, and is a release candidate (1.2) in the 22 line. It does no type checking and ignores tsconfig.json.",
+    "`--experimental-transform-types` was removed in 26.0.0. Enums, namespaces with runtime code, parameter properties, import aliases and decorators fail to run. Imports need explicit `.ts` extensions, and type-only imports need the `type` keyword.",
+    "Node refuses TypeScript files under any `node_modules` path, so a tool installed as an npm package must ship JavaScript.",
+    "`node:sqlite` is a release candidate (1.2) from 24.15.0 and 25.7.0. The 24 docs name the class `DatabaseSync`. The 26 docs name it `Database`, with `DatabaseSync` deprecated (documentation only) from 26.11.0.",
+    "Uncaught exceptions exit with code 1. Claude Code treats any code other than 0 or 2 as a non-blocking error on most events (some events are listed as blocking on failure), as it does a hook that fails to start.",
+    "The Claude Code native installer is the recommended install and its setup page lists no Node requirement. The npm package needs Node 18 or later, but the installed `claude` binary does not itself invoke Node.",
+    "Claude Code hooks: exec form (`command` plus `args`) spawns without a shell, the event JSON arrives on stdin, and the default command-hook timeout is 600 seconds. On Windows, exec form needs a real executable, not a `.cmd` or `.bat` shim.",
+    "The permission model (`--permission`) is Stability 2 but described as a 'seat belt' that gives no guarantee against malicious code. 2026 security releases fixed several bypasses of it.",
+    "`path.matchesGlob` is stable from 24.8.0 and 22.20.0. `util.parseArgs` has been non-experimental since 20.0.0, global `fetch` stable since 21.0.0, and `node:test` stable since 20.0.0 (its code coverage is still experimental)."
+  ],
+  "recommendations": [
+    "State the runtime floor as Node >=24.12.0 and test on 24 and 26. Default if the repository already declares a higher floor: keep the higher one. A lower existing floor such as 22.x would rely on release-candidate type stripping on a line that ends 2027-04-30.",
+    "Write erasable-only TypeScript with `noEmit`, `target: esnext`, `module: nodenext`, `rewriteRelativeImportExtensions`, `erasableSyntaxOnly` and `verbatimModuleSyntax` (TypeScript 5.8 or newer, development dependency only). If Adapt is ever installed under `node_modules`, ship emitted `.js`.",
+    "Store signals, rules and the ledger as versioned JSON or JSONL files, not `node:sqlite`. This avoids the 24/26 class-name split and release-candidate status. This is a design judgement, not a Node recommendation.",
+    "For state rewrites, write a uniquely named temp file in the same directory with `flush: true` and mode 0o600, then `rename` over the target. Serialise writers with a lock file opened with flag `wx`, and specify stale-lock expiry and what happens when the lock is busy. Do not rely on network file systems for the lock.",
+    "Run the hook as exec form: `\"command\": \"node\", \"args\": [\"<path to Adapt hook>\", ...]`. At `adapt` install, check that `node` resolves and meets the floor, and report it plainly if not.",
+    "Specify a heartbeat: every hook run records that it ran. The 30-day switch-off must count only days on which the check actually ran, so that 'hook never ran' is never read as 'zero misses' or 'no value'.",
+    "In the hook program, catch all errors and set an explicit outcome. Exit 0 with a logged failure for fail-open, and use exit 2 only for a deliberate block. Set a short per-hook `timeout` instead of the 600-second default; the value is a guess to be marked as such.",
+    "Set `process.exitCode` instead of calling `process.exit()` after writing to stdout.",
+    "Treat check data, transcripts and reader output as untrusted JSON: allowlist fields, use `Object.hasOwn` or null-prototype objects, never deep-merge into shared objects, and never `eval`.",
+    "Keep check patterns to literal strings and globs where possible. If regular expressions are allowed, cap pattern and input length and validate patterns in Adapt's own code.",
+    "Do not list the Node permission model as a defence in the hostile-repository or secrets parts. At most it is an extra guard.",
+    "Test with `node --test` and `node:assert`, naming files `*.test.ts`, so no test dependency is needed."
+  ],
+  "as_of": "2026-12-25 (Node.js 26.15.1, 24.24.0, 22.24.0; Claude Code docs as read on this date)",
+  "sources": [
+    {
+      "title": "Node.js Releases",
+      "url": "https://nodejs.org/en/about/previous-releases",
+      "type": "official-docs",
+      "quote": "v26 | Lithium | LTS | May 05, 2026 | Dec 17, 2026"
+    },
+    {
+      "title": "Node.js Release schedule (schedule.json)",
+      "url": "https://raw.githubusercontent.com/nodejs/Release/main/schedule.json",
+      "type": "repo",
+      "quote": "v24: maintenance 2026-10-20, end 2028-04-30"
+    },
+    {
+      "title": "Node.js distribution index",
+      "url": "https://nodejs.org/dist/index.json",
+      "type": "official-docs",
+      "quote": "v26.15.1, 2026-12-17, lts Lithium"
+    },
+    {
+      "title": "Node.js download page",
+      "url": "https://nodejs.org/en/download",
+      "type": "official-docs",
+      "quote": "v26.15.1 LTS, labeled 'Latest LTS'"
+    },
+    {
+      "title": "Node.js 26.15.1 (LTS) release",
+      "url": "https://nodejs.org/en/blog/release/v26.15.1",
+      "type": "official-docs",
+      "quote": "sqlite.Database now enforces the permission model"
+    },
+    {
+      "title": "Node.js 24.24.0 (LTS) release",
+      "url": "https://nodejs.org/en/blog/release/v24.24.0",
+      "type": "official-docs",
+      "quote": "Release date: 2026-12-09"
+    },
+    {
+      "title": "Node.js 26.0.0 release",
+      "url": "https://nodejs.org/en/blog/release/v26.0.0",
+      "type": "official-docs",
+      "quote": "--experimental-transform-types removed"
+    },
+    {
+      "title": "Evolving the Node.js release schedule",
+      "url": "https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule",
+      "type": "official-docs",
+      "quote": "Node.js 26 is the last release line under the existing model"
+    },
+    {
+      "title": "Modules: TypeScript (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/typescript.html",
+      "type": "official-docs",
+      "quote": "v26.0.0: --experimental-transform-types removed."
+    },
+    {
+      "title": "Modules: TypeScript (v24)",
+      "url": "https://nodejs.org/docs/latest-v24.x/api/typescript.html",
+      "type": "official-docs",
+      "quote": "refuses to handle TypeScript files inside folders under a node_modules path"
+    },
+    {
+      "title": "Modules: TypeScript (v22)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/typescript.html",
+      "type": "official-docs",
+      "quote": "Stability: 1.2 (Release candidate)"
+    },
+    {
+      "title": "SQLite (v24)",
+      "url": "https://nodejs.org/docs/latest-v24.x/api/sqlite.html",
+      "type": "official-docs",
+      "quote": "SQLite is now a release candidate"
+    },
+    {
+      "title": "SQLite (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/sqlite.html",
+      "type": "official-docs",
+      "quote": "DatabaseSync is a deprecated alias for Database (DEP0210)"
+    },
+    {
+      "title": "Deprecated APIs (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/deprecations.html",
+      "type": "official-docs",
+      "quote": "the values are not escaped, only space-separated, which can lead to shell injection"
+    },
+    {
+      "title": "File system (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/fs.html",
+      "type": "official-docs",
+      "quote": "It is unsafe to use fsPromises.writeFile() multiple times on the same file without waiting for the promise to be settled."
+    },
+    {
+      "title": "doc/api/fs.md at v26.15.1",
+      "url": "https://raw.githubusercontent.com/nodejs/node/v26.15.1/doc/api/fs.md",
+      "type": "repo",
+      "quote": "In the case that newPath already exists, it will be overwritten."
+    },
+    {
+      "title": "Process (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/process.html",
+      "type": "official-docs",
+      "quote": "Pipes (and sockets): synchronous on Windows, asynchronous on POSIX"
+    },
+    {
+      "title": "Child process (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/child_process.html",
+      "type": "official-docs",
+      "quote": ".bat and .cmd files are not executable on their own without a terminal"
+    },
+    {
+      "title": "Permissions (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/permissions.html",
+      "type": "official-docs",
+      "quote": "It does not provide security guarantees in the presence of malicious code."
+    },
+    {
+      "title": "Test runner (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/test.html",
+      "type": "official-docs",
+      "quote": "node --test"
+    },
+    {
+      "title": "Path (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/path.html",
+      "type": "official-docs",
+      "quote": "Marking the API stable"
+    },
+    {
+      "title": "Util (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/util.html",
+      "type": "official-docs",
+      "quote": "the API is no longer experimental"
+    },
+    {
+      "title": "Global objects (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/globals.html",
+      "type": "official-docs",
+      "quote": "No longer experimental."
+    },
+    {
+      "title": "Module API: compile cache (v26)",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/module.html",
+      "type": "official-docs",
+      "quote": "no longer experimental"
+    },
+    {
+      "title": "Security Best Practices",
+      "url": "https://nodejs.org/en/learn/getting-started/security-best-practices",
+      "type": "official-docs",
+      "quote": "Object.create(null)"
+    },
+    {
+      "title": "December 9, 2026 Security Releases",
+      "url": "https://nodejs.org/en/blog/vulnerability/december-2026-security-releases",
+      "type": "official-docs",
+      "quote": "Permission Model TOCTOU in fs.readFile/fs.writeFile with Buffer paths"
+    },
+    {
+      "title": "Claude Code: Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Claude Code resolves command as an executable on PATH and spawns it directly"
+    },
+    {
+      "title": "Claude Code: Advanced setup",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "The installed claude binary does not itself invoke Node."
+    }
+  ],
+  "current_version": "26.15.1 (LTS 'Lithium', 2026-12-17). Also supported: 24.24.0 'Krypton' and 22.24.0 'Jod'. 27.0.0 is alpha only.",
+  "api_surface": [
+    "Run: `node <file>.ts`. Type stripping needs no flag on the recommended floor; `--no-strip-types` disables it.",
+    "`node:fs/promises`: `readFile`, `writeFile(path, data, { flag, mode, flush })`, `appendFile`, `open(path, 'wx', 0o600)`, `rename`, `mkdir(path, { recursive: true, mode: 0o700 })`, `realpath`.",
+    "`process.stdin` (read the hook's JSON to end by async iteration, with a size cap [uncertain: the iteration pattern was not read in the docs]), `process.stdout.write`, `process.exitCode`.",
+    "`node:child_process`: `execFile(file, args, { timeout, maxBuffer })` (maxBuffer default 1 MiB); `spawn(..., { detached: true, stdio: 'ignore' })` plus `unref()` for work that must outlive the hook.",
+    "`node:path`: `matchesGlob(path, pattern)` for where a rule applies.",
+    "`node:util`: `parseArgs` for the `adapt` commands.",
+    "Global `fetch` with `signal: AbortSignal.timeout(ms)` for the reader's calls to any provider over HTTP.",
+    "`node:crypto`: `randomUUID()` and `createHash('sha256')` for record ids and quote or record digests [uncertain: crypto docs not opened].",
+    "`node:test` with `node:assert`, run by `node --test`, which also picks up `*.test.ts`.",
+    "Optional: `module.enableCompileCache()` or `NODE_COMPILE_CACHE` to cut repeat startup cost. The gain for this hook is unmeasured.",
+    "Claude Code hook entry: `{ \"type\": \"command\", \"command\": \"node\", \"args\": [\"${CLAUDE_PLUGIN_ROOT}/scripts/x.js\"], \"timeout\": <seconds> }`. `${CLAUDE_PLUGIN_ROOT}` applies to plugin-shipped hooks."
+  ],
+  "pitfalls": [
+    "26.0.0 removed `--experimental-transform-types`, so code relying on enums or parameter properties no longer runs.",
+    "26.0.0 runtime-deprecated `module.register()` in favour of `module.registerHooks()`. It also removed the legacy `_stream_*` modules and `http.Server.prototype.writeHeader()`.",
+    "Passing an `args` array with `shell: true` is runtime-deprecated since 24.0.0 because arguments are not escaped.",
+    "On Windows, `.cmd` and `.bat` files (including npm shims) cannot be run by `execFile` or by exec-form hooks. Call `node` with the underlying script.",
+    "stdout and stderr pipes are asynchronous on POSIX, so `process.exit()` can truncate hook output.",
+    "A hook that throws exits 1 and, on most events, the action proceeds. A check can therefore stop working without anyone noticing.",
+    "`node` may be absent, older than the floor or off PATH on a machine with natively installed Claude Code. Version managers can also move its absolute path on upgrade [uncertain: version-manager behaviour not checked in docs].",
+    "`fs/promises` operations are not synchronised or thread-safe, so concurrent writes can corrupt a file. Node's docs as read do not promise that rename or append is atomic; atomic same-filesystem rename is POSIX behaviour [uncertain].",
+    "The `wx` exclusive flag may not work on network file systems. The `mode` option affects only newly created files, and the `mkdir` mode is not supported on Windows, so file modes are not a Windows privacy defence.",
+    "`node:sqlite` differs by line: `DatabaseSync` in 24, `Database` in 26. It is still a release candidate.",
+    "The permission model follows symlinks out of granted paths and had repeated bypass fixes in 2026. Do not treat it as a sandbox.",
+    "Node's security best-practices page does not cover ReDoS, and JavaScript regular expressions have no built-in match timeout [uncertain]. A bad pattern in check data could hang the hook until its timeout.",
+    "An inherited `NODE_OPTIONS` environment variable can change how the hook's Node process starts, including preloading code. Consider this in the hostile-repository part and clear it where Adapt controls the launch [uncertain: CLI docs not opened].",
+    "December 2026 releases fixed high-severity TLS and HTTP/2 flaws on 22, 24 and 26. Tell users to run the latest patch of their line."
+  ],
+  "uncertain": [
+    "api_surface",
+    "pitfalls"
+  ]
+}

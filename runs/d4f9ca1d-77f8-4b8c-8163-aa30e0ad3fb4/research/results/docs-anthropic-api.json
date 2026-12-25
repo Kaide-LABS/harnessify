@@ -1,0 +1,256 @@
+{
+  "summary": "The current Claude API version is `2026-10-21`, called at `POST https://api.anthropic.com/v1/messages` with a key; no SDK is needed, which fits the no-runtime-dependency rule. The cheap reader is `claude-haiku-5-5` (released 7 Oct 2026), at $0.10 input and $0.50 output per million tokens for prompts up to 100,000 tokens, with structured outputs through `output_config.format`. The spec must handle refusals, 30-day default retention, rejected sampling parameters and prefill, and the fact that a Claude subscription login is not an API key.",
+  "current_version": "Claude API version 2026-10-21 (header `anthropic-version`; 2023-06-01 is the previous version). Reader model: claude-haiku-5-5. TypeScript SDK @anthropic-ai/sdk: 1.0.0 is the first release on 2026-10-21; the releases page showed sdk-v1.25.0 as Latest, dated 22 Dec.",
+  "key_findings": [
+    "API versions: `2026-10-21`, `2023-06-01` and `2023-01-01`. In 2026-10-21, `temperature`, `top_p` and `top_k` return 400 on every model. It also returns 400 for a `document` block placed directly in an assistant message, and for non-empty `citations` on a user-message text block.",
+    "Authentication: the API accepts a key in `x-api-key` or in `Authorization: Bearer`. The SDKs on 2026-10-21 send Bearer. CLI sign-in tokens, Workload Identity Federation and App Attest also exist.",
+    "`claude-haiku-5-5`: released 7 Oct 2026, a pinned dateless ID, 1M context, 128K max output, retirement not sooner than 7 Oct 2027. Anthropic lists it for classification, extraction and routing.",
+    "Haiku 5.5 price per MTok for prompts up to 100,000 tokens: input $0.10, output $0.50, 5-minute cache write $0.125, cache read $0.01. Over 100,000 tokens: $0.50, $2.50, $0.625, $0.05. The prompt length counts cached tokens too, and each request is priced on its own.",
+    "Batch API is 50% off. It keeps data for 29 days and is not eligible for zero data retention (ZDR).",
+    "Haiku 5.5 uses the newer tokenizer: about 30% more tokens than Haiku 4.5 for the same text.",
+    "Agent-model prices per MTok, for costing standing text. Claude Sonnet 5.6: input $2, 5-minute cache write $2.50, cache read $0.10, output $10. Claude Opus 5.6: input $4, cache write $5, cache read $0.20, output $20.",
+    "Haiku 5.5 thinking: adaptive is on by default, default effort is `medium`, and `thinking:{type:'disabled'}` is accepted at effort `high` or below. Thinking counts toward `max_tokens`. A response can start with `thinking` blocks.",
+    "On Haiku 5.5, `thinking.type:'enabled'` with `budget_tokens`, non-default sampling parameters and assistant prefill each return 400.",
+    "Structured outputs: `output_config.format = {type:'json_schema', schema}`. Objects need `additionalProperties:false`. Recursion, `oneOf`, numeric constraints and most array constraints are rejected. `minLength` and `maxLength` are accepted but not enforced. JSON outputs cannot be combined with citations or prefill.",
+    "Haiku 5.5 follows the 'Claude 5.5 and earlier' structured-output rules. It does not return `schema_enforcement_failed`, enum capitalisation can differ from the schema, and an optional property listed before a required one can be skipped. Limits are 24 optional parameters and 16 union-typed parameters.",
+    "Haiku 5.5 runs safety classifiers. A decline is HTTP 200 with `stop_reason:'refusal'` and `stop_details.category` (cyber, frontier_llm, bio, reasoning_extraction, general_harms, or null). It has no server-side fallback, and resending usually refuses again.",
+    "Stop reasons include end_turn, max_tokens, stop_sequence, tool_use, pause_turn, refusal and model_context_window_exceeded. Parse JSON output only on `end_turn`.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "Haiku 5.5 rate limits on the Start tier: 4,000 RPM, 2,000,000 input tokens per minute, 400,000 output tokens per minute. Monthly spend caps: Start $500, Build $1,000, Scale $200,000.",
+    "Retention: API inputs and outputs are deleted within 30 days by default. Flagged content can be kept up to 2 years and safety scores up to 7 years (privacy article updated 1 Jul 2026). Under ZDR, structured outputs still cache the JSON schema for up to 24 hours.",
+    "A subscription is separate from API billing. Max, Ultra and Team plans include monthly API credits that must be claimed into a Console organization; Free and Pro do not. The credits do not cover Claude Code. The API has no free tier, and the minimum purchase is $5.",
+    "`claude -p` supports `--model`, `--system-prompt`, `--tools \"\"`, `--json-schema`, `--output-format json`, `--no-session-persistence`, `--safe-mode` and `--max-budget-usd`. `--bare` requires an API key and does not use the subscription login. `--safe-mode` keeps authentication and turns off user hooks, CLAUDE.md, skills, plugins and MCP, but managed-settings hooks still run.",
+    "Model retirement: at least 60 days' notice for public models, and a retired model returns 404 `not_found_error`. Haiku 3.5 was retired 19 Feb 2026 and Haiku 3 on 20 Apr 2026."
+  ],
+  "api_surface": [
+    "POST https://api.anthropic.com/v1/messages, with headers `x-api-key: <key>`, `anthropic-version: 2026-10-21`, `content-type: application/json`",
+    "Reader request body: {model:'claude-haiku-5-5', max_tokens, system, messages:[{role:'user',content}], output_config:{effort:'low', format:{type:'json_schema', schema}}}. No tools, temperature, top_p, top_k or prefill.",
+    "Response fields to read: `content[]` (pick the block with type 'text', not the first block), `stop_reason`, `stop_details.category`, the `request-id` header",
+    "Usage for the ledger: `usage.input_tokens` + `usage.cache_creation_input_tokens` + `usage.cache_read_input_tokens` = total input; `usage.output_tokens`",
+    "POST /v1/messages/count_tokens, returning {input_tokens}. Optional, and treated as a send of content.",
+    "GET /v1/models. Optional check that the configured model exists and what it supports.",
+    "Error body: {type:'error', error:{type, message, details?.error_code}, request_id}. Headers to follow: `retry-after`, `x-should-retry`.",
+    "Optional second transport through the user's installed Claude Code (flags documented; the combination was not run): `claude -p --safe-mode --tools \"\" --no-session-persistence --model claude-haiku-5-5 --system-prompt <text> --output-format json --json-schema <schema>`, reading `structured_output` and checking `is_error`",
+    "Not used: Message Batches, citations, Files, server tools, the SDK package"
+  ],
+  "recommendations": [
+    "Call the API with Node's built-in `fetch` and add no SDK. Pin `anthropic-version: 2026-10-21`. Record the model ID, API version and request-id with each pass. Keep the model ID in configuration.",
+    "Define a provider-neutral reader interface (system text, user text and JSON schema in; JSON text, finish status and token counts out). The Anthropic request is one adapter. The quote check, sensitive-trait screen and schema validation stay in Adapt's own code, so they work with any provider.",
+    "Run extract and verify as two independent single-turn requests with no shared history. Make verify return a per-candidate enum verdict. Never ask either pass for its reasoning, which can trigger a `reasoning_extraction` refusal.",
+    "Schema design: make every property required, list required properties first, avoid unions where possible, compare enums case-insensitively, and check record numbers, lengths and quotes in code.",
+    "Put no user text, names, paths or record content in the schema (property names, enum, const, pattern), because the schema is cached separately from messages. Record numbers and turns go only in the message.",
+    "Keep every request well under 100,000 prompt tokens; a chunk target of about 50,000 is a guess. Split the 30-day backlog into such chunks to avoid the 5x price.",
+    "Set `max_tokens` with room for thinking. 8,000 per chunk is a guess; tune it. On `max_tokens`, split the chunk and retry once (guess).",
+    "Handle each outcome explicitly. `end_turn`: parse and validate. `refusal`: mark the chunk unread, tell the user the count, and do not retry the same request. `max_tokens` or `model_context_window_exceeded`: discard. 400, 401, 402, 403 or 404: stop and show the message. 429 or 529: back off, at most 2 retries. Spend-limit 429 or 400: stop.",
+    "Before the priced send, show an estimate and a hard cap. Count locally with a margin so no extra send is needed; if count_tokens is used, put it after consent and after the filter. A cap of $0.50 per first-hour send is a guess.",
+    "Cost example, with token volumes all guesses and prices from the pricing page. A day of 20,000 input and 4,000 output tokens is about $0.004. A backlog of 600,000 input and 60,000 output in requests under 100k is about $0.09. The same tokens in one oversized request would be about $0.45.",
+    "Standing-budget cost example, assuming 100 agent requests a day (guess) and 200 tokens. On Opus 5.6 it is about $0.004 a day if all cache reads and $0.08 if all uncached input. On Sonnet 5.6 it is about $0.002 and $0.04.",
+    "State in the privacy part that the reader's send falls under the API organization's retention terms, which may differ from the terms of the user's Claude Code subscription. Name the 30-day, 2-year and 7-year figures.",
+    "Match the reader's platform to where the user's words already go. Claude API: `claude-haiku-5-5`. Bedrock: `anthropic.claude-haiku-5-5`. Google Cloud and Foundry: `claude-haiku-5-5`. Each needs its own authentication and endpoint adapter. If none is available, say so and do not send elsewhere.",
+    "Give the spec a default transport: use an API key the user has knowingly configured for Adapt. Offer the `claude -p` route only as an opt-in, marked as a policy question to confirm [uncertain]. Never read or reuse Claude Code's stored OAuth token.",
+    "Use the synchronous Messages API, not Batch, despite the 50% discount, because Batch keeps data for 29 days."
+  ],
+  "pitfalls": [
+    "An API key is not included with a Pro subscription, and Claude Code usage is not covered by the plan's API credits. A first hour that assumes a key will fail for many users.",
+    "Anthropic says OAuth is for ordinary use of Claude Code and native apps, and that developers building products should use API keys. It bars third parties from routing requests through Free, Pro or Max credentials for users. Whether a local helper that spawns the user's unmodified `claude -p` is allowed is not stated explicitly [uncertain].",
+    "Self-recording: without `--safe-mode`, `claude -p` runs the user's and project's hooks and loads CLAUDE.md, so Adapt's recorder could record the reader's own prompt. Without `--no-session-persistence`, the run is saved as a session that the backlog reader could later take as typed words. Managed hooks still run in safe mode.",
+    "Without `--safe-mode`, `claude -p` also runs a repository's `.claude/settings.json` hooks with no trust dialog. Never run the reader that way inside an untrusted repository.",
+    "Code that reads `content[0].text` breaks on Haiku 5.5, because thinking blocks can come first.",
+    "A small `max_tokens` can end with thinking only and no text.",
+    "A refusal takes precedence over the schema. Typed turns about security or AI development could be declined, and there is no server-side fallback on Haiku 5.5.",
+    "Prices for Haiku 5.5 rise 5x for any request over 100,000 prompt tokens, even if part is a cache hit.",
+    "Token estimates carried over from Haiku 4.5 or other pre-4.7 models are about 30% low.",
+    "Breaking changes in the range: prefill is rejected on 4.6 and later; `thinking.type:'enabled'` is rejected on 4.7 and later; `output_format` moved to `output_config.format`; sampling parameters are removed in 2026-10-21; SDK majors on 2026-10-21 change the auth header and licence (MIT to Apache-2.0).",
+    "Do not target Haiku 4.5 as the fallback: its listed earliest retirement date (15 Oct 2026) has passed. It is still Active, but could be deprecated with 60 days' notice.",
+    "A spend-cap 429 has no `retry-after` and keeps failing, so blind retry loops must be bounded.",
+    "Certificates for api.anthropic.com are moving to P-384 keys and TLS 1.3 will be required in future. Proxies with old TLS settings or certificate pins can fail.",
+    "The release notes page was only read back to 10 Aug 2026. Older changes above come from the deprecations, versioning, errors and migration pages, so this is not a complete three-year changelog."
+  ],
+  "as_of": "Official pages fetched 25 Dec 2026; API version 2026-10-21; release-note entries read from 10 Aug to 22 Dec 2026.",
+  "sources": [
+    {
+      "title": "Models overview",
+      "url": "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "type": "official-docs",
+      "quote": "For high-volume, latency-sensitive tasks such as classification, extraction, and routing"
+    },
+    {
+      "title": "Claude Haiku 5.5",
+      "url": "https://platform.claude.com/docs/en/models/haiku-5-5/overview",
+      "type": "official-docs",
+      "quote": "Released October 7, 2026."
+    },
+    {
+      "title": "What's new in Claude Haiku 5.5",
+      "url": "https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5",
+      "type": "official-docs",
+      "quote": "Adaptive thinking is on by default."
+    },
+    {
+      "title": "Claude Haiku 5.5 migration guide",
+      "url": "https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide",
+      "type": "official-docs",
+      "quote": "A request with a small limit can stop with stop_reason: \"max_tokens\" before any text."
+    },
+    {
+      "title": "Prompting Claude Haiku 5.5",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 has no server-side fallback."
+    },
+    {
+      "title": "Pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 is priced by prompt length: a request whose prompt is over 100,000 tokens pays higher prices."
+    },
+    {
+      "title": "Release notes",
+      "url": "https://platform.claude.com/docs/en/release-notes/overview",
+      "type": "official-docs",
+      "quote": "New SDK majors include Python 2.0.0, TypeScript 1.0.0 (summary of the 21 Oct 2026 entry)"
+    },
+    {
+      "title": "Model deprecations",
+      "url": "https://platform.claude.com/docs/en/about-claude/model-deprecations",
+      "type": "official-docs",
+      "quote": "Anthropic gives at least 60 days’ notice before retirement."
+    },
+    {
+      "title": "API versions",
+      "url": "https://platform.claude.com/docs/en/api/versioning",
+      "type": "official-docs",
+      "quote": "The temperature, top_p, and top_k request parameters are removed. A request that sends any of them returns a 400 error on every model."
+    },
+    {
+      "title": "Migrating to API version 2026-10-21",
+      "url": "https://platform.claude.com/docs/en/api/migration-2026-10-21",
+      "type": "official-docs",
+      "quote": "The Claude API accepts a key in either header."
+    },
+    {
+      "title": "Messages API reference: create",
+      "url": "https://platform.claude.com/docs/en/api/messages/create",
+      "type": "official-docs",
+      "quote": "Thinking tokens count toward your max_tokens limit."
+    },
+    {
+      "title": "Structured outputs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs",
+      "type": "official-docs",
+      "quote": "Send your schema in output_config.format with type: \"json_schema\""
+    },
+    {
+      "title": "Structured outputs schema rules",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules",
+      "type": "official-docs",
+      "quote": "The API accepts minLength and maxLength but doesn’t enforce them"
+    },
+    {
+      "title": "Structured outputs on Claude 5.5 and earlier",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs/earlier-models",
+      "type": "official-docs",
+      "quote": "Compare enum values case-insensitively"
+    },
+    {
+      "title": "Troubleshooting structured outputs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting",
+      "type": "official-docs",
+      "quote": "Parse JSON output only when stop_reason is end_turn"
+    },
+    {
+      "title": "Stop reasons",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons",
+      "type": "official-docs",
+      "quote": "Claude declined to respond."
+    },
+    {
+      "title": "Refusal responses",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/responses",
+      "type": "official-docs",
+      "quote": "A refusal is a 200 response with stop_reason: \"refusal\"."
+    },
+    {
+      "title": "Token counting",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/token-counting",
+      "type": "official-docs",
+      "quote": "Token counting is free to use but subject to requests per minute rate limits"
+    },
+    {
+      "title": "Claude API errors",
+      "url": "https://platform.claude.com/docs/en/api/errors",
+      "type": "official-docs",
+      "quote": "Without the SDK, follow x-should-retry and retry-after in your own code"
+    },
+    {
+      "title": "Rate limits",
+      "url": "https://platform.claude.com/docs/en/api/rate-limits",
+      "type": "official-docs",
+      "quote": "the response has no retry-after header. Retrying, including the SDK’s automatic retries, fails until access resumes."
+    },
+    {
+      "title": "API and data retention",
+      "url": "https://platform.claude.com/docs/en/manage-claude/api-and-data-retention",
+      "type": "official-docs",
+      "quote": "29-day retention; async storage required."
+    },
+    {
+      "title": "How long do you store my organization's data? (Anthropic Privacy Center)",
+      "url": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+      "type": "official-docs",
+      "quote": "we automatically delete inputs and outputs on our backend within 30 days of receipt or generation"
+    },
+    {
+      "title": "Authentication",
+      "url": "https://platform.claude.com/docs/en/manage-claude/authentication",
+      "type": "official-docs",
+      "quote": "Every request to the Claude API carries a credential"
+    },
+    {
+      "title": "API credits for Max, Ultra, and Team plans",
+      "url": "https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers",
+      "type": "official-docs",
+      "quote": "Free, Pro, and Enterprise plans aren’t eligible."
+    },
+    {
+      "title": "TypeScript SDK",
+      "url": "https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/typescript",
+      "type": "official-docs",
+      "quote": "Version 1.0.0 is the first to use 2026-10-21."
+    },
+    {
+      "title": "anthropic-sdk-typescript releases",
+      "url": "https://github.com/anthropics/anthropic-sdk-typescript/releases",
+      "type": "repo",
+      "quote": "sdk-v1.25.0, marked Latest, dated 22 Dec"
+    },
+    {
+      "title": "Claude Code: Legal and compliance",
+      "url": "https://code.claude.com/docs/en/legal-and-compliance",
+      "type": "official-docs",
+      "quote": "Anthropic does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users."
+    },
+    {
+      "title": "Claude Code: Run programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "In this mode, Claude Code doesn't use your claude.ai login"
+    },
+    {
+      "title": "Claude Code: CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Disable session persistence so sessions are not saved to disk and cannot be resumed. Print mode only."
+    },
+    {
+      "title": "Claude Code: Debug your configuration",
+      "url": "https://code.claude.com/docs/en/debug-your-config",
+      "type": "official-docs",
+      "quote": "Command, HTTP, prompt, and agent hooks set in managed settings"
+    }
+  ],
+  "uncertain": [
+    "recommendations",
+    "pitfalls"
+  ]
+}

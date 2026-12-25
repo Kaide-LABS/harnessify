@@ -1,0 +1,160 @@
+{
+  "summary": "AGENTS.md is an open, plain-Markdown instruction file with no required fields and no published spec version, stewarded by the Agentic AI Foundation under the Linux Foundation; nothing needs installing, but each host discovers and merges it differently. Claude Code has read it natively since v2.1.277 (2026-09-18), by default only when no CLAUDE.md or CLAUDE.local.md exists in the working directory or above, so an Adapt write to either file can silently stop a project's AGENTS.md from loading. For this build, treat AGENTS.md as a shared, untrusted project input and a per-host delivery surface, not as Adapt's rule store or its default place for personal rules.",
+  "key_findings": [
+    "Format (agents.md, read 2026-12-25): plain Markdown, no required fields, any headings. The closest AGENTS.md to the edited file wins, and explicit chat prompts override it.",
+    "Versioning and licence: the site states no spec version, the repository page showed no release or tag entries, and the repository LICENSE is MIT, 'Copyright (c) 2025 OpenAI'.",
+    "Issue #135, a 'v1.1' proposal (opened 2026-01-08) for optional description and tags frontmatter and written scope rules, shows as Closed. No v1.1 appears on the official site.",
+    "Claude Code support: added in 2.1.277 (2026-09-18). 2.1.281 (2026-09-23) extended it to Bedrock, Vertex AI, Foundry, LLM gateways and telemetry-disabled sessions. The latest version seen in the changelog was 2.1.358 (2026-12-24).",
+    "Claude Code default (claude-md-or-agents-md): a CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md in the working directory or above suppresses AGENTS.md. ~/.claude/CLAUDE.md, managed CLAUDE.md and .claude/rules/ files do not.",
+    "Claude Code loading: every AGENTS.md and .claude/AGENTS.md from the working directory upward loads at session start. A subdirectory's file loads when Claude reads a file there. AGENTS.local.md, AGENTS.override.md and anything under .agents/ are not read.",
+    "Claude Code modes are claude-md-or-agents-md, claude-md-and-agents-md, claude-md and managed-only. The key is pluginConfigs[\"cc-plugin-agents-md@builtin\"].options.instructionFiles, honored from user settings, a --settings file or managed settings, and ignored in project and local settings. Before 2.1.285 the plugin ID was agents-md@builtin.",
+    "InstructionsLoaded also fires for directly read AGENTS.md on v2.1.346 or later. It cannot block or modify loading. Input fields include file_path, memory_type, load_reason, globs, trigger_file_path and parent_file_path.",
+    "Codex: reads ~/.codex (or CODEX_HOME) AGENTS.override.md, else AGENTS.md. It then walks from project root to the current directory, at most one file per directory (override, AGENTS.md, then project_doc_fallback_filenames), concatenating root-down. The chain is built once per run and capped by project_doc_max_bytes, 32 KiB by default.",
+    "Gemini CLI: the default context file is GEMINI.md. AGENTS.md is read when settings.json context.fileName (string or array) names it.",
+    "Gemini CLI docs (page updated 2026-06-18) say it was replaced by Antigravity CLI for unpaid and Google One users on 2026-06-18. Google's migration page says Antigravity reads workspace GEMINI.md and AGENTS.md, and global ~/.gemini/GEMINI.md.",
+    "Copilot: the nearest AGENTS.md takes precedence, and a single root CLAUDE.md or GEMINI.md is an alternative. Support varies by surface: yes for Copilot CLI, VS Code chat and the cloud agent; no for GitHub.com chat, Visual Studio chat and JetBrains, Eclipse or Xcode chat.",
+    "Cursor: cursor.com/docs/context/rules now returns a 308 redirect to docs.grok.com (product name 'Grok Build'). Those docs support AGENTS.md in the root and subdirectories, combined with parents, with the more specific one winning. Project rules there are .mdc files with description, globs and alwaysApply.",
+    "Evidence (arXiv:2602.11988v3, 2026-09-29, HTML read): LLM-generated context files changed success by about -0.5% and -2% (not significant) and raised cost about 20% and 23%. Developer-written files gave about +2.4% success (not significant, p=21%) with cost up to 19% higher."
+  ],
+  "recommendations": [
+    "Do not put personal learned rules in a repository's AGENTS.md by default: it is normally committed and shared. Use user-level places, such as ~/.claude/rules/ or ~/.claude/CLAUDE.md for Claude Code and the active global file in ~/.codex for Codex.",
+    "In Claude Code, never create CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md in or above a project that relies on AGENTS.md. Use .claude/rules/ or user-level files, and add a pass/fail test: after an Adapt write, the same AGENTS.md files still load.",
+    "Do not change pluginConfigs instructionFiles silently. If Adapt proposes it, treat it as a settings-rung change: show it, get acceptance, record the prior value in the ledger and make undo one step.",
+    "Give each host its own adapter with a stated file, merge order, reload moment and size limit, rather than one 'write AGENTS.md' path. Gemini CLI needs context.fileName; Codex needs the override check and 32 KiB headroom check; Copilot needs a per-surface support table.",
+    "Count loaded AGENTS.md content in the start-of-request cost and the ledger. Use InstructionsLoaded to observe loads where the version allows, and record 'not observable' otherwise; never use it for enforcement.",
+    "Put checkable rules in Adapt's hook checks, not AGENTS.md text. The Claude docs describe instruction files as context with no guarantee of compliance.",
+    "Treat repository AGENTS.md as untrusted: never count its text as something the person typed, never derive an accepted rule from it, and cover it in the hostile-repository threat.",
+    "Never ship model-generated project overviews into AGENTS.md. Keep any entry short and non-derivable, and cite the paper with its limit: it tested repository context files on coding tasks, not personal preference rules.",
+    "Cover Antigravity CLI alongside Gemini CLI in the Gemini part, and name the Cursor part 'Cursor (now Grok Build)' with the docs URL and date checked.",
+    "Depend on no frontmatter or version field in AGENTS.md."
+  ],
+  "as_of": "2026-12-25 (official pages read that day; Claude Code changelog through 2.1.358 of 2026-12-24; paper v3 of 2026-09-29)",
+  "current_version": "AGENTS.md is unversioned: no spec version, release or tag seen on 2026-12-25. Host support: Claude Code 2.1.277 or later (2.1.281 or later for all providers; 2.1.346 or later for InstructionsLoaded on AGENTS.md).",
+  "api_surface": [
+    "File: AGENTS.md, plain Markdown, at the repository root or in subdirectories; no required schema",
+    "Claude Code: pluginConfigs[\"cc-plugin-agents-md@builtin\"].options.instructionFiles = claude-md-or-agents-md (default) | claude-md-and-agents-md | claude-md | managed-only; also /config 'Project instructions'",
+    "Claude Code: @AGENTS.md import inside CLAUDE.md, for versions or sessions that cannot read AGENTS.md directly",
+    "Claude Code: InstructionsLoaded hook, matcher on load_reason = session_start | nested_traversal | path_glob_match | include | compact; observe only",
+    "Claude Code: .claude/rules/*.md and ~/.claude/rules/*.md with optional 'paths' frontmatter; claudeMdExcludes (also applies to AGENTS.md)",
+    "Claude Code: /context all and /memory to confirm what loaded",
+    "Codex: ~/.codex/AGENTS.md and AGENTS.override.md, CODEX_HOME, project_doc_fallback_filenames, project_doc_max_bytes",
+    "Gemini CLI: settings.json context.fileName, e.g. [\"AGENTS.md\",\"GEMINI.md\"]; /memory show and /memory reload",
+    "Copilot: AGENTS.md (nearest wins); .github/copilot-instructions.md; .github/instructions/*.instructions.md",
+    "Cursor / Grok Build: AGENTS.md (root and nested); .cursor/rules/*.mdc"
+  ],
+  "pitfalls": [
+    "Adding a CLAUDE.local.md or CLAUDE.md stops Claude Code from reading AGENTS.md under the default mode, with no change to AGENTS.md itself.",
+    "Claude Code before 2.1.277 does not read AGENTS.md. Before 2.1.281 some providers and telemetry-off sessions did not either. Disabling the built-in plugin also turns it off, and the first session after upgrading from 2.1.276 or earlier may miss it.",
+    "Recent fixes show loading edge cases: 2.1.290 fixed a subdirectory AGENTS.md not attaching on @-mention, and symlinked files loading despite read denies; 2.1.346 fixed AGENTS.md after /cd and missing InstructionsLoaded events.",
+    "Claude Code does not load AGENTS.md from --add-dir directories, and an import outside the working directory loads only if external imports were already approved.",
+    "The AGENTS.md setting is ignored in project and local settings files, so a repository or project-scoped Adapt write cannot set it.",
+    "Claude Code's Edit and Write tools refuse to write through a symlinked CLAUDE.md, and symlinks are fragile on Windows.",
+    "Claude docs say block-level HTML comments are stripped from CLAUDE.md. Whether the same holds for directly read AGENTS.md, or in other hosts, is not confirmed [uncertain], so do not assume comment markers cost zero tokens.",
+    "Codex stops adding files at 32 KiB, so content can be truncated, and a non-empty AGENTS.override.md replaces AGENTS.md at that level. Rule changes apply on the next run.",
+    "Merge semantics differ: Codex, Claude Code and Grok Build combine files, while Copilot's docs say the nearest takes precedence. The same nested layout can behave differently by host.",
+    "Copilot's two docs pages do not fully agree on path-specific support: one limits it to cloud agent and code review, while the support table also lists it for some chat surfaces and the CLI. Verify per surface.",
+    "Cursor's docs and product name changed to Grok Build; the exact rename date comes only from search results I did not open [uncertain]. In its Agents Window, a plain .md file in .cursor/rules is ignored.",
+    "Whether KStack reads AGENTS.md was not researched and is not confirmed [uncertain]."
+  ],
+  "sources": [
+    {
+      "title": "AGENTS.md (official site)",
+      "url": "https://agents.md/",
+      "type": "official-docs",
+      "quote": "The closest AGENTS.md to the edited file wins."
+    },
+    {
+      "title": "agentsmd/agents.md LICENSE",
+      "url": "https://raw.githubusercontent.com/agentsmd/agents.md/main/LICENSE",
+      "type": "repo",
+      "quote": "Copyright (c) 2025 OpenAI"
+    },
+    {
+      "title": "agentsmd/agents.md repository",
+      "url": "https://github.com/agentsmd/agents.md",
+      "type": "repo",
+      "quote": "a simple, open format for guiding coding agents"
+    },
+    {
+      "title": "Issue #135: AGENTS.md v1.1 proposal",
+      "url": "https://github.com/agentsmd/agents.md/issues/135",
+      "type": "forum",
+      "quote": "Proposal: AGENTS.md v1.1: Making Implicit Semantics Explicit"
+    },
+    {
+      "title": "Claude Code: How Claude remembers your project",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "By default, Claude reads `AGENTS.md` only when you have no `CLAUDE.md` in your working directory or above it."
+    },
+    {
+      "title": "Claude Code settings reference: pluginConfigs",
+      "url": "https://code.claude.com/docs/en/settings-reference",
+      "type": "official-docs",
+      "quote": "Claude Code ignores project and local entries"
+    },
+    {
+      "title": "Claude Code hooks reference: InstructionsLoaded",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "On v2.1.346 or later, the `InstructionsLoaded` event also fires when Claude reads `AGENTS.md` directly"
+    },
+    {
+      "title": "Claude Code changelog",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "Added AGENTS.md support: in a project with no CLAUDE.md, Claude Code reads AGENTS.md instead"
+    },
+    {
+      "title": "Codex: Custom instructions with AGENTS.md",
+      "url": "https://learn.chatgpt.com/docs/agent-configuration/agents-md",
+      "type": "official-docs",
+      "quote": "Codex uses only the first non-empty file at this level."
+    },
+    {
+      "title": "Gemini CLI: GEMINI.md context files",
+      "url": "https://geminicli.com/docs/cli/gemini-md/",
+      "type": "official-docs",
+      "quote": "To specify a different name or a list of names, use the `context.fileName` property."
+    },
+    {
+      "title": "Gemini CLI configuration reference",
+      "url": "https://geminicli.com/docs/reference/configuration/",
+      "type": "official-docs",
+      "quote": "The name of the context file or files to load into memory."
+    },
+    {
+      "title": "Antigravity: Gemini CLI migration",
+      "url": "https://antigravity.google/docs/gcli-migration",
+      "type": "official-docs",
+      "quote": "Both CLI platforms use identical workspace context rules."
+    },
+    {
+      "title": "GitHub Docs: Adding repository custom instructions for Copilot",
+      "url": "https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions",
+      "type": "official-docs",
+      "quote": "the nearest `AGENTS.md` file in the directory tree will take precedence"
+    },
+    {
+      "title": "GitHub Docs: Custom instructions support",
+      "url": "https://docs.github.com/en/copilot/reference/custom-instructions-support",
+      "type": "official-docs",
+      "quote": "Custom instructions are currently not supported."
+    },
+    {
+      "title": "Grok Build docs: Rules (redirect target of Cursor rules docs)",
+      "url": "https://docs.grok.com/build/agents-window/rules",
+      "type": "official-docs",
+      "quote": "Grok Build supports AGENTS.md in the project root and subdirectories."
+    },
+    {
+      "title": "Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents? (v3)",
+      "url": "https://arxiv.org/html/2602.11988",
+      "type": "paper",
+      "quote": "We therefore suggest omitting LLM-generated context files for the time being"
+    }
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}

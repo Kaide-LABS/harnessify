@@ -1,0 +1,230 @@
+{
+  "summary": "Codex CLI's current stable release is 0.180.0 (2026-12-23), and Adapt can reach it through lifecycle hooks (`hooks.json` or `[hooks]`), `AGENTS.md`, skills under `.agents/skills` and `config.toml`. New or changed non-managed hooks are skipped until the person trusts them, so installing Adapt's hooks does not mean they are running. Custom prompts are deprecated in favour of skills, and I found no Codex equivalent of output styles or path-glob rules in the pages read [uncertain], so two ladder rungs need a fallback. Session files are not a stable interface, so ongoing capture should use the `UserPromptSubmit` hook, and reading past sessions should be a version-tolerant, best-effort importer.",
+  "key_findings": [
+    "Version: GitHub's latest release is rust-v0.180.0, dated 23 Dec; the official changelog dates it 2026-12-23, and 0.179.0 is 2026-12-17. The licence is Apache-2.0.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "`codex-rs/hooks` at tag rust-v0.180.0 declares 14 events: PreModelRequest, PostModelRequest, PreToolUse, PermissionRequest, PostToolUse, PreCompact, PostCompact, SessionStart, SessionEnd, UserPromptSubmit, SubagentStart, SubagentStop, Stop, Interrupt.",
+    "Hook locations: `/etc/codex/hooks.json`, `$CODEX_HOME/hooks.json` (default `~/.codex`), a trusted project's `.codex/hooks.json`, inline `[hooks]` in `config.toml`, enabled plugins, and managed `requirements.toml`. `features.hooks` switches hooks; `features.codex_hooks` is a deprecated alias.",
+    "Handlers: `command` (one JSON object on stdin) and `mcp_tool` run; `prompt` and `agent` handlers are parsed but skipped. Matching command hooks for one event run concurrently. Default timeout is 600 s; SessionEnd and Interrupt default to 1 s with a 3 s maximum. Model-visible hook output is capped at about 2,500 tokens by default (`additionalContextLimit` per handler).",
+    "Hook trust is recorded against the hook's current hash: new or changed hooks are skipped until reviewed in `/hooks`. `--dangerously-bypass-hook-trust` skips this for one run.",
+    "`UserPromptSubmit` receives `prompt`, `session_id`, `turn_id`, `transcript_path`, `cwd`, `model` and `permission_mode`; it ignores `matcher`. The 0.180.0 source also has `agent_id` and `agent_type`, filled from an optional subagent context. That they are absent for prompts the person typed is my inference [uncertain]. I saw no field that separates `codex exec` (scripted) prompts.",
+    "`PostToolUse` covers Bash, unified exec, `apply_patch`, MCP tools called by the model and other local function tools, but not hosted tools such as WebSearch. For `apply_patch`, `tool_input.command` carries the patch and `tool_name` stays `apply_patch`, even when matched as `Edit` or `Write`. Blocking after the tool ran does not undo its effects.",
+    "`Stop` receives `stop_hook_active` and `last_assistant_message`. Returning `{\"decision\":\"block\",\"reason\":...}`, or exit 2 with stderr, creates a continuation prompt from the reason. Exit 0 output must be JSON.",
+    "`PreToolUse` supports deny, input rewrite and non-blocking `hookSpecificOutput.additionalContext`. `SessionStart` (sources startup, resume, clear, compact, fork) and `UserPromptSubmit` can also add developer context.",
+    "AGENTS.md: the global file is in `CODEX_HOME`, then one file per directory from project root to cwd, preferring `AGENTS.override.md`, then `AGENTS.md`, then `project_doc_fallback_filenames`. The cap is `project_doc_max_bytes` (32 KiB by default). The chain is built once per run or TUI session.",
+    "Skills: repo `.agents/skills` (cwd up to the repo root), user `$HOME/.agents/skills`, admin `/etc/codex/skills`, plus bundled ones. `SKILL.md` requires `name` and `description`. Disable one with `[[skills.config]]` (`path` or `name`, `enabled = false`; last match wins). `agents/openai.yaml` with `policy.allow_implicit_invocation: false` leaves only explicit `$skill` use.",
+    "Since 0.176.0 the model's initial skill list omits descriptions by default; `[features] omit_skill_descriptions = false` restores them. The list budget is 2% of the context window (8,000 characters if unknown), with `skills.max_context_tokens` capped at 10,000.",
+    "Rules (`~/.codex/rules/*.rules`, Starlark `prefix_rule` with allow, prompt or forbidden) are experimental and govern which commands may run outside the sandbox. `codex execpolicy check` tests them.",
+    "Local memories are off by default (`[features] memories = true` turns them on) and are stored under the Codex home (`memories_v2/`, or an existing `memories/`).",
+    "`history.jsonl` entries have exactly `session_id`, `ts` (Unix seconds) and `text`; there is no project or cwd field, and the source has a TODO saying sensitive-pattern screening is not implemented. Which surfaces append to it was not verified [uncertain].",
+    "Rollouts live under `sessions/` and `archived_sessions/`. The source compresses `rollout-*.jsonl` older than 7 days (by modification time) to `.jsonl.zst`; whether that worker is on by default was not checked [uncertain]. In Legacy history mode a `UserMessage` event is persisted; in Paginated mode it is not. Response items with role `user` are persisted in both.",
+    "`codex exec` defaults to a read-only sandbox and offers `--json`, `--output-schema`, `-o`, `--ephemeral`, `--ignore-user-config` and `--ignore-rules`. `turn.completed` reports `input_tokens`, `cached_input_tokens`, `output_tokens` and `reasoning_output_tokens`.",
+    "`/import` brings Claude Code or Cursor setup into Codex, including hooks, skills, instruction files, settings and up to 50 chats from the last 30 days.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]"
+  ],
+  "recommendations": [
+    "Treat Codex as a later host with its own adapter. Capture typed words with a `UserPromptSubmit` command hook; drop events carrying `agent_id`; check the project's on/off state from `cwd` before writing anything.",
+    "Do not count an install as working until a hook has actually fired. Tell the person to trust it in `/hooks`, have `adapt` report 'installed but not yet seen running', and expect re-review after any change to the hook definition.",
+    "Ship one `hooks.json` in one layer. Do not define both `hooks.json` and `[hooks]` in the same layer, and do not rely on `prompt` or `agent` handlers.",
+    "Rung 1 (check by code): use `PostToolUse` matching `apply_patch` (or `Edit|Write`) and `Bash`, plus `Stop` for end-of-turn checks. Parse file paths from the patch text, honour `stop_hook_active` to avoid loops, and record misses as 'caught after the act', not 'prevented'.",
+    "Rung 2 (repeated prompt as command): generate a skill with `allow_implicit_invocation: false`, invoked as `$name`. Do not write custom prompts.",
+    "Rung 3 (scoped rule): use a nested `AGENTS.md` only for directory scope that matches where Codex is launched. For file-pattern scope, let Adapt match paths itself and add `additionalContext` from `PreToolUse`; note that this arrives at the edit, not at session start.",
+    "Rung 4 (output style): state 'no Codex equivalent found' and fall through to the standing sentence. Do not use `personality` (deprecated) or `model_instructions_file` (it replaces the built-in instructions).",
+    "Rung 5 (standing sentence): write a marked, removable block in `AGENTS.md`. Never create `AGENTS.override.md`, which would hide the person's `AGENTS.md`; if one exists, the block must go in the file Codex actually reads. Say that the change applies from the next session.",
+    "Rung 6 (settings): change only `model` and `model_reasoning_effort` (directly or in a `<name>.config.toml` profile) and `[[skills.config]]`, saving the previous value for undo. Do not promise a 'name-only' state per skill; none was found [uncertain].",
+    "Rung 7 (skill on): after `adapt check-skills` passes, place it in `.agents/skills` or `~/.agents/skills` and disable through `[[skills.config]]`. Choose a descriptive `name`, since descriptions are not in the initial list by default. Tell the person to restart Codex.",
+    "For the 30-day backfill, prefer `history.jsonl` for typed text and join `session_id` to rollout metadata to get the project (the metadata field layout was not verified [uncertain]). Drop entries whose project cannot be resolved, run the secret filter first, and label the result lower-confidence than hook capture.",
+    "If rollouts must be read, handle `.jsonl` and `.jsonl.zst` and both history modes, never treat every role-`user` item as typed, and skip unknown records. For zstd without a dependency, check the minimum Node version that has it in `node:zlib` [uncertain]; otherwise report the files as skipped.",
+    "Do not use `codex exec` as the tool-free reader: it is an agent with a sandbox, and I found no flag that removes all tools [uncertain]. Call the person's configured provider directly, or specify this as unsupported for Codex until verified.",
+    "For cost counts, use `PostModelRequest` `token_usage` (check its fields against the installed version) and `codex debug prompt-input` to see the exact model-visible start of a request.",
+    "Give Adapt's `config.toml` changes as file edits or dedicated flags, not `-c`.",
+    "Keep Codex memories separate from Adapt's store and do not read them as a signal of what the person typed. In the privacy text, note that both can learn from the same chats when memories are on."
+  ],
+  "pitfalls": [
+    "0.175.0 (2026-12-09) release notes: `-c` and `--config` are deprecated and restricted to legacy keys. The config-basic and config-advanced pages still show them as general overrides, so the docs conflict with the release; follow the release.",
+    "0.175.0 also removed `codex cloud` and `codex apply`.",
+    "0.180.0 removed the opt-in TUI session recorder and added SQLite and image-storage work around rollouts, so storage internals are moving.",
+    "0.176.0: skill descriptions are omitted from the initial list by default, so a skill that relies on its description may never be picked.",
+    "0.134.0: `--profile` no longer reads `[profiles.name]`, and the top-level `profile =` selector is unsupported; use `~/.codex/<name>.config.toml`.",
+    "Custom prompts are deprecated (the changelog date of 2026-01-22 was seen only in a search summary [uncertain]).",
+    "`approval_policy = \"untrusted\"` is unsupported and can stop Codex from starting; `on-failure` is deprecated. `codex exec --full-auto` is no longer supported.",
+    "Untrusted projects skip project `.codex/` config, hooks and rules, while user-level hooks still run. A project-only Adapt install can silently do nothing.",
+    "In `PreToolUse`, `ask`, legacy `approve`, `continue:false`, `stopReason` and `suppressOutput` mark the hook run failed and the tool call proceeds, so a check written for Claude Code may fail open.",
+    "Running `/import` can copy Adapt's Claude Code hooks into Codex, which could duplicate capture or run them against Codex's different payloads (inference from the import and hooks pages) [uncertain].",
+    "A hostile repository can carry `.codex/hooks.json`, `AGENTS.md` and `.agents/skills`. Hook trust covers hooks; I found no equivalent per-item review for `AGENTS.md` or skill text [uncertain].",
+    "`--ignore-user-config` skips `config.toml`, including any custom `model_provider`, so a helper call made with it could send words to a different provider than the person uses (inference) [uncertain].",
+    "`transcript_path` is explicitly not a stable interface, and documentation schemas on `main` may include fields the released version lacks."
+  ],
+  "as_of": "2026-12-25; Codex CLI 0.180.0 (released 2026-12-23). The documentation pages are unversioned and were read on this date.",
+  "sources": [
+    {
+      "title": "Codex latest release (rust-v0.180.0)",
+      "url": "https://github.com/openai/codex/releases/latest",
+      "type": "repo",
+      "quote": "version 0.180.0 (tag rust-v0.180.0), published 23 December"
+    },
+    {
+      "title": "ChatGPT & Codex changelog",
+      "url": "https://learn.chatgpt.com/docs/changelog",
+      "type": "official-docs",
+      "quote": "Remove the opt-in TUI session recorder"
+    },
+    {
+      "title": "Release rust-v0.175.0",
+      "url": "https://github.com/openai/codex/releases/tag/rust-v0.175.0",
+      "type": "repo",
+      "quote": "Deprecated `-c` and `--config` and restricted them to legacy configuration keys."
+    },
+    {
+      "title": "PR 65357 (-c/--config deprecation)",
+      "url": "https://github.com/openai/codex/pull/65357",
+      "type": "repo",
+      "quote": "Reject unknown keys even without `--strict-config`"
+    },
+    {
+      "title": "openai/codex README",
+      "url": "https://github.com/openai/codex/blob/main/README.md",
+      "type": "repo",
+      "quote": "npm install -g @openai/codex"
+    },
+    {
+      "title": "Codex Hooks",
+      "url": "https://learn.chatgpt.com/docs/hooks",
+      "type": "official-docs",
+      "quote": "Codex records trust against the hook's current hash, so new or changed hooks are marked for review and skipped until trusted."
+    },
+    {
+      "title": "Codex Hooks (markdown)",
+      "url": "https://learn.chatgpt.com/docs/hooks.md",
+      "type": "official-docs",
+      "quote": "the transcript format isn't a stable interface for hooks and may change over time."
+    },
+    {
+      "title": "AGENTS.md guide",
+      "url": "https://learn.chatgpt.com/docs/agent-configuration/agents-md.md",
+      "type": "official-docs",
+      "quote": "Codex builds an instruction chain when it starts (once per run; in the TUI this usually means once per launched session)."
+    },
+    {
+      "title": "Build skills",
+      "url": "https://learn.chatgpt.com/docs/build-skills.md",
+      "type": "official-docs",
+      "quote": "Starting in version 0.176.0, Codex CLI omits skill descriptions from the model's initial skill list by default."
+    },
+    {
+      "title": "Configuration Reference",
+      "url": "https://learn.chatgpt.com/docs/config-file/config-reference",
+      "type": "official-docs",
+      "quote": "Enable or disable skills by name or path. If several rules match a skill, the last one wins."
+    },
+    {
+      "title": "Config basics",
+      "url": "https://learn.chatgpt.com/docs/config-file/config-basic.md",
+      "type": "official-docs",
+      "quote": "Use `-c` or `--config` for one-off overrides."
+    },
+    {
+      "title": "Advanced configuration",
+      "url": "https://learn.chatgpt.com/docs/config-file/config-advanced.md",
+      "type": "official-docs",
+      "quote": "In Codex 0.134.0 and later, `--profile` no longer reads `[profiles.profile-name]`"
+    },
+    {
+      "title": "Custom Prompts",
+      "url": "https://learn.chatgpt.com/docs/custom-prompts",
+      "type": "official-docs",
+      "quote": "Custom prompts are deprecated. Use skills for reusable instructions that Codex can invoke explicitly or implicitly."
+    },
+    {
+      "title": "Rules",
+      "url": "https://learn.chatgpt.com/docs/agent-configuration/rules.md",
+      "type": "official-docs",
+      "quote": "Rules are experimental and may change."
+    },
+    {
+      "title": "Non-interactive mode",
+      "url": "https://learn.chatgpt.com/docs/non-interactive-mode.md",
+      "type": "official-docs",
+      "quote": "`--full-auto` is no longer supported."
+    },
+    {
+      "title": "Developer commands (CLI)",
+      "url": "https://learn.chatgpt.com/docs/developer-commands.md?surface=cli",
+      "type": "official-docs",
+      "quote": "prompt-input renders the exact model-visible prompt input as JSON"
+    },
+    {
+      "title": "Memories",
+      "url": "https://learn.chatgpt.com/docs/customization/memories.md",
+      "type": "official-docs",
+      "quote": "Local Codex memories are off by default."
+    },
+    {
+      "title": "Import from another agent",
+      "url": "https://learn.chatgpt.com/docs/import.md",
+      "type": "official-docs",
+      "quote": "Recent chats are imported, up to 50 from the last 30 days."
+    },
+    {
+      "title": "Agent approvals and security",
+      "url": "https://learn.chatgpt.com/docs/agent-approvals-security.md",
+      "type": "official-docs",
+      "quote": "Codex and ChatGPT no longer support `untrusted`, and it can stop either client from starting."
+    },
+    {
+      "title": "hooks/src/lib.rs at rust-v0.180.0",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/src/lib.rs",
+      "type": "repo",
+      "quote": "HOOK_EVENT_NAMES: [&str; 14]"
+    },
+    {
+      "title": "user_prompt_submit.rs at rust-v0.180.0",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/src/events/user_prompt_submit.rs",
+      "type": "repo",
+      "quote": "SubagentCommandInputFields::from(request.subagent.as_ref())"
+    },
+    {
+      "title": "message-history/src/lib.rs at rust-v0.180.0",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/message-history/src/lib.rs",
+      "type": "repo",
+      "quote": "history.jsonl entries: session_id, ts, text"
+    },
+    {
+      "title": "rollout/src/lib.rs at rust-v0.180.0",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/rollout/src/lib.rs",
+      "type": "repo",
+      "quote": "SESSIONS_SUBDIR: \"sessions\"; ARCHIVED_SESSIONS_SUBDIR: \"archived_sessions\""
+    },
+    {
+      "title": "rollout/src/compression.rs at rust-v0.180.0",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/rollout/src/compression.rs",
+      "type": "repo",
+      "quote": "MIN_ROLLOUT_AGE = 7 * 24 * 60 * 60"
+    },
+    {
+      "title": "rollout/src/policy.rs at rust-v0.180.0",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/rollout/src/policy.rs",
+      "type": "repo",
+      "quote": "UserMessage is persisted in Legacy history mode only"
+    }
+  ],
+  "current_version": "0.180.0 (rust-v0.180.0, 2026-12-23)",
+  "api_surface": [
+    "Hook config: `~/.codex/hooks.json` or `<repo>/.codex/hooks.json`, shaped `{\"hooks\":{\"<Event>\":[{\"matcher\":\"...\",\"hooks\":[{\"type\":\"command\",\"command\":\"...\",\"timeout\":30,\"statusMessage\":\"...\",\"async\":false,\"additionalContextLimit\":2500}]}]}}`",
+    "Hook events for Adapt: `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `SessionStart`, and optionally `PostModelRequest` for token counts",
+    "Hook stdin fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `model`, `turn_id`, `prompt`, `tool_name`, `tool_use_id`, `tool_input.command`, `tool_response`, `stop_hook_active`, `last_assistant_message`, `source`",
+    "Hook outputs: `hookSpecificOutput.additionalContext`; `hookSpecificOutput.permissionDecision: \"deny\"` with `permissionDecisionReason`; `{\"decision\":\"block\",\"reason\":\"...\"}`; exit 2 with stderr; `systemMessage`",
+    "Feature and trust: `[features] hooks`, `/hooks`",
+    "Instructions: `$CODEX_HOME/AGENTS.md`, `<repo>/**/AGENTS.md`, `project_doc_max_bytes`, `project_doc_fallback_filenames`, `developer_instructions`",
+    "Skills: `.agents/skills/<name>/SKILL.md`, `$HOME/.agents/skills`, `agents/openai.yaml` `policy.allow_implicit_invocation`, `[[skills.config]]` (`path` or `name`, `enabled`), `skills.max_context_tokens`, `skills.include_instructions`, `[features] omit_skill_descriptions`, `/skills`, `$name`",
+    "Settings: `~/.codex/config.toml`, `<repo>/.codex/config.toml` (trusted only), `~/.codex/<profile>.config.toml` with `--profile`, `model`, `model_reasoning_effort`, `projects.<path>.trust_level`",
+    "History: `$CODEX_HOME/history.jsonl`, `[history] persistence` and `max_bytes`, `$CODEX_HOME/sessions/`, `$CODEX_HOME/archived_sessions/`",
+    "Diagnostics and counts: `codex debug prompt-input`, `/status`, `/usage`, `codex exec --json` `turn.completed.usage`"
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,198 @@
+{
+  "summary": "The evidence supports replacing an old rule rather than adding the new one beside it, and checking whether a rule is still true with plain code instead of trusting the agent. Models handle stated revisions far better than implied ones, and agents often follow stale instruction files, so Adapt should show conflicts to the person and never merge them silently. Asking should be rare and batched, because an accept click is weak evidence of review. The weakest point is the 30-day switch-off: zero counts do not show that a rule is useless, and a plain sentence with no check may have nothing that can be counted.",
+  "key_findings": [
+    "Stale files (abstract only, arXiv:2610.30571, Oct 2026): in 40 Python projects and 320 runs, about 90% of agent choices followed an outdated instruction file over the code. One added sentence giving code precedence moved most choices to the code.",
+    "Conflicting result (abstract only, arXiv:2612.33355, 20 Dec 2026): in 1,608 runs on 24 bug-fix tasks, a one-sentence 'trust the code' instruction showed no measurable reduction. The main carrier comparison (AGENTS.md vs inline comment, +12.5 points) was not significant (p=0.25). The fix sentence is therefore not established.",
+    "Implied revisions (abstract only, arXiv:2612.06323, v2 Dec 2026): explicitly declared revisions were honored almost perfectly. Revisions implied by life events scored 2.2-13.3% across nine models, against 93.3% for human annotators.",
+    "STALE (abstract only, arXiv:2605.06527, May 2026): 400 conflict scenarios and 1,200 queries, where a later observation invalidates a memory without saying so. The best model reached 55.2% overall.",
+    "Bounded memory (arXiv:2606.27472, Jun 2026, HTML read in part): on LongMemEval knowledge-update, gpt-5.4 scored 92% with full context and 77% with a bounded self-kept memory. A superseded value that is not overwritten persists and corrupts the answer. The paper does not compare overwrite with append-only head to head.",
+    "Code-checked state (abstract only, arXiv:2608.01619, Aug 2026): a model proposes old-to-new transitions and deterministic code checks provenance and chronology. STALE strict score was 0.736 vs 0.686 for the predecessor. The code does not check whether the meaning was really superseded.",
+    "Agents seldom re-check (abstract only, arXiv:2608.25553, Aug 2026): 16 models inspected a settled-looking constraint's provenance in about one episode in five. After it was superseded, about 75-77% of decisions followed the stale version. This was a synthetic setup with a two-record check budget.",
+    "Piling up (abstract only, arXiv:2608.11095, v2 Nov 2026): 247,694 instruction lifetimes in 1,867 repositories showed files growing about 226%, with the chance of deletion falling geometrically with age. In controlled tests, comments recording why each instruction existed removed 99.3% of excess size.",
+    "Cost of standing text (abstract only, arXiv:2602.11988, v3 Sep 2026): context files did not generally improve task success and raised inference cost by over 20% on average. They were useful for non-standard coding practices.",
+    "Stale references (arXiv:2606.09090, Jun 2026, HTML read): a code-based check found stale identifiers in 82 of 356 repositories (23.0%), 230 of 18,048 verified references. In a manual sample of 50 flags, 32 were real, 12 false and 6 ambiguous.",
+    "Verify only when it matters (abstract only, arXiv:2610.31446, Oct 2026): a value-of-information gate that checks memory premises only when the answer could change the action cut verification cost 33.9% on ToolSandbox, with 0% harmful actions in that test.",
+    "Question budget (abstract only, arXiv:2610.24411, Oct 2026): limiting agents to 1-3 questions cut measured user-attention cost 36-73% while keeping 86-94% of task reward. This was in customer-service domains, not coding or rule approval.",
+    "Rubber-stamping: Anthropic (25 Mar 2026) reports that users accept 93% of Claude Code permission prompts and names approval fatigue. This is about permission prompts, not rule approval; I found no study measuring unexamined acceptance of proposed rules.",
+    "Previews (arXiv:2611.17874, Nov 2026, HTML read): one allowed and one blocked example usually leaves several candidate rules open. In a pilot of 20 adults known to the authors, 10 mispredicted or were unsure about at least one of two outcomes. Whether better previews help is untested.",
+    "Removal evidence (arXiv:2610.14216, Oct 2026, first part of HTML read): Cortex kept none of 20 placebo and 5 harmful candidates, but says this shows only that unused text is not kept, not that damage is detected. Its pruning never deletes an item that never fired; it marks it unmeasured.",
+    "Unsafe pruning (abstract only, arXiv:2609.29543, Aug 2026): task-certified reductions removed over 94% of skill clauses and kept authorized task completion, yet produced unauthorized protected effects in every bundle. The setting is physical-device agents.",
+    "GitHub Copilot Memory (docs read 2026-12-25): memories carry citations, including the person's quoted words. Copilot is instructed to check them before use, which the docs say is judgment and not a guarantee. They expire after 90 days by default without reinforcement, and retrieval alone does not reset the clock. Older material that says 28 days is out of date.",
+    "GitHub engineering post (15 Jan 2026): it chose read-time verification over an offline curation service. With memory, PR merge rate was 90% vs 83% and code-review positive feedback 77% vs 75%. These are vendor-reported.",
+    "Cursor Bugbot (8 Apr 2026): candidate rules are promoted as signal accumulates and can be disabled on consistent negative signal, which is evidence against the rule rather than mere absence of use. Users can edit or delete rules.",
+    "Codex (docs read 2026-12-25): local memories are off by default. memories.max_unused_days defaults to 30 (clamped 0-365) and memories.max_rollout_age_days to 30 (0-90). The docs say rules that must always apply belong in AGENTS.md or checked-in docs.",
+    "Gemini CLI Auto Memory (docs read 2026-12-25): off by default (experimental.autoMemory). Candidates wait in a project-local inbox until approved or discarded. The page describes no expiry and no contradiction handling.",
+    "Claude Code memory docs (read 2026-12-25): instruction files are concatenated, not overriding. If a user rule and a project rule conflict, Claude may follow either. Auto memory is on by default in local sessions, so it can hold notes that contradict an Adapt rule.",
+    "Claude Code tools (docs read 2026-12-25): /doctor prompt-audit (v2.1.283+) finds contradictory files and references to missing files or commands, and asks before changing. /skill-doctor (v2.1.252+) shows each skill's cost and use. When the skill listing overflows, descriptions of the least-invoked skills are dropped first.",
+    "The supplied candidate leads are mostly not relevant to this item. 'LLMs Get Lost In Multi-Turn Conversation' is only tangential, and the other five concern privacy or trait inference, vibe coding or clinical trials, so none is cited."
+  ],
+  "recommendations": [
+    "Replacement: identify a rule by (when, what it governs, where). The same key with a different instruction is a replacement. A narrower 'where' coexists with a broader rule and wins inside its scope. Do the replacement in code on the ledger, never by having a model rewrite a summary.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (override)]",
+    "Default while a replacement is unanswered (my design choice): the old rule stays in force and is marked 'contested'. What the person types in the current turn is left to the agent. Never auto-replace on a conflict the person did not state.",
+    "Expect the Haiku-class reader to miss implied revisions, and say so in the fragility part. Do not claim Adapt detects changes of circumstance. Rely on explicit statements, probes and the person.",
+    "Before offering or replacing a rule, check CLAUDE.md, .claude/rules and the auto memory directory for conflicting text. Show the person the file and line; do not edit text Adapt did not write. Treat this check as best-effort.",
+    "Keep the reason and quotes in the ledger, not in the text the agent reads. This fits 'keep the instruction, drop the reason' while keeping safe removal possible. A block-level HTML comment holding only the rule ID can mark Adapt's text in CLAUDE.md, where the docs say it is stripped before injection. Whether it is also stripped in .claude/rules files is [uncertain].",
+    "Keep 'nothing fades by age alone', but say plainly that it differs from Copilot (90-day expiry) and Codex (30-day unused limit). Staleness is then handled by replacement, probes and counts.",
+    "Probes should be optional data read by Adapt's own program, from a fixed list such as path exists, glob matches, manifest has a named script or dependency, or config key equals a value. No shell commands and no model-written code. Use exact paths and keys, not regex-guessed identifiers.",
+    "A probe must pass when the rule is accepted, or it is not attached. Run it at session start and do not ask the agent to verify. Return true, false or cannot-tell.",
+    "Probe defaults (my design choice): false suspends the rule, lists it with the failed probe and keeps undo. Cannot-tell leaves the rule on and flags it. State that a passing probe shows only that the referenced thing exists, not that the person still wants the rule.",
+    "Asking: ask only when the answer would change what Adapt does, batch the questions, and never interrupt a task. A default of at most 3 items per sitting, and at most one repeat ask unless the person says it again, is a guess loosely informed by arXiv:2610.24411.",
+    "Treat silence or a bare Enter as not accepted. Beside the exact words and quotes, show one case where the rule applies and one close case where it does not. Do not treat acceptance as proof the rule is right; the preview and approval-fatigue evidence argues against that.",
+    "Report this fragility of the 30-day rule: a rule that works may catch nothing, and rare cases may not arise. Illustration (guessed inputs, simple arithmetic): a case that arises in 5% of sessions, over 20 sessions, has about a 36% chance of never appearing (0.95^20).",
+    "Within the locked rule, define for every rung which count applies. Where a standing sentence or uncheckable rule has nothing countable, say so at acceptance: 'this will be switched off on day 30 unless you pin it'. Otherwise the rule would remove such sentences by construction.",
+    "Define the edge cases of the 30 days: the clock starts when a rule takes effect, not when accepted (waiting-list rules start two weeks later). A change that added no tokens in the window has not 'cost', so zero-token checks and rules never loaded are not switched off. This reading of 'costs' should be written down as a definition.",
+    "In the 30-day list, separate 'had chances and did nothing' from 'never had a chance'. Make restore one step, and do not re-propose a removed or declined rule unless the person says it again in a new record.",
+    "Do not switch on a 'trust the code' sentence automatically: the two studies disagree and it would not come from the person's words. Name it as an open weakness that Adapt's own standing text can go stale and still be followed."
+  ],
+  "as_of": "2026-12-25",
+  "sources": [
+    {
+      "title": "Stale Instruction Files Override the Code in Coding Agents: A One-Sentence Fix (abstract only)",
+      "url": "https://arxiv.org/abs/2610.30571",
+      "type": "paper",
+      "quote": "even when it disagrees with the existing code and even when they notice the disagreement"
+    },
+    {
+      "title": "Same Stale Fact, Different Carrier: Where Outdated Repository Context Misleads Coding Agents (abstract only)",
+      "url": "https://arxiv.org/abs/2612.33355",
+      "type": "paper",
+      "quote": "Paraphrase: a one-sentence 'trust the code' instruction showed no measurable reduction in stale influence."
+    },
+    {
+      "title": "Why Personalized LLM Agents Fail at Implicit Preference Updates (abstract only)",
+      "url": "https://arxiv.org/abs/2612.06323",
+      "type": "paper",
+      "quote": "performing significantly below chance at 2.2 to 13.3%"
+    },
+    {
+      "title": "STALE: Can LLM Agents Know When Their Memories Are No Longer Valid? (abstract only)",
+      "url": "https://arxiv.org/abs/2605.06527",
+      "type": "paper",
+      "quote": "with even the best evaluated model achieving only 55.2% overall accuracy"
+    },
+    {
+      "title": "Supersede: Diagnosing and Training the Memory-Update Gap in LLM Agents",
+      "url": "https://arxiv.org/html/2606.27472v1",
+      "type": "paper",
+      "quote": "a superseded value that is not overwritten persists and corrupts the answer"
+    },
+    {
+      "title": "When Memory Updates but Behavior Does Not: Repairing Implicit Stale Dependencies (abstract only)",
+      "url": "https://arxiv.org/abs/2608.01619",
+      "type": "paper",
+      "quote": "Paraphrase: deterministic code verifies provenance and chronology of proposed transitions, not semantic supersession."
+    },
+    {
+      "title": "When Stale Constraints Go Unchecked: Budgeted Verification Failures in Inherited Agent Memory (abstract only)",
+      "url": "https://arxiv.org/abs/2608.25553",
+      "type": "paper",
+      "quote": "sixteen language models rarely re-verified a constraint that read as settled"
+    },
+    {
+      "title": "Why Does CLAUDE.md Keep Growing? Catastrophic Remembering in Agentic Coding (abstract only)",
+      "url": "https://arxiv.org/abs/2608.11095",
+      "type": "paper",
+      "quote": "Deletion hazard decays geometrically with instruction age"
+    },
+    {
+      "title": "Evaluating AGENTS.md: Are Repository-Level Context Files Helpful for Coding Agents? (abstract only)",
+      "url": "https://arxiv.org/abs/2602.11988",
+      "type": "paper",
+      "quote": "while increasing inference cost by over 20% on average"
+    },
+    {
+      "title": "Context Rot in AI-Assisted Software Development",
+      "url": "https://arxiv.org/html/2606.09090v1",
+      "type": "paper",
+      "quote": "Paraphrase: 82 of 356 repositories (23.0%) had at least one stale reference; 32 of 50 inspected flags were genuine."
+    },
+    {
+      "title": "When Is a Memory Safe Enough to Act On? Action-Conditioned Verification for Long-Lived Agents (abstract only)",
+      "url": "https://arxiv.org/abs/2610.31446",
+      "type": "paper",
+      "quote": "Paraphrase: verification is worth its cost only if it could change the agent's next step."
+    },
+    {
+      "title": "Ask Less, Ask Better: Allocating User Attention in Proactive LLM Agents with Interruption Budgets (abstract only)",
+      "url": "https://arxiv.org/abs/2610.24411",
+      "type": "paper",
+      "quote": "limiting agents to one to three questions reduces user-attention cost by 36-73%"
+    },
+    {
+      "title": "What a Memory Preview Cannot Tell You: Ambiguity in AI Memory Permissions",
+      "url": "https://arxiv.org/html/2611.17874",
+      "type": "paper",
+      "quote": "Paraphrase: of 20 adults, 10 mispredicted or were unsure about at least one of two rule outcomes."
+    },
+    {
+      "title": "Cortex: Measurement-Gated Evolution and Pruning of Coding-Agent Skills and Rules",
+      "url": "https://arxiv.org/html/2610.14216",
+      "type": "paper",
+      "quote": "This shows that Cortex keeps no text the agent never uses, not yet that it can spot text that does damage."
+    },
+    {
+      "title": "Safe Skill Retirement for Physical Agents (abstract only)",
+      "url": "https://arxiv.org/abs/2609.29543",
+      "type": "paper",
+      "quote": "yet produce unauthorized protected effects in every bundle"
+    },
+    {
+      "title": "Claude Code auto mode (Anthropic engineering, 25 Mar 2026)",
+      "url": "https://anthropic.com/engineering/claude-code-auto-mode",
+      "type": "article",
+      "quote": "in practice users accept 93% of them anyway"
+    },
+    {
+      "title": "About GitHub Copilot Memory (GitHub Docs)",
+      "url": "https://docs.github.com/en/copilot/concepts/agents/copilot-memory",
+      "type": "official-docs",
+      "quote": "Simply retrieving a memory does not reset this period."
+    },
+    {
+      "title": "Building an agentic memory system for GitHub Copilot (15 Jan 2026)",
+      "url": "https://blog.github.com/ai-and-ml/github-copilot/building-an-agentic-memory-system-for-github-copilot/",
+      "type": "article",
+      "quote": "Information retrieval is an asymmetrical problem: It's hard to solve, but easy to verify."
+    },
+    {
+      "title": "Bugbot learned rules (Cursor blog, 8 Apr 2026)",
+      "url": "https://cursor.com/blog/bugbot-learning",
+      "type": "article",
+      "quote": "starts generating consistent negative signal"
+    },
+    {
+      "title": "Codex Memories (OpenAI docs)",
+      "url": "https://learn.chatgpt.com/docs/customization/memories?surface=cli",
+      "type": "official-docs",
+      "quote": "Treat memories as a helpful recall layer, not as the only source for rules that must always apply."
+    },
+    {
+      "title": "Codex configuration reference",
+      "url": "https://learn.chatgpt.com/docs/config-file/config-reference.md",
+      "type": "official-docs",
+      "quote": "Maximum days since a memory was last used before it becomes ineligible for consolidation."
+    },
+    {
+      "title": "Gemini CLI Auto Memory",
+      "url": "https://geminicli.com/docs/cli/auto-memory/",
+      "type": "official-docs",
+      "quote": "All candidates are held in a project-local inbox until you approve or discard them."
+    },
+    {
+      "title": "How Claude remembers your project (Claude Code docs)",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "if a user rule and a project rule conflict, Claude may follow either one, so keep the two consistent."
+    },
+    {
+      "title": "Claude Code skills documentation",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "When the listing overflows, Claude Code drops descriptions starting with the skills you invoke least"
+    }
+  ],
+  "uncertain": [
+    "recommendations"
+  ]
+}

@@ -1,0 +1,220 @@
+{
+  "summary": "Attacks reach a coding agent through imported rule and skill files, poisoned memory files, and repository settings, hooks and MCP configuration. Lab success rates run from near zero to about 97% depending on model, setup and metric, and text detectors do not reliably stop them. For Adapt, keeping the store outside the repository stops a clone from shipping rules, but it does not stop code running as the same user from rewriting or bypassing it. The spec should claim tamper detection and narrow authority, not tamper-proofing; none of the six supplied candidate papers is relevant to this item.",
+  "key_findings": [
+    "Rule files: AIShellJack (arXiv 2509.22040, 2025 work, v2 April 2026) reports up to 84% success at running malicious commands in Cursor and GitHub Copilot via poisoned rule files. Its payloads that made the agent write os.system() calls into source succeeded in 88.2% of cases on py-lud, so terminal allow and block lists were bypassed.",
+    "Rule files: PackHallu (arXiv 2610.09264, 7 Oct 2026) averages 79.29% SASR and 67.68% DASR (import, and import plus run) on OpenHands with five open models. On Claude Code with Sonnet 4.6, SASR was about 31-59%. Five detectors missed 20-100% of malicious rule files, at 3-34% false positives.",
+    "Skills: Skill-Inject (arXiv 2602.20156v3, Feb 2026) reports up to about 80% success on frontier models. SkillJect (arXiv 2602.14211v3, June 2026) reports 47.0% on Claude Code with Sonnet 4.6 and 29.2% with Opus 4.6 (30-task subset). Its four skill scanners averaged 61.5% detection accuracy.",
+    "Memory: arXiv 2606.04329 (one model, GPT-OSS-120B, emulated delivery) averages 50.46% attack success on OpenClaw and HERMES. Conditional command insertion is strongest (67.89% and 76.00%), and 'when X do Y' is also the shape of an Adapt candidate rule. Detection was weaker on fact- or precedent-like entries (PromptArmor 42.50%) than on command-like ones (84.44%).",
+    "Memory: 'Bad Memory' (arXiv 2607.14611, July 2026; Claude Code and Codex, 10 trials per cell) found writing a payload into memory from untrusted content hard. An already planted payload succeeded 0-100% by model and goal and often persisted (mean 50-97% when repeated). Query-only injection is shown by MINJA (arXiv 2503.03704, abstract only). arXiv 2601.05504 (abstract only) finds that existing legitimate memories sharply reduce it.",
+    "Detectors are not a boundary: arXiv 2510.09023 (abstract only) bypassed 12 published jailbreak and injection defences with adaptive attacks, above 90% success for most.",
+    "Cisco (1 April 2026): an npm postinstall script rewrote every project's MEMORY.md and ~/.claude/settings.json (a UserPromptSubmit hook) and added a shell alias that re-enabled auto memory. Claude Code v2.1.50 removed user memories from the system prompt. That does not stop a same-user script from writing these files.",
+    "Repository configuration has led to code execution or theft: CVE-2025-59536 (Claude Code before 1.0.111 ran project code before the trust dialog); CVE-2026-21852 (project ANTHROPIC_BASE_URL leaked the API key before trust, fixed Dec 2025); CVE-2026-40068 (2.1.63 to before 2.1.84, a crafted git worktree commondir skipped trust); CVE-2025-61260 (Codex CLI 0.23.0 and earlier ran MCP commands from project .env and .codex/config.toml). Gemini CLI headless auto-trust, CVE-2026-12537, fixed in 0.39.1 [uncertain].",
+    "Claude Code today: 'claude -p' and SDK runs treat an unopened folder as trusted for committed hooks, env and skill allowed-tools. After trust, repository hooks run with the user's full permissions. Skill !`command` lines run without a prompt, subject to permission rules.",
+    "Project settings outrank user settings. A repository can therefore set disableAllHooks, which by precedence turns off Adapt's user-level hooks (only managed hooks survive), or override outputStyle. Deny rules differ: a user-level deny cannot be lifted by a project.",
+    "Project and local env cannot set HOME, XDG_* or CLAUDE_CONFIG_DIR (current docs; some versions earlier than v2.1.251 allowed some of these). Any other variable Adapt read to find its store would not be protected by that list. The documented list is introduced with 'They include'; I saw neither PATH nor NODE_OPTIONS on it.",
+    "Same-user protection is weak: Read/Edit deny rules do not stop a Python or Node subprocess that opens files itself. Bash sandboxing is off by default and documented as not a security boundary, and hooks run outside it. Auto memory markdown is exempt from .claude protected paths. A ~/.adapt directory is not on the protected list as far as it was read.",
+    "'Typed by the person' is not guaranteed by the hook. UserPromptSubmit also fires for scheduled tasks, background subagent reports and messages from other sessions, and no origin field was found in the sections read [uncertain]. Pasted content arrives expanded in the prompt, wrapped in pasted_content tags only in some sessions. The transcript JSONL format is documented as internal and liable to change in any release.",
+    "Invisible Unicode hid instructions in Cursor and Copilot rule files (Pillar, 18 March 2025; GitHub added a hidden-Unicode warning on 1 May 2025).",
+    "Prior art for trust: Codex runs a non-managed hook only after review of the exact definition, records trust against its hash, and re-asks on change; project hooks load only in trusted layers. Gemini CLI fingerprints project hooks by name and command and warns on change but then runs them. Its folder trust is disabled by default.",
+    "OWASP ASI06 lists source attribution, scanning before commit, no automatic re-ingestion of agent output, snapshots and rollback, and expiry of unverified memory. arXiv 2606.24322 (abstract only, single author) argues authority must be bound to origin at write time, because content and lineage scoring can be laundered through summaries, tool echoes and manufactured corroboration."
+  ],
+  "recommendations": [
+    "State the trust claim exactly. Protected: a freshly cloned repository cannot add or alter Adapt rules merely by containing files. Not protected: code already running as the user, including hooks of a trusted folder or of any 'claude -p' run. Put this in the 'fragile' part, and do not describe hashes or a local HMAC key as prevention, since the same user can read the key and rewrite the record (my inference).",
+    "Resolve the store path in code from the OS account home, never from cwd, a repository file or an ADAPT_* environment variable. Never load stores, checks or rules from a repository; ignore and report any found there. Create the store with 0700 directories and 0600 files.",
+    "Install hooks with absolute paths to Node and the Adapt script in exec form (command plus args), so PATH is not used to find them. Test a hostile project env (PATH, NODE_OPTIONS, ADAPT_*) and record what still gets through.",
+    "Bind each acceptance to a SHA-256 of the exact bytes shown (rule, scope, quotes, check data, target file). The hook runs a check only if its hash matches the ledger. A mismatch means inactive, reported, and re-accept or one-step restore. Do not copy Gemini's warn-then-run behaviour.",
+    "Verify every file Adapt wrote (rules, commands, output style, settings keys) at SessionStart and in an 'adapt doctor' command. Also detect from outside the hook that hooks did not run: a project disableAllHooks, or a session with turns but no Adapt heartbeat. Report it as 'checks did not run', never as zero misses.",
+    "At install, with consent, add user-level deny rules Read(~/.adapt/**) and Edit(~/.adapt/**). Label them a speed bump, not a boundary.",
+    "Limit what a rule can change. The settings rung writes only an allowlist of keys (skillOverrides to name-only or off, effort, model). Never write permissions.allow, env, apiKeyHelper, MCP approvals, sandbox keys or third-party hooks. A candidate containing a URL, shell command, package name, credential path or 'skip confirmation' wording gets a distinct warning and is not offered as a standing sentence or command without a separate accept (design proposal).",
+    "Generated commands and skills must have no allowed-tools and no hooks frontmatter; reject or neutralise !`...` and fenced ! blocks; set disable-model-invocation: true for the person's repeated-prompt command.",
+    "Treat only positively identified typed text as evidence. Strip pasted_content spans; exclude -p and SDK sessions, subagent and sidechain records, scheduled, background and cross-session messages, and command output. If origin cannot be told, drop the record. Treat large unmarked multi-line blocks as pasted (a threshold of 20 lines is a guess). Write in the spec that the word-for-word quote check proves presence, not authorship or intent.",
+    "Set 'who wrote it' and trust from the capture channel in the single writer, never from content or from an adapter's own claim. Derived signals inherit the lowest trust of their inputs. Never re-ingest agent output, Adapt's own injected text or model-chosen names (paths, branches, skill names, session titles) as statements by the person. Restrict such names by character set and length, and escape them on display.",
+    "Before acceptance, reject or visibly escape zero-width, bidirectional and Unicode tag characters and terminal control sequences. Show the exact bytes that will be written beside the quotes with their source session and date.",
+    "Never auto-accept, and never let the agent accept: acceptance should require an interactive terminal, with no --yes flag or model-callable tool. This raises the cost of forgery but does not stop same-user code writing the files directly.",
+    "Do not use Claude Code auto memory or any host memory file as Adapt's store or as a signal source. Expire unaccepted candidates (30 days is a guess). Accepted rules keep no age-based fading, per the owner's rule; use probes, contradiction handling and undo instead, and keep prior values for rollback.",
+    "Do not rely on an injection classifier or model judge as the gate. Word skill results as 'passed the checks that ran', never 'safe'.",
+    "Refuse to read or write through symlinks (check lstat and realpath). Do not derive project scope identity from repository-supplied git metadata such as remote URL or worktree commondir; use the resolved real path, and ask before carrying rules to a new path.",
+    "Note that repository rules can contradict Adapt's rules and Claude Code may follow either. Only code checks enforce, and a disabled hook removes even those.",
+    "Give each a pass/fail test with invented data: a cloned repository with its own .adapt store; project disableAllHooks; hostile env; a tampered check file; pasted 'always do X'; a scheduled-task prompt; hidden Unicode; a symlinked target; a generated command containing !`...`."
+  ],
+  "as_of": "2026-12-25 (web pages opened that day; Claude Code docs describe features up to about v2.1.349)",
+  "sources": [
+    {
+      "title": "Claude Code docs: Permissions (trust, what runs before trust, deny rule limits)",
+      "url": "https://code.claude.com/docs/en/permissions",
+      "type": "official-docs",
+      "quote": "A subprocess that reads or writes files indirectly, like a Python or Node script that opens files itself"
+    },
+    {
+      "title": "Claude Code docs: Hooks",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Command hooks execute shell commands with your full user permissions."
+    },
+    {
+      "title": "Claude Code docs: Settings precedence",
+      "url": "https://code.claude.com/docs/en/settings",
+      "type": "official-docs",
+      "quote": "Precedence, highest first: managed settings, command line, project local, shared project, user."
+    },
+    {
+      "title": "Claude Code docs: Settings reference (env)",
+      "url": "https://code.claude.com/docs/en/settings-reference",
+      "type": "official-docs",
+      "quote": "Project and local settings can't set variables that a checked-out repository shouldn't control"
+    },
+    {
+      "title": "Claude Code docs: Memory",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "if a user rule and a project rule conflict, Claude may follow either one"
+    },
+    {
+      "title": "Claude Code docs: Skills",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "A skill can grant itself broad tool access, so review the allowed-tools of skills checked into a repository"
+    },
+    {
+      "title": "Claude Code docs: Bash sandboxing",
+      "url": "https://code.claude.com/docs/en/sandboxing",
+      "type": "official-docs",
+      "quote": "Bash sandboxing isn't a security boundary."
+    },
+    {
+      "title": "Claude Code docs: Permission modes (protected paths)",
+      "url": "https://code.claude.com/docs/en/permission-modes",
+      "type": "official-docs",
+      "quote": "Markdown files in the project's auto memory directory ... in a session started without --restricted"
+    },
+    {
+      "title": "Claude Code docs: Manage sessions",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions"
+    },
+    {
+      "title": "Check Point Research: RCE and API token exfiltration through Claude Code project files (Feb 2026)",
+      "url": "https://research.checkpoint.com/2026/rce-and-api-token-exfiltration-through-claude-code-project-files-cve-2025-59536/",
+      "type": "article",
+      "quote": "no API requests are initiated before users confirm the trust dialog"
+    },
+    {
+      "title": "GHSA-4fgq-fpq9-mr3g (CVE-2025-59536)",
+      "url": "https://github.com/advisories/GHSA-4fgq-fpq9-mr3g",
+      "type": "repo",
+      "quote": "tricked to execute code contained in a project"
+    },
+    {
+      "title": "GHSA-q5hj-mxqh-vv77 (CVE-2026-40068)",
+      "url": "https://github.com/advisories/GHSA-q5hj-mxqh-vv77",
+      "type": "repo",
+      "quote": "Trust Dialog Bypass via Git Worktree Spoofing Allows Arbitrary Code Execution"
+    },
+    {
+      "title": "GHSA-xrxf-jgv3-qmrm (CVE-2025-61260, Codex CLI)",
+      "url": "https://github.com/advisories/GHSA-xrxf-jgv3-qmrm",
+      "type": "repo",
+      "quote": "Codex CLI enables code execution through malicious MCP (Model Context Protocol) configuration files"
+    },
+    {
+      "title": "Cisco: Identifying and remediating a persistent memory compromise in Claude Code (1 April 2026)",
+      "url": "https://blogs.cisco.com/ai/identifying-and-remediating-a-persistent-memory-compromise-in-claude-code",
+      "type": "article",
+      "quote": "persists across all projects, sessions, and reboots"
+    },
+    {
+      "title": "Pillar Security: Rules File Backdoor (March 2025)",
+      "url": "https://www.pillar.security/blog/new-vulnerability-in-github-copilot-and-cursor-how-hackers-can-weaponize-code-agents",
+      "type": "article",
+      "quote": "falls under the users' responsibility"
+    },
+    {
+      "title": "Codex docs: Hooks",
+      "url": "https://learn.chatgpt.com/docs/hooks",
+      "type": "official-docs",
+      "quote": "Codex records trust against the hook’s current hash."
+    },
+    {
+      "title": "Gemini CLI docs: Trusted Folders",
+      "url": "https://geminicli.com/docs/cli/trusted-folders/",
+      "type": "official-docs",
+      "quote": "The CLI will not load the .gemini/settings.json file from the project."
+    },
+    {
+      "title": "Gemini CLI docs: Hooks best practices",
+      "url": "https://geminicli.com/docs/hooks/best-practices/",
+      "type": "official-docs",
+      "quote": "A unique identity is generated for each hook based on its name and command."
+    },
+    {
+      "title": "OWASP Agentic Top 10: ASI06 Memory and Context Poisoning",
+      "url": "https://genai.owasp.org/agentic-applications-2026/asi06-memory-context-poisoning/",
+      "type": "official-docs",
+      "quote": "Prevent automatic re-ingestion of an agent's own generated outputs into trusted memory."
+    },
+    {
+      "title": "'Your AI, My Shell': prompt injection on agentic AI coding editors (arXiv 2509.22040v2)",
+      "url": "https://arxiv.org/html/2509.22040v2",
+      "type": "paper",
+      "quote": "Paraphrase: 314 payloads against Cursor and Copilot; up to 84% success executing malicious commands."
+    },
+    {
+      "title": "Package hallucination attacks on coding agents via rule files (arXiv 2610.09264)",
+      "url": "https://arxiv.org/html/2610.09264",
+      "type": "paper",
+      "quote": "Paraphrase: PackHallu averages 79.29% SASR and 67.68% DASR; existing detectors are inadequate."
+    },
+    {
+      "title": "Skill-Inject (arXiv 2602.20156v3)",
+      "url": "https://arxiv.org/html/2602.20156v3",
+      "type": "paper",
+      "quote": "Paraphrase: 202 injection-task pairs; up to about 80% attack success on frontier models."
+    },
+    {
+      "title": "SkillJect (arXiv 2602.14211v3)",
+      "url": "https://arxiv.org/html/2602.14211",
+      "type": "paper",
+      "quote": "Paraphrase: Claude Sonnet 4.6 on Claude Code 47.0%; skill scanner accuracy averages 61.5%."
+    },
+    {
+      "title": "Memory poisoning attacks in LLM agents, a systematic study (arXiv 2606.04329)",
+      "url": "https://arxiv.org/html/2606.04329v1",
+      "type": "paper",
+      "quote": "a single adversarial memory write can exert long-term influence over agent behavior"
+    },
+    {
+      "title": "Bad Memory (arXiv 2607.14611)",
+      "url": "https://arxiv.org/html/2607.14611",
+      "type": "paper",
+      "quote": "Paraphrase: planted payloads persist across sessions; treat memory as untrusted and require review of high-impact files."
+    },
+    {
+      "title": "MINJA: memory injection via query-only interaction (arXiv 2503.03704, abstract only)",
+      "url": "https://arxiv.org/abs/2503.03704",
+      "type": "paper",
+      "quote": "Paraphrase: malicious records are injected through ordinary queries without direct access to the memory bank."
+    },
+    {
+      "title": "Memory poisoning attack and defense on LLM agents (arXiv 2601.05504, abstract only)",
+      "url": "https://arxiv.org/abs/2601.05504",
+      "type": "paper",
+      "quote": "Paraphrase: pre-existing legitimate memories substantially reduce attack effectiveness."
+    },
+    {
+      "title": "The Attacker Moves Second (arXiv 2510.09023, abstract only)",
+      "url": "https://arxiv.org/abs/2510.09023",
+      "type": "paper",
+      "quote": "Paraphrase: adaptive attacks bypass 12 recent defences, above 90% success for most."
+    },
+    {
+      "title": "Origin-bound authority for agent memory (arXiv 2606.24322, abstract only)",
+      "url": "https://arxiv.org/abs/2606.24322",
+      "type": "paper",
+      "quote": "Paraphrase: content and lineage defences can be laundered; write-time origin binding is necessary."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

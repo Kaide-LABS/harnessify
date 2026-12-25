@@ -1,0 +1,177 @@
+{
+  "summary": "\"Windsurf\" was renamed Devin Desktop on 2 June 2026, and its Cascade agent was removed on 8 September 2026 (v3.9.19). The current local agent, Devin Local, shares its harness and configuration format with Devin CLI, so an adapter should target Devin Desktop/CLI, not Cascade or `.windsurf/hooks.json`. It imports Claude Code `CLAUDE.md`, skills, MCP servers and settings-file hooks by default, but not `.claude/rules/`, slash commands, subagents, plugins or permission rules, so the design reaches it only partly through the Claude Code files. Windsurf is not among the hosts the build's specification must cover, so treat this as evidence for the any-host adapter rule rather than a new host requirement.",
+  "key_findings": [
+    "Rename: Devin Desktop changelog v3.0.12 (2 June 2026) says \"Windsurf is now Devin Desktop.\" It arrived as an over-the-air update with settings ported automatically.",
+    "Cascade removal: v3.9.19 (8 September 2026), \"Cascade has been removed. Devin Local is now the only agent available in Devin Desktop.\" The legacy page says Desktop no longer starts new Cascade conversations or opens old ones.",
+    "Latest stable releases seen: Devin Desktop 3.18.13 and Devin CLI 3000.18.13, both dated 25 December 2026.",
+    "Hook files: project `.devin/hooks.v1.json` (the hooks object is the whole file), `.devin/config.json`, `.devin/config.local.json`; user `~/.config/devin/config.json` (`%APPDATA%\\devin\\config.json` on Windows), under a `hooks` key. The pages read define no precedence order between these files.",
+    "Claude Code hook compatibility: the `hooks` key in `.claude/settings.json`, `.claude/settings.local.json`, `~/.claude.json`, `~/.claude/settings.json` and `~/.claude/settings.local.json` loads while `read_config_from.claude` is true (the default). `Notification` and `SubagentStop` are ignored; `PreCompact` and `PostCompact` import only `command` hooks.",
+    "Hook events in the lifecycle reference: PreToolUse, PostToolUse, PermissionRequest, UserPromptSubmit, Stop, PreCompact, PostCompaction, SessionStart, SessionTitle, SessionEnd. Matchers are regexes on `tool_name`.",
+    "Every hook payload carries `session_id`, plus `prompt_id` once a first prompt exists. UserPromptSubmit gives `prompt` and can return `hookSpecificOutput.additionalContext`. `DEVIN_PROJECT_DIR` holds the project root.",
+    "Exit codes: 0 continues, 2 blocks, any other code is logged and does not block; a timeout or unreadable output also counts as an error. JSON `{\"decision\":\"block\",\"reason\":...}` also blocks. CLI 3000.11.205 (22 October 2026) added `fail_closed: true`, which the hooks overview and lifecycle pages do not mention.",
+    "Stop hooks: the CLI changelog 3000.5.20 (21 August 2026) says they receive `last_assistant_message`, but the lifecycle reference lists only `stop_hook_active`. The two official pages disagree.",
+    "Exit code 2 on the pre-user-prompt hook blocks the prompt since 2026.5.26-0 (26 May 2026); before that it was silently ignored.",
+    "Rule files: `AGENTS.md`, `AGENTS.local.md`, `AGENT.md`, `CLAUDE.md`, `.windsurfrules`, `.devin/rules/*.md`, `.devin/global_rules.md`, `.windsurf/rules/*.md`, `.cursor/rules/*.md|*.mdc`; global `~/.config/devin/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.devin/rules/*.md`, `~/.devin/global_rules.md`. Trigger values: `always_on`, `glob`, `model_decision`/`agent`, `manual`.",
+    "Import switches under `read_config_from`: `agents_standard`, `cursor`, `windsurf`, `claude`, `copilot`, `codex`, `kiro`, `opencode`, `zed`, `cloud`. All default to true.",
+    "Skills: `SKILL.md` in `.devin/skills/`, `.agents/skills/`, `.windsurf/skills/`, `~/.config/devin/skills/`, `~/.agents/skills/`; `.claude/skills/`, `.github/skills/` and `.codex/skills/` are also read. Frontmatter includes `name`, `description`, `allowed-tools`, `permissions`, `triggers` (`user`, `model`; both by default). No per-skill off or name-only setting appears in the pages read.",
+    "Legacy compatibility: `.devin/` is preferred and `.windsurf/` rules, workflows, skills and plans are fallbacks. The `~/.codeium/` structure was not changed by the rename. v3.5.17 (17 July 2026) added a command that migrates Windsurf hooks to Devin hooks.",
+    "Session history: the CLI has `devin list --format json` and `--export [PATH]` (ATIF format, written after each turn), and `DEVIN_SESSIONS_DIR` moves the history database. A third-party repo gives the default paths `~/.local/share/devin/cli/sessions.db` and `~/.local/share/devin/cli/transcripts/*.json` [uncertain]; the official page that names a `sessions.db` path is for the air-gapped federal build (`cli-federal/`).",
+    "Legacy Cascade rules files were limited to 12000 characters each (Cascade memories page). No size limit for Devin Local rules was found in the pages read."
+  ],
+  "recommendations": [
+    "Name the host \"Devin Desktop (formerly Windsurf) / Devin CLI\" and date the claim. Do not build a new adapter against Cascade hooks, Cascade Memories or `.windsurf/hooks.json`.",
+    "If the host is mentioned, show it as an example of one adapter line: it collects the typed prompt from UserPromptSubmit (`prompt`, `session_id`, `prompt_id`), and the decision it could change is which candidate rules are proposed.",
+    "Do not assume an Adapt install for Claude Code stays confined to Claude Code: Devin loads Claude settings hooks by default. Have Adapt's hook program identify the host, normalise tool names (`exec`, `edit`, `write`, `apply_patch`) and do nothing for a host the person has not switched on. This fits everything being off by default.",
+    "Do not rely on imported Claude matchers such as `Bash` or `Edit|Write` matching Devin tool names; whether they are translated is not stated in the pages read [uncertain]. Test it before claiming coverage.",
+    "For the scoped-rule rung, write `.devin/rules/*.md` with `trigger: glob`, because `.claude/rules/` is not imported. The glob pattern key (presumably `globs`) was not confirmed for `.devin` rules [uncertain].",
+    "For the repeated-prompt command rung, use a skill with `triggers: [user]`, since Claude slash commands are not imported. Route any skill switch-on or removal through `adapt check-skills` as the locked design requires.",
+    "For the standing-sentence rung, write each sentence to one file only. `CLAUDE.md` and `AGENTS.md` are both loaded, so writing both would count twice against the 200-token budget.",
+    "Treat output style, name-only skills and a settings key for reasoning effort as unsupported on this host unless verified [uncertain]. The model default is `agent.model` in the user config.",
+    "For checks that must not fail open, note `fail_closed: true` and confirm it on the installed version. Without it, a crashed or timed-out hook does not block.",
+    "Drop `last_assistant_message` in the adapter before anything is stored or sent, so the reader never receives agent answers.",
+    "Do not treat every UserPromptSubmit as typed by the person without checking; CLI 3000.12.17 also runs it when a task is transferred with `/handoff`. Mark such text as not typed, or as unknown.",
+    "Do not install, run installer scripts, or depend on the SQLite schema of `sessions.db`. For history, prefer the documented `--export` (ATIF) output and label any direct database read as fragile."
+  ],
+  "as_of": "2026-12-25 (Devin Desktop 3.18.13; Devin CLI 3000.18.13)",
+  "sources": [
+    {
+      "title": "Devin Desktop Changelog",
+      "url": "https://docs.devin.ai/desktop/changelog",
+      "type": "official-docs",
+      "quote": "Cascade has been removed. Devin Local is now the only agent available in Devin Desktop."
+    },
+    {
+      "title": "Devin Desktop FAQ",
+      "url": "https://docs.devin.ai/desktop/devin-desktop-faq.md",
+      "type": "official-docs",
+      "quote": "The `~/.codeium/` directory structure is not changing in this release."
+    },
+    {
+      "title": "Cascade (Legacy)",
+      "url": "https://docs.devin.ai/desktop/cascade.md",
+      "type": "official-docs",
+      "quote": "Cascade is the legacy agent in Devin Desktop."
+    },
+    {
+      "title": "Install Devin Desktop",
+      "url": "https://docs.devin.ai/desktop/install.md",
+      "type": "official-docs",
+      "quote": "sudo apt install devin-desktop"
+    },
+    {
+      "title": "Devin Local Customizations",
+      "url": "https://docs.devin.ai/desktop/devin-local/customizations.md",
+      "type": "official-docs",
+      "quote": ".devin/hooks.v1.json"
+    },
+    {
+      "title": "Devin CLI Quickstart",
+      "url": "https://docs.devin.ai/cli/index.md",
+      "type": "official-docs",
+      "quote": "brew install --cask devin-cli"
+    },
+    {
+      "title": "Devin CLI Hooks overview",
+      "url": "https://docs.devin.ai/cli/extensibility/hooks/overview.md",
+      "type": "official-docs",
+      "quote": "any other non-zero exit code is logged as an error and does not block."
+    },
+    {
+      "title": "Devin CLI Lifecycle hooks reference",
+      "url": "https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks.md",
+      "type": "official-docs",
+      "quote": "rotated on every user prompt; absent for events that fire before the first user prompt"
+    },
+    {
+      "title": "Devin CLI Rules & AGENTS.md",
+      "url": "https://docs.devin.ai/cli/extensibility/rules.md",
+      "type": "official-docs",
+      "quote": "Rules and AGENTS should be kept as small as possible."
+    },
+    {
+      "title": "Devin CLI Configuration import",
+      "url": "https://docs.devin.ai/cli/reference/configuration/read-config-from.md",
+      "type": "official-docs",
+      "quote": "Setting a value to `true` (or leaving it unset) enables import."
+    },
+    {
+      "title": "Devin CLI Skills overview",
+      "url": "https://docs.devin.ai/cli/extensibility/skills/overview.md",
+      "type": "official-docs",
+      "quote": "triggers: [user]"
+    },
+    {
+      "title": "Devin CLI Commands and flags",
+      "url": "https://docs.devin.ai/cli/reference/commands.md",
+      "type": "official-docs",
+      "quote": "Export conversation to a file after each turn (ATIF format)."
+    },
+    {
+      "title": "Devin CLI Models",
+      "url": "https://docs.devin.ai/cli/models.md",
+      "type": "official-docs",
+      "quote": "agent.model"
+    },
+    {
+      "title": "Devin CLI Changelog (stable)",
+      "url": "https://docs.devin.ai/cli/changelog/stable.md",
+      "type": "official-docs",
+      "quote": "`Stop` hooks now receive `last_assistant_message` in their stdin payload"
+    },
+    {
+      "title": "Devin air-gapped on-disk formats",
+      "url": "https://docs.devin.ai/federal/air-gapped/on-disk-formats.md",
+      "type": "official-docs",
+      "quote": "~/.local/share/devin/cli-federal/sessions.db"
+    },
+    {
+      "title": "Cascade Memories & Rules (JetBrains plugin docs)",
+      "url": "https://docs.devin.ai/windsurf/plugins/cascade/memories.md",
+      "type": "official-docs",
+      "quote": "Rules files are limited to 12000 characters each."
+    },
+    {
+      "title": "CodeBurn: Devin provider notes",
+      "url": "https://raw.githubusercontent.com/getagentseal/codeburn/main/docs/providers/devin.md",
+      "type": "repo",
+      "quote": "~/.local/share/devin/cli/transcripts/*.json"
+    }
+  ],
+  "current_version": "Devin Desktop (formerly Windsurf) 3.18.13 and Devin CLI 3000.18.13, both dated 25 December 2026",
+  "api_surface": [
+    "Hook config: `.devin/hooks.v1.json` (project); `hooks` key in `~/.config/devin/config.json` (user); Claude-format `hooks` in `.claude/settings*.json` and `~/.claude/settings*.json`",
+    "Hook entry shape: event name -> list of {`matcher`, `hooks`: [{`type`: \"command\" | \"prompt\", `timeout` in seconds}]}",
+    "UserPromptSubmit: stdin `prompt`, `session_id`, `prompt_id`; stdout `hookSpecificOutput.additionalContext`; exit 2 blocks",
+    "PostToolUse: stdin `tool_name`, `tool_input`, `tool_response` {`success`, `output`, `error`} (check after the agent acts)",
+    "PreToolUse: stdin `tool_name`, `tool_input`; block with exit 2 or `decision: block`; `updatedInput` rewrites arguments",
+    "Stop: stdin `stop_hook_active` (and `last_assistant_message` per changelog); `decision: block` with `reason` continues the agent",
+    "SessionStart: stdin `source` (startup | resume); `additionalContext`",
+    "Tool names for matchers: `read`, `write`, `edit`, `apply_patch`, `grep`, `glob`, `exec`, `skill`, `run_subagent`, `mcp__<server>__<tool>`",
+    "Environment variable `DEVIN_PROJECT_DIR`",
+    "Rules: `.devin/rules/*.md` with `description` and `trigger` frontmatter; `AGENTS.md`; `~/.config/devin/AGENTS.md`",
+    "Skills: `.devin/skills/<name>/SKILL.md`, `~/.config/devin/skills/<name>/SKILL.md`, frontmatter `triggers`",
+    "Config keys: `read_config_from.*`, `agent.model`, `permissions.allow|deny|ask`",
+    "Inspection commands: `/hooks`, `devin rules list|show|paths`, `devin skills list|show|paths`, `devin list --format json`, `devin --export [PATH]`",
+    "Install, for the person to do, not this run: Desktop from the download page, `sudo apt install devin-desktop` or `sudo dnf install -y devin-desktop` after adding the vendor repository; CLI via `brew install --cask devin-cli` or the vendor installer"
+  ],
+  "pitfalls": [
+    "Name and product change: searches for \"Windsurf hooks\" still surface Cascade-era pages and third-party guides that describe a removed agent.",
+    "Cascade removed on 8 September 2026: old conversations no longer open in Cascade (migration is by \"Continue in Devin Local\"), so a history backfill cannot assume Cascade sessions are readable.",
+    "Claude Code hooks load into Devin by default, so Adapt's hooks may run on a host the person did not choose, with different tool names and payloads.",
+    "`.claude/rules/`, Claude slash commands, subagents, plugins and permission rules are not imported, so scoped rules and commands silently do not carry over.",
+    "Hooks fail open: timeouts, crashes and exit codes other than 0 or 2 do not block, unless `fail_closed: true` is supported and set.",
+    "Hooks do not load or run in a workspace opened in Restricted Mode (hooks and agents disabled there since v3.6.22, 29 July 2026), so checks and recording are absent.",
+    "Official pages disagree on Stop input (`last_assistant_message`) and the reference pages omit `fail_closed`; verify against the installed version.",
+    "Prompt-blocking by exit 2 was silently ignored before CLI 2026.5.26-0.",
+    "Releases are very frequent (several Desktop releases in December 2026 alone), so pin and record the tested version.",
+    "Workflows are being deprecated in favour of skills; do not target workflow files.",
+    "The Linux tarball does not update itself, and package repository URLs still use the old \"windsurf\" name.",
+    "The default session database and transcript paths come only from a third-party repository and may change [uncertain]; `DEVIN_SESSIONS_DIR` and the experimental `DEVIN_SESSION_STORE=files` can move or reshape the history.",
+    "Coverage limit of this research: the older tail of both changelogs was not read, and whether the JetBrains Cascade plugin is still supported was not established [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,202 @@
+{
+  "summary": "The learning loop (typed turn, exact quote, accept, scope, ledger, undo) carries over to education, but most coding checks, repo and path scope, and much of the ladder do not: claude.ai chat skips hooks except in the unified Claude experience, and both chat and Cowork ignore plugin output styles and settings. The hardest difference is student data, because a teacher's typed or pasted text can identify learners and no plain-code filter should be trusted to remove names. No source I found measures skills for education, so the spec should offer few, narrow, instruction-only skills, switch each on only after `adapt check-skills`, treat any gain for teaching as unproven, and handle plugin-installed and account-installed skills as ones `skillOverrides` or a local check may not reach.",
+  "key_findings": [
+    "SURFACES (Claude docs page, read 2026-12-25): skills and commands load in chat, Cowork and Claude Code. Hooks load in Cowork and Claude Code and are ignored in chat 'except in a conversation with the unified Claude experience'. Plugin output styles, `settings` and LSP servers are ignored in chat and Cowork. The unified experience is a staged rollout; its support article does not mention hooks. Whether Cowork reads `.claude/rules/`, or passes the same Stop hook input as Claude Code, I did not verify [uncertain].",
+    "CHECK INPUTS: a Claude Code Stop hook gets `last_assistant_message` (text of the final response only) and `stop_hook_active`; there is an 8-consecutive-continuation cap. PostToolUse gets `tool_input` and `tool_response` (for Write, `file_path` and `content`), and the tool has already run. My inference: a lesson file built by a script as .docx or .pptx is not visible in either input, so a check must read the file from disk or report 'not checked' [uncertain].",
+    "SCOPE: path-scoped rules (`paths` frontmatter) load when Claude uses Read, Write or Edit on a matching file, or reads it with a command such as `cat`. They do not load when a shell command such as `sed -i` changes it. `paths` is the only rule frontmatter field read. So course, class or year scope works only if the folder or file names encode it.",
+    "PASTES: the UserPromptSubmit `prompt` field receives collapsed pasted text 'expanded in place'. The documented input shows no mark separating typed from pasted words. In education a paste is likely to be student work or a parent's message, which the locked reader must never read. Whether the session transcript marks pastes I did not verify [uncertain].",
+    "OUTPUT STYLES: docs say a custom style can turn Claude into 'something other than a software engineer'. With `keep-coding-instructions` false (the default), the coding instructions are left out on the full system prompt. A style applies to every response and nothing enforces it. `Learning` is a built-in style, but it is about hands-on coding practice.",
+    "WHAT TEACHERS DO (Anthropic report, Aug 2025; about 74,000 higher-education conversations, 22 May to 2 June 2025): curriculum work 57%, academic research 13%, assessing student performance 7%; 48.9% of grading conversations were automation-heavy, which the report calls concerning. It excludes K-12 teachers.",
+    "VENDOR OFFER: Claude for Teachers (published 2026-07-14, updated through 2026-11-13) gives verified US K-12 teachers skills, standards connectors, and Claude Code and Cowork features. It states that 'using identifiable student information requires authorization from the school or district'.",
+    "VENDOR SKILLS: `anthropics/k12-teacher-skills` (repo page lists Apache-2.0) has four closely related skills: lesson plan creation, differentiation, lesson prep and check-for-understanding, plus an `.mcp.json`. The differentiation SKILL.md directs no script runs, but tells the model to look for ELL levels, IEP goals and 504 accommodations.",
+    "AGE: Anthropic consumer terms (effective 2025-10-08) require users to be at least 18 or the higher local age of consent. On consumer plans the person Adapt serves in education should therefore be a teacher or an adult, not a school pupil.",
+    "STUDENT DATA (34 CFR 99.3, US only): personally identifiable information includes the student's name, family names, identifiers, and other information linkable to a specific student by a reasonable person in the school community. A rule or quote can identify a child without naming them.",
+    "INFERENCE RISK (Staab et al., arXiv 2310.07298; abstract only; older than 12 months): LLMs inferred personal attributes from text with up to 85% top-1 accuracy, and text anonymisation was reported ineffective against this.",
+    "EU AI ACT: Annex III point 3 lists as high-risk AI used for admission, evaluating learning outcomes (including to steer learning), assessing education level, and monitoring tests. Per Lewis Silkin (2026-07-27), stand-alone Annex III duties now apply from 2027-12-02. Article 5(1)(f) prohibits AI that infers emotions in education institutions, with medical and safety exceptions. Whether Adapt itself falls in scope is a legal question I did not settle [uncertain].",
+    "READING-LEVEL CHECKS (arXiv 2312.02065, Dec 2023, older than 12 months): only about 15% of answers landed in the recommended readability range when models were prompted for an age or education level, and readability metrics were not fully reliable for judging level. A formula check is deterministic but only a proxy.",
+    "SKILL EVIDENCE DOES NOT COVER EDUCATION (SkillsBench, arXiv 2602.12670 v4, June 2026): 87 tasks in 8 domains, none education. Curated skills raised pass rate 33.9% to 50.5% (domain gains +9.7 to +28.8 points). Self-generated skills fell below no-skill baselines (-8.1 to -11.5 points). Tasks with 1 skill gained +18.0, 2-3 gained +19.0, 4 or more gained +10.1. Comprehensive documentation gained +0.7.",
+    "SELECTION (Liu et al., arXiv 2604.04323, April 2026; SkillsBench tasks, Claude Opus 4.6): pass rate 55.4% with curated skills force-loaded, 51.2% agent-chosen, 43.5% with distractors, 38.4% retrieved without curated skills, 35.4% with none. All curated skills were loaded in 49% of runs, falling to 31% with distractors.",
+    "CONFUSABILITY (Li, arXiv 2601.04748; abstract only; single author, preliminary): selection accuracy holds up to a critical library size and then drops sharply, and confusability among similar skills matters more than size.",
+    "RETIREMENT (arXiv 2610.32322, Oct 2026; abstract only): a near-zero gain can mean the model already has the ability, or that neither model nor skill provides it. A published gain rule using one task per skill removed over half of the latter. Verdicts differed across models. A low gain or low count alone does not show a skill is useless.",
+    "SKILL VULNERABILITY (arXiv 2601.10338, Jan 2026; abstract only): of 31,132 skills analysed, 26.1% had at least one vulnerability, 5.2% had high-severity patterns suggesting malice, and skills with scripts were 2.12 times more likely to be vulnerable. These are general marketplaces, not education ones.",
+    "SCANNER LIMITS: arXiv 2602.06547 v4 (abstract only) confirmed 157 malicious skills among 98,380. arXiv 2603.16572 v2 (abstract only) found marketplace scanners flag up to 46.8% as malicious, against 0.52% suspicious after repository-aware analysis. The studies measure different things, and a pass from static checks is not proof of safety.",
+    "CLAUDE CODE SKILL RISKS (docs): `!`command`` lines run before Claude sees the skill and never prompt; PreToolUse does not fire for them, `PreSkillShellCommand` does, and `disableSkillShellExecution` turns them off (not for bundled or managed skills). A project skill's `allowed-tools` applies even in a `-p` run in a never-trusted folder.",
+    "REMOVAL LIMIT: `skillOverrides` values are `on`, `name-only`, `user-invocable-only` and `off`, and 'Skills from plugins installed from a marketplace aren't affected by `skillOverrides`'. Skills also sync from a claude.ai account. So a per-skill 'off' cannot be promised for plugin-delivered teacher skills.",
+    "OFFER COST: platform docs give about 100 tokens per installed skill for name and description, under 5k tokens for a triggered body. Claude Code truncates description plus `when_to_use` at 1,536 characters in the listing.",
+    "CANDIDATE PAPERS: only Staab et al. [2] bears on this item. The other supplied leads are not used."
+  ],
+  "recommendations": [
+    "WORKED EXAMPLE: use one clearly invented person, for example 'Marisol Quenby', a secondary science teacher who uses Claude Code on a folder per course. State that this is the covered case. State that a chat-only teacher gets at most skills: no local 30-day history for the first hour, and no dependable hooks, ledger counts or settings rung [uncertain].",
+    "SIGNALS THAT CARRY: typed corrections and repeated requests, accept or reject answers, scope words ('for year 9 only'), explicit 'from now on', and observed teacher edits to a produced file (marked observed, not stated). Keep the same envelope. Education examples of new sources, each as one adapter line: the course folder name (decides rule scope); an assignment calendar (decides when a probe runs).",
+    "SIGNALS THAT DO NOT CARRY OR MUST BE REFUSED: test, build and git results have no direct equivalent. Never ingest student submissions, gradebooks, rosters, parent messages, learning-platform analytics, or anything about a learner's mood or ability. Drop turns containing pastes, or keep only text proven typed. If the host cannot separate the two, send nothing from that turn.",
+    "RULES THAT CARRY (how work is done or shown): 'put the answer key in a separate file', 'every lesson plan has an exit-question section', 'use British spelling', 'one page per handout'. Rules that must be rejected by the screen: any naming or describing a learner or small group ('give Sam larger print because of dyslexia'), any rule about ability, emotion or diagnosis, and any grading verdict about a person. A general 'produce a large-print version of each handout' is acceptable because the reason is dropped.",
+    "SCOPE: replace repo and language with course, year level, document kind and audience (teacher-only or student-facing), written in the rule's `where`. Map to `paths` only where folder names carry it (for example `year9/**`). Otherwise place the rule lower on the ladder or ask. Keep the locked behaviour at a new school year: nothing fades by age, newer replaces older, and a probe may ask whether the course folder or syllabus file still exists.",
+    "PLAIN-CODE CHECKS THAT CARRY, as data only: required or forbidden heading or phrase; length cap; spelling-variant word list; required companion file (answer key); forbidden answer marks in the student-facing file; file name and location pattern. Run on Write/Edit for text files and on Stop for the final reply. Report 'not checked' for .docx, .pptx, PDF or connector-hosted documents unless the spec defines a reader for them [uncertain].",
+    "CHECKS THAT DO NOT CARRY: tests, type check, lint and command-used checks. Pedagogical quality, factual accuracy, standards alignment, fairness of a question and 'ask before telling' cannot be settled by plain code; place them as a command, scoped rule or style and measure them only by 'said again'. Treat a readability score as a warning, never a block, and label it language-specific. Do not build a student-name check from a roster, because that means storing the roster.",
+    "SHARE OF RULES CHECKABLE: expect it to be lower in education than in coding, and mark this as a GUESS. No source I found measures it.",
+    "PLACEMENTS: check, command, scoped rule, output style, sentence and settings carry in Claude Code. A custom style for a teacher who never codes may omit `keep-coding-instructions`; one who also codes should keep it. In Cowork, hooks, skills and commands load as plugin parts, but plugin styles and settings are ignored. In chat, promise only skills. The effort and model table needs education task kinds (draft, differentiate, format, feedback); mark every mapping as a guess.",
+    "DATA: before the one priced send, show the exact text that would leave and let the teacher drop lines or whole folders. State plainly that the secret filter does not remove names or indirect identifiers. State that school or district authorisation may be required even though the provider already received the words, and that the extra copy in Adapt's store is itself student data if a name slipped in. Keep quotes deletable in one step.",
+    "LEGAL LINE: state as a design limit, not legal advice, that Adapt creates no rule that admits, grades, places, monitors or reads the emotions of learners. Mark applicability of FERPA, GDPR, the EU AI Act and local law as unassessed [uncertain].",
+    "OFFERING SKILLS: offer only when the teacher repeated the same procedure and a command is not enough; one narrow skill per job; compare its description with installed ones and refuse or merge near-duplicates (lesson plan, lesson prep and differentiation are easy to confuse; my inference). Prefer instruction-only. Flag scripts, `!` lines, `allowed-tools`, frontmatter hooks, MCP or external URLs on the offer screen in plain words. Never present coding or other-domain benchmark gains as expected gains for teaching, and never auto-write a skill and switch it on.",
+    "SWITCH-ON AND REMOVAL: every path goes through `adapt check-skills`; show which checks ran and which did not, and re-run when the content hash changes. Remove personal and project skills with `skillOverrides` (`name-only`, then `off`). For plugin skills, say per-skill removal is unavailable and offer disabling the whole plugin after showing what else goes with it (verify the exact settings key before naming it) [uncertain]. For account or chat skills, list them and give manual steps; do not claim Adapt switched them off.",
+    "FRAGILE POINT FOR THE SPEC: the locked 30-day no-count switch-off will hit term-cycle items (report comments, exam papers) and school holidays. Do not change the rule. At acceptance, show this and offer the pin; list each switched-off item with one-step undo. Say the same for the two-week waiting list: teaching tasks may not recur within it, so 'said again' can read as zero for lack of chances (GUESS). Print the number of chances beside each count.",
+    "TEST IDEAS: an invented transcript with a learner's name produces no candidate rule containing it; a pasted essay is never sent; a .docx output is reported 'not checked' rather than 'passed'; a plugin skill is never reported as switched off by `skillOverrides`; a skill with a `!` line cannot be offered without that line being shown."
+  ],
+  "as_of": "2026-12-25 (web pages read that day; Claude docs mention Claude Code versions up to v2.1.348; papers at the versions and dates given in key_findings)",
+  "sources": [
+    {
+      "title": "Plugin feature support across platforms",
+      "url": "https://claude.com/docs/plugins/platform-support",
+      "type": "official-docs",
+      "quote": "Ignored, except in a conversation with the unified Claude experience"
+    },
+    {
+      "title": "Claude Cowork and chat are one Claude",
+      "url": "https://support.claude.com/en/articles/16761823-claude-cowork-and-chat-are-one-claude",
+      "type": "official-docs",
+      "quote": "Cowork and chat are merged into a single entry point."
+    },
+    {
+      "title": "Claude Code hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Pasted content that collapsed to a `[Pasted text #N]` placeholder arrives expanded in place."
+    },
+    {
+      "title": "How Claude remembers your project (rules)",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "If Claude changes a matching file with a shell command such as `sed -i`, the path-scoped rule doesn't load."
+    },
+    {
+      "title": "Claude Code output styles",
+      "url": "https://code.claude.com/docs/en/output-styles",
+      "type": "official-docs",
+      "quote": "A custom style can also turn Claude into something other than a software engineer, such as a writing assistant or a data analyst."
+    },
+    {
+      "title": "Claude Code skills",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "Skills from plugins installed from a marketplace aren't affected by `skillOverrides`."
+    },
+    {
+      "title": "Agent Skills overview (platform docs)",
+      "url": "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview",
+      "type": "official-docs",
+      "quote": "Use Skills only from trusted sources: those you created yourself or obtained from Anthropic."
+    },
+    {
+      "title": "Anthropic Education Report: how educators use Claude",
+      "url": "https://www.anthropic.com/news/anthropic-education-report-how-educators-use-claude",
+      "type": "article",
+      "quote": "Analysis restricted to accounts with higher education email addresses, excluding K-12 teachers."
+    },
+    {
+      "title": "Claude for Teachers",
+      "url": "https://www.anthropic.com/news/claude-for-teachers",
+      "type": "article",
+      "quote": "using identifiable student information requires authorization from the school or district"
+    },
+    {
+      "title": "anthropics/k12-teacher-skills",
+      "url": "https://github.com/anthropics/k12-teacher-skills",
+      "type": "repo",
+      "quote": "Adapts an existing lesson into tiered versions (below/at/above proficiency)"
+    },
+    {
+      "title": "k12-lesson-differentiation SKILL.md",
+      "url": "https://raw.githubusercontent.com/anthropics/k12-teacher-skills/main/plugin/skills/k12-lesson-differentiation/SKILL.md",
+      "type": "repo",
+      "quote": "shared content is written once, so tiers cannot drift."
+    },
+    {
+      "title": "Anthropic Consumer Terms of Service",
+      "url": "https://www.anthropic.com/legal/consumer-terms",
+      "type": "official-docs",
+      "quote": "You must be at least 18 years old or the minimum age required to consent to use the Services in your location."
+    },
+    {
+      "title": "34 CFR 99.3 definitions (FERPA regulations)",
+      "url": "https://www.law.cornell.edu/cfr/text/34/99.3",
+      "type": "official-docs",
+      "quote": "Other information that, alone or in combination, is linked or linkable to a specific student"
+    },
+    {
+      "title": "EU AI Act Annex III (unofficial consolidated site)",
+      "url": "https://artificialintelligenceact.eu/annex/3/",
+      "type": "other",
+      "quote": "AI systems intended to be used to evaluate learning outcomes, including when those outcomes are used"
+    },
+    {
+      "title": "EU AI Act Article 5 (unofficial consolidated site)",
+      "url": "https://artificialintelligenceact.eu/article/5/",
+      "type": "other",
+      "quote": "to infer emotions of a natural person in the areas of workplace and education institutions."
+    },
+    {
+      "title": "Lewis Silkin: The Digital Omnibus on AI enters into force",
+      "url": "https://www.lewissilkin.com/insights/2026/07/27/the-digital-omnibus-on-ai-enters-into-force-today-102nedo",
+      "type": "article",
+      "quote": "not all AI systems operating in those sectors are classified as high-risk"
+    },
+    {
+      "title": "Know Your Audience: Do LLMs Adapt to Different Age and Education Levels?",
+      "url": "https://ar5iv.labs.arxiv.org/html/2312.02065",
+      "type": "paper",
+      "quote": "Overall, current LLMs have set readability ranges and do not adapt well to different audiences, even when prompted."
+    },
+    {
+      "title": "Beyond Memorization: Violating Privacy Via Inference with LLMs (abstract only)",
+      "url": "https://arxiv.org/abs/2310.07298",
+      "type": "paper",
+      "quote": "common mitigations, i.e., text anonymization and model alignment, are currently ineffective"
+    },
+    {
+      "title": "SkillsBench (v4, HTML, partly read)",
+      "url": "https://arxiv.org/html/2602.12670",
+      "type": "paper",
+      "quote": "Self-generated Skills land below the no-Skills baseline on all three configurations."
+    },
+    {
+      "title": "How Well Do Agentic Skills Work in the Wild (HTML)",
+      "url": "https://arxiv.org/html/2604.04323",
+      "type": "paper",
+      "quote": "only 49% of Claude trajectories load all curated skills in the curated setting, falling to 31% with distractors."
+    },
+    {
+      "title": "When Single-Agent with Skills Replace Multi-Agent Systems and When They Fail (abstract only)",
+      "url": "https://arxiv.org/abs/2601.04748",
+      "type": "paper",
+      "quote": "selection accuracy remains stable up to a critical library size, then drops sharply"
+    },
+    {
+      "title": "Beyond Gain: Measuring Skill Internalization for Agent Skill Retirement (abstract only)",
+      "url": "https://arxiv.org/abs/2610.32322",
+      "type": "paper",
+      "quote": "Paraphrase of abstract: a published gain rule using one task per skill removed over half of the uncovered skills."
+    },
+    {
+      "title": "Agent Skills in the Wild: security vulnerabilities at scale (abstract only)",
+      "url": "https://arxiv.org/abs/2601.10338",
+      "type": "paper",
+      "quote": "Paraphrase of abstract: 26.1% of analysed skills contain at least one vulnerability; skills with scripts are 2.12 times more likely to be vulnerable."
+    },
+    {
+      "title": "Malicious Agent Skills in the Wild (abstract only)",
+      "url": "https://arxiv.org/abs/2602.06547",
+      "type": "paper",
+      "quote": "Paraphrase of abstract: 157 confirmed malicious skills among 98,380 from two registries."
+    },
+    {
+      "title": "Context Matters: Repository-Aware Security Analysis of the Agent Skill Ecosystem (abstract only)",
+      "url": "https://arxiv.org/abs/2603.16572",
+      "type": "paper",
+      "quote": "scanner reports from individual marketplaces classify up to 46.8% of skills as malicious."
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

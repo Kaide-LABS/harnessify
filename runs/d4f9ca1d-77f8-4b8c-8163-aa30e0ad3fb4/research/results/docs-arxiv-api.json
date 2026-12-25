@@ -1,0 +1,140 @@
+{
+  "summary": "The arXiv API is a free HTTP query endpoint (`/api/query` on export.arxiv.org) that returns Atom 1.0, needs no install or key, and has no version number on the official pages I opened. For this build, which is a written plan only, use it just to find and check cited papers: serial requests, at least 3 seconds apart, over a single connection, with results cached. I found no announced change to query parameters or response format, but 2026 brought throttling (429 and 406), outages and tighter operations, and my one live request on 2026-12-25 returned HTTP 429.",
+  "key_findings": [
+    "Endpoint: the User's Manual gives `http://export.arxiv.org/api/query`, called with GET or POST. Responses are Atom 1.0 with OpenSearch `totalResults`, `startIndex` and `itemsPerPage`.",
+    "Nothing to install: the API basics page says no arXiv-supplied software is needed. The pages opened describe no API key, and a staff post of 2026-10-06 says there are none yet.",
+    "Parameters: `search_query`, `id_list`, `start` (default 0), `max_results` (default 10). With both `search_query` and `id_list`, the ID list is filtered by the query.",
+    "Search prefixes: `ti`, `au`, `abs`, `co`, `jr`, `cat`, `rn`, `id`, `all`. Operators: `AND`, `OR`, `ANDNOT`. Parentheses are encoded `%28`/`%29` and phrase quotes `%22`.",
+    "Sorting: `sortBy` = `relevance` | `lastUpdatedDate` | `submittedDate`; `sortOrder` = `ascending` | `descending`. Date filter: `submittedDate:[YYYYMMDDTTTT+TO+YYYYMMDDTTTT]` in GMT.",
+    "Limits: at most 30,000 results per query, in slices of at most 2,000. `max_results` above 30,000 returns HTTP 400. The manual advises refining queries that return more than 1,000.",
+    "Terms of Use: for OAI-PMH, RSS and the arXiv API, no more than one request every three seconds and a single connection at a time, counted across all machines you control. The terms say limits may change.",
+    "The manual says results change only when new articles are added, so the same query need not be sent more than once a day, and results should be cached.",
+    "Errors come back as an Atom feed with one entry titled `Error`; the message is in `<summary>`.",
+    "IDs: new form `YYMM.NNNNN` (5 digits from 1501, 4 digits for 0704 to 1412), old form archive/7 digits. A `vN` suffix picks a version; no suffix means the latest.",
+    "`<published>` is the date of version 1. `<updated>` is the date of the version retrieved. `<summary>` holds the abstract, so a paper read only through the API is known only from its abstract.",
+    "Licensing: descriptive metadata is CC0 1.0. E-prints keep their own copyright or licence and may not be redistributed without permission. Projects may not claim arXiv endorsement.",
+    "The API overview page asks projects to acknowledge use with: \"Thank you to arXiv for use of its open access interoperability.\"",
+    "2026-05-14, staff (Brian Maltzan): API usage and server load are very high, rate-limit increases are delayed, and a future replacement API platform will likely introduce API keys.",
+    "2026-12-02, staff: `/api/query` returned 403 from 2026-12-01T23:00Z to 2026-12-02T15:00Z. The issue was reported resolved.",
+    "Run record: one request was made to export.arxiv.org in this research (`id_list` lookup, 2026-12-25). It returned HTTP 429 and was not retried, so the live response format was not checked. No request was made to api.openalex.org."
+  ],
+  "recommendations": [
+    "Treat the arXiv API as a research-time source only. The deliverable is a specification with no software, so it should not become a runtime component or dependency of the adapt layer.",
+    "Prefer one batched `id_list` lookup for known papers over many single searches. Keep requests serial, start them at least 3 seconds apart, and log each timestamp so criterion 34 can be checked.",
+    "Follow the 3-second Terms of Use figure. Do not follow the looser harvesting figure on the bulk-data page (bursts of 4 per second with a 1-second pause).",
+    "On 429, 406, 403 or 5xx, back off for minutes and retry a small, fixed number of times, then record the lookup as not done. Do not add machines or addresses to get round the limit; the terms forbid it.",
+    "Never read a refused, empty or error response as 'paper not found'. Check the status, and check that the body is an Atom feed without an `Error` entry, including on HTTP 200 (a 200 carrying 'Rate exceeded.' is reported secondhand [uncertain]).",
+    "Cache results for the run, and do not repeat the same query within a day.",
+    "Use GET for ordinary lookups with about 200 IDs or fewer per request, as staff suggested trying.",
+    "Call the endpoint over HTTPS, although the manual's examples show `http://`; a successful HTTPS call was not confirmed here [uncertain].",
+    "In the specification, mark every paper known only from the API `<summary>` or an abstract page as abstract-only. Cite it by arXiv ID with the version read.",
+    "Link to abstract pages rather than copying or redistributing full text."
+  ],
+  "as_of": "2026-12-25. The info.arxiv.org pages show no last-updated date and were read on this day. The newest group post relied on is dated 2026-12-18.",
+  "sources": [
+    {
+      "title": "arXiv API User's Manual",
+      "url": "https://info.arxiv.org/help/api/user-manual.html",
+      "type": "official-docs",
+      "quote": "we encourage you to play nice and incorporate a 3 second delay in your code."
+    },
+    {
+      "title": "Terms of Use for arXiv APIs",
+      "url": "https://info.arxiv.org/help/api/tou.html",
+      "type": "official-docs",
+      "quote": "make no more than one request every three seconds, and limit requests to a single connection at a time."
+    },
+    {
+      "title": "arXiv API Basics",
+      "url": "https://info.arxiv.org/help/api/basics.html",
+      "type": "official-docs",
+      "quote": "There is no arXiv-supplied software that must be downloaded and installed to be able to use the api."
+    },
+    {
+      "title": "arXiv API Access overview",
+      "url": "https://info.arxiv.org/help/api/index.html",
+      "type": "official-docs",
+      "quote": "Thank you to arXiv for use of its open access interoperability."
+    },
+    {
+      "title": "arXiv Bulk Data Access",
+      "url": "https://info.arxiv.org/help/bulk_data.html",
+      "type": "official-docs",
+      "quote": "Suggested harvesting rate: bursts of up to 4 requests per second with a 1-second pause after each burst (paraphrase)."
+    },
+    {
+      "title": "Understanding the arXiv identifier",
+      "url": "https://info.arxiv.org/help/arxiv_identifier.html",
+      "type": "official-docs",
+      "quote": "From 1501 onward identifiers use 5 digits; without a version suffix the identifier refers to the most recent version (paraphrase)."
+    },
+    {
+      "title": "arXiv API group: Quick Update on API Usage and Rate Limits (staff, 2026-05-14)",
+      "url": "https://groups.google.com/a/arxiv.org/g/api/c/5psYl1JgZjg",
+      "type": "forum",
+      "quote": "we will likely introduce API keys to help manage increased rate limits more effectively."
+    },
+    {
+      "title": "arXiv API group: Request for guidance on rate limits (2026-02-27 onward)",
+      "url": "https://groups.google.com/a/arxiv.org/g/api/c/ycq8giRdZsQ",
+      "type": "forum",
+      "quote": "Yes, we have made changes recently and over time, as the total use of our endpoints change."
+    },
+    {
+      "title": "arXiv API group: Intermittent 406/429 from export.arxiv.org (2026-09-22 to 10-06)",
+      "url": "https://groups.google.com/a/arxiv.org/g/api/c/udj6y1GBzMU",
+      "type": "forum",
+      "quote": "We were probably blocking other traffic too broadly, sorry about that."
+    },
+    {
+      "title": "arXiv API group: API access blocked, request for review (staff reply 2026-05-14)",
+      "url": "https://groups.google.com/a/arxiv.org/g/api/c/5_26aO20AMk",
+      "type": "forum",
+      "quote": "rate limits are temporary and expire automatically after a period of time."
+    },
+    {
+      "title": "arXiv API group: Limit on the number of IDs for id_list (2026-05)",
+      "url": "https://groups.google.com/a/arxiv.org/g/api/c/R7q4zDJGInw",
+      "type": "forum",
+      "quote": "The id_list doesn't have a max number of values."
+    },
+    {
+      "title": "arXiv API group: /api/query outage resolved (staff, 2026-12-02)",
+      "url": "https://groups.google.com/a/arxiv.org/g/api/c/95LbJoOny9g",
+      "type": "forum",
+      "quote": "There was an outage last night for /api/query."
+    },
+    {
+      "title": "arXiv API group: OAI-PMH hanging or returning 429 since Dec 17 (user report, 2026-12-18)",
+      "url": "https://groups.google.com/a/arxiv.org/g/api/c/Rse4Ccq4t8U",
+      "type": "forum",
+      "quote": "Uncached requests mostly hang or return HTTP 429 'Rate exceeded.'; no staff reply shown (paraphrase)."
+    }
+  ],
+  "current_version": "No version number is published on the official pages opened. It is the 'legacy' arXiv API (`/api/query`, Atom 1.0 responses), current as read on 2026-12-25.",
+  "api_surface": [
+    "GET https://export.arxiv.org/api/query?id_list=<id[vN],...> to check known papers (HTTPS form not confirmed by a successful call [uncertain])",
+    "GET https://export.arxiv.org/api/query?search_query=<prefix:term AND|OR|ANDNOT ...>&start=<n>&max_results=<n> to find papers",
+    "sortBy=relevance|lastUpdatedDate|submittedDate and sortOrder=ascending|descending",
+    "search_query date filter submittedDate:[YYYYMMDDTTTT+TO+YYYYMMDDTTTT] (GMT) for the three-year and twelve-month windows",
+    "Atom fields read: entry id, title, summary, author/name, published, updated, link, arxiv:primary_category, arxiv:comment, arxiv:journal_ref, arxiv:doi; feed opensearch:totalResults",
+    "Abstract page link http://arxiv.org/abs/<id> for citations"
+  ],
+  "pitfalls": [
+    "429 'Rate exceeded' has been reported through 2026 by clients that said they were within the limit. Staff tied limits and errors to total load on the service.",
+    "HTTP 406 with an empty body can also be a rate limit or a block. In September and October 2026, staff said other traffic had probably been blocked too broadly.",
+    "`/api/query` returned 403 for about 16 hours on 2026-12-01 to 12-02.",
+    "A user reported on 2026-12-18 that uncached OAI-PMH requests were hanging or returning 429. No staff reply was shown, so do not count on OAI-PMH as a reliable fallback.",
+    "Official pages differ on rate: the Terms of Use say 1 request per 3 seconds, while the bulk-data page suggests 4 per second in bursts. Use the stricter one.",
+    "The limit covers all your machines together, so parallel research agents share one budget and must be coordinated.",
+    "Long `id_list` GET requests can fail with HTTP 414. A community member, not staff, put arXiv's request line limit at 8190 bytes, about 544 versioned IDs.",
+    "The same community member reported that POST requests miss the cache and hit 429 sooner than GET.",
+    "An ID without `vN` returns the latest version, which may differ from the version a claim was read from.",
+    "API keys and a replacement platform have been signalled with no date given in the posts opened, so the access rules may change.",
+    "No Retry-After behaviour is documented on the official pages opened, so a client should not depend on that header."
+  ],
+  "uncertain": [
+    "recommendations",
+    "api_surface"
+  ]
+}

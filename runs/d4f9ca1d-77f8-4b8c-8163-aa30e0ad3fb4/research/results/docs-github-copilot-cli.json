@@ -1,0 +1,214 @@
+{
+  "summary": "The current stable GitHub Copilot CLI is 1.0.129 (2026-12-18, marked Latest); 1.0.130-x builds are pre-releases. Adapt can reach it through documented hooks, instruction files, skills and settings.json. The gaps against Claude Code matter: command `userPromptSubmitted` hook output is documented as dropped, repository hooks are off by default in `-p` mode, and I found no documented output style or 'name-only' skill state. The CLI also already offers `/chronicle improve`, which proposes instruction changes from user corrections, so it counts as a rival and prior art.",
+  "key_findings": [
+    "Version: 1.0.129, dated 2026-12-18, is marked Latest. Pre-releases 1.0.130-0 to 1.0.130-9 appeared 21–25 December. The changelog shows 14 versions from 1.0.116 (2026-11-25) to 1.0.129, so releases are very frequent.",
+    "History: public preview began September 2025 and general availability was announced 2026-02-25. The older `gh-copilot` extension for GitHub CLI stopped working on 2025-10-25.",
+    "Install: `npm install -g @github/copilot` (Node.js 22+), `winget install GitHub.Copilot`, `brew install --cask copilot-cli`, an install script, or a release binary. It needs a Copilot subscription unless you use your own model provider or an eligible Microsoft Entra account. An organization can disable the CLI.",
+    "Hook events: sessionStart, sessionEnd, userPromptSubmitted, userPromptTransformed, preToolUse, permissionRequest, postToolUse, postToolUseFailure, agentStop, subagentStart, subagentStop, notification, preCompact, errorOccurred.",
+    "Hook sources load in the order policy, user, project, plugins, and all matching entries run. User hooks are in `~/.copilot/hooks/*.json` (or `$COPILOT_HOME/hooks/`), repository hooks in `.github/hooks/*.json`. An inline `hooks` key works in `~/.copilot/settings.json`, `.github/copilot/settings.json` and `settings.local.json`. File format: {\"version\":1,\"hooks\":{...}}.",
+    "The CLI also reads a repository's `.claude/settings.json` and `.claude/settings.local.json`. PascalCase event names give snake_case payloads, Claude tool names and Claude-style matchers.",
+    "Hook entries are `type: command` (`bash`, `powershell`, `command`, or `exec` with `args`) or `type: http`. `timeoutSec` defaults to 30.",
+    "Exit code 0 parses stdout as JSON. Exit 2 is a warning, except on preToolUse and permissionRequest, where it denies. Command preToolUse fails closed on crashes and other non-zero exits. Timeouts fail open on every event.",
+    "`userPromptSubmitted` input is sessionId, timestamp, cwd and prompt. The reference says command and HTTP config-file hooks have their output dropped. The 1.0.111 release notes (2026-11-13) say context from multiple userPromptSubmitted hooks now reaches the model. A third-party test on 1.0.88 saw a flat {\"additionalContext\":...} reach the model. Whether per-prompt injection is supported is therefore [uncertain].",
+    "The reference lists `additionalContext` for sessionStart, subagentStart, postToolUse, postToolUseFailure and notification.",
+    "`agentStop` receives transcriptPath, stopReason and stop_hook_active, and can return decision `block` with a reason. After 8 consecutive blocks the CLI ends the turn anyway.",
+    "Matchers are anchored as ^(?:PATTERN)$. Native tool names include bash, powershell, create, edit, view, glob, grep, web_fetch, task and ask_user.",
+    "Instruction files: `~/.copilot/copilot-instructions.md`, `~/.copilot/instructions/**/*.instructions.md`, `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md`, `.claude/rules/**/*.md`, AGENTS.md, CLAUDE.md (including `.claude/CLAUDE.md`), GEMINI.md, and COPILOT_CUSTOM_INSTRUCTIONS_DIRS. Rules scope by `applyTo` or `paths`. There is no general precedence order, and changes do not reach active sessions.",
+    "Skills are found in this order, first name wins: `.github/skills`, `.agents/skills`, `.claude/skills`, parent `.github/skills`, `~/.copilot/skills`, `~/.agents/skills`, plugins, COPILOT_SKILLS_DIRS, `--add-dir` roots, built-ins, organization skills. 1.0.129 also loads `.copilot/skills/`.",
+    "SKILL.md frontmatter: `name` and `description` (required), `argument-hint`, `allowed-tools`, `license`, `user-invocable` (default true), `disable-model-invocation` (default false). `.claude/commands/*.md` files also work as commands, and a skill with the same name takes precedence.",
+    "User settings.json keys include `model`, `effortLevel` (none, minimal, low, medium, high, xhigh, max; depends on model), `disabledSkills`, `skillDirectories`, `hooks` and `disableAllHooks`. Repository settings accept only a fixed subset, including model, effortLevel, disabledSkills, hooks, disableAllHooks and enabledPlugins. Other keys are silently ignored.",
+    "In repository settings, `model` and `effortLevel` apply only in a trusted directory. `disabledSkills` is a union, so a repository can add entries but never remove them. `settings.local.json` overrides `settings.json`.",
+    "Sessions are stored in `~/.copilot/session-state/` (full record) and `~/.copilot/session-store.db` (SQLite subset). Local sessions sync to the user's GitHub account by default, subject to organization policy; the `remoteExport` setting turns this off. The pages I read document neither the on-disk event format nor the database schema.",
+    "`/chronicle improve` looks for friction, including user corrections, proposes 3–5 changes to `.github/copilot-instructions.md`, and applies only those the user picks. `/chronicle` also has `skills create|review|status` and `cost-tips`.",
+    "`-p` mode: repository hooks, project extensions and workspace MCP servers are disabled by default (GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS enables repo hooks). `sessionStart` prompt hooks do not fire. Useful flags: `-s`, `--output-format json`, `--model`, `--effort`, `--no-custom-instructions`, `--no-ask-user`, `--available-tools` (unlisted tools are disabled).",
+    "Own-model use: `providers.json` (or COPILOT_PROVIDERS_CONFIG) with types openai, azure or anthropic. The model must support tool calling and streaming. COPILOT_OFFLINE=true stops contact with GitHub servers but does not by itself isolate the network.",
+    "Billing is in AI credits, 1 credit = $0.01. Individual monthly totals: Pro $10 = 1,500, Pro+ $39 = 7,000, Max $100 = 20,000; part of each is a variable 'flex' allotment. Usage-based billing needs CLI 1.0.48 or later. The switch date of 2026-06-01 is from a search result only [uncertain].",
+    "Listed prices per 1M tokens (input / cached / cache write / output): Claude Haiku 5.5 up to 100K prompt $0.10/$0.01/$0.125/$0.50, above 100K $0.50/$0.05/$0.625/$2.50; Haiku 4.5 $1/$0.10/$1.25/$5; Sonnet 5.6 $2/$0.10/$2.50/$10; GPT-6 Luna up to 272K $0.10/$0.01/$0.125/$0.50."
+  ],
+  "recommendations": [
+    "Write the Copilot part against a tested floor of 1.0.129. Record the CLI version in the ledger and re-probe hook behaviour after upgrades. COPILOT_AUTO_UPDATE=false pins a test machine.",
+    "Recorder: use `userPromptSubmitted` to capture the typed prompt only, and do not depend on its output. For standing or scoped text use instruction files, with sessionStart `additionalContext` as the other documented route.",
+    "Rung 1 (check after the agent acts): use `postToolUse` with `additionalContext` and `agentStop` with decision `block`. Guard with stop_hook_active. Keep any preToolUse guard for the later trial, because a crash there denies the tool call.",
+    "Rung 2 (repeated prompt as a command): write a personal skill under `~/.copilot/skills/<name>/SKILL.md` with `disable-model-invocation: true`, and undo by deleting that directory.",
+    "Rung 3 (scoped rule): use `*.instructions.md` with `applyTo`, or `.claude/rules` with `paths`. Scoping of user-level instruction files by `applyTo` is [uncertain]; probe it before relying on it.",
+    "Rung 4 (output style): state that no Copilot equivalent was found [uncertain] and fall back to a standing sentence. Rung 5: put a marked block in `~/.copilot/copilot-instructions.md`, inside the shared 200-token budget, and tell the person it takes effect in a new or resumed session.",
+    "Rung 6 (settings): write `model`, `effortLevel` and `disabledSkills` in `~/.copilot/settings.json`, saving the prior value for one-step undo. There is no documented name-only state [uncertain], so the choice for an unused skill is off or unchanged. The file is JSONC, so edits must preserve comments and other keys.",
+    "Rung 7 (skills): switch on or off with `copilot skill enable|disable` or `disabledSkills`, only through `adapt check-skills`. Avoid `allowed-tools` pre-approval of shell or bash in anything Adapt offers.",
+    "Prevent double firing: Adapt's Claude Code hooks in a repository's `.claude/settings*.json` will also run in Copilot CLI. Have the hook program detect the host from the payload and count each event once, or install at user level per host.",
+    "Cheap reader on this host: call `copilot -p -s` with `--model` set to a Haiku-class model, `--no-custom-instructions`, `--no-ask-user` and a tool filter. Whether `--available-tools` accepts an empty list to remove all tools is [uncertain]; specify a test and a stated fallback such as `--available-tools` naming one harmless tool plus `--deny-tool`.",
+    "Stop the reader from recording itself: set a marker environment variable that Adapt's hooks honour. It is an inference that user-level hooks fire in `-p` mode and that `-p` sessions are stored and synced like others [uncertain]; disclose this in the privacy part.",
+    "First hour: do not parse `session-state` files or `session-store.db` as a stable interface. If the plan reads them, make it a versioned adapter that fails closed (reads nothing and says so) on an unknown format.",
+    "List `/chronicle improve` and `/chronicle skills` under rivals and overlap. Adapt should detect instructions they wrote and avoid duplicate or contradicting rules.",
+    "Price reader calls from the models-and-pricing table, mark token counts per call as guesses until measured, and include the CLI's own prompt overhead in the measurement."
+  ],
+  "as_of": "2026-12-25; stable version 1.0.129 (2026-12-18). Pages were read through a fetch tool that condenses them, so check exact wording of quotes against the page before quoting it in the specification.",
+  "sources": [
+    {
+      "title": "GitHub Copilot hooks reference",
+      "url": "https://docs.github.com/en/copilot/reference/hooks-reference",
+      "type": "official-docs",
+      "quote": "Command and HTTP config-file `userPromptSubmitted` hooks have their output dropped, including `modifiedPrompt`."
+    },
+    {
+      "title": "GitHub Copilot CLI configuration directory",
+      "url": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference",
+      "type": "official-docs",
+      "quote": "Listed skills are discovered but not loaded."
+    },
+    {
+      "title": "GitHub Copilot CLI command reference",
+      "url": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference",
+      "type": "official-docs",
+      "quote": "Manage agent skills from the command line (list, add, remove, enable, and disable skills)."
+    },
+    {
+      "title": "Installing GitHub Copilot CLI",
+      "url": "https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli",
+      "type": "official-docs",
+      "quote": "you cannot use Copilot CLI if your organization owner or enterprise administrator has disabled it"
+    },
+    {
+      "title": "Adding custom instructions for Copilot CLI",
+      "url": "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions",
+      "type": "official-docs",
+      "quote": "applyTo: \"**/*.ts,**/*.tsx\""
+    },
+    {
+      "title": "Adding agent skills for Copilot CLI",
+      "url": "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills",
+      "type": "official-docs",
+      "quote": "copilot skill enable NAME / copilot skill disable NAME"
+    },
+    {
+      "title": "Allowing and denying tool use",
+      "url": "https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/allowing-tools",
+      "type": "official-docs",
+      "quote": "Deny rules always take precedence over allow rules"
+    },
+    {
+      "title": "About GitHub Copilot CLI session data",
+      "url": "https://docs.github.com/en/copilot/concepts/agents/copilot-cli/chronicle",
+      "type": "official-docs",
+      "quote": "~/.copilot/session-store.db is a local SQLite database with a subset of the data."
+    },
+    {
+      "title": "Using GitHub Copilot CLI session data (/chronicle)",
+      "url": "https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/chronicle",
+      "type": "official-docs",
+      "quote": "/chronicle improve"
+    },
+    {
+      "title": "Using your own LLM models in GitHub Copilot CLI",
+      "url": "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-byok-models",
+      "type": "official-docs",
+      "quote": "COPILOT_PROVIDERS_CONFIG"
+    },
+    {
+      "title": "Usage-based billing for individuals",
+      "url": "https://docs.github.com/en/copilot/concepts/billing/usage-based-billing-for-individuals",
+      "type": "official-docs",
+      "quote": "resets to the full monthly amount at 00:00:00 UTC on the first day of each calendar month"
+    },
+    {
+      "title": "Models and pricing for GitHub Copilot",
+      "url": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 | Default (≤100K) | $0.10 | $0.01 | $0.125 | $0.50"
+    },
+    {
+      "title": "github/copilot-cli latest release (1.0.129)",
+      "url": "https://github.com/github/copilot-cli/releases/latest",
+      "type": "repo",
+      "quote": "1.0.129, December 18, marked Latest"
+    },
+    {
+      "title": "github/copilot-cli releases",
+      "url": "https://github.com/github/copilot-cli/releases",
+      "type": "repo",
+      "quote": "1.0.130-9 Pre-release"
+    },
+    {
+      "title": "github/copilot-cli changelog.md",
+      "url": "https://raw.githubusercontent.com/github/copilot-cli/main/changelog.md",
+      "type": "repo",
+      "quote": "1.0.129 - 2026-12-18"
+    },
+    {
+      "title": "Copilot CLI release 1.0.111",
+      "url": "https://github.com/github/copilot-cli/releases/tag/v1.0.111",
+      "type": "repo",
+      "quote": "Context from multiple userPromptSubmitted hooks now reaches the model instead of only the last hook's context"
+    },
+    {
+      "title": "Copilot CLI release 1.0.115",
+      "url": "https://github.com/github/copilot-cli/releases/tag/v1.0.115",
+      "type": "repo",
+      "quote": "Prompt hooks now block, rewrite, and add context to messages sent"
+    },
+    {
+      "title": "Issue #5122: userPromptSubmitted only last additionalContext reaches the model",
+      "url": "https://github.com/github/copilot-cli/issues/5122",
+      "type": "forum",
+      "quote": "This appears to be resolved as of GitHub Copilot CLI v1.0.112."
+    },
+    {
+      "title": "ai-badger issue #530: Copilot ignores the Claude hookSpecificOutput envelope",
+      "url": "https://github.com/Arasz/ai-badger/issues/530",
+      "type": "forum",
+      "quote": "Flat additionalContext seen in 3 of 3 runs; hookSpecificOutput envelope in 0 of 3 (CLI 1.0.88)"
+    },
+    {
+      "title": "GitHub Copilot CLI is now generally available",
+      "url": "https://blog.github.com/changelog/2026-02-25-github-copilot-cli-is-now-generally-available/",
+      "type": "article",
+      "quote": "generally available for all Copilot subscribers"
+    },
+    {
+      "title": "Upcoming deprecation of gh-copilot CLI extension",
+      "url": "https://blog.github.com/changelog/2025-09-25-upcoming-deprecation-of-gh-copilot-cli-extension/",
+      "type": "article",
+      "quote": "stops working on October 25, 2025"
+    }
+  ],
+  "current_version": "1.0.129 (stable, 2026-12-18); 1.0.130-9 is the newest pre-release seen",
+  "api_surface": [
+    "Binary `copilot`; npm package `@github/copilot` (Node.js 22+)",
+    "Hook files: `~/.copilot/hooks/*.json`, `.github/hooks/*.json`; inline `hooks` in settings.json; format {\"version\":1,\"hooks\":{<event>:[{\"type\":\"command\",\"bash\"|\"powershell\"|\"command\"|\"exec\"+\"args\",\"cwd\",\"env\",\"timeoutSec\"}]}}",
+    "`userPromptSubmitted` input {sessionId, timestamp, cwd, prompt}",
+    "`sessionStart` input {sessionId, timestamp, cwd, source: startup|resume|new, initialPrompt}; output {additionalContext}",
+    "`preToolUse` input {sessionId, timestamp, cwd, toolName, toolArgs}; output {permissionDecision: allow|deny|ask, permissionDecisionReason, modifiedArgs}",
+    "`postToolUse` input adds toolResult; output {modifiedResult, additionalContext}",
+    "`agentStop` input {sessionId, timestamp, cwd, transcriptPath, stopReason, stop_hook_active}; output {decision: block|allow, reason}",
+    "`~/.copilot/copilot-instructions.md`, `~/.copilot/instructions/**/*.instructions.md`, `.github/instructions/**/*.instructions.md` (`applyTo`), `.claude/rules/**/*.md` (`paths`)",
+    "`~/.copilot/skills/<name>/SKILL.md` (name, description, disable-model-invocation, user-invocable); `copilot skill list|add|remove|enable|disable`; `/skills reload`",
+    "`~/.copilot/settings.json` keys: model, effortLevel, disabledSkills, skillDirectories, hooks, disableAllHooks, remoteExport",
+    "Repository settings: `.github/copilot/settings.json`, `.github/copilot/settings.local.json`",
+    "`copilot -p PROMPT -s --model M --effort L --output-format json --no-custom-instructions --no-ask-user --available-tools LIST --deny-tool X`",
+    "Environment: COPILOT_HOME, COPILOT_MODEL, COPILOT_CUSTOM_INSTRUCTIONS_DIRS, COPILOT_SKILLS_DIRS, COPILOT_PROVIDERS_CONFIG, COPILOT_OFFLINE, COPILOT_AUTO_UPDATE, GITHUB_COPILOT_PROMPT_MODE_REPO_HOOKS",
+    "Instruction and environment inspection: `/instructions`, `/env`, `copilot instruction list --json`",
+    "OpenTelemetry: COPILOT_OTEL_ENABLED, OTEL_EXPORTER_OTLP_ENDPOINT, COPILOT_OTEL_FILE_EXPORTER_PATH; token attribute names not read [uncertain]"
+  ],
+  "pitfalls": [
+    "Official docs and release notes disagree or are ambiguous on `userPromptSubmitted` output. 1.0.115 says 'Prompt hooks now block, rewrite, and add context' to mid-turn messages, and it is unclear whether that means this event or prompt-type hooks [uncertain].",
+    "With several plugins, only the last `userPromptSubmitted` additionalContext reached the model on 1.0.95. A bot closed the report as resolved in 1.0.112, with no maintainer reply.",
+    "The Claude-style `hookSpecificOutput` envelope was ignored for this event in a third-party test on 1.0.88. Do not assume Claude Code output shapes carry over.",
+    "Command preToolUse hooks fail closed, so a broken Adapt hook can block tool use. Timeouts and HTTP preToolUse errors fail open, so a slow or remote guard enforces nothing.",
+    "Repository hooks need folder trust, and an untrusted folder looks the same as dropped output.",
+    "Repository hooks are off by default in `-p` mode, so checks placed only at repository level silently do not run in scripted use.",
+    "`~/.copilot/config.json` is no longer read for hooks, and user settings live in settings.json. `--config-dir` is deprecated in favour of COPILOT_HOME, which does not move existing contents.",
+    "Since 1.0.129 a malformed settings.json makes non-interactive runs exit with an error, so Adapt's edits must be atomic and validated.",
+    "Unknown keys in repository settings are silently ignored, so read back that a written setting took effect.",
+    "Instruction edits are not picked up by active sessions, and conflicting instructions have no defined precedence.",
+    "Skill descriptions share a prompt budget: they can be shortened or omitted (1.0.123 warns; SKILL_CHAR_BUDGET).",
+    "Deleting a session directory by hand does not remove it from session-store.db, and turning sync off does not delete uploaded copies. Both matter for the privacy and deletion claims.",
+    "Organization policy can disable the CLI or session sync, and managed settings can lock keys Adapt writes.",
+    "Billing moved from premium requests to token-based AI credits, so older per-request cost figures are wrong. Model prices and flex allotments can change.",
+    "Releases are near-daily with behaviour changes to hooks, skills and settings, so version-specific claims age quickly."
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}

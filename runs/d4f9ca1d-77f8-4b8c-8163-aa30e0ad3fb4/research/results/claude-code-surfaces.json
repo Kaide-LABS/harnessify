@@ -1,0 +1,170 @@
+{
+  "summary": "As of Claude Code 2.1.358, all seven rungs have a documented home, so none is impossible outright, but several are fragile. `UserPromptSubmit` also fires for text nobody typed; path-scoped rules miss shell edits; `skillOverrides` skips marketplace plugin skills; and `model` and effort settings are read at session start, so a table by kind of task cannot be switched mid-session through settings keys. Hooks and most settings reload live.",
+  "key_findings": [
+    "VERSION: the changelog's latest release is 2.1.358 (2026-12-24). Docs pages carry no page date and are cited as fetched on 2026-12-25.",
+    "HOOK EVENTS: relevant ones are SessionStart (matchers startup, resume, clear, compact, fork), UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, StopFailure, SubagentStop, InstructionsLoaded, ConfigChange and SessionEnd. Handler types are command, http, mcp_tool, prompt and agent (experimental).",
+    "HOOK OUTPUT: hookSpecificOutput.additionalContext is accepted on SessionStart, SubagentStart, UserPromptSubmit, UserPromptExpansion, PreToolUse, PostToolUse, PostToolUseFailure, PostToolBatch, Stop, SubagentStop and PostModelSwitch. The cap is 10,000 characters per string; above it Claude gets a file path and a 2,000-character preview.",
+    "HOOK LIMITS: default timeouts are 600 s for command, http and mcp_tool hooks, 30 s for UserPromptSubmit, and 1.5 s shared for SessionEnd. A crash or timeout lets the action proceed unless onFailure:\"block\" is set (v2.1.295+); onFailure has no effect on Stop or async hooks. Matching hooks run in parallel.",
+    "PRETOOLUSE / POSTTOOLUSE: PreToolUse returns permissionDecision allow|deny|ask|defer and may return updatedInput. PostToolUse cannot block, because the tool has already run; decision:\"block\" adds a reason beside the result, and updatedToolOutput changes only what Claude sees.",
+    "STOP: decision:\"block\" with reason, or additionalContext, makes Claude continue. stop_hook_active flags a continuation. After 8 consecutive continuations Claude Code ends the turn (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP raises this; the count resets on each tool call). The docs say to read last_assistant_message, not the transcript, which is written asynchronously.",
+    "PROMPTS NOBODY TYPED: UserPromptSubmit also fires for scheduled tasks and /loop, background subagents reporting back, and messages from other sessions. The documented input adds prompt, session_title and attachments (v2.1.348+) to the common fields, with no origin field. Collapsed pasted text arrives expanded, and in VS Code the prompt can begin with the open file path or selection.",
+    "ORIGIN MARKERS: a third-party report (engram #1674, Claude Code 2.1.280-2.1.286) says transcript user entries carry origin.kind, promptSource and turnOrigin that separate human turns from task notifications. These fields are not confirmed by any official page I opened [uncertain]. Claude Code #108561 (open, 2.1.318-319) says subagent-directed task notices bypass UserPromptSubmit, while #16952 (closed for inactivity) reports the hook firing on subagent completion.",
+    "RUNG 1, CHECK: PostToolUse with matcher Write|Edit sees file-tool edits; tool_input.file_path is absolute. A shell edit such as sed -i does not match that matcher. Command hooks support exec form (command plus args, no shell). Settings-file hook edits are picked up by a file watcher; skill-frontmatter hooks stay registered until exit, /clear or /resume.",
+    "RUNG 1, BYPASSES: disableAllHooks works from any settings file, including a repository's. 2.1.353 made a user-level disableAllHooks override a project's settings.json but not settings.local.json. Settings-file hooks from a repository run under -p in a never-trusted folder. Without managed settings, a managed-mcp.json or a Team/Enterprise login, an installed mod can approve a call that a PreToolUse hook blocked. --bare skips project hooks.",
+    "RUNG 2, COMMAND: custom commands are now skills. .claude/commands/*.md files still work and take skill frontmatter except name and paths. disable-model-invocation: true removes the entry from Claude's context. UserPromptExpansion reports command_name, command_args and command_source on typed invocations, which gives a usage count. Undo is deleting the file.",
+    "RUNG 3, PATH-SCOPED RULE: .claude/rules/**/*.md or ~/.claude/rules/, where paths is the only frontmatter field read; other fields are ignored and frontmatter is stripped from context. Docs say it loads on Read, Write or Edit of a matching file, or a counted shell read such as cat, and not on sed -i. If the YAML does not parse, the rule loads unconditionally. On-demand rule files have a 40,000-character limit at a 200K context window.",
+    "RUNG 3, DOC VS ISSUE CONFLICT: issues #23478 (Feb 2026) and #63142 (May 2026) reported rules not loading when Claude creates a new file. Both were closed as not planned by automation, with no maintainer answer. Current docs list Write as a trigger; whether creation now works is unverified [uncertain].",
+    "RUNG 3, MEASURE: the InstructionsLoaded hook gives file_path, memory_type, load_reason (including path_glob_match), globs and trigger_file_path. It is asynchronous and cannot block. It counts loads, not requests carrying the text.",
+    "RUNG 4, OUTPUT STYLE: files in ~/.claude/output-styles or .claude/output-styles, selected by the outputStyle key or /output-style (v2.1.269+). Frontmatter: name, description, keep-coding-instructions (default false), force-for-plugin (plugin only; overrides the user's choice). One style name is selected at a time. A switch applies from the next message and keeps the cache (v2.1.251+ for live switching). Edits to style files need a restart in the terminal. Subagents other than forks are not affected. /config saves to .claude/settings.local.json, which outranks user settings.",
+    "RUNG 5, STANDING SENTENCE: unscoped rules load at launch like .claude/CLAUDE.md. Project-root and user CLAUDE.md are read at session start and held until /clear, /compact or restart. They are delivered as a user message with no compliance guarantee. Since 2.1.277 AGENTS.md is read only when no CLAUDE.md or CLAUDE.local.md exists at or above the working directory, so creating either one silently stops AGENTS.md loading. ~/.claude/CLAUDE.md and .claude/rules files do not count.",
+    "RUNG 5, SECOND WRITER: auto memory is on by default in local sessions. Claude itself records corrections as feedback notes under ~/.claude/projects/<project>/memory/, and the first 200 lines or 25 KB of MEMORY.md load every session.",
+    "RUNG 6, skillOverrides: values are \"on\", \"name-only\", \"user-invocable-only\" and \"off\", in any settings file. Marketplace plugin skills are not affected. A maintainer confirmed on 2026-08-17 (#76156) that this is intended.",
+    "RUNG 6, model AND EFFORT: keys are model, effortLevel (low|medium|high|xhigh; max is not accepted) and modelSettings.<model>.effortLevel (v2.1.251+). In user settings, effortLevel is ignored for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2 and newer, so modelSettings is needed there. Effort now defaults to medium on Opus 5.6 and Sonnet 5.6 (2.1.354).",
+    "RUNG 6, OVERRIDES: precedence is managed > --settings > .claude/settings.local.json > .claude/settings.json > ~/.claude/settings.json. ANTHROPIC_MODEL and --model beat the model key; CLAUDE_CODE_EFFORT_LEVEL, a session /effort pick and --effort beat saved effort.",
+    "READ ONCE AT SESSION START: the settings docs name model, effortLevel and modelSettings, plus admin keys such as requiredMinimumVersion. Other user, project, local and managed settings edits, including permissions and hooks, reload live. CLAUDE.md content and output-style files are also effectively start-time reads. A model switch mid-session re-reads the whole conversation uncached; effort changes keep the cache only on the newest models and supported setups.",
+    "RUNG 7, SKILL: headers include name, description, when_to_use, disable-model-invocation, user-invocable, allowed-tools, disallowed-tools, context: fork, agent, paths and hooks; model and effort values apply while the skill runs. description plus when_to_use is cut at 1,536 characters (skillListingMaxDescChars). The listing budget is 1% of the context window (skillListingBudgetFraction 0.01). SKILL.md changes take effect in the running session. After compaction each skill keeps 5,000 tokens within a shared 25,000.",
+    "SUB-AGENT HEADERS: name and description are required. Others include tools, disallowedTools, model (sonnet|opus|haiku|fable|full ID|inherit), effort, maxTurns, permissionMode, hooks, mcpServers, skills, memory, isolation and omitClaudeMd. Plugin agents ignore hooks, mcpServers, permissionMode and initialPrompt. CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 overrides per-agent model choice.",
+    "PLUG-IN LIMITS: plugins can ship skills, commands, agents, hooks, output styles, MCP and LSP servers and more. A plugin-root CLAUDE.md is not loaded, and no rules component is listed, so path rules cannot ship as plugin rules. Marketplace plugins are copied to a versioned cache. Plugin names starting with claude- are rejected by validate. When two enabled plugins share a manifest name, only one's hooks register. A plugin-root settings.json is reported to support only agent and subagentStatusLine, seen only in a search result [uncertain]."
+  ],
+  "recommendations": [
+    "Recorder: do not treat UserPromptSubmit text as typed. Drop known machine wrappers (task-notification, agent-message), expanded pastes where detectable, and editor selection prefixes. Treat transcript origin fields as an unstable, version-checked hint, and fail closed (do not record) when origin is unknown. Include a planted-notification test.",
+    "Check rung: one Adapt command hook in exec form, reading checks as data. Run it on PostToolUse (Write|Edit) for early feedback and again on Stop over the working-tree diff, to catch shell edits (this pairing is my design inference). Return at most one Stop correction per miss, honour stop_hook_active, and stay well under 10,000 characters.",
+    "Check rung health: record a heartbeat at SessionStart and report sessions where checks did not run (disableAllHooks, --bare, timeout). State that hooks are a quality check, not a security boundary.",
+    "Command rung: write ~/.claude/commands/<name>.md or a user skill with disable-model-invocation: true, so it adds nothing to the standing start. Count uses through UserPromptExpansion.",
+    "Path rule rung: validate the YAML before writing, because a parse error turns a scoped rule into an always-loaded one. Test the create-new-file and sed -i cases on the installed version. For creation-time rules that fail, fall back to a check, or to a standing sentence inside the 200-token budget. Count loads with InstructionsLoaded and estimate ride-along from later requests.",
+    "Newer replaces older: delete or rewrite the old text. Claude Code gives no override order between conflicting user and project rules. Ledger the prior bytes so undo is one step, and tell the person the change applies to new sessions or after /clear.",
+    "Output style rung: offer it only when the person has no custom style, or show what it replaces. Always set keep-coding-instructions: true, ledger the previous outputStyle value, and check /status for a higher-precedence value. Do not set force-for-plugin.",
+    "Standing sentence rung: write one Adapt-owned unscoped file, ~/.claude/rules/adapt.md. Never create a CLAUDE.md or CLAUDE.local.md in a repository. Honour CLAUDE_CONFIG_DIR.",
+    "Settings rung: apply skillOverrides only to non-plugin skills. For plugin skills, say it cannot be done per skill and offer disabling the whole plugin as a separate, explicit choice. Never add plugin keys to skillOverrides and count them as tokens removed.",
+    "Effort and model table: write modelSettings.<full model ID>.effortLevel for current models. Say it applies from the next session and is not switchable by task kind through settings. Where per-task choice is needed, use model and effort frontmatter on a skill, command or sub-agent, and price the model switch's cold cache. Show any environment variable or flag that overrides the value.",
+    "Skill rung: keep descriptions short and under 1,536 characters. Measure the listing cost, since it is paid on every turn. Price an active skill's body as staying in the conversation.",
+    "Packaging: a plugin can carry Adapt's hook program and commands, but plan for Adapt itself to write rules, settings and skillOverrides into user files.",
+    "Spec and tests: record the minimum Claude Code version per feature (modelSettings 2.1.251, on-demand file limit 2.1.309, onFailure 2.1.295) and re-check them, since behaviour changes often between releases."
+  ],
+  "as_of": "2026-12-25; Claude Code changelog latest 2.1.358 (2026-12-24). Live docs without page dates; GitHub issue states as shown when fetched.",
+  "sources": [
+    {
+      "title": "Hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "`UserPromptSubmit` hooks don't fire only on prompts you type."
+    },
+    {
+      "title": "Settings files and precedence",
+      "url": "https://code.claude.com/docs/en/settings",
+      "type": "official-docs",
+      "quote": "Claude Code reads some keys only once, at session start, so an edit to one of them doesn't reach the running session."
+    },
+    {
+      "title": "All settings (settings reference)",
+      "url": "https://code.claude.com/docs/en/settings-reference",
+      "type": "official-docs",
+      "quote": "In your user settings file, `~/.claude/settings.json`, Claude Code ignores this key for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2, and newer models."
+    },
+    {
+      "title": "How Claude remembers your project (memory and rules)",
+      "url": "https://code.claude.com/docs/en/memory",
+      "type": "official-docs",
+      "quote": "If Claude changes a matching file with a shell command such as `sed -i`, the path-scoped rule doesn't load."
+    },
+    {
+      "title": "Output styles",
+      "url": "https://code.claude.com/docs/en/output-styles",
+      "type": "official-docs",
+      "quote": "In the terminal, Claude Code reads style files when it starts"
+    },
+    {
+      "title": "Skills",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "Skills from plugins installed from a marketplace aren't affected by `skillOverrides`."
+    },
+    {
+      "title": "Subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "Plugin subagents ignore `hooks`, `mcpServers`, and `permissionMode`."
+    },
+    {
+      "title": "Model and effort configuration",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "Skill and subagent `effort` frontmatter overrides the level while that skill or subagent runs, unless `CLAUDE_CODE_EFFORT_LEVEL` is set."
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "Each model has its own cache. Switching with `/model` ... means the next request reads the entire conversation history with no cache hits"
+    },
+    {
+      "title": "Configure permissions (workspace trust, mods)",
+      "url": "https://code.claude.com/docs/en/permissions",
+      "type": "official-docs",
+      "quote": "In that setup, the mod can approve a call that a `PreToolUse` hook blocked"
+    },
+    {
+      "title": "Plugin manifest reference",
+      "url": "https://code.claude.com/docs/en/plugins-reference",
+      "type": "official-docs",
+      "quote": "A `CLAUDE.md` at the plugin root isn't loaded as context"
+    },
+    {
+      "title": "Add components to a plugin",
+      "url": "https://code.claude.com/docs/en/plugins/components",
+      "type": "official-docs",
+      "quote": "Ignored fields: `permissionMode`, `hooks`, `mcpServers`, and `initialPrompt`."
+    },
+    {
+      "title": "Plugin loading reference",
+      "url": "https://code.claude.com/docs/en/plugins/loading",
+      "type": "official-docs",
+      "quote": "One plugin per name registers the hooks in its `hooks/hooks.json`"
+    },
+    {
+      "title": "Claude Code changelog",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "`disableAllHooks` in user settings now overrides a project's `.claude/settings.json`, but not `settings.local.json`."
+    },
+    {
+      "title": "#23478 Path-based rules not loaded on Write, only on Read",
+      "url": "https://github.com/anthropics/claude-code/issues/23478",
+      "type": "repo",
+      "quote": "Closed as not planned on Mar 14, 2026 by automation; no maintainer response."
+    },
+    {
+      "title": "#63142 Path-scoped rules not loaded when creating new files",
+      "url": "https://github.com/anthropics/claude-code/issues/63142",
+      "type": "repo",
+      "quote": "Closed as not planned on Jul 6, 2026 by the stale-issue bot."
+    },
+    {
+      "title": "#76156 skillOverrides ignored for plugin skills",
+      "url": "https://github.com/anthropics/claude-code/issues/76156",
+      "type": "repo",
+      "quote": "This is intended behavior rather than a bug: `skillOverrides` deliberately does not apply to plugin skills"
+    },
+    {
+      "title": "#108561 Subagent task notifications skip UserPromptSubmit",
+      "url": "https://github.com/anthropics/claude-code/issues/108561",
+      "type": "repo",
+      "quote": "A subagent's task notifications skip UserPromptSubmit"
+    },
+    {
+      "title": "#16952 UserPromptSubmit fires when a subagent completes",
+      "url": "https://github.com/anthropics/claude-code/issues/16952",
+      "type": "repo",
+      "quote": "Closed as not planned on March 12, 2026 for inactivity; hook also fires when a Task/subagent completes."
+    },
+    {
+      "title": "engram #1674: provenance of system-originated turns in Claude Code transcripts",
+      "url": "https://github.com/Gentleman-Programming/engram/issues/1674",
+      "type": "repo",
+      "quote": "Human prompts have origin.kind: \"human\"; task completions have origin.kind \"task-notification\" (reporter's observation)."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

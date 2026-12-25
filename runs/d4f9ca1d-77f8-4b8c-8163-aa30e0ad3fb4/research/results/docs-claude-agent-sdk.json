@@ -1,0 +1,191 @@
+{
+  "summary": "The Claude Agent SDK is a Python and TypeScript library that runs the Claude Code binary; on npm it is @anthropic-ai/claude-agent-sdk 0.3.358, bundling Claude Code 2.1.358. It should not become a dependency of Adapt: it needs peer and platform-binary packages, its TypeScript license is not an open-source one, and it serves only Claude models. For the no-tools reader, Adapt's Claude adapter should call the person's installed `claude -p` (the CLI form of the SDK) or the Messages API, isolated so the reader loads no hooks, memory or CLAUDE.md and saves no session. The main design risks are that UserPromptSubmit also fires on turns nobody typed, and that the login and terms rules differ between API key and subscription users.",
+  "key_findings": [
+    "Versions: npm @anthropic-ai/claude-agent-sdk latest is 0.3.358 with claudeCodeVersion 2.1.358 and Node >=18.14.0. PyPI claude-agent-sdk is 0.2.205, needs Python >=3.10 and is listed as MIT.",
+    "Install: `npm install @anthropic-ai/claude-agent-sdk` or `pip install claude-agent-sdk`. A native Claude Code binary comes with it, on npm through optional dependencies, so `--omit=optional` leaves no binary.",
+    "npm 0.3.358 declares peerDependencies zod ^4.0.0, @anthropic-ai/sdk >=0.93.0 and @modelcontextprotocol/sdk ^1.29.0, plus eight platform optionalDependencies. Its license field is 'SEE LICENSE IN README.md', and the docs put SDK use under Anthropic's Commercial Terms of Service.",
+    "Entry point: `query({ prompt: string | AsyncIterable<SDKUserMessage>, options?: Options }): Query`.",
+    "Omitting settingSources loads user, project and local settings, the same as [\"user\",\"project\",\"local\"], including hooks, CLAUDE.md, rules and skills. `settingSources: []` turns those three off.",
+    "`settingSources: []` does not stop managed policy settings, `~/.claude.json`, auto memory (off with autoMemoryEnabled:false or CLAUDE_CODE_DISABLE_AUTO_MEMORY=1) or claude.ai connectors (off with strictMcpConfig:true).",
+    "With no systemPrompt the SDK sends a minimal prompt that omits the Claude Code preset's safety instructions. A custom string replaces the preset, but Claude Code still adds reminders such as CLAUDE.md, hook output and the skill list. CLAUDE_CODE_DISABLE_ATTACHMENTS=1 removes the skill list, task nudges and file-changed notes.",
+    "`tools: []` removes all built-in tools. `allowedTools` only pre-approves and does not restrict. MCP tools are unaffected by `tools`.",
+    "Structured output: `outputFormat: {type:'json_schema', schema}` (CLI: `--json-schema` with `--output-format json`) is validated against JSON Schema draft-07; `format` is not enforced. It works through a `StructuredOutput` tool call with retries and can end in `error_max_structured_output_retries`. A `success` result can still have is_error true or no structured_output.",
+    "CLI flags documented for an isolated call: `--tools \"\"` disables all built-in tools, `--system-prompt` replaces the default prompt, `--no-session-persistence` (print mode only) saves no session, `--strict-mcp-config`, `--model haiku`, `--max-budget-usd`.",
+    "`claude --bare -p` skips hooks, skills, MCP servers, auto memory and CLAUDE.md but does not use the claude.ai or Console login or CLAUDE_CODE_OAUTH_TOKEN. It needs ANTHROPIC_API_KEY, an apiKeyHelper, or cloud-provider credentials. The docs say --bare will become the default for -p in a future release.",
+    "`--safe-mode` starts with customizations disabled while authentication, model selection, built-in tools and permissions work normally. Some managed configuration stays on.",
+    "UserPromptSubmit also fires on turns Claude Code starts itself: scheduled tasks and /loop, background subagents reporting back, and messages from other sessions. Its documented input adds only prompt, session_title and attachments (v2.1.348+) to the common fields; I saw no origin field.",
+    "The hook's `prompt` has pasted text expanded in place, sometimes between `<pasted_content id=...>` lines. A typed slash command arrives as the typed line, not the expanded skill. The default timeout for this event is 30 s.",
+    "The SDK's SDKUserMessage type has `origin`, with kinds including human, channel, peer, task-notification, coordinator, auto-continuation and unclassified. This is a message-stream type, not a field of the hook input.",
+    "SDK hook callbacks fail open by default: if one throws or returns invalid output the action goes ahead. `onFailure:'block'` (TypeScript 0.3.317+) changes that, but Stop and SubagentStop ignore it. Default timeouts are 600 s for most events, 30 s for UserPromptSubmit and 1.5 s for SessionEnd.",
+    "Skills are filesystem only, with no API to register them. The `skills` option hides unlisted skills from the model, but their files stay readable and typing `/name` still runs them. It is not a security boundary.",
+    "`total_cost_usd` and `costUSD` are client-side estimates, not billing data. Per-step output_tokens is a placeholder. `modelUsage` includes subagents while `usage` does not. Cache reads and writes are reported separately.",
+    "Billing: the separate Agent SDK credit planned for 15 June 2026 was paused, so SDK and `claude -p` use under a plan login still draws from subscription limits. Since 7 October 2026, Max, Ultra and Team plans include monthly API credits usable with a Console API key.",
+    "Terms: developers building on the Agent SDK should use API keys or a supported cloud provider and may not offer claude.ai login or route requests through Free, Pro, Max or Ultra credentials for users. The same page says end users may sign in to the unmodified Claude Code binary with their own subscription.",
+    "The SDK authenticates to the Anthropic API, Amazon Bedrock, Claude Platform on AWS, Google Cloud's Agent Platform or Microsoft Foundry. It is a route to Claude models only, not to other vendors' models."
+  ],
+  "recommendations": [
+    "Do not add the SDK to package.json. Define the reader as a provider-neutral interface (input: typed turns plus a few facts; output: schema-checked candidate rules), with the Claude adapter spawning the installed `claude` binary through node:child_process or calling the Messages API with built-in fetch. Other providers get their own adapters.",
+    "Specify the subscription-login reader call as `claude -p --safe-mode --tools \"\" --system-prompt <reader prompt> --json-schema <draft-07> --output-format json --no-session-persistence --strict-mcp-config --model haiku`, run in an empty directory, with CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 and CLAUDE_CODE_DISABLE_ATTACHMENTS=1. For API-key or cloud users use `--bare` instead of `--safe-mode`. The exact combination is untested, so make verifying it a pass mark of the first phase.",
+    "If the spec also allows the TypeScript SDK, fix the options: tools: [], settingSources: [], persistSession: false, strictMcpConfig: true, a custom systemPrompt, an explicit model, maxBudgetUsd as the cap, and env: {...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY:'1'}.",
+    "Guard against self-recording: set an Adapt marker variable on every reader process and have Adapt's hook exit when it sees it. This still matters because managed hooks load regardless. Test that a reader run adds no record and no transcript.",
+    "Do not treat every UserPromptSubmit event as typed by the person. Record who wrote it as stated, observed or inferred. Exclude or flag turns that cannot be shown to be typed, strip `<pasted_content>` blocks before the reader and the quote check, and skip non-interactive sessions. Specify how each is detected and mark the heuristic as a guess.",
+    "Check every quote in code against the stored record, and treat a missing structured_output, is_error true or a retry error as 'no rules' rather than parsing free text. Run the blind verify pass as a separate fresh call.",
+    "Keep the enforcement checks in Claude Code command hooks from settings, not SDK callbacks, so they work in ordinary interactive sessions.",
+    "Log reader cost from the result's modelUsage (input, output, cache read, cache creation) and label the dollar figure 'SDK estimate, not billed'. For subscription users show it as use of plan limits.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "Pin a minimum Claude Code version and check it at start. Watch the changelog for `--bare` becoming the -p default, which would break a subscription-login reader that relies on current behaviour."
+  ],
+  "as_of": "2026-12-25: TypeScript SDK 0.3.358, bundled Claude Code 2.1.358, Python SDK 0.2.205; documentation pages as served that day",
+  "sources": [
+    {
+      "title": "Agent SDK overview",
+      "url": "https://code.claude.com/docs/en/agent-sdk/overview",
+      "type": "official-docs",
+      "quote": "A library that runs the Claude Code binary, with Claude Code's capabilities, such as built-in tools, permissions, sessions, and hooks."
+    },
+    {
+      "title": "Agent SDK quickstart",
+      "url": "https://code.claude.com/docs/en/agent-sdk/quickstart.md",
+      "type": "official-docs",
+      "quote": "Node.js 18.14+ or Python 3.10+ ... an install that skips them, for example npm ci --omit=optional, gets no binary"
+    },
+    {
+      "title": "npm registry: @anthropic-ai/claude-agent-sdk latest",
+      "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk/latest",
+      "type": "other",
+      "quote": "\"version\": \"0.3.358\", \"claudeCodeVersion\": \"2.1.358\", \"license\": \"SEE LICENSE IN README.md\""
+    },
+    {
+      "title": "PyPI JSON: claude-agent-sdk",
+      "url": "https://pypi.org/pypi/claude-agent-sdk/json",
+      "type": "other",
+      "quote": "Version 0.2.205; License MIT; Requires Python >=3.10"
+    },
+    {
+      "title": "GitHub release v0.3.358",
+      "url": "https://github.com/anthropics/claude-agent-sdk-typescript/releases/tag/v0.3.358",
+      "type": "repo",
+      "quote": "Updated to parity with Claude Code v2.1.358"
+    },
+    {
+      "title": "TypeScript SDK CHANGELOG",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-typescript/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Paraphrased by the fetch tool: 0.3.142 removed the v2 session API; 0.3.143 made @anthropic-ai/sdk and the MCP SDK peer dependencies; 0.3.347 breaking change to Bash approval"
+    },
+    {
+      "title": "TypeScript SDK reference",
+      "url": "https://code.claude.com/docs/en/agent-sdk/typescript.md",
+      "type": "official-docs",
+      "quote": "persistSession ... When false, disables session persistence to disk. Sessions cannot be resumed later"
+    },
+    {
+      "title": "Use Claude Code features in the SDK",
+      "url": "https://code.claude.com/docs/en/agent-sdk/claude-code-features.md",
+      "type": "official-docs",
+      "quote": "Do not rely on default query() options for multi-tenant isolation."
+    },
+    {
+      "title": "Migrate to Claude Agent SDK",
+      "url": "https://code.claude.com/docs/en/agent-sdk/migration-guide.md",
+      "type": "official-docs",
+      "quote": "The SDK no longer uses Claude Code's system prompt by default."
+    },
+    {
+      "title": "Modifying system prompts",
+      "url": "https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts.md",
+      "type": "official-docs",
+      "quote": "a minimal prompt that covers tool calling but omits the rest of the claude_code preset's content, including its security and safety instructions"
+    },
+    {
+      "title": "Give Claude custom tools (tool availability)",
+      "url": "https://code.claude.com/docs/en/agent-sdk/custom-tools.md",
+      "type": "official-docs",
+      "quote": "tools: [] | Availability | All built-ins are removed. Claude can only use your MCP tools."
+    },
+    {
+      "title": "Get structured output from agents",
+      "url": "https://code.claude.com/docs/en/agent-sdk/structured-outputs.md",
+      "type": "official-docs",
+      "quote": "The SDK validates schemas with JSON Schema draft-07, so schemas that declare a newer version are rejected."
+    },
+    {
+      "title": "Agent SDK hooks",
+      "url": "https://code.claude.com/docs/en/agent-sdk/hooks.md",
+      "type": "official-docs",
+      "quote": "On most events, if a callback throws or returns output that fails validation, the action goes ahead"
+    },
+    {
+      "title": "Agent SDK skills",
+      "url": "https://code.claude.com/docs/en/agent-sdk/skills.md",
+      "type": "official-docs",
+      "quote": "their files remain on disk and stay reachable through Read and Bash"
+    },
+    {
+      "title": "Track cost and usage",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking.md",
+      "type": "official-docs",
+      "quote": "The total_cost_usd and costUSD fields are client-side estimates, not authoritative billing data."
+    },
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless.md",
+      "type": "official-docs",
+      "quote": "--bare is the recommended mode for scripted and SDK calls that don't need hooks, and will become the default for -p in a future release."
+    },
+    {
+      "title": "CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference.md",
+      "type": "official-docs",
+      "quote": "Restrict which built-in tools Claude can use. Use \"\" to disable all"
+    },
+    {
+      "title": "Claude Code hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks.md",
+      "type": "official-docs",
+      "quote": "UserPromptSubmit hooks receive the prompt field containing the submitted text. Pasted content that collapsed to a [Pasted text #N] placeholder arrives expanded in place."
+    },
+    {
+      "title": "Legal and compliance",
+      "url": "https://code.claude.com/docs/en/legal-and-compliance.md",
+      "type": "official-docs",
+      "quote": "Anthropic does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users."
+    },
+    {
+      "title": "Use the Claude Agent SDK with your Claude plan",
+      "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan",
+      "type": "official-docs",
+      "quote": "We've paused the previously-announced changes to Claude Agent SDK usage. For now, nothing has changed"
+    }
+  ],
+  "current_version": "TypeScript @anthropic-ai/claude-agent-sdk 0.3.358 (bundles Claude Code 2.1.358; release page shows 24 December, year 2026 [uncertain]); Python claude-agent-sdk 0.2.205",
+  "api_surface": [
+    "CLI: claude -p <prompt> --output-format json --json-schema <schema>; read structured_output, is_error, total_cost_usd",
+    "CLI isolation: --tools \"\", --system-prompt / --system-prompt-file, --no-session-persistence, --strict-mcp-config, --safe-mode (login auth) or --bare (API key or cloud auth), --model haiku, --max-budget-usd, --setting-sources user,project,local",
+    "SDK (optional): query({ prompt, options }) from @anthropic-ai/claude-agent-sdk",
+    "Options: tools, allowedTools, disallowedTools, settingSources, settings, systemPrompt, model, maxTurns, maxBudgetUsd, outputFormat, persistSession, strictMcpConfig, env, cwd, skills, hooks, pathToClaudeCodeExecutable",
+    "Result fields: subtype, is_error, structured_output, usage, modelUsage (inputTokens, outputTokens, cacheReadInputTokens, cacheCreationInputTokens, costUSD), total_cost_usd",
+    "Environment: CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, CLAUDE_CODE_DISABLE_ATTACHMENTS=1, CLAUDE_CODE_DISABLE_CLAUDE_MDS=1, ANTHROPIC_API_KEY (read by Claude Code, never by Adapt), CLAUDE_CODE_USE_BEDROCK, CLAUDE_CODE_USE_VERTEX, CLAUDE_CODE_USE_FOUNDRY",
+    "UserPromptSubmit input: session_id, transcript_path, cwd, permission_mode, prompt_id (v2.1.196+), prompt, session_title, attachments (v2.1.348+)"
+  ],
+  "pitfalls": [
+    "0.1.0: package renamed from the Claude Code SDK, and the Claude Code system prompt is no longer the default. The load-no-settings default was introduced and then reverted, so omitting settingSources loads everything.",
+    "Python SDK 0.1.59 and earlier treated setting_sources=[] the same as omitting it.",
+    "TypeScript 0.2.113: native binary through optional dependencies, and options.env replaces process.env instead of merging.",
+    "TypeScript 0.3.142: v2 session API (unstable_v2_*) removed, MCP servers connect in the background, and Task tools replace TodoWrite in SDK sessions. 0.3.143: @anthropic-ai/sdk and the MCP SDK became peer dependencies.",
+    "0.3.340 deprecated the MCP SDK v1 peer, to be replaced in a later 0.3.x. 0.3.345 deprecated leaving settingsDelivery unset. 0.3.347 made a breaking change sending some Bash commands to canUseTool. Releases are frequent, so pin versions.",
+    "A default reader call would load Adapt's own hooks, the person's CLAUDE.md and auto memory. That could record the reader prompt as typed and send content the spec forbids.",
+    "A reader run without --no-session-persistence or persistSession:false writes a transcript that a later 30-day scan could mine as the person's words.",
+    "-p without --bare runs a project's hooks and connects its .mcp.json servers even in an untrusted folder, so run the reader in an empty directory with isolation flags.",
+    "--bare still reads settings files and does not use the subscription login.",
+    "UserPromptSubmit fires on automated turns and includes pasted text.",
+    "[uncertain] Whether the StructuredOutput tool still works with `--tools \"\"` or `tools: []`, and whether maxTurns: 1 is enough for structured output, was not stated in the pages I read. Test both.",
+    "[uncertain] The documentation row for --safe-mode says 'customizations disabled' without listing hooks. Confirm that it suppresses user and project hooks before relying on it.",
+    "[uncertain] Whether `--setting-sources \"\"` is accepted on the CLI is not documented in the pages read; a 0.2.89 fix removed a stray empty flag sent by the SDK.",
+    "[uncertain] Whether a third-party local tool may run `claude -p` on a person's subscription login is a reading of the terms, not an explicit statement."
+  ],
+  "uncertain": [
+    "current_version",
+    "pitfalls"
+  ]
+}

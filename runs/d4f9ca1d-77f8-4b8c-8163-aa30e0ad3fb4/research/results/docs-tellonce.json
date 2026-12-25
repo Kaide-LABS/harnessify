@@ -1,0 +1,200 @@
+{
+  "summary": "The official documentation for TellOnce is its own MIT-licensed repository (README, docs/ and release notes). The current version is 1.8.5, tagged 2026-12-03, and the matching paper is arXiv:2606.13174 (v2, 2026-10-25). It installs as a Claude Code plugin, with Codex marked experimental and a separate Copilot CLI variant, and it runs as Python and shell hooks on UserPromptSubmit and Stop. For this build it is prior art and a source of reusable patterns (exact-quote validation, trusted-user-entry filtering, redaction cases), not a drop-in dependency: it is Python, records in the background by default, and lets its learner read earlier assistant messages, which the build's reader may not do.",
+  "key_findings": [
+    "Version: plugin.json says 1.8.5 and licence MIT. Tags: v1.8.5 and v1.8.4 (2026-12-03), v1.8.3 (10-24), v1.8.2 and v1.8.1 (10-15), v1.8.0 (10-14), v1.7.1 (09-12), v1.7.0 (09-11), v1.6.0 (09-02), v1.5.1 (08-07). The GitHub Releases page is empty; notes are in docs/releases/*.md.",
+    "Licence: MIT, 'Copyright (c) 2026 Tellonce contributors'. The experiment repository TellOnce_exp also states MIT, and says the paper's runs used tellonce v1.8.0.",
+    "Claude Code install: `/plugin marketplace add YujunZhou/tellonce`, then `/plugin install tellonce@tellonce`, then a new session. Manual route: clone to ~/.claude/skills/tellonce and run lib/_install_merge_settings.py with --add (user settings), or install.sh per project (.claude/settings.local.json). docs/install.md gives Linux or macOS and Python 3.7+. The 1.8.1 notes report tests on Python 3.9 and 3.12.",
+    "The shipped hooks/hooks.json registers three UserPromptSubmit command hooks (upsert enqueue 5 s, retrieve-inject 15 s, alert inject 5 s) and four Stop hooks (observation log 10 s, deterministic block 10 s, verify compliance 5 s, shadow judge 30 s). It registers no PreToolUse or PostToolUse hook for Claude Code.",
+    "Modes: observe (default, never blocks), enforce (hard blocking, ships with no built-in block rules) and full (adds an LLM judge), switched with lib/pt_mode.py observe|enforce|full|status. Background learning is separate and ON by default since 1.7.1, including upgrades that never set the key. It is turned off with `memory_upsert.py disable-hooks` or PT_MEMORY_UPSERT_ENABLED=0.",
+    "Since 1.8.1, background learning uses Haiku on Claude Code, with a short system prompt and no tools, MCP servers, slash commands or session persistence. The project reports a typical signal check falling from about 18k to about 430 input tokens. This is the project's own measurement of one step, not a cost per person per day.",
+    "Storage: <project_root>/.tellonce/memory/.tellonce.sqlite3, with state under .claude/tellonce-state/. Version 1.8.5 makes one store per project the default; `use-shared-store`, `use-project-stores` and `store-status` control this.",
+    "Quote validation (lib/memory_store.py): each evidence span must be an exact substring of the user's turn or of a clarification turn it resolves. The only normalisation is trimming whitespace and removing wrapping quote marks. The limit is 8 spans of 500 characters each, and at least one is required except for NEEDS_USER and SPLIT.",
+    "Rule record fields: name, description, type, domain, scope, scope_anchor, condition, confidence, rule_text, applies_when, does_not_apply_when, body. The store keeps revisions (rule_versions) and a superseded_by column.",
+    "Trusted-entry filter (lib/transcript_adapter.py): drops user entries flagged isMeta/is_meta, or starting with <system-reminder>, <task-notification> or <local-command- (underscore forms too). The learner's recent context includes assistant messages, by default at most 6 messages and 6,000 characters.",
+    "Paper v2 (full HTML read through a summarising fetch tool): compliance on a single-user diagnostic of 29 checks was 31.6% with no rules, 42.5% with Mem0, 55.0% with all rules as text and 70.1% with compiled rules. As the library grew from 47 to 497 rules, recall fell from 93.3% to 80.0% and precision from 84.8% to 70.2%. Correction admission accepted 113 of 120 lasting instructions and rejected all 48 task-local ones.",
+    "Paper v2 limitations: evaluation relies on simulated users, ambiguous or context-dependent corrections are hard, not every rule can be checked automatically, semantic checks can err, and compute cost was not matched across methods. ClawArena violation rates remain 34.7% to 68.8%, depending on the model (68.8% for Claude Haiku 4.5).",
+    "The open-issues list was empty when read. Whether closed issues exist was not confirmed [uncertain]."
+  ],
+  "recommendations": [
+    "Treat TellOnce as MIT prior art. Name exactly what is reused: the exact-quote substring rule, the synthetic-entry filter, the revision/superseded_by record shape and the redaction test cases. If code or a substantial portion is ported into the Apache-2.0 TypeScript repository, keep the MIT copyright and permission notice.",
+    "Do not add TellOnce as a runtime dependency. It is Python and shell, and the repository is TypeScript on Node with no runtime dependencies.",
+    "In the specification, cite it as 'TellOnce (MIT), arXiv:2606.13174v2'. The repository URL contains an account name that looks like a real person's name, and criterion 31 bars personal names, so keep that URL and the paper's author list out.",
+    "Do not copy its defaults. The build needs everything off by default and nothing in effect before the person accepts the exact words, while TellOnce records in the background unless disabled. No approval-before-effect step appears in the pages opened [uncertain].",
+    "Do not copy its context lookup. The build's reader reads only turns the person typed, never the agent's answers.",
+    "Extend the quote check for this build: match each quote against the record number it cites, not just any supplied source, and accept only records that pass the typed-by-the-person filter.",
+    "Do not rely on its redaction as the filter for Adapt's sends. It is prefix and keyword regex, the docs say it is not guaranteed, and 1.8.5 had to fix clear-text leaks. Use its classes as test inputs: longer and quoted key names, JSON api_key, sshpass -p and passwords stated in Chinese. Add invented cases for unlabelled random strings, English 'the password is ...', quoted values with spaces and secrets used as dictionary keys.",
+    "Specify what happens if TellOnce is already installed. Both would act on UserPromptSubmit and Stop, so Adapt should detect it, warn, and avoid injecting or blocking twice for the same rule.",
+    "Cite paper figures from v2 only, and label them as the authors' simulated evaluation. Do not reuse the README's '100% to 2.0%' figures, which match the v1 (TRACE) abstract."
+  ],
+  "as_of": "2026-12-25; TellOnce v1.8.5 (tagged 2026-12-03); arXiv:2606.13174v2 (2026-10-25)",
+  "sources": [
+    {
+      "title": "TellOnce README (main)",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/README.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) Plugin install is recommended for Claude Code; observe is the default mode; do not mix install methods or hooks fire twice."
+    },
+    {
+      "title": "TellOnce docs/install.md",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/docs/install.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) Linux or macOS, Python 3.7+, Claude Code CLI; redaction masks common token and password patterns but is not guaranteed."
+    },
+    {
+      "title": "TellOnce docs/claude-code.md",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/docs/claude-code.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) Three UserPromptSubmit hooks and four Stop hooks; the public build ships with no deterministic enforcement rules."
+    },
+    {
+      "title": "TellOnce docs/faq.md",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/docs/faq.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) The shadow judge is off by default; daily cost cap $0.50, set with PT_DAILY_COST_CAP."
+    },
+    {
+      "title": "TellOnce release notes index",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/docs/releases/README.md",
+      "type": "official-docs",
+      "quote": "Background recording enabled by default."
+    },
+    {
+      "title": "TellOnce 1.8.5 release notes",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/docs/releases/1.8.5.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) Secrets under longer key names or quoted keys were stored in clear text in the inbox, database and model context; default is now one rule store per project."
+    },
+    {
+      "title": "TellOnce 1.8.1 release notes",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/docs/releases/1.8.1.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) Background learning uses a small model; a typical signal check dropped from about 18k to about 430 input tokens; injection cap now 20."
+    },
+    {
+      "title": "TellOnce 1.8.0 release notes",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/docs/releases/1.8.0.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) A separate interpretation step and a blind reviewer were added; any disagreement rejects the proposal."
+    },
+    {
+      "title": "TellOnce 1.7.1 release notes",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/docs/releases/1.7.1.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) The new default also applies when the memory_upsert_enabled setting is missing, including upgrades."
+    },
+    {
+      "title": "TellOnce tags",
+      "url": "https://github.com/YujunZhou/tellonce/tags",
+      "type": "repo",
+      "quote": "(paraphrase) v1.8.5, Dec 3, 2026."
+    },
+    {
+      "title": "TellOnce releases page",
+      "url": "https://github.com/YujunZhou/tellonce/releases",
+      "type": "repo",
+      "quote": "There aren't any releases here."
+    },
+    {
+      "title": "TellOnce issues",
+      "url": "https://github.com/YujunZhou/tellonce/issues",
+      "type": "repo",
+      "quote": "No results matched your search."
+    },
+    {
+      "title": "TellOnce plugin.json",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/.claude-plugin/plugin.json",
+      "type": "repo",
+      "quote": "Safe observe-only by default."
+    },
+    {
+      "title": "TellOnce hooks.json",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/hooks/hooks.json",
+      "type": "repo",
+      "quote": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/memory-upsert-enqueue.sh\""
+    },
+    {
+      "title": "TellOnce LICENSE",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/LICENSE",
+      "type": "repo",
+      "quote": "Copyright (c) 2026 Tellonce contributors"
+    },
+    {
+      "title": "TellOnce lib/redaction.py",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/lib/redaction.py",
+      "type": "repo",
+      "quote": "(paraphrase) redact(value) applies regex patterns in order; sanitize(value) recurses into dicts, lists and tuples without redacting keys."
+    },
+    {
+      "title": "TellOnce lib/memory_upsert.py",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/lib/memory_upsert.py",
+      "type": "repo",
+      "quote": "(paraphrase) Subcommands include init, enqueue, drain, apply-plan, inspect, enable-hooks, disable-hooks, use-shared-store."
+    },
+    {
+      "title": "TellOnce lib/memory_store.py",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/lib/memory_store.py",
+      "type": "repo",
+      "quote": "(paraphrase) Evidence spans must be substrings of a source; at most 8 spans of 500 characters."
+    },
+    {
+      "title": "TellOnce lib/transcript_adapter.py",
+      "url": "https://raw.githubusercontent.com/YujunZhou/tellonce/main/lib/transcript_adapter.py",
+      "type": "repo",
+      "quote": "(paraphrase) Untrusted if isMeta is set or the text starts with a synthetic prefix such as <system-reminder>."
+    },
+    {
+      "title": "TellOnce: Correcting Coding Agents Once, Improving Their Future Actions (v2, HTML)",
+      "url": "https://arxiv.org/html/2606.13174v2",
+      "type": "paper",
+      "quote": "(paraphrase) Compiled rules reached 70.1% compliance against 42.5% with Mem0 on the diagnostic."
+    },
+    {
+      "title": "arXiv:2606.13174 abstract page and submission history",
+      "url": "https://arxiv.org/abs/2606.13174",
+      "type": "paper",
+      "quote": "(paraphrase) v1 11 Jun 2026; v2 25 Oct 2026, current."
+    },
+    {
+      "title": "arXiv:2606.13174v1 abstract page",
+      "url": "https://arxiv.org/abs/2606.13174v1",
+      "type": "paper",
+      "quote": "(paraphrase) Out-of-distribution violation drops from 100.0% to 2.0% with TRACE."
+    },
+    {
+      "title": "TellOnce_exp experiment repository",
+      "url": "https://github.com/YujunZhou/TellOnce_exp",
+      "type": "repo",
+      "quote": "Experiment code for the paper"
+    }
+  ],
+  "current_version": "1.8.5 (tag dated 2026-12-03)",
+  "api_surface": [
+    "Nothing is executed in this specification-only build; the items below are what the specification may cite or port.",
+    "Install: `/plugin marketplace add YujunZhou/tellonce`; `/plugin install tellonce@tellonce`",
+    "Claude Code hooks: UserPromptSubmit (3 command hooks) and Stop (4 command hooks), declared in hooks/hooks.json with ${CLAUDE_PLUGIN_ROOT} paths",
+    "lib/redaction.py: redact(value), sanitize(value)",
+    "lib/memory_store.py: _normalize_exact_quote(value, source_text) and the evidence_spans substring check (private functions, not a public API)",
+    "lib/transcript_adapter.py: is_trusted_user_entry, capture_context_reference, read_context_reference, recent_context",
+    "lib/memory_upsert.py: init, enqueue, resolve, ingest, drain, retry, apply-plan, inspect, recover, dismiss, enable-hooks, disable-hooks, hook-status, use-shared-store, use-project-stores, store-status",
+    "lib/pt_mode.py observe|enforce|full|status; lib/doctor.py or doctor.sh; lib/dashboard.py; lib/uninstall.py [--all]",
+    "Config ~/.tellonce.config.json: memory_upsert_enabled, memory_dir, progressive_max",
+    "Environment: PT_MEMORY_UPSERT_ENABLED, PT_MEMORY_UPSERT_MODEL, PT_ENFORCE, PT_RETRIEVE_BACKEND (progressive|cli|keyword|api), PT_INJECT_DISABLED, PT_SHADOW, PT_SHADOW_RULE_IDS, PT_DAILY_COST_CAP, PT_HOOK_ONCE_DISABLED",
+    "Rule record fields: name, description, type, domain, scope, scope_anchor, condition, confidence, rule_text, applies_when, does_not_apply_when, body"
+  ],
+  "pitfalls": [
+    "1.7.1 (2026-09-12) turned background recording on by default, including for upgrades with no explicit setting. Redacted user turns go to the platform's CLI model.",
+    "1.8.5 changed the default to one rule store per project, so rules learned in one project are not seen in another unless a shared store is enabled.",
+    "Before 1.8.5, some secrets (AWS-style secret keys, [redacted:a credential assignment] JSON api_key fields, sshpass passwords, passwords stated in Chinese) could reach the inbox, database and model context in clear text.",
+    "The 1.8.5 notes report that cloning into ~/.claude/skills/ makes current Claude Code load the hooks as a plugin; with settings.json registration as well, every event ran twice. A once-only guard was added.",
+    "Do not combine the plugin install with settings.json registration. Deleting the skill files does not remove registered hooks; run the uninstaller first.",
+    "Known limits left open in 1.8.5: the shadow judge checks nothing if PT_SHADOW_RULE_IDS is unset; rule injection stops silently if the rule database is damaged; each user message starts its own background worker; very large messages are stored in full.",
+    "Only up to 20 rules are injected per turn by default since 1.8.1, and the rest rotate. docs/install.md still says 50, so the documentation disagrees with itself.",
+    "Upgrading from the old preference-tracker name (1.2.0 or earlier) has no in-place migration.",
+    "Codex support is experimental and defaults to audit_only. For Copilot, `copilot plugin install tellonce@tellonce` installs the wrong variant.",
+    "The paper was retitled and its results changed between v1 (TRACE) and v2 (TellOnce). The README on main still shows the v1 figures and names TRACE."
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

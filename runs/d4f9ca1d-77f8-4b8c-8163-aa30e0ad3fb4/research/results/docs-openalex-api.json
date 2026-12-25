@@ -1,0 +1,170 @@
+{
+  "summary": "The OpenAlex API publishes no version number that I found. It is a rolling HTTPS REST API at https://api.openalex.org/ with nothing to install, and its documentation is now at help.openalex.org (developers.openalex.org redirects there). For this build it is only a literature-lookup service for testing the design, not a dependency of Adapt: a few searches and free single-record lookups fit the keyless budget of $0.10 a day, which everyone on the same network shares. Access rules changed materially in 2026 (the mailto polite pool was replaced by API keys in February, and per-second limits dropped in June), so older examples are unreliable.",
+  "key_findings": [
+    "Base URL is https://api.openalex.org/. The endpoints page I read states no API version number, version path segment or versioning policy.",
+    "Keyless use works for basic queries with a budget of $0.10 a day per network (one IPv4 address or one IPv6 /64), shared by everyone on it. A free key gives $1 a day.",
+    "A key is sent as the api_key query parameter or as an Authorization: Bearer header.",
+    "Per-second limits are 10 without a key, 30 with a free key or prepaid usage, and 50 on Member plans and above. Before 27 June 2026 the limit was 100. The build's own rule of one request per 3 seconds is well inside these.",
+    "Prices per 1,000 calls: single lookup by ID or DOI free; list and filter $0.10; keyword search (search parameter or any .search filter) $1; semantic search $1; PDF download $10. At $0.10 a day, that is about 100 keyword searches or 1,000 list calls for the whole network (my arithmetic).",
+    "Single records can be fetched by OpenAlex ID, DOI or arXiv ID (/works/arxiv:2305.18290). arXiv version suffixes are ignored, and the result may be the published article if the preprint was merged into it.",
+    "One live free lookup of /works/arxiv:2305.18290 on 2026-12-25 returned a record typed conference-paper, with a non-arXiv DOI (10.52202/075280-2338) and publication_date 2023-01-01.",
+    "Abstracts come only as abstract_inverted_index (word to positions). OpenAlex ships no plaintext abstracts, for legal reasons.",
+    "publication_date is always a full date. When the source gives only a year or month, the missing parts are filled with 01 and publication_date_precision shows the real precision.",
+    "per_page defaults to 25 and has a supported maximum of 100. page × per_page cannot exceed 10,000. Following cursor pages (next_cursor) needs a key and returns 401 without one.",
+    "Filters: comma means AND, | means OR (up to 100 values), ! negates. Dates use from_publication_date and to_publication_date. select accepts top-level fields only.",
+    "search.semantic is limited to 1 request a second, 50 results (up to 70 for queries of three words or fewer), 1,500 input characters below Member+, and 17 supported filters. It cannot be combined with other search parameters.",
+    "Works queries return only the core corpus by default. The expansion corpus (about 118M works, mostly datasets and single-repository records) needs corpus=all or corpus=expansion. The corpus page does not say which corpus arXiv records are in.",
+    "A 429 body carries a reason field (for example requests_per_second or daily_budget). Per-second 429s cost nothing. The docs advise honouring Retry-After and backing off on 429, 500, 503 and 504.",
+    "The LICENSE.txt in the OpenAlex snapshot bucket states CC0 1.0 Universal."
+  ],
+  "recommendations": [
+    "Treat OpenAlex as a research-time lookup only. Do not make it a runtime dependency, signal source or send target of Adapt; nothing in the locked brief needs it, and there is nothing to install.",
+    "Use plain HTTPS GET. Do not add a client library or the openalex-official CLI, which is a pip-installed download tool and does not fit this TypeScript, no-runtime-dependency repository.",
+    "Prefer free single lookups (/works/doi:... or /works/arxiv:...) to verify a paper. Use search sparingly, with select=id,doi,display_name,publication_date,type,abstract_inverted_index and per_page set explicitly.",
+    "Keep the one-request-per-3-seconds spacing and log a timestamp for every request, so acceptance criterion 34 can be checked from the run record.",
+    "Send no mailto and no personal e-mail address, and do not request a key through the /api-keys agent flow, which involves the user's e-mail. If the keyless budget runs out, honour the 429 and use arXiv or publisher pages instead.",
+    "Mark any paper read only through abstract_inverted_index as abstract-only.",
+    "Check a paper's date against arXiv or the publisher before calling it 'within the last 12 months'; OpenAlex dates can be placeholders or the published version's date.",
+    "For recent preprints, retry with corpus=all if a default search finds nothing, and do not read an empty result as proof that no prior work exists.",
+    "Cite help.openalex.org, not older docs.openalex.org or third-party tutorials, for limits and prices."
+  ],
+  "as_of": "2026-12-25 (the authentication page showed a last update of 2026-12-23)",
+  "current_version": "No version number is published: a rolling, unversioned REST API at https://api.openalex.org/ (docs as read on 2026-12-25)",
+  "api_surface": [
+    "GET https://api.openalex.org/works?search=<terms>&per_page=<=100&select=<top-level fields>",
+    "GET /works?filter=title_and_abstract search via search.title_and_abstract=<terms> (scoped search parameter)",
+    "GET /works?filter=from_publication_date:YYYY-MM-DD,to_publication_date:YYYY-MM-DD",
+    "GET /works/{openalex_id}",
+    "GET /works/doi:{doi}",
+    "GET /works/arxiv:{arxiv_id}",
+    "sort=publication_date:desc or sort=relevance_score:desc (relevance needs an active search; a leading minus returns 400)",
+    "corpus=all (only when expansion records are wanted)",
+    "GET /rate-limit (reports remaining budget when a key is used; does not count against it)",
+    "Response fields: meta, results, id, doi, display_name, publication_date, type, abstract_inverted_index",
+    "Response headers: X-RateLimit-Remaining-USD, X-RateLimit-Cost-USD, X-RateLimit-Reset, Retry-After"
+  ],
+  "pitfalls": [
+    "February 2026: the mailto polite pool was replaced by API keys and mailto no longer raises limits. Without a key, a real address in mailto draws on both a network budget and a per-address budget.",
+    "The 25 February 2026 pricing blog post says keys are required for all requests, but the current docs say basic queries work keyless on $0.10 a day. I followed the newer docs.",
+    "27 June 2026: the per-second limit fell from 100 to 10, 30 or 50 depending on access.",
+    "New free accounts created from 3 November 2026 spend their first $1 at no more than $0.10 every 5 minutes.",
+    "From 16 December 2026, daily budgets refill at a per-account time, no longer at midnight UTC. Read X-RateLimit-Reset.",
+    "The old search filter syntax is deprecated; default.search is replaced by fulltext.search.",
+    "Removed or deprecated fields: host_venue, grants and has_ngrams are gone; volume was removed on 14 November 2026; sustainable_development_goals_aurora returns 400 since 2 November 2026; Concepts are deprecated in favour of Topics.",
+    "7 December 2026: relationship fields and endpoints were scheduled to become link types (some old forms accepted until 1 March 2027), and component records were hidden from default results.",
+    "include_xpac and is_xpac still work but are deprecated in favour of corpus=; combining the two forms returns an error.",
+    "Merged IDs return 200 with the surviving record's ID, so compare the returned id with the requested one and store the DOI too.",
+    "Relevance-ranked paging can repeat or skip works between requests."
+  ],
+  "sources": [
+    {
+      "title": "OpenAlex Help: Authentication",
+      "url": "https://help.openalex.org/api/authentication.md",
+      "type": "official-docs",
+      "quote": "The keyless $0.10 a day counts per network (one IPv4 address, or one IPv6 /64), and everyone on it shares it"
+    },
+    {
+      "title": "OpenAlex Help: Deprecations",
+      "url": "https://help.openalex.org/api/deprecations.md",
+      "type": "official-docs",
+      "quote": "`mailto` no longer raises your limits."
+    },
+    {
+      "title": "OpenAlex Help: Error Handling",
+      "url": "https://help.openalex.org/api/errors.md",
+      "type": "official-docs",
+      "quote": "A per-second `429` costs nothing."
+    },
+    {
+      "title": "OpenAlex Help: API endpoints overview",
+      "url": "https://help.openalex.org/api/endpoints.md",
+      "type": "official-docs",
+      "quote": "Every OpenAlex entity has a REST endpoint under `https://api.openalex.org/`."
+    },
+    {
+      "title": "OpenAlex Help: Paging",
+      "url": "https://help.openalex.org/api/paging.md",
+      "type": "official-docs",
+      "quote": "without a key, `cursor=*` works, but following `next_cursor` returns a 401."
+    },
+    {
+      "title": "OpenAlex Help: Filtering",
+      "url": "https://help.openalex.org/api/filtering.md",
+      "type": "official-docs",
+      "quote": "from_publication_date:2022-01-01,to_publication_date:2022-01-26"
+    },
+    {
+      "title": "OpenAlex Help: Searching",
+      "url": "https://help.openalex.org/api/searching.md",
+      "type": "official-docs",
+      "quote": "Words not separated by boolean operators are treated as `AND`."
+    },
+    {
+      "title": "OpenAlex Help: Semantic Search",
+      "url": "https://help.openalex.org/api/semantic-search.md",
+      "type": "official-docs",
+      "quote": "Max results | 50 per query, or up to 70 for a query of three words or fewer"
+    },
+    {
+      "title": "OpenAlex Help: Select fields",
+      "url": "https://help.openalex.org/api/selecting-fields.md",
+      "type": "official-docs",
+      "quote": "You can select top-level fields but not nested properties:"
+    },
+    {
+      "title": "OpenAlex Help: Sorting",
+      "url": "https://help.openalex.org/api/sorting.md",
+      "type": "official-docs",
+      "quote": "sort=publication_date:desc"
+    },
+    {
+      "title": "OpenAlex Help: Get a single entity",
+      "url": "https://help.openalex.org/api/get-single-entities.md",
+      "type": "official-docs",
+      "quote": "A version suffix (`v2`) is ignored, and old-style ids like `arxiv:hep-th/9711200` work too."
+    },
+    {
+      "title": "OpenAlex Help: Works attributes",
+      "url": "https://help.openalex.org/data/works/attributes.md",
+      "type": "official-docs",
+      "quote": "OpenAlex does not ship plaintext abstracts for legal reasons; reconstruct the abstract from the index."
+    },
+    {
+      "title": "OpenAlex Help: Works expansion corpus",
+      "url": "https://help.openalex.org/data/works/corpus.md",
+      "type": "official-docs",
+      "quote": "It was a one-time batch and it hasn't grown since."
+    },
+    {
+      "title": "OpenAlex Help: Example costs",
+      "url": "https://help.openalex.org/access/example-costs.md",
+      "type": "official-docs",
+      "quote": "Single entity lookup by ID or DOI | Free"
+    },
+    {
+      "title": "OpenAlex Help: CLI",
+      "url": "https://help.openalex.org/access/cli.md",
+      "type": "official-docs",
+      "quote": "pip install openalex-official"
+    },
+    {
+      "title": "OpenAlex blog: New features and usage-based pricing (25 February 2026)",
+      "url": "https://blog.openalex.org/openalex-api-new-features-and-usage-based-pricing/",
+      "type": "official-docs",
+      "quote": "As we announced in January"
+    },
+    {
+      "title": "OpenAlex snapshot LICENSE.txt",
+      "url": "https://openalex.s3.amazonaws.com/LICENSE.txt",
+      "type": "official-docs",
+      "quote": "CC0 1.0 Universal"
+    },
+    {
+      "title": "OpenAlex API live lookup of arXiv 2305.18290",
+      "url": "https://api.openalex.org/works/arxiv:2305.18290?select=id,doi,title,publication_date,type",
+      "type": "other",
+      "quote": "Direct Preference Optimization: Your Language Model is Secretly a Reward Model"
+    }
+  ],
+  "uncertain": []
+}

@@ -1,0 +1,217 @@
+{
+  "summary": "The current stable releases are Python `mem0ai` 2.2.1 and Node `mem0ai` 3.3.1 (both 2026-09-25) and Claude Code plugin 0.3.1, and the repository is Apache-2.0. For this build, Mem0 should be treated as prior art and a rival to compare against, not as a dependency: its Claude Code plugin needs a Mem0 Platform key and sends prompts and Claude's answers to Mem0, which conflicts with the locked data-stays-local and typed-text-only decisions. Its April 2026 v3 algorithm only adds memories and extracts from assistant messages as well as user messages, so it does not provide replace-on-newer-statement or the specified reader.",
+  "key_findings": [
+    "Versions: PyPI `mem0ai` 2.2.1 (2026-09-25, Python >=3.10,<4.0, Apache-2.0). npm `mem0ai` 3.3.1 (Node >=18, Apache-2.0; the changelog dates it 2026-09-25). I saw no newer release as of 2026-12-25.",
+    "Install: `pip install mem0ai` or `npm install mem0ai`, with TypeScript import `import { Memory } from \"mem0ai/oss\"`. The optional `mem0ai[nlp]` extra needs Python 3.10-3.12 and the spaCy model `en_core_web_sm`.",
+    "The Node package has 4 runtime dependencies (zod, uuid, axios, openai) plus many peer dependencies, a few not marked optional. The Python package depends on openai, qdrant-client, sqlalchemy, posthog and others. Embedding Mem0 would break the repository's no-runtime-dependency policy.",
+    "OSS Python defaults: LLM OpenAI `gpt-5-mini`, embeddings `text-embedding-3-small`, on-disk Qdrant at `/tmp/qdrant`, SQLite history at `~/.mem0/history.db`. Node uses an in-memory vector store by default. LLM providers include anthropic, gemini and ollama; Anthropic is not listed as an embedder provider.",
+    "v3 (SDK 2.0.0 / 3.0.0, 2026-04-14): `add()` makes a single ADD-only extraction pass, with no UPDATE or DELETE. Memories accumulate, and the add-operation page describes no contradiction handling. Explicit `update()` and `delete()` calls still exist.",
+    "The v3 extraction prompt extracts from both user and assistant messages. It returns a `memory` array with `id`, `text`, `attributed_to` (user or assistant) and optional `linked_memory_ids`. These fields include no exact quote from the source turn.",
+    "`expiration_date` (YYYY-MM-DD; JS `expirationDate`) hides a memory from `search` and `get_all` after that date unless `show_expired` / `showExpired` is passed. Fetching by ID still returns it.",
+    "Memory Decay (2026-05-08) is off by default and enabled per project. It rescales search ranking by 0.3x to 1.5x according to access history and never removes results.",
+    "Claude Code plugin 0.3.1 registers SessionStart, UserPromptSubmit, PostToolUse, PostToolUseFailure, SubagentStart, SubagentStop, Stop, PreCompact and SessionEnd hooks, all `command` hooks running a Python script.",
+    "The plugin saves user messages, Claude's answers, changed file paths and short test/build results locally, and flushes to Mem0 Platform after five completed exchanges, at session end or compaction, or after 5 idle minutes. Its README says credential-looking values are redacted before sending; I did not test that claim.",
+    "On the first prompt of a new session (20 characters or more) the plugin searches Mem0 and injects up to five memories. Its controls include `/mem0:pause`, `/mem0:resume`, `/mem0:forget`, a `search_scope` setting (`repo`, `dir`, `mine`) and `MEM0_TELEMETRY=false`.",
+    "A user-filed audit (issue #4573, opened 2026-03-27, one deployment, 32 days) reports 10,134 entries of which 97.8% were junk, and one hallucinated preference stored 808 times because recalled memories were extracted again. It was closed as completed on 2026-06-05, with feedback-loop prevention described as still an area of improvement."
+  ],
+  "recommendations": [
+    "Do not add Mem0 as a runtime dependency or call Mem0 Platform. In the spec's reuse part, state that nothing from Mem0 is copied or linked, and that any later reuse of its code would be under Apache-2.0 with its notices kept.",
+    "Describe Mem0 in the rival comparison using its own behaviour: automatic capture and recall with no per-memory accept step on the pages opened, assistant text included in extraction, and additive-only storage. Contrast this with the locked design: typed turns only, exact quotes checked by code, accept before effect, newer replaces older.",
+    "Do not rely on an add-only store for rules. Keep explicit replace (supersedes) links and one-step undo in Adapt's own ledger, with the earlier value retained.",
+    "Use the #4573 loop as a cited case in the memory-planting part: never read agent answers, injected memories, rule files or Adapt's own output as evidence of a new rule, and record who wrote each signal.",
+    "Borrow these ideas, not the code: an explicit expiry date that hides an item without erasing it, a `show_expired` style listing, a `history(memory_id)` style change record, and refusing a delete-all with no scope filter.",
+    "Keep the spec's 'nothing fades by age alone' rule. Mem0's decay is an opt-in ranking bias, not proof that a rule has stopped being true.",
+    "If the spec mentions Mem0 as a possible future signal source, make it one opt-in, off-by-default adapter. Say that Platform use sends data to a third party, set `MEM0_TELEMETRY=false`, and require OSS SDK 2.0.18 (Python) or 3.1.6 (Node) at minimum, preferably the current releases.",
+    "Do not cite Mem0's LoCoMo or LongMemEval scores as evidence about rule learning. They are vendor-reported, the headline figures come from the managed platform, and they measure memory recall."
+  ],
+  "as_of": "2026-12-25 (pages fetched today); latest releases seen are Python 2.2.1 and Node 3.3.1, both dated 2026-09-25; Claude Code plugin 0.3.1",
+  "sources": [
+    {
+      "title": "Mem0 changelog: SDK & Tools",
+      "url": "https://docs.mem0.ai/changelog/sdk",
+      "type": "official-docs",
+      "quote": "`add()` now reports only records the vector store actually inserted."
+    },
+    {
+      "title": "Mem0 changelog: highlights",
+      "url": "https://docs.mem0.ai/changelog/highlights",
+      "type": "official-docs",
+      "quote": "Memory Decay (2026-05-08)"
+    },
+    {
+      "title": "Mem0 migration guide: OSS v2 to v3",
+      "url": "https://docs.mem0.ai/migration/oss-v2-to-v3",
+      "type": "official-docs",
+      "quote": "`add()` events: `ADD`, `UPDATE`, `DELETE` changed to `ADD` only"
+    },
+    {
+      "title": "Mem0 docs: Add memory",
+      "url": "https://docs.mem0.ai/core-concepts/memory-operations/add",
+      "type": "official-docs",
+      "quote": "New memories are added without overwriting or deleting existing memories."
+    },
+    {
+      "title": "Mem0 docs: Update memory",
+      "url": "https://docs.mem0.ai/core-concepts/memory-operations/update",
+      "type": "official-docs",
+      "quote": "memory.update(memory_id=..., text=..., metadata=..., expiration_date=...)"
+    },
+    {
+      "title": "Mem0 docs: Delete memory",
+      "url": "https://docs.mem0.ai/core-concepts/memory-operations/delete",
+      "type": "official-docs",
+      "quote": "memory.delete_all(user_id=\"alice\")"
+    },
+    {
+      "title": "Mem0 docs: Python quickstart",
+      "url": "https://docs.mem0.ai/open-source/python-quickstart",
+      "type": "official-docs",
+      "quote": "Qdrant vector store, with data stored on disk at /tmp/qdrant"
+    },
+    {
+      "title": "Mem0 docs: Node.js quickstart",
+      "url": "https://docs.mem0.ai/open-source/node-quickstart",
+      "type": "official-docs",
+      "quote": "import { Memory } from \"mem0ai/oss\";"
+    },
+    {
+      "title": "Mem0 docs: Open-source configuration",
+      "url": "https://docs.mem0.ai/open-source/configuration",
+      "type": "official-docs",
+      "quote": "openai, anthropic, gemini, groq, ollama, aws_bedrock, azure_openai, litellm"
+    },
+    {
+      "title": "Mem0 docs: Custom instructions",
+      "url": "https://docs.mem0.ai/open-source/features/custom-instructions",
+      "type": "official-docs",
+      "quote": "custom_instructions"
+    },
+    {
+      "title": "Mem0 docs: REST API server",
+      "url": "https://docs.mem0.ai/open-source/features/rest-api",
+      "type": "official-docs",
+      "quote": "AUTH_DISABLED"
+    },
+    {
+      "title": "Mem0 docs: Claude Code integration",
+      "url": "https://docs.mem0.ai/integrations/claude-code",
+      "type": "official-docs",
+      "quote": "claude plugin install mem0@mem0-plugins"
+    },
+    {
+      "title": "Mem0 docs: Memory decay",
+      "url": "https://docs.mem0.ai/platform/features/memory-decay",
+      "type": "official-docs",
+      "quote": "off by default"
+    },
+    {
+      "title": "mem0ai/mem0 repository README",
+      "url": "https://github.com/mem0ai/mem0",
+      "type": "repo",
+      "quote": "Single-pass ADD-only extraction"
+    },
+    {
+      "title": "Claude Code plugin hooks.json",
+      "url": "https://raw.githubusercontent.com/mem0ai/mem0/main/integrations/claude-code-plugin/hooks/hooks.json",
+      "type": "repo",
+      "quote": "Create memories from Claude Code sessions, search them during later work"
+    },
+    {
+      "title": "Claude Code plugin README",
+      "url": "https://github.com/mem0ai/mem0/tree/main/integrations/claude-code-plugin",
+      "type": "repo",
+      "quote": "Capture does not call a model."
+    },
+    {
+      "title": "mem0 extraction prompts (prompts.py)",
+      "url": "https://raw.githubusercontent.com/mem0ai/mem0/main/mem0/configs/prompts.py",
+      "type": "repo",
+      "quote": "You extract from BOTH user and assistant messages."
+    },
+    {
+      "title": "mem0 Memory class (main.py)",
+      "url": "https://raw.githubusercontent.com/mem0ai/mem0/main/mem0/memory/main.py",
+      "type": "repo",
+      "quote": "Memory.history(self, memory_id)"
+    },
+    {
+      "title": "mem0 telemetry.py",
+      "url": "https://raw.githubusercontent.com/mem0ai/mem0/main/mem0/memory/telemetry.py",
+      "type": "repo",
+      "quote": "MEM0_TELEMETRY = os.environ.get(\"MEM0_TELEMETRY\", \"True\")"
+    },
+    {
+      "title": "mem0 setup.py",
+      "url": "https://raw.githubusercontent.com/mem0ai/mem0/main/mem0/memory/setup.py",
+      "type": "repo",
+      "quote": "mem0_dir = os.environ.get(\"MEM0_DIR\") or os.path.join(home_dir, \".mem0\")"
+    },
+    {
+      "title": "mem0 LICENSE",
+      "url": "https://raw.githubusercontent.com/mem0ai/mem0/main/LICENSE",
+      "type": "repo",
+      "quote": "Apache License, Version 2.0"
+    },
+    {
+      "title": "PyPI: mem0ai 2.2.1",
+      "url": "https://pypi.org/project/mem0ai/2.2.1/",
+      "type": "other",
+      "quote": "September 25, 2026"
+    },
+    {
+      "title": "npm registry: mem0ai latest",
+      "url": "https://registry.npmjs.org/mem0ai/latest",
+      "type": "other",
+      "quote": "\"version\": 3.3.1; engines node >=18"
+    },
+    {
+      "title": "GHSA-5324-3w58-qpp2 (CVE-2026-116575): cross-tenant leak through session scope",
+      "url": "https://github.com/advisories/GHSA-5324-3w58-qpp2",
+      "type": "other",
+      "quote": "_build_session_scope"
+    },
+    {
+      "title": "GHSA-225m-p565-9h68 (CVE-2026-59706): unauthenticated config endpoints",
+      "url": "https://github.com/advisories/GHSA-225m-p565-9h68",
+      "type": "other",
+      "quote": "mem0 contains unauthenticated config API endpoints that expose LLM API keys in plaintext."
+    },
+    {
+      "title": "mem0 issue #4573: audit of 10,134 entries",
+      "url": "https://github.com/mem0ai/mem0/issues/4573",
+      "type": "forum",
+      "quote": "What we found after auditing 10,134 mem0 entries: 97.8% were junk"
+    }
+  ],
+  "current_version": "Python mem0ai 2.2.1 and Node mem0ai 3.3.1 (both 2026-09-25); Claude Code plugin 0.3.1",
+  "api_surface": [
+    "Runtime use by this build: none. The deliverable is a specification, so the items below are for comparison and citation only.",
+    "Python OSS: Memory.add(messages, *, user_id, agent_id, run_id, metadata, timestamp, expiration_date, infer=True, memory_type, prompt)",
+    "Python OSS: Memory.search(query, *, top_k=20, filters, threshold=0.1, rerank=False, explain=False, reference_date, show_expired=False)",
+    "Python OSS: Memory.get(memory_id); get_all(*, filters, top_k=20, show_expired=False); history(memory_id); reset()",
+    "Python OSS: Memory.update(memory_id, text, metadata, expiration_date); delete(memory_id); delete_all(user_id, agent_id, run_id)",
+    "Node OSS: new Memory() from \"mem0ai/oss\"; add(messages, { userId, metadata }); search(query, { topK, filters: { user_id } }); update(id, { text, metadata, expirationDate }); delete(id); deleteAll({ userId }); close(); reset()",
+    "Claude Code plugin install (not to be run): `claude plugin marketplace add mem0ai/mem0`, then `claude plugin install mem0@mem0-plugins`",
+    "Plugin controls: /mem0:pause, /mem0:resume, /mem0:forget; settings api_key, user_id, top_k (default 3), max_context_chars (default 4000), search_scope (default repo)",
+    "Environment variables: MEM0_API_KEY, MEM0_TELEMETRY, MEM0_DIR",
+    "Hosted MCP (third-party cloud): https://mcp.mem0.ai/mcp with tools including add_memory, search_memories, update_memory, delete_memory, delete_all_memories"
+  ],
+  "pitfalls": [
+    "v3 breaking change: `search()` and `get_all()` take entity IDs inside `filters`, and top-level ID arguments raise ValueError. `top_k` fell from 100 to 20, `threshold` now defaults to 0.1, and `rerank` to False. Node renamed `limit` to `topK`.",
+    "v3 renamed `custom_fact_extraction_prompt` to `custom_instructions`, deprecated `custom_update_memory_prompt`, and removed `enable_graph` / `graph_store`. Scores are computed differently, so old thresholds need retuning.",
+    "Official pages disagree on graph memory: the migration guide says it was removed from OSS and is Platform only, while the highlights page says external graph stores were replaced by built-in graph memory.",
+    "The custom-instructions page still shows a `{\"facts\": [...]}` model output, while the current v3 extraction prompt asks for a `memory` array. Check this before relying on either.",
+    "Without `fastembed`, Qdrant BM25 keyword search is disabled silently. Mem0 also creates a second `{collection_name}_entities` collection.",
+    "Default storage is fragile: Python vectors go to `/tmp/qdrant`, and the Node default vector store is in memory.",
+    "OSS telemetry is on by default and posts to US PostHog; set `MEM0_TELEMETRY=false`. Plugin telemetry is not anonymous: with an API key, events are tied to the Mem0 account email.",
+    "SDK 2.1.0 / 3.2.0 (2026-09-18) added `X-Mem0-Source`, `X-Application` and `X-Mem0-Client` identity headers to requests.",
+    "Node 3.3.1 made `pg`, `@types/pg` and `natural` optional peers, so PGVector users must install `pg` themselves.",
+    "Security: CVE-2026-116575 (moderate, published October 2026) let a caller who controls `run_id` or `agent_id` read another tenant's recent messages. It is fixed in Python 2.0.18 and Node 3.1.6.",
+    "Security: CVE-2026-59706 (rated critical, advisory unreviewed, affected and patched versions unknown) reports unauthenticated config endpoints on the self-hosted server exposing LLM keys and allowing SSRF. Current server docs say auth is on by default and `AUTH_DISABLED=true` is for local development only.",
+    "Additive storage can hold duplicates and stale contradictions, and mixing `infer=True` and `infer=False` can save one fact twice.",
+    "Memory decay is documented as a hosted-API project setting; whether OSS has it is not stated [uncertain]."
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}
