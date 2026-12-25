@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Places } from "../adapt/inventory.ts";
+import { realProject, type Places } from "../adapt/inventory.ts";
 import { appendRecords, localIds, type SignalRecord } from "../log/record.ts";
 import type { Item, Loaded } from "./items.ts";
 import { tag } from "./names.ts";
@@ -226,7 +226,7 @@ const skillNames = (items: readonly Item[]): ((name: string) => boolean) => {
 
 /** Reads the records. With `write`, also saves how far it read and appends a `start.session` record for each session of the window that is new or has grown. */
 export function gather(places: Places, { items, isOff }: Pick<Loaded, "items" | "isOff">, window: number, write: boolean, now: () => Date = () => new Date()): Gathered {
-  const ids = localIds(places.home, places.project, write);
+  const ids = localIds(places.home, realProject(places.project), write);
   const saved = readSaved(places.project, ids?.owner ?? null);
   const { sessions, notices, digests } = readSessions(findRecords(places, places.project), saved.files, skillNames(items), places.project);
   const usage = countUsage(sessions, items, window, isOff);

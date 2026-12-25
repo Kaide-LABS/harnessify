@@ -153,6 +153,7 @@ export function loadedItems(places: Places): Loaded {
   const notices: string[] = [];
   let off = 0;
   let onDemand = 0;
+  let elsewhere = 0;
   let unread = inventory.notices.length;
 
   const taken = new Set<string>();
@@ -167,7 +168,9 @@ export function loadedItems(places: Places): Loaded {
   };
   const ranked = (kind: Piece["kind"], rank: Record<string, number>): Piece[] => inventory.pieces.filter((p) => p.kind === kind).map((p, i) => [p, i] as const).sort(([a, i], [b, j]) => (rank[a.scope] ?? 9) - (rank[b.scope] ?? 9) || i - j).map(([p]) => p);
   const wanted = (p: Piece): boolean => {
-    if (!p.on) off++;
+    // run by the desktop app at set times, or loaded in its own sessions only; the records show it when a session here did have them
+    if (p.scheduled === true || (p.kind === "connector" && basename(p.path) === "claude_desktop_config.json")) elsewhere++;
+    else if (!p.on) off++;
     else if (p.scope === "nested") onDemand++;
     else return true;
     return false;
@@ -198,10 +201,12 @@ export function loadedItems(places: Places): Loaded {
     items.push({ key: synced ? `s:*:${tag(p.name)}` : `s:${tag(p.name)}`, kind: "skill", name: p.name, scope: p.scope, changeable: p.scope === "managed" ? "no" : "setting", ...disk(chars) });
   }
   for (const p of ranked("command", RANK)) {
-    const name = commandName(p.name);
+    // a workflow is started like a command; the documentation does not say what of it the model sees at the start
+    const workflow = !/\.md$/i.test(p.path);
+    const name = commandName(workflow ? p.name.replace(/\.[cm]?js$/i, "") : p.name);
     if (!wanted(p)) continue;
     if (p.linkTarget !== undefined && read(p.path) === null) unread++;
-    else if (once("skill", name)) items.push({ key: `s:${tag(name)}`, kind: "command", name, scope: p.scope, changeable: "report only", ...disk(settings.skills.get(name) === "off" ? 0 : listed(p.path, name)) });
+    else if (once("skill", name)) items.push({ key: `s:${tag(name)}`, kind: "command", name, scope: p.scope, changeable: "report only", ...disk(settings.skills.get(name) === "off" ? 0 : workflow ? null : listed(p.path, name)) });
   }
   const agent = (path: string, fallback: string, prefix: string, scope: string, changeable: Changeable): void => {
     const p = parts(path);
@@ -240,7 +245,7 @@ export function loadedItems(places: Places): Loaded {
     } catch {
       /* the inventory made this text itself */
     }
-    const lists = [json(join(p.path, ".mcp.json")), own.mcpServers, obj(extra).mcpServers].flatMap((v) => (Array.isArray(v) ? v : [v])).map((v) => (typeof v === "string" && !isAbsolute(v) && !v.split(/[\\/]/).includes("..") ? json(join(p.path, v)) : v));
+    const lists = [json(join(p.path, ".mcp.json")), own.mcpServers, ...(Array.isArray(extra) ? extra : [extra]).map((e) => obj(e).mcpServers)].flatMap((v) => (Array.isArray(v) ? v : [v])).map((v) => (typeof v === "string" && !isAbsolute(v) && !v.split(/[\\/]/).includes("..") ? json(join(p.path, v)) : v));
     for (const l of lists) for (const s of Object.keys(obj(obj(l).mcpServers ?? l))) server(`plugin:${name}:${s}`, "plugin", only);
   }
 
@@ -248,6 +253,7 @@ export function loadedItems(places: Places): Loaded {
 
   if (off > 0) notices.push(`${off} more ${off === 1 ? "item is" : "items are"} switched off or replaced and not loaded.`);
   if (onDemand > 0) notices.push(`${onDemand} more ${onDemand === 1 ? "item lies" : "items lie"} in sub-folders and ${onDemand === 1 ? "loads" : "load"} only when work goes on there.`);
+  if (elsewhere > 0) notices.push(`${elsewhere} more ${elsewhere === 1 ? "item belongs" : "items belong"} to the desktop app and ${elsewhere === 1 ? "is" : "are"} not loaded by other sessions.`);
   if (unread > 0) notices.push(`${unread} ${unread === 1 ? "place" : "places"} could not be looked at in full, so something may be missing here. For the list: adapt check-skills --details.`);
   if (items.length > MAX_ITEMS) notices.push(`Only the first ${MAX_ITEMS} items are listed.`);
   return { items: items.slice(0, MAX_ITEMS), notices, isOff: (key) => key.startsWith("m:") && (settings.serversOff.has(key.slice(2)) || (settings.connectorsOff && key.startsWith("m:claude_ai_"))) };

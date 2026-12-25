@@ -79,6 +79,16 @@ test("AGENTS.md is listed only when no CLAUDE.md is there; a linked skill is lis
   assert.match(l.notices.join(" "), /1 place could not be looked at/);
 });
 
+test("what only the desktop app loads is not listed; a workflow is, without a size", () => {
+  const h = home();
+  put(h.places.home, {
+    ".claude/scheduled-tasks/nightly/SKILL.md": skill(), ".claude/workflows/tour.js": "export const meta = {}",
+    ...Object.fromEntries([".config/Claude", "Library/Application Support/Claude", "AppData/Roaming/Claude"].map((d) => [`${d}/claude_desktop_config.json`, JSON.stringify({ mcpServers: { desk: { command: "x" } } })])),
+  });
+  const l = loadedItems(h.places);
+  assert.deepEqual(l.items.map((i) => [i.kind, i.name, i.chars]), [["command", "tour", null]]);
+  assert.match(l.notices.join(" "), /2 more items belong to the desktop app/);
+});
 test("sizes from disk: hidden skills take nothing, long descriptions are cut at 1,536, comments for people do not count, code keeps them", () => {
   const h = home();
   put(h.places.home, {
