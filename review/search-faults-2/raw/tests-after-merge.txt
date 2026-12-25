@@ -1,0 +1,5 @@
+not ok 69 - finding 16: an unreadable file is skipped, the rest of the update goes on
+# tests 209
+# pass 206
+# fail 1
+# skipped 2

@@ -1,0 +1,24 @@
+old 1 express  {"p50":10.1,"p95":17.7,"p99":28.8,"max":28.8,"p50identifier":8.1,"p50callers":11.3,"p50phrase":11.1}
+old 1 mizan  {"p50":22.3,"p95":45.5,"p99":64.0,"max":65.3,"p50identifier":22.0,"p50callers":34.7,"p50phrase":20.2}
+old 1 caddy  {"p50":21.1,"p95":70.5,"p99":100.0,"max":121.1,"p50identifier":19.9,"p50callers":28.7,"p50phrase":19.3}
+old 1 django  {"p50":21.2,"p95":45.0,"p99":209.1,"max":482.8,"p50identifier":18.9,"p50callers":28.7,"p50phrase":22.0}
+old 1 vscode  {"p50":44.4,"p95":130.8,"p99":1495.7,"max":2206.8,"p50identifier":40.5,"p50callers":46.7,"p50phrase":45.8}
+old 1 slopes (p50 vs chunk count) {"search":0.2,"":0.2}
+new 1 express  {"p50":8.2,"p95":15.3,"p99":20.4,"max":24.7,"p50identifier":6.7,"p50callers":9.7,"p50phrase":8.3}
+new 1 mizan  {"p50":21.5,"p95":41.8,"p99":50.4,"max":51.9,"p50identifier":19.6,"p50callers":28.1,"p50phrase":19.9}
+new 1 caddy  {"p50":21.3,"p95":69.0,"p99":114.8,"max":116.4,"p50identifier":19.7,"p50callers":28.9,"p50phrase":21.2}
+new 1 django  {"p50":22.6,"p95":45.5,"p99":240.4,"max":495.5,"p50identifier":19.2,"p50callers":30.9,"p50phrase":24.6}
+new 1 vscode  {"p50":39.9,"p95":118.6,"p99":1194.9,"max":2204.8,"p50identifier":34.0,"p50callers":49.0,"p50phrase":46.7}
+new 1 slopes (p50 vs chunk count) {"search":0.2,"":0.2}
+new 2 express  {"p50":9.4,"p95":18.2,"p99":32.0,"max":38.3,"p50identifier":8.0,"p50callers":10.3,"p50phrase":11.2}
+new 2 mizan  {"p50":20.3,"p95":37.5,"p99":46.1,"max":47.1,"p50identifier":20.9,"p50callers":26.1,"p50phrase":17.2}
+new 2 caddy  {"p50":16.9,"p95":63.7,"p99":89.8,"max":105.1,"p50identifier":15.3,"p50callers":26.8,"p50phrase":16.8}
+new 2 django  {"p50":24.1,"p95":50.4,"p99":216.1,"max":477.0,"p50identifier":19.8,"p50callers":34.8,"p50phrase":25.1}
+new 2 vscode  {"p50":39.0,"p95":131.7,"p99":1177.7,"max":1907.4,"p50identifier":36.4,"p50callers":46.6,"p50phrase":41.2}
+new 2 slopes (p50 vs chunk count) {"search":0.2,"":0.2}
+old 2 express  {"p50":8.9,"p95":18.4,"p99":29.7,"max":30.8,"p50identifier":9.5,"p50callers":11.7,"p50phrase":7.9}
+old 2 mizan  {"p50":20.8,"p95":41.1,"p99":53.2,"max":54.6,"p50identifier":19.3,"p50callers":29.6,"p50phrase":19.4}
+old 2 caddy  {"p50":17.7,"p95":65.3,"p99":92.3,"max":95.1,"p50identifier":15.5,"p50callers":25.9,"p50phrase":18.3}
+old 2 django  {"p50":21.1,"p95":40.8,"p99":224.6,"max":428.0,"p50identifier":18.5,"p50callers":27.5,"p50phrase":21.4}
+old 2 vscode  {"p50":37.6,"p95":106.3,"p99":1229.0,"max":1960.1,"p50identifier":33.8,"p50callers":43.4,"p50phrase":40.5}
+old 2 slopes (p50 vs chunk count) {"search":0.2,"":0.2}

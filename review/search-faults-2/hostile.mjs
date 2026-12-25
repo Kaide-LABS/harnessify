@@ -1,0 +1,47 @@
+// My own hostile files (different from src/faults2.test.ts) for every language of the scanner. Each runs in its own process with a time and memory limit.
+// node hostile.mjs <src dir> [sizes in KB, comma]   prints: name, ms at each size, growth, peak extra memory, limited?
+import { spawn } from "node:child_process"; import { fileURLToPath, pathToFileURL } from "node:url"; import { cpus } from "node:os";
+const [src, sizes = "48,96,192,384"] = process.argv.slice(2);
+const rep = (s, n) => s.repeat(Math.max(1, Math.floor(n / s.length)));
+const uniq = (f, n) => { let s = "", i = 0; while (s.length < n) s += f(i++); return s; };
+let seed = 7; const rnd = (k) => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % k;
+const soup = (parts, n) => { seed = 7; let s = ""; while (s.length < n) s += parts[rnd(parts.length)]; return s; };
+export const SOUP = { js: ["`", "${", "}", "'", '"', "/", "/*", "*/", "//", "\n", "(", ")", "[", "]", "\\", " a ", "if (", "=", "<"], py: ["f'", "f\"", 'f"""', "'''", '"""', "'", '"', "{", "}", "{{", "\n", "\\", "#", "(", ")", "rb'", " a "], go: ["`", "'", '"', "/*", "*/", "//", "\n", "\\", "{", "}"], rs: ['r#"', '"#', 'r##"', '"##', "'", "b'", '"', "/*", "*/", "//", "\n", "\\", "{", "}"], java: ['"""', '"', "'", "/*", "*/", "//", "\n", "\\", "{", "}"], kt: ['"""', '"', "${", "}", "'", "/*", "*/", "//", "\n", "\\", "{"], swift: ['"""', '"', '#"', '"#', '##"', '"##', "\\(", "\\#(", ")", "(", "/*", "*/", "\n", "\\"], cs: ['$"', '$@"', '@"', '"', '"""', '$$"""', "{", "}", "{{", "}}", "'", "/*", "*/", "\n", "\\"], cpp: ['R"(', ')"', 'R"a(', ')a"', '"', "'", "L'", "/*", "*/", "// \\\n", "\n", "\\"], php: ["<?php ", "?>", "<?=", "'", '"', "`", "{$a", "${", "}", "<<<A\n", "\nA;\n", "<<<'B'\n", "\nB\n", "/*", "*/", "//", "#", "\n", "\\"], rb: ["'", '"', "`", "#{", "}", "%w[", "]", "%(", ")", "%r{", "%", "/", "<<~A\n", "\nA\n", "<<B\n", "\nB\n", "?'", "$'", "=begin\n", "\n=end\n", "\n", "\\", "#", " a "] };
+SOUP.scala = SOUP.kt; SOUP.ts = SOUP.tsx = SOUP.js; SOUP.c = SOUP.cpp; SOUP.h = SOUP.cpp;
+export const CASES = {};
+for (const [e, p] of Object.entries(SOUP)) { CASES[`${e}: soup`] = [`a.${e}`, (n) => soup(p, n)];
+  CASES[`${e}: soup without line breaks`] = [`a.${e}`, (n) => (e === "php" ? "<?php " : "") + soup(p.map((x) => x.replaceAll("\n", " ")), n)];
+  CASES[`${e}: openers only`] = [`a.${e}`, (n) => (e === "php" ? "<?php " : "") + soup(p.filter((x) => !/^[)}\]]|^\*\/$|^\n|"#+$|\?>/.test(x)), n)]; }
+Object.assign(CASES, {
+  "js: 39 deep templates, over and over, last one open": ["a.js", (n) => rep("`${".repeat(39) + "x" + "}`".repeat(39) + ";", n) + "`${"],
+  "js: 45 deep templates, over and over": ["a.js", (n) => rep("`${".repeat(45) + "x" + "}`".repeat(45) + ";", n)],
+  "js: 45 deep, never closed, over and over": ["a.js", (n) => rep("`${".repeat(45) + "\n", n)],
+  "js: object in hole": ["a.js", (n) => rep("`${{a:`${{b:", n)],
+  "js: strings with hole of brackets": ["a.js", (n) => "`${" + rep("{", n / 2) + rep("}", n / 2 - 1)],
+  "js: division or regex": ["a.js", (n) => rep("a / b /c[ ", n)], "js: if () chains": ["a.js", (n) => rep("if (", n / 2) + rep(")/x", n / 2)],
+  "js: comments then regex": ["a.js", (n) => uniq((i) => `/*${i}*/`, n / 2) + rep("\n/a", n / 2)], "js: spaces before slash": ["a.js", (n) => rep(" ".repeat(2000) + "/", n)],
+  "js: one long regex set": ["a.js", (n) => "x = /[" + rep("/", n)], "js: quotes, one per line": ["a.js", (n) => rep("'\n", n)], "js: crlf escapes": ["a.js", (n) => "'" + rep("\\\r\n", n)],
+  "py: nested f-strings in three quotes": ["a.py", (n) => rep("f'{f\"{f'''{", n)], "py: f-string, holes opened and closed": ["a.py", (n) => "f'''" + rep("{a}", n)], "py: { in f, unclosed line": ["a.py", (n) => rep("f'{a\n", n)],
+  "py: alternate triple quotes": ["a.py", (n) => rep("'''\"\"\" ", n)], "py: dict in f": ["a.py", (n) => "f'''{" + rep("{'a':", n)],
+  "go: runes": ["a.go", (n) => rep("'\\", n)], "go: odd back quotes": ["a.go", (n) => rep("`a`", n) + "`"], "go: comment starts in string": ["a.go", (n) => rep('"/*"/*', n)],
+  "rs: raw, growing hashes": ["a.rs", (n) => uniq((i) => `r${"#".repeat(i % 400)}" `, n)], "rs: long run of hashes": ["a.rs", (n) => rep("r" + "#".repeat(3000), n)], "rs: r then all hashes": ["a.rs", (n) => rep("r#", n)], "rs: lifetimes": ["a.rs", (n) => rep("&'a ", n)],
+  "rs: nested, closed in the middle": ["a.rs", (n) => rep("/*", n / 3) + rep("*/", n / 3) + rep("/*", n / 3)], "rs: nested comment comb": ["a.rs", (n) => rep("/*/**/", n)], "rs: comb closed": ["a.rs", (n) => rep("/*/**/", n * .75) + rep("*/", n / 4)],
+  "swift: growing hashes": ["a.swift", (n) => uniq((i) => `${"#".repeat(i % 400)}"\\${"#".repeat(i % 400)}(`, n)], "swift: only hashes": ["a.swift", (n) => rep("#", n)], "swift: hashes and quote": ["a.swift", (n) => rep("#".repeat(500) + '"', n)], "swift: brackets in hole": ["a.swift", (n) => '"\\(' + rep("(", n)], "swift: triple, nested": ["a.swift", (n) => rep('"""\\(', n)],
+  "cs: $ growing": ["a.cs", (n) => uniq((i) => `${"$".repeat(i % 300)}"""${"{".repeat(i % 300)}`, n)], "cs: only dollars": ["a.cs", (n) => rep("$", n)], "cs: dollars and quote": ["a.cs", (n) => rep("$".repeat(400) + '"', n)], "cs: only quotes": ["a.cs", (n) => rep('"', n)], "cs: odd quotes": ["a.cs", (n) => rep('"', n) + "a"], "cs: verbatim doubled": ["a.cs", (n) => '@"' + rep('""', n)], "cs: braces in $": ["a.cs", (n) => '$"' + rep("{", n | 1)], "cs: verbatim holes": ["a.cs", (n) => rep('$@"{', n)],
+  "cpp: raw with tags": ["a.cpp", (n) => uniq((i) => `R"t${i % 900}(`, n) + uniq((i) => `)t${i % 900}"`, n / 8)], "c: long char": ["a.c", (n) => rep("'abcdefghijk", n)], "c: continued strings": ["a.c", (n) => '"' + rep("a\\\n", n)], "c: // carried on, crlf": ["a.c", (n) => rep("// \\\r\n", n)],
+  "php: comments that look for ?>": ["a.php", (n) => "<?php " + rep("//\n", n)], "php: # and one ?> at the end": ["a.php", (n) => "<?php " + rep("#a\n", n) + "?>"], "php: tags": ["a.php", (n) => rep("<?=?>", n)], "php: <? xml": ["a.php", (n) => rep("<?xml ", n)], "php: < only": ["a.php", (n) => "<?php " + rep("<", n)], "php: same tag, thousands": ["a.php", (n) => "<?php " + rep("<<<A . ", n) + "\nA\n"], "php: heredoc in heredoc": ["a.php", (n) => "<?php " + rep("<<<A\n{$a[<<<B\n", n) + "\nB\n]}\nA\n"], "php: bodies with open holes": ["a.php", (n) => "<?php " + rep("<<<A\n{$a {$b ${c\nA\n;", n)], "php: one body, many holes": ["a.php", (n) => "<?php <<<A\n" + rep("{$a", n) + "\nA\n"], "php: hole in quotes with body": ["a.php", (n) => "<?php " + rep('"{$a[<<<A\n', n) + "\nA\n"],
+  "rb: % w nested": ["a.rb", (n) => " %w" + rep("[", n)], "rb: %q each kind": ["a.rb", (n) => rep(" %q( %Q{ %r< %i[ %x|", n)], "rb: bodies with open holes": ["a.rb", (n) => rep("x = <<~A\n#{a #{b\nA\n", n)], "rb: gsub /": ["a.rb", (n) => rep("gsub /a#{", n)], "rb: / at line start": ["a.rb", (n) => rep("/a\n", n)], "rb: many tags one line, exact": ["a.rb", (n) => rep("f <<A, ", n) + "\nA\n"], "rb: tag lines indented": ["a.rb", (n) => rep("f <<A\n A\n", n)], "rb: =begin =end": ["a.rb", (n) => rep("=begin\n=end\n", n)], "rb: ? marks": ["a.rb", (n) => rep("a ?' ", n)], "rb: long gap before A": ["a.rb", (n) => rep(" ".repeat(1500) + "A\n", n) + "<<~A\n"], "rb: __END__ almost": ["a.rb", (n) => rep("__END__ \n", n)],
+  "kt: nested templates": ["a.kt", (n) => rep('"${"""${', n)], "scala: triple": ["a.scala", (n) => rep('"""${"', n)], "java: text blocks": ["a.java", (n) => rep('"""\\"""', n)],
+});
+if (process.argv[4] && process.argv[1] === fileURLToPath(import.meta.url)) { // child
+  const { lex } = await import(pathToFileURL(`${src}/lexer.ts`).href), [p, f] = CASES[process.argv[4]], out = []; let lim = 0, mem = 0;
+  for (const k of sizes.split(",").map(Number)) { const t = f(k * 1024); let best = Infinity; for (let r = 0; r < 3; r++) { const a = performance.now(); lim = lex(p, t).limited ? 1 : 0; best = Math.min(best, performance.now() - a); if (best > 3000) break; } out.push(best); }
+  console.log(JSON.stringify([out, process.resourceUsage().maxRSS / 1024, lim])); process.exit(0);
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const todo = Object.keys(CASES), res = []; const run = (name) => new Promise((ok) => { const c = spawn(process.execPath, ["--no-warnings", fileURLToPath(import.meta.url), src, sizes, name]); let o = "", e = ""; c.stdout.on("data", (d) => o += d); c.stderr.on("data", (d) => e += d); const t = setTimeout(() => c.kill("SIGKILL"), 20000); c.on("close", (code, sig) => { clearTimeout(t); try { const [ms, rss, lim] = JSON.parse(o); res.push([name, ms, rss, lim]); } catch { res.push([name, null, 0, 0, sig ? "stopped after 20 s" : e.slice(0, 200)]); } ok(); }); });
+  await Promise.all(Array.from({ length: 3 }, async () => { while (todo.length) await run(todo.shift()); }));
+  const ks = sizes.split(",").map(Number), r0 = ks[ks.length - 1] / ks[ks.length - 2]; res.sort((a, b) => (b[1]?.at(-1) ?? 1e9) - (a[1]?.at(-1) ?? 1e9));
+  console.log(`sizes KB ${sizes}; ${res.length} samples; not finished ${res.filter((r) => !r[1]).length}; reached the limit ${res.filter((r) => r[3]).length}; growth is the exponent between the last two sizes`);
+  for (const [n, ms, rss, lim, why] of res) console.log(n.padEnd(52), ms ? `${ms.map((x) => x.toFixed(0)).join(" / ")} ms, growth ${(Math.log(ms.at(-1) / ms.at(-2)) / Math.log(r0)).toFixed(2)}, peak ${rss.toFixed(0)} MB${lim ? ", LIMIT" : ""}` : `FAILED ${why}`);
+}

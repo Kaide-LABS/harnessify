@@ -1,0 +1,117 @@
+sizes KB 48,96,192,384; 116 samples; not finished 5; reached the limit 37; growth is the exponent between the last two sizes
+swift: only hashes                                   FAILED stopped after 20 s
+cs: only dollars                                     FAILED stopped after 20 s
+cs: only quotes                                      FAILED stopped after 20 s
+cs: odd quotes                                       FAILED stopped after 20 s
+cs: verbatim doubled                                 FAILED stopped after 20 s
+py: { in f, unclosed line                            65 / 129 / 252 / 597 ms, growth 1.24, peak 171 MB, LIMIT
+js: 45 deep, never closed, over and over             33 / 59 / 169 / 368 ms, growth 1.12, peak 173 MB, LIMIT
+rb: gsub /                                           62 / 71 / 149 / 364 ms, growth 1.29, peak 142 MB, LIMIT
+py: nested f-strings in three quotes                 56 / 75 / 132 / 349 ms, growth 1.40, peak 177 MB, LIMIT
+cs: verbatim holes                                   46 / 57 / 108 / 338 ms, growth 1.64, peak 161 MB, LIMIT
+swift: soup                                          64 / 85 / 147 / 321 ms, growth 1.13, peak 110 MB, LIMIT
+swift: triple, nested                                50 / 66 / 159 / 312 ms, growth 0.97, peak 178 MB, LIMIT
+js: object in hole                                   32 / 36 / 98 / 279 ms, growth 1.51, peak 163 MB, LIMIT
+kt: nested templates                                 28 / 48 / 129 / 277 ms, growth 1.10, peak 172 MB, LIMIT
+py: soup                                             32 / 49 / 101 / 225 ms, growth 1.15, peak 134 MB, LIMIT
+cs: soup without line breaks                         32 / 55 / 117 / 218 ms, growth 0.90, peak 111 MB, LIMIT
+rb: bodies with open holes                           25 / 47 / 89 / 212 ms, growth 1.25, peak 160 MB, LIMIT
+scala: triple                                        26 / 49 / 76 / 202 ms, growth 1.41, peak 162 MB, LIMIT
+cs: soup                                             55 / 75 / 129 / 200 ms, growth 0.64, peak 119 MB, LIMIT
+cs: $ growing                                        30 / 48 / 112 / 194 ms, growth 0.79, peak 175 MB, LIMIT
+swift: soup without line breaks                      39 / 50 / 102 / 194 ms, growth 0.93, peak 91 MB, LIMIT
+swift: openers only                                  29 / 43 / 92 / 182 ms, growth 0.98, peak 143 MB, LIMIT
+php: bodies with open holes                          23 / 38 / 88 / 180 ms, growth 1.03, peak 159 MB, LIMIT
+rb: soup                                             36 / 50 / 108 / 176 ms, growth 0.71, peak 112 MB, LIMIT
+py: soup without line breaks                         32 / 44 / 89 / 169 ms, growth 0.92, peak 134 MB, LIMIT
+cs: dollars and quote                                17 / 31 / 64 / 160 ms, growth 1.32, peak 127 MB
+js: soup                                             20 / 33 / 61 / 125 ms, growth 1.03, peak 110 MB, LIMIT
+php: soup                                            19 / 32 / 62 / 119 ms, growth 0.94, peak 110 MB, LIMIT
+js: 45 deep templates, over and over                 28 / 19 / 42 / 108 ms, growth 1.37, peak 159 MB
+php: soup without line breaks                        20 / 27 / 55 / 104 ms, growth 0.92, peak 106 MB, LIMIT
+js: quotes, one per line                             9 / 20 / 45 / 103 ms, growth 1.20, peak 110 MB
+tsx: soup                                            20 / 29 / 48 / 98 ms, growth 1.05, peak 116 MB, LIMIT
+js: 39 deep templates, over and over, last one open  34 / 23 / 52 / 98 ms, growth 0.91, peak 154 MB
+go: odd back quotes                                  17 / 24 / 46 / 95 ms, growth 1.06, peak 155 MB
+ts: soup                                             21 / 32 / 46 / 94 ms, growth 1.02, peak 110 MB, LIMIT
+rb: openers only                                     22 / 33 / 59 / 93 ms, growth 0.64, peak 117 MB, LIMIT
+rb: tag lines indented                               13 / 22 / 46 / 92 ms, growth 1.00, peak 92 MB, LIMIT
+rs: nested comment comb                              16 / 20 / 42 / 90 ms, growth 1.12, peak 144 MB
+php: comments that look for ?>                       15 / 16 / 38 / 74 ms, growth 0.96, peak 159 MB
+rb: / at line start                                  14 / 15 / 33 / 71 ms, growth 1.09, peak 139 MB
+py: dict in f                                        15 / 18 / 36 / 71 ms, growth 0.97, peak 150 MB
+php: # and one ?> at the end                         10 / 16 / 32 / 66 ms, growth 1.03, peak 159 MB
+php: one body, many holes                            8 / 13 / 29 / 66 ms, growth 1.18, peak 140 MB
+rs: r then all hashes                                7 / 15 / 25 / 56 ms, growth 1.15, peak 112 MB
+kt: soup                                             18 / 15 / 29 / 55 ms, growth 0.91, peak 116 MB, LIMIT
+c: soup                                              15 / 13 / 21 / 51 ms, growth 1.26, peak 115 MB
+go: soup                                             17 / 9 / 22 / 51 ms, growth 1.18, peak 125 MB
+rs: nested, closed in the middle                     8 / 9 / 24 / 49 ms, growth 1.00, peak 134 MB
+go: comment starts in string                         15 / 13 / 26 / 47 ms, growth 0.89, peak 145 MB
+php: hole in quotes with body                        5 / 10 / 24 / 47 ms, growth 0.98, peak 74 MB, LIMIT
+h: soup                                              9 / 10 / 20 / 45 ms, growth 1.18, peak 116 MB
+cpp: soup                                            8 / 13 / 23 / 44 ms, growth 0.93, peak 118 MB
+rs: soup                                             14 / 13 / 18 / 43 ms, growth 1.27, peak 121 MB
+go: runes                                            5 / 8 / 22 / 43 ms, growth 0.96, peak 72 MB, LIMIT
+java: soup                                           8 / 9 / 28 / 42 ms, growth 0.59, peak 124 MB
+rb: ? marks                                          7 / 9 / 23 / 41 ms, growth 0.86, peak 146 MB
+php: same tag, thousands                             14 / 11 / 21 / 41 ms, growth 0.99, peak 144 MB
+py: alternate triple quotes                          13 / 11 / 25 / 40 ms, growth 0.66, peak 123 MB
+php: tags                                            6 / 10 / 19 / 40 ms, growth 1.08, peak 148 MB
+scala: soup                                          15 / 16 / 26 / 40 ms, growth 0.59, peak 116 MB, LIMIT
+php: openers only                                    8 / 12 / 17 / 36 ms, growth 1.06, peak 90 MB, LIMIT
+rb: soup without line breaks                         3 / 7 / 12 / 35 ms, growth 1.54, peak 140 MB
+rs: comb closed                                      5 / 11 / 21 / 34 ms, growth 0.72, peak 140 MB
+php: < only                                          7 / 9 / 17 / 34 ms, growth 0.95, peak 75 MB
+cs: openers only                                     4 / 12 / 18 / 34 ms, growth 0.87, peak 92 MB, LIMIT
+java: text blocks                                    11 / 9 / 15 / 31 ms, growth 1.06, peak 132 MB
+go: soup without line breaks                         3 / 6 / 13 / 30 ms, growth 1.15, peak 105 MB
+c: soup without line breaks                          3 / 7 / 13 / 30 ms, growth 1.22, peak 138 MB
+rs: lifetimes                                        3 / 6 / 14 / 30 ms, growth 1.11, peak 100 MB
+h: soup without line breaks                          2 / 4 / 10 / 29 ms, growth 1.53, peak 137 MB
+js: if () chains                                     9 / 7 / 13 / 28 ms, growth 1.09, peak 120 MB
+kt: soup without line breaks                         4 / 5 / 11 / 28 ms, growth 1.36, peak 110 MB
+js: one long regex set                               3 / 6 / 9 / 28 ms, growth 1.68, peak 127 MB
+js: comments then regex                              8 / 7 / 15 / 26 ms, growth 0.81, peak 114 MB
+scala: openers only                                  6 / 9 / 12 / 25 ms, growth 1.04, peak 107 MB
+kt: openers only                                     5 / 5 / 12 / 25 ms, growth 1.07, peak 107 MB
+tsx: openers only                                    2 / 5 / 15 / 25 ms, growth 0.77, peak 107 MB
+rb: =begin =end                                      7 / 6 / 12 / 25 ms, growth 1.10, peak 123 MB
+rb: %q each kind                                     7 / 10 / 18 / 25 ms, growth 0.45, peak 92 MB
+cpp: raw with tags                                   3 / 5 / 11 / 24 ms, growth 1.21, peak 105 MB
+java: soup without line breaks                       3 / 6 / 12 / 24 ms, growth 0.99, peak 106 MB
+js: openers only                                     3 / 6 / 10 / 24 ms, growth 1.25, peak 105 MB
+scala: soup without line breaks                      4 / 5 / 8 / 24 ms, growth 1.49, peak 110 MB
+cpp: soup without line breaks                        3 / 7 / 11 / 23 ms, growth 1.05, peak 138 MB
+php: <? xml                                          1 / 2 / 6 / 23 ms, growth 1.90, peak 127 MB
+js: soup without line breaks                         2 / 6 / 12 / 23 ms, growth 0.93, peak 106 MB
+swift: hashes and quote                              6 / 7 / 12 / 23 ms, growth 0.87, peak 134 MB
+tsx: soup without line breaks                        2 / 4 / 9 / 23 ms, growth 1.34, peak 106 MB
+ts: soup without line breaks                         3 / 6 / 12 / 23 ms, growth 0.90, peak 107 MB
+rs: openers only                                     4 / 6 / 11 / 22 ms, growth 1.05, peak 110 MB
+php: heredoc in heredoc                              3 / 6 / 16 / 22 ms, growth 0.45, peak 73 MB, LIMIT
+h: openers only                                      2 / 7 / 9 / 21 ms, growth 1.27, peak 119 MB
+rs: soup without line breaks                         4 / 9 / 11 / 21 ms, growth 0.98, peak 111 MB
+go: openers only                                     3 / 6 / 10 / 21 ms, growth 1.13, peak 105 MB
+cpp: openers only                                    2 / 10 / 18 / 20 ms, growth 0.12, peak 119 MB
+cs: braces in $                                      2 / 3 / 10 / 19 ms, growth 0.95, peak 76 MB
+swift: brackets in hole                              4 / 5 / 9 / 18 ms, growth 1.00, peak 74 MB
+c: openers only                                      2 / 4 / 9 / 18 ms, growth 0.94, peak 111 MB
+c: // carried on, crlf                               3 / 5 / 9 / 18 ms, growth 0.97, peak 113 MB
+java: openers only                                   3 / 6 / 13 / 17 ms, growth 0.37, peak 106 MB
+js: division or regex                                3 / 4 / 8 / 16 ms, growth 1.03, peak 76 MB
+ts: openers only                                     2 / 4 / 8 / 16 ms, growth 1.08, peak 106 MB
+py: openers only                                     2 / 3 / 8 / 15 ms, growth 0.89, peak 110 MB
+js: strings with hole of brackets                    4 / 3 / 6 / 12 ms, growth 0.95, peak 75 MB
+py: f-string, holes opened and closed                2 / 3 / 6 / 11 ms, growth 0.90, peak 75 MB
+c: long char                                         3 / 1 / 2 / 7 ms, growth 1.62, peak 76 MB
+js: spaces before slash                              4 / 3 / 6 / 7 ms, growth 0.28, peak 75 MB
+rs: raw, growing hashes                              1 / 1 / 2 / 5 ms, growth 0.98, peak 73 MB, LIMIT
+swift: growing hashes                                1 / 1 / 2 / 4 ms, growth 0.82, peak 74 MB, LIMIT
+rs: long run of hashes                               0 / 0 / 0 / 1 ms, growth 1.08, peak 70 MB
+rb: __END__ almost                                   0 / 0 / 0 / 1 ms, growth 1.03, peak 71 MB
+rb: % w nested                                       0 / 0 / 0 / 0 ms, growth 0.97, peak 72 MB
+rb: long gap before A                                0 / 0 / 0 / 0 ms, growth 1.04, peak 66 MB
+c: continued strings                                 0 / 0 / 0 / 0 ms, growth 1.03, peak 71 MB
+rb: many tags one line, exact                        0 / 0 / 0 / 0 ms, growth 0.90, peak 70 MB, LIMIT
+js: crlf escapes                                     0 / 0 / 0 / 0 ms, growth 0.88, peak 72 MB

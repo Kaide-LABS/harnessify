@@ -1,0 +1,6 @@
+// Definitions with their exact line, end and mark, plus which truth calls the scanner hides. node ends-dump.mjs <src dir> <repo>   JSON lines [path, [[name, line, end, unsure]]]
+import { readFileSync, lstatSync } from "node:fs"; import { pathToFileURL } from "node:url"; const [src, repo] = process.argv.slice(2), i = (f) => import(pathToFileURL(`${src}/${f}`).href);
+const { chunkFile, definedOn } = await i("chunker.ts"), { listCandidateFiles, isIndexable, MAX_FILE_BYTES } = await i("files.ts"), { languageOf } = await i("lexer.ts");
+for (const p of listCandidateFiles(repo)) { if (!isIndexable(p) || !languageOf(p)) continue; let t; try { const s = lstatSync(`${repo}/${p}`); if (!s.isFile() || s.size > MAX_FILE_BYTES) continue; t = readFileSync(`${repo}/${p}`, "utf8"); } catch { continue; } if (t.includes("\0")) continue;
+  const L = t.split(/\r?\n/), o = [], at = (n, l) => { for (let k = l; k <= Math.min(L.length, l + 90); k++) if (definedOn(p, L[k - 1]) === n) return k; return l; };
+  for (const c of chunkFile(p, t)) { if (c.symbol && c.kind === "symbol") { const k = at(c.symbol, c.startLine); o.push([c.symbol, k, c.symbolEnd ?? c.endLine, c.unsure ? 1 : 0]); } for (const n of c.inner ?? []) o.push([n.symbol, at(n.symbol, n.line), n.end, n.unsure ? 1 : 0]); } if (o.length) console.log(JSON.stringify([p, o])); }

@@ -1,0 +1,3 @@
+#!/bin/bash
+# Speed, versions taken in turn, nothing else running. bash speed.sh <dir with new,old,main> <repos dir> <rounds> <repo>...
+D=$1; R=$2; N=$3; shift 3; T=$(mktemp -d); for r in "$@"; do for k in $(seq $N); do for v in $([ $((k%2)) = 0 ] && echo "new old main" || echo "main old new"); do echo "$r $v $(node --no-warnings $D/$v/bench/build-one.ts $R/$r $T/$v.db | node -e 'const o=JSON.parse(require("fs").readFileSync(0));console.log(o.wallMs.toFixed(0),o.peakRssMB.toFixed(0),(o.dbBytes/1e6).toFixed(1))')"; done; done; done | sort | awk '{k=$1" "$2; if(k!=p&&p!=""){print p": build ms "a" | peak MB "b" | index MB "c; a="";b=""} p=k; a=a" "$3; b=b" "$4; c=$5} END{print p": build ms "a" | peak MB "b" | index MB "c}'; rm -rf $T

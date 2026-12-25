@@ -1,0 +1,3 @@
+cs-dollars 390 KB: 350880 ms
+cs-quotes 390 KB: 17828 ms
+swift-hashes 390 KB: 366453 ms

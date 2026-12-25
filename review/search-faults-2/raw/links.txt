@@ -1,0 +1,16 @@
+  pack holds ## E42a6f78e hard.txt:1-1 file=a6ea959f7c2d range=dded3e46c83214d3
+  cited, then a link: STALE E67E7B73F c.py:1-1
+  cited, then a link: (no text served) the file no longer exists at this path and no file with the same content was found
+  folder cited, then a link: STALE ED403DD52 sub2/s.py:1-1
+  folder cited, then a link: (no text served) the file no longer exists at this path and no file with the same content was found
+  write case 1 [ln -s ../v1 .hfy]: exit 2, hfy: refused: the index path TMP/w1/.hfy/index.db passes through a symlink (TMP, outside now: 
+  write case 2 [mkdir .hfy; ln -s ../../v2/x.db .hfy/index.db]: exit 2, hfy: refused: the index path TMP/w2/.hfy/index.db is a symlink (TMP/w2/.hfy/in, outside now: 
+  write case 3 [mkdir .hfy; ln -s ../../v3/x .hfy/index.db-wal]: exit 2, hfy: refused: the index path TMP/w3/.hfy/index.db passes through a symlink (TMP, outside now: 
+  write case 4 [mkdir .hfy; ln -s ../../v4/x .hfy/index.db-journal]: exit 2, hfy: refused: the index path TMP/w4/.hfy/index.db passes through a symlink (TMP, outside now: 
+  write case 5 [mkdir .hfy; ln -s ../../v5/x .hfy/.gitignore]: exit 0, {"files":1,"chunks":1,"added":1,"changed":0,"removed":0,"renamed":0,"unchanged":0,"scanMs":13,"workMs":2,"tota, outside now: 
+  write case 6 [ln -s ../v6/nothere .hfy]: exit 2, hfy: refused: the index path TMP/w6/.hfy/index.db passes through a symlink (TMP, outside now: 
+  write case 7 [mkdir -p sub; ln -s ../../v7 sub/k]: exit 2, hfy: refused: the index path TMP/w7/sub/k/i.db passes through a symlink (TMP/w, outside now: 
+  write case 8 [mkdir .hfy; ln -s ../../v8/x .hfy/index.db-shm]: exit 2, hfy: refused: the index path TMP/w8/.hfy/index.db passes through a symlink (TMP, outside now: 
+  write case 9 [ln -s TMP/w9 TMP/v9/in; ln -s ../v9 out]: exit 2, hfy: refused: the index path TMP/v9/in/out/i.db passes through a symlink (TMP/, outside now: in 
+hfy: refused: the index path TMP/repo-link/.hfy/index.db passes through a symlink (TMP/w
+NOTHING READ FROM OUTSIDE OR FROM AN IGNORED FILE

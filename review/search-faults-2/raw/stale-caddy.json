@@ -1,0 +1,43 @@
+{
+ "pointers": 799,
+ "packs": 100,
+ "edits": {
+  "editIn": 25,
+  "insertAbove": 25,
+  "deleted": 10,
+  "renamed": 10
+ },
+ "changedTextPointers": 94,
+ "changedFlagged": 94,
+ "staleTextServed": 0,
+ "unchangedTextPointers": 705,
+ "falseStale": 0,
+ "falseStaleRate": 0,
+ "movedPointers": 136,
+ "movedServedCorrectly": 136,
+ "fileHashWouldFalselyFlag": 285,
+ "fileHashFalseRate": 0.40425531914893614,
+ "perClass": {
+  "edit inside": {
+   "n": 176,
+   "flagged": 66
+  },
+  "insert above": {
+   "n": 136,
+   "flagged": 0
+  },
+  "untouched": {
+   "n": 420,
+   "flagged": 0
+  },
+  "renamed": {
+   "n": 39,
+   "flagged": 0
+  },
+  "deleted": {
+   "n": 28,
+   "flagged": 28
+  }
+ },
+ "bad": []
+}

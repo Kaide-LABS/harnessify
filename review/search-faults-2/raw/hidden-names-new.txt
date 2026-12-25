@@ -1,0 +1,28 @@
+CodeIgniter4 php: 977 files, 60382 calls, hidden 0; py: 1 files, 54 calls, hidden 0; js: 10 files, 757 calls, hidden 0  
+Dapper cs: 128 files, 8620 calls, hidden 0  
+Polly cs: 637 files, 34163 calls, hidden 0  
+cakephp php: 1269 files, 99297 calls, hidden 0; js: 4 files, 4 calls, hidden 0  
+clap py: 1 files, 19 calls, hidden 0; rust: 299 files, 30158 calls, hidden 0  
+commonmark php: 412 files, 10655 calls, hidden 0; ruby: 1 files, 21 calls, hidden 0; js: 1 files, 10 calls, hidden 0  
+composer php: 559 files, 41784 calls, hidden 0  
+curl c: 609 files, 19973 calls, hidden 0; py: 53 files, 6711 calls, hidden 0  
+flask py: 78 files, 3904 calls, hidden 0  
+fmt js: 1 files, 2 calls, hidden 0; py: 5 files, 629 calls, hidden 0; c: 32 files, 1222 calls, hidden 0  
+gin go: 99 files, 9488 calls, hidden 0  
+gson java: 223 files, 25163 calls, hidden 0  
+hugo go: 925 files, 58530 calls, hidden 0; js: 53 files, 4889 calls, hidden 0; c: 3 files, 1030 calls, hidden 0  
+jekyll ruby: 160 files, 10890 calls, hidden 0; js: 3 files, 275 calls, hidden 0  
+koin kotlin: 443 files, 15721 calls, hidden 0; java: 3 files, 53 calls, hidden 0  
+nowinandroid kotlin: 297 files, 6940 calls, hidden 0  
+okhttp kotlin: 553 files, 54914 calls, hidden 0; java: 55 files, 1322 calls, hidden 0  
+playframework java: 601 files, 30784 calls, hidden 0; kotlin: 787 files, 50970 calls, hidden 1; js: 19 files, 1845 calls, hidden 0  
+    core/play/src/test/scala/play/api/mvc/ResultsSpec.scala:400 Seq
+preact js: 209 files, 24474 calls, hidden 0  
+requests py: 33 files, 2684 calls, hidden 0  
+ripgrep ruby: 1 files, 14 calls, hidden 0; rust: 96 files, 24433 calls, hidden 0  
+rubocop ruby: 1779 files, 137814 calls, hidden 0  
+symfony php: 9259 files, 517283 calls, hidden 4; js: 14 files, 375 calls, hidden 0  
+    src/Symfony/Component/Cache/Adapter/PdoTagAwareAdapter.php:90 tagIdxName | src/Symfony/Component/Cache/Adapter/PdoTagAwareAdapter.php:91 tagsTable | src/Symfony/Component/Cache/Adapter/PdoTagAwareAdapter.php:92 tagsTable | src/Symfony/Component/Cache/Adapter/PdoTagAwareAdapter.php:93 tagsTable
+vapor swift: 267 files, 9307 calls, hidden 0  
+vite js: 1117 files, 37620 calls, hidden 0  
+yii2 php: 753 files, 47489 calls, hidden 0; js: 10 files, 2521 calls, hidden 0  

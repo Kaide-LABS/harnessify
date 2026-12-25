@@ -1,0 +1,14 @@
+4329 samples; growing faster than size: 0
+4329 samples; growing faster than size: 0
+4329 samples; growing faster than size: 2
+  swift "#" then "": 12 KB 288 ms, 36 KB 2245 ms
+  swift "#" then "a": 12 KB 172 ms, 36 KB 1940 ms
+2886 samples; growing faster than size: 8
+  cs "$" then "": 12 KB 289 ms, 36 KB 2750 ms
+  cs "$" then "\"": 12 KB 121 ms, 36 KB 891 ms
+  cs "$" then "a": 12 KB 313 ms, 36 KB 2976 ms
+  cs "$@" then "": 12 KB 194 ms, 36 KB 2135 ms
+  cs "@" then "": 12 KB 188 ms, 36 KB 2507 ms
+  cs "@" then "\"": 12 KB 47 ms, 36 KB 360 ms
+  cs "@" then "a": 12 KB 280 ms, 36 KB 2237 ms
+  cs "@$" then "": 12 KB 245 ms, 36 KB 1965 ms

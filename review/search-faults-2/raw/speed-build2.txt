@@ -1,0 +1,6 @@
+symfony main: build ms  10327 10750 | peak MB  391 392 | index MB 49.7
+symfony new: build ms  15609 15980 | peak MB  418 465 | index MB 49.6
+symfony old: build ms  14650 15733 | peak MB  410 408 | index MB 49.5
+vscode main: build ms  29205 34045 | peak MB  562 564 | index MB 127.2
+vscode new: build ms  41037 41412 | peak MB  610 618 | index MB 127.0
+vscode old: build ms  41812 46160 | peak MB  607 601 | index MB 126.9

@@ -1,0 +1,63 @@
+CodeIgniter4 php all 2950, compared 2947, right 2943, no partner 3, into next 3, late 1, files not parsed 1
+CodeIgniter4 py all 6, compared 6, right 6, files not parsed 1
+CodeIgniter4 js all 27, compared 27, right 27
+     php into next 3 system/Format/XMLFormatter.php:33 format ends 110, true 49; system/Helpers/text_helper.php:240 highlight_code ends 761, true 294; system/Helpers/url_helper.php:366 auto_link ends 612, true 418
+     php late 1 system/Helpers/security_helper.php:164 encode_php_tags ends 168, true 167
+Dapper cs all 1464, compared 1439, right 1424, no partner 25, late 13, early 2
+     cs late 13 Dapper/SqlDataRecordListTVPParameter.cs:106 ConfigureTVP ends 108, true 107; Dapper/SqlMapper.IDataReader.cs:122 Wrap ends 124, true 123; tests/Dapper.Tests/Helpers/XunitSkippable.cs:54 CreateTestCasesForSkippedDataRow ends 56, true 55
+     cs early 2 Dapper/SqlMapper.GridReader.Async.cs:300 DisposeAsync ends 300, true 330; Dapper/SqlMapper.cs:3249 IsDateTimeFamilyConversion ends 3249, true 3254
+Polly cs all 4004, compared 3997, right 3959, late 14, no partner 7, early 24
+     cs late 14 bench/Polly.Core.Benchmarks/CircuitBreakerOpenedBenchmark.cs:44 ExecuteAsync_Outcome_V8 ends 46, true 45; src/Polly.Extensions/DependencyInjection/AddResiliencePipelineContext.cs:92 OnPipelineDisposed ends 94, true 93; test/Polly.Core.Tests/Fallback/FallbackResiliencePipelineBuilderExtensionsTests.cs:34 AddFallbackT_InvalidOptions_Throws ends 36, true 35
+     cs early 24 src/Polly.Core/ResiliencePipelineBuilderBase.cs:18 ResiliencePipelineBuilderBase ends 18, true 149; src/Polly/Bulkhead/BulkheadPolicy.cs:127 Dispose ends 127, true 133; src/Polly/Timeout/TimeoutSyntax.cs:141 Timeout ends 141, true 147
+clap py all 1, compared 1, right 1
+clap rs all 4154, compared 4104, right 4093, no partner 50, late 11, files not parsed 13
+     rs late 11 clap_builder/src/builder/value_parser.rs:616 clone_any ends 617, true 616; clap_builder/src/builder/value_parser.rs:2475 value_parser ends 2476, true 2475; clap_builder/src/derive.rs:278 has_subcommand ends 279, true 278
+curl c files not parsed 276, all 4401, compared 4401, right 4283, late 108, into next 10
+curl py all 1106, compared 1106, right 1106
+     c late 108 docs/examples/ephiperfifo.c:101 GlobalInfo ends 102, true 101; lib/cw-pause.h:28 Curl_easy ends 33, true 28; lib/urldata.h:863 curl_blob ends 864, true 863
+     c into next 10 lib/cfilters.h:473 Curl_cfilter ends 474, true 473; lib/vdns/dnscache.h:89 Curl_dns_entry ends 93, true 89; lib/vtls/vtls.h:212 ssl_easy_config ends 213, true 212
+gson java all 3796, compared 3794, right 3789, no partner 2, late 5
+     java late 5 gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java:472 readIntoArray ends 478, true 473; gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java:479 readIntoField ends 481, true 480; gson/src/test/java/com/google/gson/InnerClassExclusionStrategyTest.java:82 StaticNestedClass ends 83, true 82
+jekyll rb all 1215, compared 1215, right 1137, into next 3, early 70, late 5
+jekyll js all 53, compared 53, right 53
+     rb into next 3 benchmark/sanitize-url.rb:7 sanitize_with_regex ends 13, true 9; lib/jekyll/filters/url_filters.rb:52 strip_index ends 95, true 56; lib/jekyll/path_manager.rb:50 sanitize_and_join ends 71, true 66
+     rb early 70 benchmark/schwartzian_transform.rb:50 schwartzian_transform ends 63, true 64; lib/jekyll/log_adapter.rb:4 LogAdapter ends 12, true 151; test/helper.rb:147 after_teardown ends 149, true 152
+     rb late 5 features/support/helpers.rb:18 self ends 19, true 18; features/support/helpers.rb:24 self ends 25, true 24; lib/jekyll/drops/site_drop.rb:63 config ends 64, true 63
+koin kt all 3228, compared 3228, right 3172, late 54, files not parsed 7, early 2
+koin java all 11, compared 11, right 11
+     kt late 54 examples/androidx-samples/src/main/java/org/koin/sample/sandbox/workmanager/SimpleWorkerService.kt:24 isEmpty ends 25, true 24; projects/core/koin-core/src/commonMain/kotlin/org/koin/core/context/KoinContext.kt:38 getOrNull ends 42, true 38; projects/core/koin-core/src/commonMain/kotlin/org/koin/core/scope/Scope.kt:384 getScope ends 388, true 384
+     kt early 2 projects/core/koin-core/src/commonMain/kotlin/org/koin/core/context/KoinContext.kt:33 get ends 37, true 74; projects/core/koin-core/src/commonMain/kotlin/org/koin/core/extension/KoinExtension.kt:30 onRegister ends 34, true 36
+nowinandroid kt all 891, compared 864, right 816, late 44, early 4, no partner 27
+     kt late 44 app/src/main/kotlin/com/google/samples/apps/nowinandroid/MainActivityViewModel.kt:69 shouldKeepSplashScreen ends 73, true 69; core/data/src/test/kotlin/com/google/samples/apps/nowinandroid/core/data/testdoubles/TestNiaNetworkDataSource.kt:75 changeListsAfter ends 81, true 76; core/designsystem/src/main/kotlin/com/google/samples/apps/nowinandroid/core/designsystem/component/scrollbar/ThumbExt.kt:36 LazyListState ends 46, true 41
+     kt early 4 app/src/main/kotlin/com/google/samples/apps/nowinandroid/util/UiExtensions.kt:37 ComponentActivity ends 47, true 49; core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/repository/RecentSearchRepository.kt:30 getRecentSearchQueries ends 34, true 41; core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/repository/TopicsRepository.kt:27 getTopics ends 31, true 33
+okhttp kt all 4356, compared 4345, right 4179, no partner 11, late 152, files not parsed 7, early 12, into next 2
+okhttp java all 194, compared 194, right 194
+     kt late 152 mockwebserver-deprecated/src/main/kotlin/okhttp3/mockwebserver/PushPromise.kt:56 response ends 57, true 56; okhttp/src/commonJvmAndroid/kotlin/okhttp3/FormBody.kt:141 build ends 142, true 141; okhttp/src/commonJvmAndroid/kotlin/okhttp3/ResponseBody.kt:336 create ends 341, true 340
+     kt early 12 mockwebserver/src/main/kotlin/mockwebserver3/SocketEffect.kt:27 CloseSocket ends 38, true 52; okhttp/src/commonJvmAndroid/kotlin/okhttp3/Callback.kt:26 onFailure ends 40, true 46; okhttp/src/commonJvmAndroid/kotlin/okhttp3/WebSocket.kt:65 request ends 77, true 141
+     kt into next 2 okhttp/src/jvmTest/kotlin/okhttp3/ForwardingRequestBodyTest.kt:28 overridingContentTypePreservesBodyBehavior ends 64, true 31; okhttp/src/jvmTest/kotlin/okhttp3/internal/ws/WebSocketHttpTest.kt:207 throwingOnFailLogs ends 227, true 207
+playframework java all 5953, compared 5952, right 5941, late 9, no partner 1, early 2
+playframework scala all 6411, compared 6397, right 5186, late 731, early 479, into next 1, no partner 14
+playframework kt all 1, compared 1, right 1
+playframework js all 2, compared 2, right 2
+     scala late 731 cache/play-cache/src/main/scala/play/api/cache/AsyncCacheApi.scala:30 set ends 34, true 30; core/play/src/main/scala/play/api/i18n/Messages.scala:315 asJava ends 316, true 315; core/play/src/main/scala/play/core/j/JavaAction.scala:262 getAction ends 263, true 262
+     scala early 479 cache/play-cache/src/main/scala/play/api/cache/Cached.scala:80 empty ends 85, true 86; core/play/src/main/scala/play/api/libs/concurrent/Pekko.scala:57 providerOf ends 89, true 92; dev-mode/play-routes-compiler/src/main/scala/play/routes/compiler/templates/package.scala:297 reverseSignature ends 320, true 321
+     scala into next 1 core/play-guice/src/main/scala/play/api/inject/guice/GuiceApplicationBuilder.scala:264 isDefinedAt ends 269, true 264
+     java late 9 core/play-guice/src/test/java/play/inject/guice/GuiceApplicationLoaderTest.java:82 B1 ends 83, true 82; core/play-java/src/main/java/play/routing/RequestFunctions.java:37 Params1 ends 48, true 38; core/play/src/main/java/play/mvc/Action.java:53 Simple ends 54, true 53
+     java early 2 core/play-java/src/main/java/play/routing/RequestFunctions.java:18 RequestFunction ends 26, true 64; web/play-java-forms/src/main/java/play/data/format/Formatters.java:165 parse ends 175, true 177
+preact js all 3608, compared 3608, right 3385, early 192, late 31
+     js early 192 compat/src/index.d.ts:177 HTMLAttributes ends 178, true 179; src/dom.d.ts:1747 AreaHTMLAttributes ends 1749, true 1751; src/dom.d.ts:2741 ScriptHTMLAttributes ends 2742, true 2760
+     js late 31 compat/test/ts/suspense.tsx:11 FallBack ends 14, true 11; hooks/src/index.d.ts:47 useReducer ends 61, true 51; test/_util/dom.js:6 serialize ends 12, true 7
+rubocop rb all 9597, compared 9592, right 9423, early 160, into next 3, no partner 5, late 6, files not parsed 2
+     rb early 160 lib/rubocop/cached_data.rb:8 CachedData ends 37, true 119; lib/rubocop/cop/mixin/hash_alignment_styles.rb:13 deltas_for_first_pair ends 17, true 18; lib/rubocop/formatter/sarif_formatter.rb:101 region_for ends 109, true 110
+     rb into next 3 lib/rubocop/cop/layout/line_length.rb:677 string_delimiter ends 697, true 685; lib/rubocop/target_ruby.rb:215 MiseTomlFile ends 279, true 225; lib/rubocop/target_ruby.rb:222 pattern ends 271, true 224
+     rb late 6 lib/rubocop/cop/style/character_literal.rb:53 correct_style_detected ends 54, true 53; lib/rubocop/magic_comment.rb:244 extract_typed ends 245, true 244; lib/rubocop/server/errors.rb:21 UnknownServerCommandError ends 22, true 21
+symfony php all 51966, compared 51901, right 51865, into next 34, no partner 65, files not parsed 4, late 2
+symfony js all 71, compared 71, right 69, late 2
+     php into next 34 src/Symfony/Bridge/Doctrine/Tests/ManagerRegistryTest.php:26 testResetService ends 246, true 51; src/Symfony/Component/DependencyInjection/Tests/Dumper/PhpDumperTest.php:100 PhpDumperTest ends 3485, true 3175; src/Symfony/Component/Serializer/Tests/SerializerTest.php:94 SerializerTest ends 3023, true 2705
+     js late 2 src/Symfony/Component/ErrorHandler/Resources/assets/js/exception.js:20 toggleClass ends 21, true 20; src/Symfony/Component/ErrorHandler/Resources/assets/js/exception.js:154 textOf ends 157, true 154
+     php late 2 src/Symfony/Component/Translation/Tests/Dumper/XliffFileDumperTest.php:320 testSourceSurvivesALoadDumpRoundTrip ends 345, true 344; src/Symfony/Component/Validator/Tests/Constraints/RegexValidatorTest.php:121 testMatchFalseWithTooManyBacktrackingShouldNotPass ends 135, true 134
+vapor swift all 1636, compared 1595, right 1573, late 22, files not parsed 17, no partner 41
+     swift late 22 Benchmarks/VaporBenchmarks/Fixtures.swift:30 makeAsyncIterator ends 31, true 30; Sources/Vapor/Client/Client.swift:6 send ends 7, true 6; Sources/VaporTesting/TestClient.swift:18 withOptions ends 19, true 18
+vite js all 3880, compared 3837, right 3775, early 43, no partner 43, files not parsed 4, late 19
+     js early 43 oxlint.config.ts:4 NoRestrictedPropertiesOption ends 6, true 7; packages/vite/src/node/plugin.ts:89 MinimalPluginContextWithoutEnvironment ends 91, true 92; packages/vite/src/node/ssr/runtime/serverModuleRunner.ts:19 ServerModuleRunnerOptions ends 21, true 35
+     js late 19 packages/vite/src/node/build.ts:1992 ResolvedBuilderOptions ends 1997, true 1992; packages/vite/src/node/plugin.ts:97 PluginContextMeta ends 98, true 97; packages/vite/src/types/ws.d.ts:315 Data ends 319, true 315

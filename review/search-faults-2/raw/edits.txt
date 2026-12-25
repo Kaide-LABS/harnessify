@@ -1,0 +1,7 @@
+composer: rounds 8, index differs from a clean rebuild 0; packs 72, different 1; pointers 298, wrong text served 0, stale 0, stale though its file was not touched 0
+jekyll: rounds 12, index differs from a clean rebuild 0; packs 108, different 0; pointers 1772, wrong text served 0, stale 4, stale though its file was not touched 0
+gin: rounds 10, index differs from a clean rebuild 0; packs 90, different 0; pointers 265, wrong text served 0, stale 13, stale though its file was not touched 0
+commonmark: rounds 10, index differs from a clean rebuild 0; packs 90, different 0; pointers 1498, wrong text served 0, stale 2, stale though its file was not touched 0
+gson: rounds 10, index differs from a clean rebuild 0; packs 90, different 0; pointers 452, wrong text served 0, stale 13, stale though its file was not touched 0
+jekyll: rounds 10, index differs from a clean rebuild 0; packs 90, different 0; pointers 1866, wrong text served 0, stale 4, stale though its file was not touched 0
+requests: rounds 14, index differs from a clean rebuild 0; packs 126, different 0; pointers 374, wrong text served 0, stale 61, stale though its file was not touched 0

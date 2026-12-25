@@ -1,0 +1,18 @@
+yii2 callers: 26/27 the same e.g. what calls columns()? [framework/db/mssql/Schema.php:485-497,framework/db/oci/Schema.php:336-348] -> [framework/db/QueryBuilder.php:592-604]
+     behaviour: 201/216 the same e.g. what does is_array do? [framework/rest/Serializer.php:137-165] -> [] ; format filter invalid [] -> [framework/grid/GridView.php:277-297] ; how does since work [] -> [framework/base/InvalidArgumentException.php:11-18]
+     name: 7/7 the same
+rubocop callers: 14/31 the same e.g. what calls source()? [lib/rubocop/cop/layout/multiline_method_call_indentation.rb:314-316,lib/rubocop/cop/utils/format_string.rb:50-57] -> [] ; what calls include()? [lib/rubocop/cop/lint/duplicate_methods.rb:548-552,lib/rubocop/cop/mixin/index_signature_help.rb:55-62] -> [lib/rubocop/changed_files.rb:42-45,lib/rubocop/config.rb:309-315] ; what calls PATTERN()? [lib/rubocop/target_ruby.rb:183-187] -> [lib/rubocop/target_ruby.rb:183-190]
+     behaviour: 113/205 the same e.g. what does style do? [lib/rubocop/cop/style/character_literal.rb:53-54] -> [lib/rubocop/cop/style/character_literal.rb:53-53] ; where is when handled [lib/rubocop/cop/commissioner.rb:172-173,lib/ruby_lsp/rubocop/runtime_adapter.rb:61-64] -> [lib/rubocop/cop/layout/space_before_block_braces.rb:105-111] ; something write content [lib/rubocop/mcp/source_files.rb:20-23,lib/rubocop/result_cache.rb:173-183] -> [lib/rubocop/mcp/source_files.rb:20-32,lib/rubocop/result_cache.rb:173-187]
+     name: 14/14 the same
+nowinandroid behaviour: 205/205 the same
+     callers: 35/35 the same
+     name: 10/10 the same
+okhttp callers: 28/28 the same
+     behaviour: 204/204 the same
+     name: 18/18 the same
+Polly callers: 19/25 the same e.g. what calls timeout()? [src/Polly/Timeout/TimeoutSyntax.cs:110-114,src/Polly/Timeout/TimeoutSyntax.cs:125-129] -> [src/Polly/Timeout/TimeoutTResultSyntax.cs:258-270] ; what calls PolicyKey()? [src/Polly/IsPolicy.cs:8-14] -> [src/Polly/IsPolicy.cs:7-14] ; what calls provider()? [bench/Polly.Core.Benchmarks/ResiliencePipelineProviderBenchmark.cs:5-13,src/Polly.Core/Hedging/Controller/HedgingController.cs:14-31] -> [src/Polly.Extensions/Telemetry/TelemetryListenerImpl.cs:52-60]
+     behaviour: 184/216 the same e.g. how does summary work [src/Polly/IsPolicy.cs:3-7] -> [src/Polly/IsPolicy.cs:3-14] ; protected override Task ExecuteOnBulkhead IBulkheadPolicy bulkhead [src/Polly/Bulkhead/AsyncBulkheadPolicy.cs:9-59,src/Polly/Bulkhead/AsyncBulkheadPolicy.cs:78-128] -> [src/Polly/Bulkhead/AsyncBulkheadPolicy.cs:4-59,src/Polly/Bulkhead/AsyncBulkheadPolicy.cs:72-128] ; what calls summary()? [src/Polly/IsPolicy.cs:3-7] -> [src/Polly/IsPolicy.cs:3-14]
+     name: 9/9 the same
+vite callers: 37/39 the same e.g. what calls Promise()? [packages/vite/src/node/http.ts:227-228] -> [packages/vite/src/node/http.ts:222-234] ; what calls NonNullable()? [packages/vite/src/node/server/index.ts:236-244] -> [packages/vite/src/node/server/index.ts:232-244]
+     behaviour: 192/206 the same e.g. what does values do? [packages/vite/src/node/utils.ts:1312-1334] -> [packages/vite/src/node/utils.ts:1309-1334] ; what does data do? [packages/vite/src/shared/invokeMethods.ts:71-72,packages/vite/src/shared/invokeMethods.ts:80-81] -> [packages/vite/src/shared/invokeMethods.ts:71-78] ; how does build work [packages/vite/src/node/build.ts:386-387,packages/vite/src/node/build.ts:392-393] -> [packages/vite/src/node/build.ts:386-390,packages/vite/src/node/build.ts:392-396]
+     name: 5/5 the same

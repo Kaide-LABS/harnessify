@@ -1,0 +1,118 @@
+CodeIgniter4: names 2820, files not parsed 1; "none found" 9, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 21; "not known" 4; sentence p50/p95/max 87/364/1271
+    call: sites 17431, counted 17405, listed 9, silent 17
+    new: sites 1, unclear 1
+    attr: sites 3, counted 3
+Dapper: names 679, files not parsed 0; "none found" 14, of these FALSE with brackets 0, FALSE without brackets 2 (no place shown 0) of 3 names only called so; "no certain call, but" 6; "not known" 0; sentence p50/p95/max 89/423/865
+    call: sites 3761, counted 3736, listed 18, silent 7
+    new: sites 9, as use 6, unclear 3
+    false without 2: ParamInfo Dapper/DynamicParameters.cs:214 (new, as use) | ConnectionStringSettings benchmarks/Dapper.Tests.Performance/Linq2DB/Linq2DbSettings.cs:25 (new, as use)
+    silent 7: func Dapper/SqlMapper.Async.cs:1396 | func Dapper/SqlMapper.Async.cs:1052 | func Dapper/SqlMapper.Async.cs:459 | func Dapper/SqlMapper.IDataReader.cs:186 | func Dapper/SqlMapper.IDataReader.cs:123 | func Dapper/SqlMapper.cs:1403 | func Dapper/SqlMapper.cs:1268
+Polly: names 859, files not parsed 0; "none found" 18, of these FALSE with brackets 1, FALSE without brackets 15 (no place shown 1) of 19 names only called so; "no certain call, but" 9; "not known" 3; sentence p50/p95/max 194/588/1002
+    call: sites 6414, counted 6361, listed 17, silent 36
+    new: sites 150, as use 146, unclear 4
+    false with brackets 1: As src/Polly.Core/Utils/Pipeline/BridgeComponent.TResult.cs:25 (silent)
+    false without 15: ConcurrencyLimiterOptions bench/Polly.Core.Benchmarks/Utils/Helper.MultipleStrategies.cs:63 (new, as use) | JObject cake.cs:542 (new, unclear) | DotNetMSBuildSettings cake.cs:312 (new, as use) | DotNetBuildSettings cake.cs:109 (new, as use) | TimingStrategyOptions samples/Extensibility/Program.cs:11 (new, as use)
+    silent 2: As src/Polly.Core/Utils/Pipeline/BridgeComponent.TResult.cs:25 | As src/Polly.Extensions/Telemetry/TelemetryListenerImpl.cs:69
+cakephp: names 2869, files not parsed 0; "none found" 9, of these FALSE with brackets 2, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 5; "not known" 3; sentence p50/p95/max 90/385/1854
+    call: sites 19138, counted 19001, silent 137
+    attr: sites 5, counted 5
+    false with brackets 2: __d src/Command/PluginListCommand.php:65 (silent) | __ src/View/Helper/FormHelper.php:889 (silent)
+    silent 129: in src/Command/I18nExtractCommand.php:967 | __d src/I18n/RelativeTimeFormatter.php:96 | __d src/I18n/RelativeTimeFormatter.php:310 | __d src/Validation/Validator.php:1079 | __d src/Validation/Validator.php:1619 | __d src/Validation/Validator.php:2209 | __d src/Validation/Validator.php:2706 | is src/Controller/Attribute/RequestToDto.php:86
+clap: names 1136, files not parsed 13; "none found" 15, of these FALSE with brackets 5, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 2; "not known" 4; sentence p50/p95/max 89/443/1266
+    call: sites 12348, counted 11410, as definition 17, silent 921
+    macro: sites 1751, counted 1539, as use 52, unclear 160
+    false with brackets 5: vec clap_bench/benches/empty.rs:17 (unclear) | lazy_static clap_bench/benches/ripgrep.rs:486 (as use) | of clap_builder/src/builder/action.rs:452 (silent) | Token clap_derive/src/attr.rs:153 (unclear) | from_str clap_derive/src/dummies.rs:91 (as definition)
+    silent 13: of clap_builder/src/builder/action.rs:452 | of clap_builder/src/builder/ext.rs:29 | of clap_builder/src/builder/value_parser.rs:646 | of clap_builder/src/parser/matches/arg_matches.rs:1276 | of clap_builder/src/util/any_value.rs:123 | of clap_builder/src/util/any_value.rs:51 | parse clap_derive/src/attr.rs:139
+    as definition 17: has_subcommand clap_derive/src/derives/subcommand.rs:138 | augment_subcommands clap_derive/src/dummies.rs:52 | update_from_arg_matches_mut clap_derive/src/derives/args.rs:127 | update_from_arg_matches clap_derive/src/dummies.rs:39 | from_arg_matches clap_derive/src/derives/args.rs:113 | group_id clap_derive/src/derives/args.rs:157
+commonmark: names 740, files not parsed 0; "none found" 3, of these FALSE with brackets 0, FALSE without brackets 2 (no place shown 2) of 2 names only called so; "no certain call, but" 0; "not known" 0; sentence p50/p95/max 89/411/533
+    call: sites 3300, counted 3300
+    bare: sites 13, unclear 13
+    false without 2: registers docs/_plugins/versions.rb:43 (bare, unclear) | each docs/_plugins/versions.rb:34 (bare, unclear)
+composer: names 2324, files not parsed 0; "none found" 9, of these FALSE with brackets 0, FALSE without brackets 7 (no place shown 0) of 7 names only called so; "no certain call, but" 0; "not known" 3; sentence p50/p95/max 87/368/764
+    call: sites 18612, counted 18590, silent 22
+    new: sites 53, as use 49, unclear 4
+    false without 7: Factory src/Composer/Command/ArchiveCommand.php:125 (new, unclear) | SplQueue src/Composer/DependencyResolver/RuleSetGenerator.php:164 (new, as use) | RuleWatchGraph src/Composer/DependencyResolver/Solver.php:217 (new, as use) | PharArchiver src/Composer/Factory.php:572 (new, as use)
+curl: names 2002, files not parsed 306; "none found" 2, of these FALSE with brackets 2, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 0; "not known" 1; sentence p50/p95/max 88/235/469
+    call: sites 10598, counted 10589, as use 7, silent 2
+    false with brackets 2: static_cast docs/examples/htmltitle.cpp:190 (as use) | reinterpret_cast docs/examples/htmltitle.cpp:167 (as use)
+flask: names 433, files not parsed 0; "none found" 10, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 2; "not known" 1; sentence p50/p95/max 86/327/656
+    call: sites 1344, counted 1342, silent 2
+fmt: names 164, files not parsed 36; "none found" 2, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 1; "not known" 0; sentence p50/p95/max 81/373/588
+    call: sites 616, counted 616
+gin: names 418, files not parsed 0; "none found" 9, of these FALSE with brackets 1, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 8; "not known" 1; sentence p50/p95/max 87/351/776
+    call: sites 1476, counted 1469, as use 3, silent 4
+    false with brackets 1: AsType context.go:263 (as use)
+    silent 3: New binding/msgpack.go:32 | New gin.go:458 | New recovery.go:129
+gson: names 779, files not parsed 0; "none found" 12, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 11; "not known" 1; sentence p50/p95/max 92/608/1733
+    call: sites 4390, counted 4360, listed 29, silent 1
+hugo: names 4651, files not parsed 3; "none found" 46, of these FALSE with brackets 4, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 13; "not known" 3; sentence p50/p95/max 86/369/1075
+    call: sites 35517, counted 35284, listed 127, as use 35, silent 71
+    false with brackets 4: NewTreeShiftTree hugolib/site.go:360 (as use) | _d tpl/collections/collections.go:588 (silent) | NewSimpleTree tpl/tplimpl/templatestore.go:129 (as use) | NewStack tpl/tplimpl/templatestore.go:537 (as use)
+    silent 34: New commands/server.go:426 | New hugofs/rootmapping_fs.go:47 | New hugolib/page__meta.go:780 | New modules/npm/package_builder.go:375 | New resources/page/page_nop.go:48 | New tpl/internal/go_templates/htmltemplate/template.go:309 | Is resources/page/pages_sort_search.go:114
+jekyll: names 764, files not parsed 0; "none found" 256, of these FALSE with brackets 0, FALSE without brackets 255 (no place shown 54) of 263 names only called so; "no certain call, but" 10; "not known" 2; sentence p50/p95/max 159/479/778
+    call: sites 1742, counted 1576, listed 25, silent 141
+    command: sites 660, as use 241, unclear 390, silent 29
+    bare: sites 1491, as use 501, unclear 865, silent 125
+    false without 255: require_from_bundler .github/workflows/actions/memprof.rb:7 (bare, as use) | exitstatus features/support/helpers.rb:112 (bare, unclear) | create_blank_site lib/jekyll/commands/new.rb:36 (command, as use) | next_doc lib/jekyll/drops/document_drop.rb:45 (bare, as use) | print_stats lib/jekyll/profiler.rb:48 (bare, as use)
+koin: names 1281, files not parsed 7; "none found" 86, of these FALSE with brackets 3, FALSE without brackets 74 (no place shown 20) of 85 names only called so; "no certain call, but" 1; "not known" 3; sentence p50/p95/max 203/605/1537
+    call: sites 9277, counted 8935, as use 8, unclear 5, silent 329
+    lambda: sites 2678, as use 703, unclear 1919, as definition 2, silent 54
+    false with brackets 3: LinkedHashMap projects/core/koin-core/src/commonMain/kotlin/org/koin/core/module/Module.kt:51 (as use) | filterIsInstance projects/core/koin-core/src/commonMain/kotlin/org/koin/core/registry/InstanceRegistry.kt:192 (as use) | _q projects/core/koin-core/src/commonMain/kotlin/org/koin/core/registry/ScopeRegistry.kt:113 (silent)
+    false without 74: setOnClickListener examples/androidx-samples/src/main/java/org/koin/sample/sandbox/components/sdk/SDKActivity.kt:31 (lambda, as use) | item examples/sample-android-compose/src/main/java/org/koin/sample/androidx/compose/App.kt:70 (lambda, unclear) | constraints projects/bom/koin-bom/build.gradle.kts:10 (lambda, unclear) | runCatching projects/core/koin-core-viewmodel/src/commonMain/kotlin/org/koin/viewmodel/BundleExt.kt:44 (lambda, as use) | scm projects/gradle/publish-android.gradle.kts:24 (lambda, unclear)
+    silent 3: _q projects/core/koin-core/src/commonMain/kotlin/org/koin/core/registry/ScopeRegistry.kt:113 | _q projects/core/koin-core/src/commonTest/kotlin/org/koin/dsl/NamingTest.kt:74 | _q projects/core/koin-core/src/commonTest/kotlin/org/koin/dsl/NamingTest.kt:70
+nowinandroid: names 1167, files not parsed 0; "none found" 108, of these FALSE with brackets 17, FALSE without brackets 87 (no place shown 13) of 93 names only called so; "no certain call, but" 1; "not known" 5; sentence p50/p95/max 83/659/1375
+    lambda: sites 745, as use 317, unclear 400, silent 28
+    call: sites 4371, counted 4322, as use 2, unclear 2, as definition 18, silent 27
+    false with brackets 17: forEach core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt:206 (as use) | InterestsCardWithEmptyDescriptionPreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/InterestsItem.kt:176 (as definition) | InterestsCardLongNamePreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/InterestsItem.kt:141 (as definition) | NewsFeedLoadingPreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/NewsFeed.kt:127 (as definition) | BookmarkButtonPreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/NewsResourceCard.kt:349 (as definition) | SearchNotReadyBodyPreview feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/SearchScreen.kt:590 (as definition) | EmptySearchResultColumnPreview feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/SearchScreen.kt:567 (as definition) | PreviewSettingsDialogLoading feature/settings/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/settings/impl/SettingsDialog.kt:310 (as definition) | TopicBodyPreview feature/topic/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/topic/impl/TopicScreen.kt:260 (as definition)
+    false without 87: dependencyGuard app-nia-catalog/build.gradle.kts:74 (lambda, as use) | entryProvider app/src/main/kotlin/com/google/samples/apps/nowinandroid/ui/NiaApp.kt:260 (lambda, as use) | onVariants build-logic/convention/src/main/kotlin/com/google/samples/apps/nowinandroid/Badging.kt:115 (lambda, as use) | onStart core/common/src/main/kotlin/com/google/samples/apps/nowinandroid/core/common/result/Result.kt:31 (lambda, as use) | staticCompositionLocalOf core/designsystem/src/main/kotlin/com/google/samples/apps/nowinandroid/core/designsystem/theme/Background.kt:36 (lambda, as use)
+    as definition 18: mutableLongStateOf core/designsystem/src/main/kotlin/com/google/samples/apps/nowinandroid/core/designsystem/component/scrollbar/Scrollbar.kt:77 | InterestsCardLongNamePreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/InterestsItem.kt:141 | BookmarkButtonBookmarkedPreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/NewsResourceCard.kt:359 | NotificationPermissionEffect feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/ForYouScreen.kt:445 | EmptySearchResultColumnPreview feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/SearchScreen.kt:567 | PreviewSettingsDialog feature/settings/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/settings/impl/SettingsDialog.kt:290
+okhttp: names 2796, files not parsed 8; "none found" 118, of these FALSE with brackets 4, FALSE without brackets 96 (no place shown 21) of 103 names only called so; "no certain call, but" 3; "not known" 4; sentence p50/p95/max 87/563/1215
+    lambda: sites 1535, as use 377, unclear 1105, silent 53
+    call: sites 46609, counted 46325, listed 20, as use 176, unclear 1, silent 87
+    false with brackets 4: forEach okhttp-testing-support/src/main/kotlin/okhttp3/EventRecorder.kt:140 (as use) | generateSequence okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/Tags.kt:109 (as use) | assertFailsWith okhttp/src/commonTest/kotlin/okhttp3/internal/publicsuffix/PublicSuffixDatabaseTest.kt:108 (as use) | submit okhttp/src/jvmTest/kotlin/okhttp3/CallTest.kt:3026 (unclear)
+    false without 96: dependencies android-test-app/build.gradle.kts:48 (lambda, unclear) | normalization build-logic/src/main/kotlin/okhttp.base-conventions.gradle.kts:67 (lambda, unclear) | java module-tests/build.gradle.kts:71 (lambda, unclear) | runCatching okhttp-testing-support/src/main/kotlin/okhttp3/sockets/FakeConnection.kt:55 (lambda, as use) | ifEmpty okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt:188 (lambda, as use)
+playframework: names 4564, files not parsed 1; "none found" 151, of these FALSE with brackets 2, FALSE without brackets 92 (no place shown 11) of 97 names only called so; "no certain call, but" 32; "not known" 10; sentence p50/p95/max 94/695/1597
+    call: sites 31885, counted 31638, listed 94, as use 1, unclear 1, silent 151
+    lambda: sites 1325, as use 362, unclear 914, silent 49
+    new: sites 241, as use 192, unclear 44, silent 5
+    false with brackets 2: _2 core/play/src/main/java/play/http/DefaultHttpRequestHandler.java:25 (silent) | _1 core/play/src/main/java/play/http/DefaultHttpRequestHandler.java:25 (silent)
+    false without 92: DefaultCaffeineExpiry cache/play-caffeine-cache/src/main/scala/play/api/cache/caffeine/CaffeineCacheManager.scala:46 (new, as use) | using core/play/src/main/scala/play/api/mvc/BodyParsers.scala:925 (lambda, unclear) | nexusPublishing dev-mode/gradle-plugin/build.gradle.kts:99 (lambda, as use) | settingDyn dev-mode/sbt-plugin/src/main/scala/play/sbt/routes/RoutesCompiler.scala:126 (lambda, as use) | MessagesProvider documentation/manual/working/scalaGuide/main/i18n/code/scalaguide/i18n/ScalaI18nService.scala:49 (new, as use)
+    silent 12: default core/play/src/main/scala/play/api/mvc/BodyParsers.scala:917 | to core/play/src/main/scala/play/api/inject/Binding.scala:198 | of core/play/src/main/scala/play/api/data/Forms.scala:573 | with core/play/src/main/java/play/libs/Json.java:37 | _2 core/play/src/main/java/play/http/DefaultHttpRequestHandler.java:25 | _1 core/play/src/main/java/play/http/DefaultHttpRequestHandler.java:25
+preact: names 450, files not parsed 0; "none found" 7, of these FALSE with brackets 0, FALSE without brackets 4 (no place shown 0) of 5 names only called so; "no certain call, but" 15; "not known" 5; sentence p50/p95/max 110/308/1000
+    call: sites 1157, counted 1053, listed 95, silent 9
+    jsx: sites 139, counted 135, unclear 3, silent 1
+    tagged: sites 12, as use 11, unclear 1
+    false without 4: html demo/list.jsx:19 (tagged, as use) | css demo/styled-components.jsx:14 (tagged, unclear) | ast scripts/babel-plugin-fast-rest.mjs:67 (tagged, as use) | template scripts/babel-plugin-fast-rest.mjs:7 (tagged, as use)
+requests: names 315, files not parsed 0; "none found" 3, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 0; "not known" 0; sentence p50/p95/max 91/293/631
+    call: sites 967, counted 967
+ripgrep: names 1313, files not parsed 0; "none found" 22, of these FALSE with brackets 1, FALSE without brackets 6 (no place shown 5) of 6 names only called so; "no certain call, but" 0; "not known" 3; sentence p50/p95/max 85/397/685
+    command: sites 12, as use 1, unclear 7, silent 4
+    call: sites 16578, counted 15350, silent 1228
+    macro: sites 3200, counted 2979, unclear 221
+    false with brackets 1: vec crates/cli/src/decompress.rs:630 (unclear)
+    false without 6: install pkg/brew/ripgrep-bin.rb:21 (command, silent) | sha256 pkg/brew/ripgrep-bin.rb:11 (command, unclear) | homepage pkg/brew/ripgrep-bin.rb:4 (command, unclear)
+rubocop: names 3616, files not parsed 0; "none found" 453, of these FALSE with brackets 1, FALSE without brackets 448 (no place shown 42) of 499 names only called so; "no certain call, but" 48; "not known" 6; sentence p50/p95/max 86/476/1313
+    bare: sites 17372, as use 8356, unclear 8413, silent 603
+    command: sites 3694, as use 1767, unclear 1914, silent 13
+    call: sites 11815, counted 11348, listed 3, as definition 1, silent 463
+    false with brackets 1: compact_identifier_name lib/rubocop/cop/style/class_and_module_children.rb:195 (as definition)
+    false without 448: rubocop_loaded lib/rubocop.rb:159 (bare, as use) | legacy_cop_names lib/rubocop/config_obsoletion.rb:43 (bare, silent) | key lib/rubocop/cop/layout/first_hash_element_indentation.rb:137 (bare, unclear) | forwarded_block_arg lib/rubocop/cop/style/arguments_forwarding.rb:317 (bare, as use) | validate_cache_enabled_for_cache_root lib/rubocop/options.rb:246 (bare, as use)
+    as definition 1: compact_identifier_name lib/rubocop/cop/style/class_and_module_children.rb:195
+symfony: names 11325, files not parsed 2; "none found" 1, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 5; "not known" 6; sentence p50/p95/max 91/502/1296
+    call: sites 122398, counted 122126, listed 18, silent 254
+    attr: sites 444, counted 444
+    silent 3: function src/Symfony/Component/Cache/Traits/RedisProxy.php:309 | function src/Symfony/Component/Cache/Traits/RelayProxy.php:462 | typeOf src/Symfony/Component/VarDumper/Caster/FFICaster.php:41
+vapor: names 656, files not parsed 18; "none found" 29, of these FALSE with brackets 3, FALSE without brackets 17 (no place shown 4) of 20 names only called so; "no certain call, but" 5; "not known" 3; sentence p50/p95/max 95/480/856
+    call: sites 4031, counted 4012, listed 3, as use 4, unclear 1, silent 11
+    lambda: sites 293, as use 178, unclear 110, silent 5
+    false with brackets 3: stored Benchmarks/VaporBenchmarks/MiddlewareBenchmarks.swift:186 (as use) | cookie Benchmarks/VaporBenchmarks/RequestBenchmarks.swift:10 (as use) | headers Sources/Vapor/HTTP/EndpointCache.swift:78 (as use)
+    false without 17: setUpApplication Benchmarks/VaporBenchmarks/AuthenticationBenchmarks.swift:130 (lambda, as use) | defer Sources/Development/routes.swift:131 (lambda, unclear) | withCheckedThrowingContinuation Sources/Vapor/HTTP/Client/StreamingRequestBody.swift:102 (lambda, as use) | filter Sources/Vapor/HTTP/Headers/HTTPFieldCacheControl.swift:164 (lambda, unclear) | implementation Sources/VaporTesting/TaskLocalMetricsSystem.swift:63 (lambda, unclear)
+vite: names 2245, files not parsed 9; "none found" 8, of these FALSE with brackets 2, FALSE without brackets 1 (no place shown 0) of 2 names only called so; "no certain call, but" 24; "not known" 3; sentence p50/p95/max 89/397/1216
+    call: sites 14522, counted 13496, listed 956, as use 1, unclear 15, silent 54
+    tagged: sites 6, as use 5, silent 1
+    jsx: sites 12, counted 12
+    false with brackets 2: mri packages/create-vite/src/index.ts:26 (unclear) | defineProperties playground/ssr-deps/define-properties-exports/index.js:2 (silent)
+    false without 1: html packages/create-vite/template-lit-ts/src/my-element.ts:22 (tagged, as use)
+    silent 3: from packages/vite/src/node/plugins/importAnalysisBuild.ts:143 | import packages/vite/src/module-runner/runner.ts:112 | defineProperties playground/ssr-deps/define-properties-exports/index.js:2
+yii2: names 2204, files not parsed 0; "none found" 17, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 9; "not known" 3; sentence p50/p95/max 90/412/1360
+    call: sites 13633, counted 13616, listed 8, silent 9

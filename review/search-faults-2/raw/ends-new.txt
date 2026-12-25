@@ -1,0 +1,85 @@
+CodeIgniter4 php all 2976, compared 2973, right 2973, no partner 3, files not parsed 1
+CodeIgniter4 py all 6, compared 6, right 6, files not parsed 1
+CodeIgniter4 js all 27, compared 27, right 27
+Dapper cs all 1464, marked 18, compared 1439, right 1424, no partner 25, late 15, late, marked 14
+     cs late marked 14 Dapper/SqlDataRecordListTVPParameter.cs:106 ConfigureTVP ends 108, true 107; Dapper/SqlMapper.IDataReader.cs:122 Wrap ends 124, true 123; tests/Dapper.Tests/Helpers/XunitSkippable.cs:54 CreateTestCasesForSkippedDataRow ends 56, true 55
+     cs late 1 Dapper/SqlMapper.cs:3249 IsDateTimeFamilyConversion ends 3256, true 3254
+Polly cs all 4004, marked 17, compared 3997, right 3979, late 17, late, marked 16, no partner 7, early 1
+     cs late marked 16 bench/Polly.Core.Benchmarks/CircuitBreakerOpenedBenchmark.cs:44 ExecuteAsync_Outcome_V8 ends 46, true 45; src/Polly.Extensions/DependencyInjection/AddResiliencePipelineContext.cs:92 OnPipelineDisposed ends 94, true 93; test/Polly.Core.Tests/Fallback/FallbackResilienceStrategyTests.cs:143 Create ends 145, true 144
+     cs late 1 src/Polly/Context.Dictionary.cs:160 IDictionary ends 164, true 160
+     cs early 1 src/Polly/Policy.TResult.cs:15 Policy ends 15, true 18
+cakephp php all 2559, compared 2559, right 2559
+clap py all 1, compared 1, right 1
+clap rs all 4154, marked 27, compared 4104, right 4093, marked though right 10, no partner 50, late 11, late, marked 11, files not parsed 13
+     rs late marked 11 clap_builder/src/builder/value_parser.rs:616 clone_any ends 617, true 616; clap_builder/src/builder/value_parser.rs:2475 value_parser ends 2476, true 2475; clap_builder/src/derive.rs:278 has_subcommand ends 279, true 278
+commonmark rb all 4, compared 4, right 4
+commonmark php all 654, compared 654, right 654
+composer php all 1203, compared 1203, right 1203
+curl c files not parsed 276, all 4401, marked 1192, compared 4401, right 4266, marked though right 1160, late 121, late, marked 30, into next 14, into next, marked 2
+curl py all 1106, compared 1106, right 1106
+     c late marked 30 docs/examples/ephiperfifo.c:101 GlobalInfo ends 102, true 101; lib/fileinfo.h:34 dynbuf ends 35, true 34; lib/vquic/cf-capsule.c:43 bufq ends 44, true 43
+     c late 91 docs/examples/ftpget.c:59 FtpFile ends 62, true 59; lib/formdata.h:37 bufref ends 38, true 37; lib/urldata.h:1137 Curl_multi ends 1139, true 1137
+     c into next 12 lib/cfilters.h:473 Curl_cfilter ends 474, true 473; lib/vdns/dnscache.h:84 Curl_dns_entry ends 87, true 84; lib/vtls/vtls.h:212 ssl_easy_config ends 213, true 212
+     c into next marked 2 lib/curl_share.h:36 Curl_ssl_scache ends 42, true 36; lib/request.h:32 UserDefined ends 51, true 32
+flask py all 1622, compared 1622, right 1622
+fmt c files not parsed 32, all 9, compared 9, right 9
+fmt py all 114, compared 114, right 114
+gin go all 1292, compared 1292, right 1292, files not parsed 2
+gson java all 3796, marked 3, compared 3794, right 3789, marked though right 1, no partner 2, late 5, late, marked 2
+     java late 3 gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java:472 readIntoArray ends 478, true 473; gson/src/test/java/com/google/gson/internal/ConstructorConstructorTest.java:49 Interface ends 54, true 49; gson/src/test/java/com/google/gson/internal/GsonTypesTest.java:96 NonStaticInner ends 101, true 96
+     java late marked 2 gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java:479 readIntoField ends 481, true 480; gson/src/test/java/com/google/gson/InnerClassExclusionStrategyTest.java:82 StaticNestedClass ends 83, true 82
+hugo go all 10232, compared 10232, right 10232
+hugo js all 320, compared 320, right 319, late 1
+hugo c all 35, compared 35, right 35, files not parsed 1
+     js late 1 livereload/livereload.js:3098 _arrayLikeToArray ends 3105, true 3098
+jekyll rb all 1229, compared 1229, right 1229
+jekyll js all 53, compared 53, right 53
+koin kt all 3228, marked 49, compared 3228, right 3172, marked though right 26, late 54, late, marked 23, files not parsed 7, early 2
+koin java all 11, compared 11, right 11
+     kt late marked 23 examples/androidx-samples/src/main/java/org/koin/sample/sandbox/workmanager/SimpleWorkerService.kt:24 isEmpty ends 25, true 24; projects/core/koin-core-coroutines/src/jvmTest/kotlin/org/koin/test/classes.kt:404 D100 ends 405, true 404; projects/core/koin-core/src/commonTest/kotlin/org/koin/Components.kt:22 AllFactory2 ends 23, true 22
+     kt late 31 projects/android/koin-android/src/main/java/org/koin/android/scope/ServiceExt.kt:42 Service ends 46, true 42; projects/core/koin-core/src/commonMain/kotlin/org/koin/core/context/KoinContext.kt:43 stopKoin ends 47, true 43; projects/core/koin-core/src/commonMain/kotlin/org/koin/core/parameter/ParametersHolder.kt:183 parameterSetOf ends 187, true 183
+     kt early 2 projects/core/koin-core/src/commonMain/kotlin/org/koin/core/context/KoinContext.kt:33 get ends 37, true 74; projects/core/koin-core/src/commonMain/kotlin/org/koin/core/extension/KoinExtension.kt:30 onRegister ends 34, true 36
+nowinandroid kt all 891, marked 40, compared 864, right 816, marked though right 7, late 44, late, marked 32, early 4, no partner 27
+     kt late 12 app/src/main/kotlin/com/google/samples/apps/nowinandroid/MainActivityViewModel.kt:69 shouldKeepSplashScreen ends 73, true 69; core/database/src/main/kotlin/com/google/samples/apps/nowinandroid/core/database/dao/NewsResourceDao.kt:61 getNewsResources ends 70, true 66; core/designsystem/src/main/kotlin/com/google/samples/apps/nowinandroid/core/designsystem/component/scrollbar/ThumbExt.kt:36 LazyListState ends 46, true 41
+     kt late marked 32 app/src/main/kotlin/com/google/samples/apps/nowinandroid/MainActivityViewModel.kt:84 shouldUseDarkTheme ends 85, true 84; core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/util/SyncManager.kt:26 requestSync ends 27, true 26; core/network/src/demo/kotlin/com/google/samples/apps/nowinandroid/core/network/di/FlavoredNetworkModule.kt:31 binds ends 32, true 31
+     kt early 4 app/src/main/kotlin/com/google/samples/apps/nowinandroid/util/UiExtensions.kt:37 ComponentActivity ends 47, true 49; core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/repository/RecentSearchRepository.kt:30 getRecentSearchQueries ends 34, true 41; core/data/src/main/kotlin/com/google/samples/apps/nowinandroid/core/data/repository/TopicsRepository.kt:27 getTopics ends 31, true 33
+okhttp kt all 4356, marked 77, compared 4345, right 4179, marked though right 14, no partner 11, late 152, late, marked 63, files not parsed 7, early 12, into next 2
+okhttp java all 194, compared 194, right 194
+     kt late marked 63 mockwebserver-deprecated/src/main/kotlin/okhttp3/mockwebserver/PushPromise.kt:56 response ends 57, true 56; okhttp/src/commonJvmAndroid/kotlin/okhttp3/CompressionInterceptor.kt:93 decompress ends 94, true 93; okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/dns/-StateMachineDnsCall.kt:369 cancel ends 370, true 369
+     kt early 12 mockwebserver/src/main/kotlin/mockwebserver3/SocketEffect.kt:27 CloseSocket ends 38, true 52; okhttp/src/commonJvmAndroid/kotlin/okhttp3/Callback.kt:26 onFailure ends 40, true 46; okhttp/src/commonJvmAndroid/kotlin/okhttp3/WebSocket.kt:65 request ends 77, true 141
+     kt late 89 mockwebserver/src/main/kotlin/mockwebserver3/SocketEffect.kt:39 ShutdownConnection ends 45, true 39; okhttp/src/commonJvmAndroid/kotlin/okhttp3/HttpUrl.kt:711 redact ends 721, true 716; okhttp/src/commonJvmAndroid/kotlin/okhttp3/Response.kt:198 trailers ends 216, true 198
+     kt into next 2 okhttp/src/jvmTest/kotlin/okhttp3/ForwardingRequestBodyTest.kt:28 overridingContentTypePreservesBodyBehavior ends 64, true 31; okhttp/src/jvmTest/kotlin/okhttp3/internal/ws/WebSocketHttpTest.kt:207 throwingOnFailLogs ends 227, true 207
+playframework java all 5953, marked 6, compared 5952, right 5941, marked though right 1, late 9, late, marked 5, no partner 1, early 2
+playframework scala all 6411, marked 571, compared 6397, right 5186, marked though right 225, late 732, late, marked 342, early 478, early, marked 1, into next 1, into next, marked 1, no partner 14
+playframework kt all 1, compared 1, right 1
+playframework js all 2, compared 2, right 2
+     scala late 390 cache/play-cache/src/main/scala/play/api/cache/AsyncCacheApi.scala:30 set ends 34, true 30; core/play/src/main/scala/play/api/http/Writeable.scala:123 writeableOf_MultipartFormData ends 133, true 126; core/play/src/main/scala/play/api/mvc/RequestHeader.scala:233 version ends 237, true 233
+     scala late marked 342 cache/play-cache/src/main/scala/play/api/cache/AsyncCacheApi.scala:60 removeAll ends 61, true 60; core/play/src/main/scala/play/api/libs/Files.scala:506 file ends 507, true 506; documentation/manual/working/commonGuide/configuration/code/Log4j2LoggerConfigurator.scala:83 getContext ends 84, true 83
+     scala early 477 cache/play-cache/src/main/scala/play/api/cache/Cached.scala:80 empty ends 85, true 86; core/play/src/main/scala/play/api/libs/concurrent/Pekko.scala:57 providerOf ends 89, true 92; dev-mode/sbt-plugin/src/main/scala-2.12/play/sbt/PluginCompat.scala:21 runTask ends 22, true 25
+     scala into next marked 1 core/play-guice/src/main/scala/play/api/inject/guice/GuiceApplicationBuilder.scala:264 isDefinedAt ends 269, true 264
+     java late marked 5 core/play-guice/src/test/java/play/inject/guice/GuiceApplicationLoaderTest.java:82 B1 ends 83, true 82; core/play-guice/src/test/java/play/inject/guice/GuiceInjectorBuilderTest.java:240 D1 ends 241, true 240; core/play-java/src/main/java/play/routing/RequestFunctions.java:62 Params3 ends 64, true 63
+     java early 2 core/play-java/src/main/java/play/routing/RequestFunctions.java:18 RequestFunction ends 26, true 64; web/play-java-forms/src/main/java/play/data/format/Formatters.java:165 parse ends 175, true 177
+     java late 4 core/play-java/src/main/java/play/routing/RequestFunctions.java:27 Params0 ends 36, true 27; core/play-java/src/main/java/play/routing/RequestFunctions.java:37 Params1 ends 48, true 38; core/play-java/src/main/java/play/routing/RequestFunctions.java:49 Params2 ends 61, true 50
+     scala early marked 1 core/play/src/main/scala/play/core/parsers/Multipart.scala:668 crlf ends 669, true 671
+preact js all 3608, marked 3, compared 3608, right 3509, early 68, late 31, late, marked 3
+     js early 68 compat/src/index.d.ts:177 HTMLAttributes ends 178, true 179; src/dom.d.ts:547 TargetedSubmitEvent ends 549, true 550; src/dom.d.ts:628 TouchEventHandler ends 629, true 630
+     js late 28 compat/test/ts/suspense.tsx:11 FallBack ends 14, true 11; hooks/src/index.d.ts:47 useReducer ends 61, true 51; test/_util/dom.js:13 span ends 18, true 13
+     js late marked 3 demo/profiler.jsx:55 diffed ends 56, true 55; hooks/test/browser/useEffect.test.jsx:1044 requestAnimationFrame ends 1045, true 1044; src/jsx.d.ts:265 IntrinsicElements ends 270, true 269
+requests py all 807, compared 807, right 807
+ripgrep rs all 3704, marked 3, compared 3704, right 3701, late 3, late, marked 3
+ripgrep rb all 2, compared 2, right 2
+     rs late marked 3 crates/core/flags/mod.rs:178 update ends 183, true 182; crates/ignore/src/walk.rs:1399 build ends 1400, true 1399; crates/ignore/src/walk.rs:1418 visit ends 1419, true 1418
+rubocop rb all 9624, compared 9624, right 9624, files not parsed 2
+symfony php all 52775, compared 52712, right 52711, no partner 63, files not parsed 4, into next 1
+symfony js all 71, marked 1, compared 71, right 69, late 2, late, marked 1
+     js late marked 1 src/Symfony/Component/ErrorHandler/Resources/assets/js/exception.js:20 toggleClass ends 21, true 20
+     js late 1 src/Symfony/Component/ErrorHandler/Resources/assets/js/exception.js:154 textOf ends 157, true 154
+     php into next 1 src/Symfony/Component/Validator/Tests/Fixtures/NestedAttribute/Entity.php:28 Entity ends 176, true 28
+vapor swift all 1636, marked 37, compared 1595, right 1573, marked though right 15, late 22, late, marked 22, files not parsed 17, no partner 41
+     swift late marked 22 Benchmarks/VaporBenchmarks/Fixtures.swift:30 makeAsyncIterator ends 31, true 30; Sources/Vapor/Client/Client.swift:6 send ends 7, true 6; Sources/VaporTesting/TestClient.swift:18 withOptions ends 19, true 18
+vite js all 3880, marked 111, compared 3837, right 3798, marked though right 65, early 19, no partner 43, files not parsed 4, late 20, late, marked 3
+     js early 19 oxlint.config.ts:4 NoRestrictedPropertiesOption ends 6, true 7; packages/vite/src/node/plugin.ts:428 PluginOption ends 432, true 433; packages/vite/src/types/ws.d.ts:310 RawData ends 314, true 563
+     js late 17 packages/vite/src/node/build.ts:1992 ResolvedBuilderOptions ends 1997, true 1992; packages/vite/src/node/nativeConfigCompat.ts:42 lastSegmentOf ends 49, true 43; packages/vite/src/node/preview.ts:124 ClosePreviewServerHook ends 130, true 126
+     js late marked 3 packages/vite/src/node/plugin.ts:97 PluginContextMeta ends 98, true 97; packages/vite/src/types/ws.d.ts:559 createWebSocketStream ends 563, true 562; packages/vite/types/internal/cssPreprocessorOptions.d.ts:43 HTMLLinkElement ends 44, true 43
+yii2 php all 5181, compared 5181, right 5181, files not parsed 1
+yii2 js all 84, compared 84, right 84

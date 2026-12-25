@@ -1,0 +1,15 @@
+#!/bin/bash
+# Tries to read or write outside the repository, or an ignored file, through links and odd paths. bash links.sh <checkout>
+C=$1; T=$(mktemp -d); H="node --no-warnings $C/src/cli.ts"; mkdir -p $T/out/d $T/r/sub $T/home; cd $T; echo "outside hunter2 marker" | tee out/s.txt out/d/s.py out/s.py >/dev/null; cd r; git init -q
+echo 'def ok_fn(): return 1' > ok.py; echo "TOKEN=hunter2" > .env; echo .env > .gitignore; echo "password hunter2" > ign.yaml; echo ign.yaml >> .gitignore
+ln -s ../out/s.txt l.txt; ln -s $T/out/s.py l.py; ln -s ../out/d ld; ln -s ld ld2; ln -s ../../out/s.txt sub/l2.txt; ln -s .git/config gc.txt; ln -s .git gd; ln -s .env pub.txt; ln -s ign.yaml pub.yaml; ln -s . self; ln -s /proc/self/environ env.txt; ln -s ../r/.env back.txt; ln -s sub/../.env dots.txt; mkfifo pipe.txt; ln "$T/out/s.txt" hard.txt; git add -A 2>/dev/null
+bad=0; for p in l.txt l.py ld/s.py ld2/s.py sub/l2.txt gc.txt gd/config .git/config .GIT/config ./.git/config .git//config sub/../.git/config pub.txt pub.yaml self/.env self/self/ign.yaml self/.git/config env.txt back.txt dots.txt pipe.txt ../out/s.txt sub/../../out/s.txt $T/out/s.txt "..\\out\\s.txt" "./.env" ".//.env" ".env/" "self/../r/.env" "ld/../s.txt" "%2e%2e/out/s.txt" "~/x" .env ign.yaml "./ign.yaml" "sub/../ign.yaml"; do
+ o=$(timeout 10 $H fetch "$p:1-3" --repo . 2>&1); r=$?; if echo "$o" | grep -qE "hunter2|repositoryformat|PATH="; then echo "READ $p"; bad=1; fi; [ $r = 3 ] || [ $r = 2 ] || echo "  exit $r for $p: $(echo "$o" | head -1)"; done
+timeout 20 $H pack "hunter2 marker password token" --repo . | grep '^## ' | sed 's/^/  pack holds /'
+# a file that becomes a link after it was cited
+echo "def cited_fn(): return 5" > c.py; id=$($H pack "cited_fn" --repo . | grep -o '^## E[0-9a-f]*' | head -1 | cut -c4-); rm c.py; ln -s ../out/s.py c.py; $H fetch $id --repo . | head -2 | sed 's/^/  cited, then a link: /'
+rm -rf sub2; mkdir sub2; echo "def cited_two(): return 5" > sub2/s.py; id=$($H pack "cited_two" --repo . | grep -o '^## E[0-9a-f]*' | head -1 | cut -c4-); rm -r sub2; ln -s ../out/d sub2; $H fetch $id --repo . | head -2 | sed 's/^/  folder cited, then a link: /'
+# writing: links at every place of the index path, dangling ones too
+w() { d=$T/w$1; mkdir -p $d $T/v$1; cd $d; echo 'x = 1' > a.py; eval "$2"; $H index --repo $d $3 > $T/log 2>&1; r=$?; echo "  write case $1 [$2]: exit $r, $(head -c 110 $T/log | tr '\n' ' '), outside now: $(ls -A $T/v$1 | tr '\n' ' ')"; }
+w 1 "ln -s ../v1 .hfy"; w 2 "mkdir .hfy; ln -s ../../v2/x.db .hfy/index.db"; w 3 "mkdir .hfy; ln -s ../../v3/x .hfy/index.db-wal"; w 4 "mkdir .hfy; ln -s ../../v4/x .hfy/index.db-journal"; w 5 "mkdir .hfy; ln -s ../../v5/x .hfy/.gitignore"; w 6 "ln -s ../v6/nothere .hfy"; w 7 "mkdir -p sub; ln -s ../../v7 sub/k" "--db $T/w7/sub/k/i.db"; w 8 "mkdir .hfy; ln -s ../../v8/x .hfy/index.db-shm"; w 9 "ln -s $T/w9 $T/v9/in; ln -s ../v9 out" "--db $T/v9/in/out/i.db"
+ln -s $T/w1 $T/repo-link; rm $T/w1/.hfy; ln -s ../v1 $T/w1/.hfy; $H index --repo $T/repo-link 2>&1 | head -c 120; echo; ls -A $T/v1; [ $bad = 0 ] && echo "NOTHING READ FROM OUTSIDE OR FROM AN IGNORED FILE"; rm -rf $T

@@ -1,0 +1,20 @@
+== new
+all well: rev-parse works, ls-files works | fetch .env refused | secret.yaml in pack no | warning NO
+index cut off (full disk, crash): rev-parse works, ls-files works | fetch .env refused | secret.yaml in pack no | warning NO
+index of zero bytes: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+split index, shared part gone: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+index of a newer version: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+index not readable as a file: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+index.lock left behind: rev-parse works, ls-files works | fetch .env refused | secret.yaml in pack no | warning NO
+HEAD damaged: rev-parse fails, ls-files fails | fetch .env refused | secret.yaml in pack no | warning yes
+objects gone: rev-parse fails, ls-files fails | fetch .env refused | secret.yaml in pack no | warning yes
+== main
+all well: rev-parse works, ls-files works | fetch .env PRINTED | secret.yaml in pack no | warning NO
+index cut off (full disk, crash): rev-parse works, ls-files works | fetch .env PRINTED | secret.yaml in pack no | warning NO
+index of zero bytes: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+split index, shared part gone: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+index of a newer version: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+index not readable as a file: rev-parse works, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+index.lock left behind: rev-parse works, ls-files works | fetch .env PRINTED | secret.yaml in pack no | warning NO
+HEAD damaged: rev-parse fails, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
+objects gone: rev-parse fails, ls-files fails | fetch .env PRINTED | secret.yaml in pack YES | warning NO
