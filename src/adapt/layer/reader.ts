@@ -170,9 +170,9 @@ export function send(o: Send): Outcome {
     if (!keep) drop("said in one session only, and not for good");
     return keep;
   });
-  // a stop in the first pass for any reason but money or a broken program leaves the second one to do
+  // where the first pass stopped for the cap, the money kept back pays for the check of what was found; after a failed call nothing more is tried
   const halted = stopped;
-  stopped = price === null ? halted : null;
+  if (stopped?.startsWith("the next call") === true) stopped = null;
   const offers: Candidate[] = [];
   const asked = batches(lasting, PER_VERIFY);
   for (const [i, group] of asked.entries()) {

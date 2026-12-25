@@ -1,6 +1,6 @@
 # Adapt, the collector: guide
 
-It records how you work with Claude Code, **on this computer only**, and counts how often you correct Claude. It sends nothing anywhere, asks no AI model, suggests nothing, and changes nothing about how Claude Code behaves.
+It records how you work with Claude Code, **on this computer only**, and counts how often you correct Claude. It suggests nothing and changes nothing about how Claude Code behaves. Only `adapt read` sends anything or asks an AI model, and only after your own yes (below).
 
 `adapt` below stands for `node --no-warnings src/adapt/collect/cli.ts` in the folder of this repository. It works on the project you are in, or on the one named with `--project DIR`.
 
@@ -27,6 +27,10 @@ Everything is off at first. You switch on one source at a time, for one project 
 | `adapt count --aa` | Puts the sessions into two groups by lot. No difference should show |
 
 **How to read the count.** The rules are plain and know little: they see a blunt "no, that is wrong". Polite corrections ("could you make it shorter?") and other languages are mostly missed or unclear. So the range and the number of unclear answers come first, and the true figure is likely higher than the single one. A person who only becomes more polite looks like progress. In a test with 80 made-up turns, 54 of 100 were corrections, and the rules alone said 19. Settle the unclear ones before you compare anything.
+
+## Ask what you keep saying
+
+`adapt read --once` needs nothing switched on. It reads the prompts that Claude Code kept of the last 30 days, in the projects you pick by number. It shows how many turns it would send, what it leaves out and why, the estimate, the destination and the account; `p` shows the text. Only your typed `yes` sends it, to Claude Haiku through your own Claude Code. Run it in a terminal of its own (on Windows: PowerShell or Windows Terminal), not inside Claude Code. It prints what you said more than once or for good, asks of the first ten "is this real?", and ends with a measurement in numbers only. **It places no rule.** All sends together cost at most 1.00 dollar. `adapt sends` shows what was sent; that log is kept 30 days in `.adapt/sends.jsonl`, and any `adapt forget` removes it.
 
 ## Switch it off, and forget
 

@@ -82,7 +82,7 @@ function offer(d: Desk, c: Candidate, i: number, turns: ReadonlyMap<number, Turn
   if (c.command !== true && !screened(c)) d.say("       not screened in this language");
 }
 
-function measurement(all: number, sent: number, left: Readonly<Record<string, number>>, o: { dropped: Record<string, number>; proposed: number; calls: number; usd: number; stopped: string | null }, offers: readonly Candidate[], real: readonly boolean[], projects: number): string {
+function measurement(all: number, sent: number, left: Readonly<Record<string, number>>, o: { dropped: Record<string, number>; proposed: number; calls: number; usd: number; stopped: string | null }, offers: readonly Candidate[], real: readonly boolean[], projects: number, total: number): string {
   const fit = (c: Candidate): boolean => formOf(c) <= 3;
   const share = (n: number, of: number): string => (of === 0 ? "0%" : `${Math.round((100 * n) / of)}%`);
   const forms = [1, 2, 3, 4, 5].map((f) => `${f}: ${offers.filter((c) => formOf(c) === f).length}`).join(", ");
@@ -95,7 +95,7 @@ function measurement(all: number, sent: number, left: Readonly<Record<string, nu
     `prompts of the last ${DAYS} days: ${all}`,
     `turns sent: ${sent}`,
     `not admitted: ${count(left)} (${share(count(left), all)})${count(left) === 0 ? "" : `: ${listed(left)}`}`,
-    `calls: ${o.calls}; cost: $${o.usd.toFixed(4)}${o.stopped === null ? "" : `; STOPPED EARLY: ${o.stopped}`}`,
+    `calls: ${o.calls}; cost: $${o.usd.toFixed(4)}; spent in all: $${total.toFixed(4)}${o.stopped === null ? "" : `; STOPPED EARLY: ${o.stopped}`}`,
     `candidates of the reader: ${o.proposed}; dropped: ${count(o.dropped) === 0 ? "none" : listed(o.dropped)}`,
     `rules found: ${offers.length}`,
     `by form: ${forms}`,
@@ -144,6 +144,7 @@ export async function read(d: Desk): Promise<void> {
 
   const { turns, repeatable, all, left } = admit(prompts, chosen, since, store.names());
   onlyMine(home);
+  sends(home); // the old lines of the log go
   replaceFile(join(home, "lastread.json"), JSON.stringify({ at: new Date().toISOString(), all, sent: turns.length, left }));
   say(`\nPrompts in these projects: ${all}. To be sent: ${turns.length}. Left out: ${count(left)}.`);
   for (const [why, n] of Object.entries(left)) say(`  ${String(n).padStart(6)}  ${why}`);
@@ -185,7 +186,7 @@ export async function read(d: Desk): Promise<void> {
     if (a === null || a.toLowerCase() === "q") break;
     real.push(a.toLowerCase() === "y");
   }
-  const report = measurement(all, turns.length, left, result, offers, real, chosen.size);
+  const report = measurement(all, turns.length, left, result, offers, real, chosen.size, spent(home));
   replaceFile(join(home, "measurement.txt"), `${report}\n`);
   say(`\n${report}\n\nAlso written to ${join(home, "measurement.txt")}`);
 }

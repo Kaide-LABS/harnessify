@@ -531,7 +531,6 @@ const BUSY = "A session is writing just now. Run the command again in ten second
 async function forget(what: string | undefined): Promise<void> {
   if (what === undefined) throw new Problem("Say what: the number of an event (sig_...), project, or everything.");
   if (what === "everything") return forgetEverything();
-  forgetLayer(process.env, false); // the log of what was sent holds typed words of every project
   const { c, why } = anySettings();
   if (what === "project") return forgetProject(c, why);
   if (!/^sig_[0-9a-f]{20}$/.test(what)) throw new Problem("That is not the number of an event. `adapt show` lists them.");
@@ -630,7 +629,8 @@ async function main(): Promise<void> {
   if (command === "show") return show(word);
   if (command === "count") return flags.has("--label") ? label() : flags.has("--settle") ? settle() : count();
   if (command === "ask") return ask();
-  if (command === "forget") return forget(word);
+  // after it, so that a "no" removes nothing: the log of what was sent holds typed words of every project
+  if (command === "forget") return forget(word).then(() => forgetLayer(process.env, false));
   if (command === "read" || command === "sends") return layer(command, word, flags, { say, question, env: process.env, keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined });
   throw new Problem(`Unknown command "${command.slice(0, 40)}". adapt --help shows what there is.`);
 }
