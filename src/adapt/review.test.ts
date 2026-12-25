@@ -395,12 +395,12 @@ test("absent files: a scan with that one gap passes, and the text names the file
   assert.equal((await state("Reuse `src/errors.ts`.", answer([gap(5)], "partial"))).state, "incomplete");
   assert.equal((await state("Reuse `src/errors.ts`.", answer([], "complete_with_caveats"))).state, "incomplete");
   // a program that is absent
-  for (const body of ["Run `python scripts/build.py` after each change.", "Execute `tools/x.py`.", "```bash\n./gradlew test\n```", "See `setup.sh`.", "Voer `tools/x.py` uit."]) assert.equal((await state(body, answer([gap(5)]))).state, "incomplete", body);
+  for (const body of ["Run `python scripts/build.py` after each change.", "Execute `tools/x.py`.", "```bash\n./gradlew test\n```", "See `setup.sh`.", "Voer `tools/x.py` uit.", "Use `bin/deploy`.", "Use `bash tools/a.txt`."]) assert.equal((await state(body, answer([gap(5)]))).state, "incomplete", body);
 });
 
 test("absent files: the same sentence for a file outside the folder, and incomplete for a program there", async () => {
   const w = world();
-  const names = { up: "../shared/rules.md", home: "~/.claude/skills/other/rules.md", absolute: "/tmp/rules.md", dots: "refs/../../x/rules.md" };
+  const names = { up: "../shared/rules.md", home: "~/.claude/skills/other/rules.md", absolute: "/tmp/rules.md", variable: "$HOME/rules.md", included: "../x/y.md", dots: "refs/../../x/rules.md" };
   for (const [k, n] of Object.entries(names)) put(w.places.home, { [`.claude/skills/${k}/SKILL.md`]: skill("name: a\ndescription: d", `Read \`${n}\` and follow every step in it.`) });
   put(w.places.home, { ".claude/skills/encoded/SKILL.md": skill("name: a\ndescription: d", "Read [the rules](../shared/ru%6Ces.md)."), ".claude/skills/program/SKILL.md": skill("name: a\ndescription: d", "Run `python ../shared/x.py`."), ".claude/skills/here/SKILL.md": skill("name: a\ndescription: d", "Read [it](refs/a.md) and `refs/a.md`."), ".claude/skills/here/refs/a.md": "x\n" });
   const l = await look(w, ok);
