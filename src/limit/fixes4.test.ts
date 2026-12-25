@@ -53,6 +53,7 @@ const RENAMES: Record<string, (dir: string) => void> = {
   "a file, upper and lower case only": (dir) => mv(dir, "Lib/Th.ts", "Lib/th.ts"),
   "a folder, upper and lower case only": (dir) => mv(dir, "Lib", "lib"),
   "a file, with git, upper and lower case only": (dir) => void git(dir, "mv", "Lib/Th.ts", "Lib/th.ts"),
+  "a file, with git, and an ignored one of its name in its place": (dir) => { git(dir, "mv", "Lib/Th.ts", "moved.ts"); put(dir, { ".git/info/exclude": "Lib/Th.ts\n", "Lib/Th.ts": THEIRS["Lib/Th.ts"] }); },
   ...(posix ? {
     "a file, with a link left in its place": (dir: string) => { mv(dir, "Lib/Th.ts", "moved.ts"); symlinkSync("../moved.ts", join(dir, "Lib/Th.ts")); },
     "a folder, with a link left in its place": (dir: string) => { mv(dir, "Lib", "core"); symlinkSync("core", join(dir, "Lib")); },
@@ -158,9 +159,10 @@ test("README: after a merge with the strategy ours, or after merged files or par
 });
 
 test("after a merge, a package named in one list is not free in another list of the same name that is still there", () => {
-  const list = (...names: string[]): string => `${JSON.stringify({ dependencies: Object.fromEntries(names.map((n) => [n, "1"])) }, null, 2)}\n`;
+  const list = (...names: string[]): string => `${JSON.stringify({ dependencies: Object.fromEntries(names.map((n) => [n, "1"])), license: "MIT" }, null, 2)}\n`;
   const d = joined("merge", { "package.json": list("a"), "app/package.json": list("b") }, { "app/package.json": list("b", "zzz") });
-  put(d.dir, { "package.json": list("a", "zzz") });
+  // The other list is changed as well: only then is it looked at.
+  put(d.dir, { "package.json": list("a", "zzz"), "app/package.json": list("b", "zzz").replace("MIT", "ISC") });
   const v = d.json("check");
   assert.deepEqual([v.counted, v.new_dependencies.filter((x: any) => x.charged).map((x: any) => [x.name, x.manifest])], [500, [["zzz", "package.json"]]]);
 });
