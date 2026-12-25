@@ -10,6 +10,18 @@ The full spec / swarm / review stack that used to be called Harnessify now lives
 
 Apache-2.0.
 
+## Size of a change: `hfy-limit measure`
+
+Counts how much code a commit, a branch or the uncommitted work adds, in units (about one per word, number or symbol), with tests and other code apart. Moved, renamed, re-indented and re-wrapped code counts nothing. No model, no network, no state.
+
+```
+hfy-limit measure --base main                      # the working tree against main
+hfy-limit measure --base HEAD~1 --head HEAD        # one commit
+hfy-limit measure --base main --max-units 2000     # exit code 1 above 2,000 units, for CI
+```
+
+The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was checked is in `docs/writing-limit/BUILD_1_2.md`.
+
 ## The retrieval core (branch `feat/index-v2-quality`)
 
 Deterministic code only. No model calls, no paid dependencies. Node 22.18+ (`node:sqlite` with FTS5). Run the TypeScript files directly, no build step.

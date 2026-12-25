@@ -35,6 +35,11 @@ test("R-M3: a statement that is only re-wrapped adds nothing; the three results 
   for (const [after, n] of [[wrapped, 0], [edited, 7], [edited.replace("  taxRate,", "  taxRate * 2,"), 22]] as const) assert.equal(change({ "a.ts": before }, { "a.ts": after }).counted, n);
 });
 
+test("code squeezed onto one line costs the same", () => {
+  const code = "function pick(items) {\n  const out = [];\n  for (const item of items) {\n    if (item.on) out.push(item);\n  }\n  return out;\n}\n";
+  assert.equal(memory({}, { "a.ts": code.replace(/\n\s*/g, " ") }).counted, memory({}, { "a.ts": code }).counted);
+});
+
 test("R-M4: one changed character adds the new line and removes the old one", () => {
   const m = change({ "a.ts": block(5) + "call(a, b);\n" }, { "a.ts": block(5) + "call(a, b, c);\n" });
   assert.deepEqual([m.size.code.added, m.size.code.removed, m.counted], [9, 7, 9]);

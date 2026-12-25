@@ -11,8 +11,9 @@ export interface Side { readonly text: string | null; readonly bytes: number }
 export interface Change { readonly path: string; readonly old: Side | null; readonly now: Side | null }
 export interface Changes { readonly changes: Change[]; readonly notes: string[] }
 
-/** Most text read in one run. A larger change is refused with a clear error rather than left to run out of memory. */
-export const MAX_TOTAL_BYTES = 200_000_000;
+/** Most text read in one run: bytes, and 32 more for each line. A larger change is refused with a clear error rather than left to run out of memory. */
+const MAX_TOTAL = 200_000_000;
+const cost = (s: Side): number => (s.text === null ? 0 : s.bytes + 32 * s.text.split("\n").length);
 /** Longest list of paths taken from git: over a million files. */
 const MAX_LIST_BYTES = 1 << 27;
 const BATCH_BYTES = 1 << 26;
@@ -115,7 +116,7 @@ const bytesPath = (root: string, raw: string): Buffer => Buffer.concat([Buffer.f
 const side = (bytes: Buffer): Side => ({ text: isBinary(bytes) ? null : bytes.toString("utf8"), bytes: bytes.length });
 
 /** Reads the objects a change names. Sizes come first, so a huge object is never unpacked. */
-function readObjects(dir: string, oids: readonly string[], spend: (bytes: number) => void): Map<string, Side> {
+function readObjects(dir: string, oids: readonly string[], spend: (amount: number) => void): Map<string, Side> {
   const got = new Map<string, Side>();
   const uses = new Map<string, number>();
   for (const o of oids) uses.set(o, (uses.get(o) ?? 0) + 1);
@@ -143,7 +144,7 @@ function readObjects(dir: string, oids: readonly string[], spend: (bytes: number
       const head = out.indexOf(10, at);
       const size = Number(out.toString("latin1", at, head).split(" ")[2]);
       const s = side(out.subarray(head + 1, head + 1 + size));
-      if (s.text !== null) spend(size * (uses.get(oid) as number));
+      spend(cost(s) * (uses.get(oid) as number));
       got.set(oid, s);
       at = head + size + 2;
     }
@@ -161,9 +162,9 @@ export function readChanges(repo: string, base: string, head?: string): Changes 
     entries = workEntries(dir, treeOf(dir, base), notes);
   } else entries = rawEntries(git(dir, ["diff-tree", "-r", "-z", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=dirty", treeOf(dir, base), treeOf(dir, head)]), notes);
 
-  let left = MAX_TOTAL_BYTES;
-  const spend = (bytes: number): void => {
-    left -= bytes;
+  let left = MAX_TOTAL;
+  const spend = (amount: number): void => {
+    left -= amount;
     if (left < 0) throw new Error("the change is too large to measure");
   };
   const oids = [...entries.values()].flatMap((e) => [e.old, e.now]).flatMap((s) => (s !== null && s !== "file" ? [s.oid] : []));
@@ -180,7 +181,7 @@ export function readChanges(repo: string, base: string, head?: string): Changes 
       if (inside.get(folder) !== true) return null;
       if (st.size > MAX_TEXT_BYTES) return { text: null, bytes: st.size };
       const s = side(readFileSync(path));
-      if (s.text !== null) spend(s.bytes);
+      spend(cost(s));
       return s;
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;

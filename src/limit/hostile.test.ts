@@ -99,6 +99,10 @@ test("a tiny commit that unfolds into billions of files is refused, quickly", ()
   const r = cli("measure", "--repo", dir, "--base", "HEAD", "--head", bomb);
   assert.deepEqual([r.status, r.stderr.trim()], [2, "hfy-limit: the change is too large to measure"]);
   assert.ok(performance.now() - t < 30_000);
+
+  const text = "x\n".repeat(2_400_000); // one object under three names
+  const wide = commit(dir, { "b.ts": text, "c.ts": text, "d.ts": text });
+  assert.throws(() => size(dir, `${wide}~1`, wide), /too large to measure/);
 });
 
 test("files git was told to ignore changes in are still counted, and files left out of a sparse tree are not deletions", () => {
