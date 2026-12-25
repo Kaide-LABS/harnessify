@@ -275,3 +275,58 @@ test("only close looks for a lost folder: where git is gone inside another repos
     assert.deepEqual([JSON.parse(r.stdout).task, JSON.parse(r.stdout).counted], ["new", 160], r.stderr);
   })();
 });
+
+/** The person's own git settings, for this program alone. */
+const personal = (d: Desk, text: string): void => { put(d.home, { ".gitconfig": text }); Object.assign(d.env, { HOME: d.home }); };
+/** Both sides had added 20 functions, then each more at the same place. The task merges, keeps both and adds 40 functions: 920 units. */
+function clashed(): Desk {
+  const [a, p, mine, theirs] = [code(20, "a"), real(20, "p"), code(10, "mine"), code(10, "th")];
+  const d = desk({ "a.ts": a });
+  git(d.dir, "checkout", "-qb", "feat");
+  commit(d.dir, { "a.ts": a + p + mine });
+  git(d.dir, "checkout", "-q", "main");
+  commit(d.dir, { "a.ts": a + p + theirs });
+  git(d.dir, "checkout", "-q", "feat");
+  d.json("start", "--task", "t", ...PLAN);
+  assert.throws(() => git(d.dir, "merge", "-q", "--no-edit", "main"));
+  commit(d.dir, { "a.ts": a + p + mine + theirs + real(40, "own") });
+  return d;
+}
+
+for (const style of ["diff3", "zdiff3"]) {
+  let known = true;
+  try {
+    const dir = tmp();
+    put(dir, { a: "1\n" });
+    git(dir, "-c", `merge.conflictStyle=${style}`, "merge-file", "-p", "a", "a", "a");
+  } catch {
+    known = false;
+  }
+  test(`D1: own code beside a conflict is not free with merge.conflictStyle = ${style}, set by the person or in the project`, { skip: known ? false : `this git does not know ${style}` }, () => {
+    const d = clashed();
+    const unset = own(d)[0];
+    personal(d, `[merge]\n\tconflictStyle = ${style}\n`);
+    const person = own(d)[0];
+    personal(d, "");
+    git(d.dir, "config", "merge.conflictStyle", style);
+    assert.deepEqual({ unset, person, project: own(d)[0] }, { unset: 920, person: 920, project: 920 });
+  });
+}
+
+test("D1: a zero byte late in a file that both sides had added to does not stop the check", () => {
+  // Git and this program look for it in the first 8,000 bytes. Without its blanks the byte would stand there.
+  const both = `${" ".repeat(9000)}\n${code(20, "both")}const z = "\0";\n`;
+  const d = joined("merge", { "a.ts": code(5, "a") }, { "a.ts": code(5, "a") + both, "y.ts": "1;\n" }, { "a.ts": code(5, "a") + both, "x.ts": "1;\n" });
+  assert.deepEqual(own(d), [0, []]);
+  add(d, "a.ts", code(20, "own"));
+  assert.deepEqual(own(d), [160, []]);
+});
+
+test("own commits that were pushed stay the task's when the person's git writes its log in another encoding", () => {
+  const d = joined("pull", { "a.ts": "1;\n" }, { "th.ts": code(10, "th") });
+  commit(d.dir, { "mine.ts": code(20, "mine") });
+  git(d.dir, "push", "-q", "origin", "HEAD:main");
+  assert.deepEqual(own(d), [160, []]);
+  personal(d, "[i18n]\n\tlogOutputEncoding = UTF-16\n");
+  assert.deepEqual(own(d), [160, []]);
+});
