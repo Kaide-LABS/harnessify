@@ -20,7 +20,7 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i] as string;
   const name = a.slice(2);
   if (a === "--") {
-    words.push(...argv.slice(i + 1));
+    for (const w of argv.slice(i + 1)) words.push(w);
     break;
   }
   if (!a.startsWith("--")) words.push(a);

@@ -62,7 +62,9 @@ export function callerTargets(q: string): Target[] {
     if (!out.some((t) => t.text === text)) out.push({ text, coded });
     return true;
   };
-  const scan = (r: RegExp, verb: number, name: number): void => {
+  /** `needs`: words that every match holds. Asked first, because the first use of one of the large patterns takes milliseconds. */
+  const scan = (r: RegExp, verb: number, name: number, needs = /\s/): void => {
+    if (!needs.test(q)) return;
     for (const m of q.matchAll(r)) {
       if (!add(m[name] as string, m[verb] as string, (m.indices?.[name] as [number, number])[0])) continue;
       const more = SECOND.exec(q.slice(m.index + m[0].length));
@@ -70,10 +72,10 @@ export function callerTargets(q: string): Target[] {
     }
   };
   scan(ACTIVE, 1, 2);
-  scan(PASSIVE, 2, 1);
-  scan(PASSIVE_BY, 2, 1);
-  scan(ANYWHERE, 2, 1);
-  scan(NOUN, 1, 2);
+  scan(PASSIVE, 2, 1, /\s(?:is|are|was|gets?|does)\s/iu);
+  scan(PASSIVE_BY, 2, 1, /\sby/iu);
+  scan(ANYWHERE, 2, 1, /\s(?:anywhere|at\s+all|by\s+any)/iu);
+  scan(NOUN, 1, 2, /\s(?:of|to|for)\s/iu);
   return out;
 }
 

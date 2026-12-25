@@ -72,19 +72,30 @@ const HOSTILE: Record<string, [string, (n: number) => string]> = {
   "a regular expression with sets": ["a.js", (n) => "=" + rep("/a[b]c\\", n)],
   "very many short strings on one line": ["a.js", (n) => rep("''", n)],
 };
+/** Below half a second the time says little about how it grows. */
+const SLOW = (six: number, one: number): boolean => one > 3000 || (one > 500 && one > six * 3);
 test("blocker 1: every hostile file is scanned in time that grows with its size", () => {
-  // in a process of its own, because the old code does not come back. Two sizes, the best of three runs each.
+  // in a process of its own, because the old code does not come back. One file of 384 KB against six of 64 KB: the same amount of text, so both take about as long, and a quadratic
+  // scanner takes six times as long for the one. Counted is the time of the processor, not of the clock, and the least of all rounds: a busy machine makes a round longer, never
+  // shorter. Below half a second one run is enough. Above it there are three rounds, and up to eight if it still looks slow then: what is slow stays so.
   const run = `import { lex } from ${JSON.stringify(new URL("./lexer.ts", import.meta.url).href)}; import { readFileSync } from "node:fs"; import { writeSync } from "node:fs";
-    const time = (p, x) => Math.min(...[1, 2, 3].map(() => { const a = performance.now(); lex(p, x); return performance.now() - a; }));
-    for (const [name, p, small, big] of JSON.parse(readFileSync(0, "utf8"))) { writeSync(1, name + "\\t"); writeSync(1, time(p, small) + "\\t" + time(p, big) + "\\n"); }`;
+    const time = (p, x, times) => { const a = process.cpuUsage(); for (let i = 0; i < times; i++) lex(p, x); const { user, system } = process.cpuUsage(a); return (user + system) / 1000; };
+    let bad = 0;
+    for (const [name, p, small, big] of JSON.parse(readFileSync(0, "utf8"))) {
+      writeSync(1, name + "\\t");
+      let six = Infinity, one = Infinity;
+      for (let i = 0; i < 3 || (i < 8 && (${SLOW})(six, one)); i++) {
+        one = Math.min(one, time(p, big, 1));
+        if (one <= 500) break;
+        six = Math.min(six, time(p, small, 6));
+      }
+      writeSync(1, six + "\\t" + one + "\\n");
+      if ((${SLOW})(six, one) && ++bad === 3) break; // enough to see
+    }`;
   const input = JSON.stringify(Object.entries(HOSTILE).map(([name, [p, make]]) => [name, p, make(64 * K), make(384 * K)]));
-  const r = spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", run], { input, encoding: "utf8", timeout: 60_000 });
+  const r = spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", run], { input, encoding: "utf8", timeout: 180_000 });
   const rows = r.stdout.trimEnd().split("\n").map((l) => l.split("\t"));
-  const slow = rows.flatMap(([name, small, big]) => {
-    if (big === undefined) return [`${name}: not finished`];
-    // six times the size: a quadratic scanner takes 36 times as long. Below half a second a busy machine decides, not the scanner.
-    return Number(big) > 3000 || (Number(big) > 500 && Number(big) > Number(small) * 18) ? [`${name}: ${small} ms, then ${big} ms`] : [];
-  });
+  const slow = rows.flatMap(([name, six, one]) => (one === undefined ? [`${name}: not finished`] : SLOW(Number(six), Number(one)) ? [`${name}: ${six} ms for six small files, ${one} ms for one of their size`] : []));
   assert.deepEqual(slow, []);
   assert.equal(rows.length, Object.keys(HOSTILE).length, r.stderr);
 });
@@ -188,7 +199,7 @@ test("guard for blocker 2 (passes on the old code too): 'none found' is still sa
   const { ix } = repo({ "a.py": "def lonely_one(x):\n    return x\n", "b.py": "# lonely_one is not used\nx = 1\n" });
   // the comment is enough to weaken the answer (rule of the third review); without it the name stands nowhere else
   assert.match(says(ix, "lonely_one"), /^calls of lonely_one: no certain call; .*1 in a comment \(b\.py:1\)/m);
-  assert.match(says(repo({ "a.py": "def lonely_one(x):\n    return x\n", "b.py": "x = 1\n" }).ix, "lonely_one"), /^calls of lonely_one: none found in the 2 files of this folder$/m);
+  assert.match(says(repo({ "a.py": "def lonely_one(x):\n    return x\n", "b.py": "x = 1\n" }).ix, "lonely_one"), /^calls of lonely_one: none found outside a\.py:1, the only place of the name in the 2 files of this folder$/m);
 });
 
 // ---- finding 3: calls taken for declarations ---------------------------------------------------------------------------------------

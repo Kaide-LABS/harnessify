@@ -335,7 +335,7 @@ function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult 
         const found = findCallers(ix, (path) => files.get(path), n.text, n.key, skipTest);
         callers.push(found);
         const { calls, values, imports } = found.sites;
-        direct.push(...around(calls.length > 0 ? calls : values.length > 0 ? values : imports, load));
+        for (const h of around(calls.length > 0 ? calls : values.length > 0 ? values : imports, load)) direct.push(h);
       }
       if (direct.length > 0) intent = "callers";
     } else if (own.length > 0 && asksDefinition(query)) {

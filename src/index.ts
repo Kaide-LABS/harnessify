@@ -9,10 +9,11 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { chunkFile } from "./chunker.ts";
-import { MAX_FILE_BYTES, isIndexable, listFiles } from "./files.ts";
+import { MAX_FILE_BYTES, isIndexable, listFiles, looksSecret } from "./files.ts";
 import { sha256 } from "./hash.ts";
 import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
+import { outdated } from "./words.ts";
 
 export const SCHEMA_VERSION = "12";
 
@@ -250,6 +251,9 @@ export class HfyIndex {
     }
     const gone: { path: string; id: number; sha: string }[] = [];
     for (const [path, r] of known) if (!seen.has(path)) gone.push({ path, id: r.id, sha: r.sha });
+    // the words of files that are gone go too. Those of a file that is there but ignored by now, or that looks like a secret, must not even stay in the free parts of the index
+    const words = outdated(this, new Set(files)).concat(gone.map((g) => g.path));
+    const wipe = words.some(looksSecret) || gone.some((g) => existsSync(`${this.repoDir}/${g.path}`));
     const scanMs = performance.now() - t0;
 
     const t1 = performance.now();
@@ -269,12 +273,15 @@ export class HfyIndex {
     let added = 0;
     let changed = 0;
     let raced = false;
-    if (touch.length + gone.length + todo.length > 0) this.write(() => {
+    if (words.length > 0) db.exec("PRAGMA secure_delete=ON");
+    if (touch.length + words.length + todo.length > 0) this.write(() => {
       if (this.generation() !== generation) {
         raced = true;
         return;
       }
       db.exec("UPDATE meta SET v = CAST(v AS INTEGER) + 1 WHERE k='generation'");
+      const delWords = db.prepare("DELETE FROM words WHERE path = ?");
+      for (const path of words) delWords.run(path);
       for (const t of touch) updTouch.run(t.size, t.mtime, t.ctime, t.id);
       for (const g of gone) {
         delFts.run(g.id);
@@ -307,6 +314,8 @@ export class HfyIndex {
       }
     });
     if (raced) return null;
+    if (wipe) this.optimize(); // the full text keeps deleted words until it is written anew
+    if (words.length > 0) db.exec("PRAGMA secure_delete=OFF");
     this.listed = files;
     this.chunkCount = -1;
     const workMs = performance.now() - t1;

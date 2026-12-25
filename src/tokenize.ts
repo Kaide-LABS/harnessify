@@ -72,7 +72,7 @@ export function tokenize(text: string): string[] {
   const plain = isPlain(text);
   for (const raw of text.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").match(plain ? PLAIN_WORD : ANY_WORD) ?? []) {
     if (!plain && CJK.test(raw)) {
-      out.push(...pairs(raw.toLowerCase()));
+      for (const p of pairs(raw.toLowerCase())) out.push(p); // not push(...): a long run has more pairs than a call takes arguments
       continue;
     }
     const t = termOf(raw);

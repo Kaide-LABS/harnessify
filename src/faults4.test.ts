@@ -1,5 +1,5 @@
 // Regression tests for the third review (docs/results/SEARCH_FAULTS_REVIEW_3.md on branch review/search-faults-3). "None found" rests on the plain text of all files, in no
-// language in particular: the name stands nowhere but at its own definition, and everything was looked at. Each test fails on 02f556c unless it is called a guard.
+// language in particular: the name stands in one place, which is shown, and everything was looked at. Each test fails on 02f556c unless it is called a guard.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -43,7 +43,7 @@ function says(d: string, name = "target_fn", update = true): string {
   ix.close();
   return (t.split("\nwords of the question")[0] as string).split("\n").slice(3).join("\n");
 }
-const NONE = /^calls of \w+: none found in the \d+ files? (?:that git does not ignore|of this folder)/m;
+const NONE = /^calls of \w+: none found outside \S+:\d+, the only place of the name in the \d+ files? (?:that git does not ignore|of this folder)/m;
 const WEAK = /^calls of \w+: no certain call/m;
 const cli = (d: string, a: string[], env: NodeJS.ProcessEnv = process.env) => spawnSync(process.execPath, ["--no-warnings", join(HERE, "cli.ts"), ...a, "--repo", d], { encoding: "utf8", timeout: 20_000, env });
 
@@ -57,7 +57,7 @@ test("rule 1: wherever else the name stands, in code, text or another kind of fi
     ["a comment", "b.py", "# see target_fn\n"], ["a string", "b.py", "x = 'target_fn'\n"], ["an import", "b.py", "from a import target_fn\n"], ["another definition", "b.py", PY], ["a string with an escape before it", "b.py", 'x = "a\\ntarget_fn"\n'],
     ["prose", "b.md", "Use target_fn here.\n"], ["settings", "b.yaml", "run: target_fn\n"], ["a page", "b.html", '<a onclick="target_fn()">x</a>\n'], ["JSON", "b.json", '{"f": "target_fn"}\n'], ["another spelling", "b.js", "a.targetFn;\n"], ["a template with hyphens", "b.html", "<target-fn></target-fn>\n"],
     ["a language that is not known", "b.lua", "target_fn(1)\n"], ["a file without an ending", "Makefile", "all:\n\ttarget_fn 1\n"], ["a template", "b.vue", "<x @a=\"target_fn\"/>\n"], ["a folder that is not indexed", "vendor/b.py", "target_fn(1)\n"], ["a file that is too large for the index", "b.js", `${"// x\n".repeat(90_000)}target_fn(1);\n`],
-    ["UTF-16", "b.js", Buffer.from("\ufefftarget_fn(1);\n", "utf16le")], ["letters written as \\u", "b.js", "target\\u005ffn(1); targ\\u{65}t_fn(2);\n"], ["wide letters", "b.py", "ｔａｒｇｅｔ_fn(1)\n"], ["bytes that are no UTF-8", "b.py", Buffer.from("# \xe9 target_fn\n", "latin1")],
+    ["UTF-16", "b.js", Buffer.from("\ufefftarget_fn(1);\n", "utf16le")], ["letters written as \\u", "b.js", "target\\u005ffn(1); targ\\u{65}t_fn(2);\n"], ["wide letters", "b.py", "ｔａｒｇｅｔ_fn(1)\n"], ["a character that can not be seen", "b.js", "target\u200d_fn(1);\n"], ["bytes that are no UTF-8", "b.py", Buffer.from("# \xe9 target_fn\n", "latin1")],
   ];
   for (const [name, path, text] of PLACES) {
     const t = says(committed({ "a.py": PY, [path]: text }));
@@ -99,7 +99,7 @@ test("rule 1: what was not looked at is named, and 'none found' is not said", { 
     then(d);
     const t = says(d);
     assert.doesNotMatch(t, /none found/, name);
-    assert.match(t, /no certain call.*the name was seen nowhere but at its definition, but this was not looked at, or not clear, and may hold it: /, name);
+    assert.match(t, /no certain call.*the name was seen in one place only, but this was not looked at, or not clear, and may hold it: /, name);
     assert.match(t, want, name);
   }
   const d = folder({ "a.py": PY, "node_modules/b.js": "target_fn(1);\n" }); // no repository
@@ -110,7 +110,7 @@ test("rule 1: what was not looked at is named, and 'none found' is not said", { 
   assert.match(says(old, "target_fn", false), /no certain call.*what changed since the last update/);
 });
 
-test("guard for rule 1: 'none found' is said where the name is defined and stands nowhere else, whatever other files there are", () => {
+test("guard for rule 1: 'none found' is said where the name stands in one place, whatever other files there are", () => {
   const files: Files = { "b.md": "other_target_fn target_fns\n", "Makefile": "all:\n", "b.png": Buffer.from("\x89PNG\0 target_fn", "latin1"), "b.js": "x(1);\n" };
   const DEF: [string, string][] = [["a.py", PY], ["a.js", JS], ["a.rb", "def target_fn\n  1\nend\n"], ["a.go", "package a\n\nfunc target_fn(x int) int {\n\treturn x\n}\n"], ["a.rs", "pub fn target_fn(x: u8) -> u8 {\n    x\n}\n"], ["a.c", "int target_fn(int x)\n{\n  return x;\n}\n"], ["a.scala", "object A {\n  def target_fn: Int = 1\n}\n"], ["a.php", "<?php\nfunction target_fn($x) {\n  return $x;\n}\n"], ["A.java", "class A {\n  static int target_fn(int x) {\n    return x;\n  }\n}\n"], ["a.swift", "func target_fn() -> Int {\n    return 1\n}\n"]];
   for (const [path, def] of DEF) {
@@ -126,11 +126,16 @@ test("rule 1: a file outside the index that changes is read again", () => {
   assert.match(says(d), /no certain call.*1 in a file that is not read as code \(Makefile:2\)/);
 });
 
-test("rule 1: one place that uses what is defined elsewhere is not taken for its definition", () => {
+test("rule 1: one place that uses what is defined elsewhere is not taken for its definition: it is shown, or named as a use", () => {
   const CASES: [string, string, string][] = [
     ["a.rb", "def target_fn.go\n  1\nend\n", "target_fn"], ["a.c", "static inline_it TARGET_FN(x)\n{\n}\n", "TARGET_FN"], ["a.cpp", "void go() {\n  struct target_fn x;\n}\n", "target_fn"], ["A.java", "class A {\n  final TargetBox x = go();\n}\n", "TargetBox"], ["a.js", "function target$fn(x) {\n  return x;\n}\n", "target$fn"], ["a.kt", "class A {\n    private val init by target_fn { 1 }\n}\n", "target_fn"],
   ];
-  for (const [path, text, name] of CASES) assert.doesNotMatch(says(folder({ [path]: text }), name), /none found/, path);
+  for (const [path, text, name] of CASES) {
+    const t = says(folder({ [path]: text }), name);
+    if (/none found/.test(t)) assert.match(t, new RegExp(`none found outside ${path}:\\d, `));
+    else assert.match(t, /no certain call/, path);
+    if (path === "a.js" || path === "a.kt") assert.doesNotMatch(t, /none found/, path); // "$" in a name, and a place that can be a call
+  }
 });
 
 test("Scala: a name with a colon and a block is a call; $name in a string is listed first; a name after a one-line import is no import", () => {

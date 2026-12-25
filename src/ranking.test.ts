@@ -65,7 +65,7 @@ test("callers of a library function that is not defined in the repo", () => {
 
 test("a name that is defined but never called, or not there at all, is said to be so", () => {
   const ix = repo({ "a.py": py("lonely_one", ["return 1"]) + py("other_two", ["return 2"]) });
-  assert.match(buildPack(ix, "what calls lonely_one?", { save: false }).text, /^calls of lonely_one: none found in the 1 file of this folder$/m);
+  assert.match(buildPack(ix, "what calls lonely_one?", { save: false }).text, /^calls of lonely_one: none found outside \S+:\d+, the only place of the name in the 1 file of this folder$/m);
   assert.match(buildPack(ix, "what does other_one_two do?", { save: false }).text, /^names in the question that occur nowhere in the index: other_one_two$/m);
 });
 

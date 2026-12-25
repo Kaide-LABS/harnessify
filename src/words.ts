@@ -5,7 +5,7 @@
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import type { Stats } from "node:fs";
 import { relative } from "node:path";
-import { gitIgnores, inRepository } from "./files.ts";
+import { gitIgnores, inRepository, looksSecret } from "./files.ts";
 import type { HfyIndex } from "./index.ts";
 import { decode } from "./safe-read.ts";
 import { nameKey } from "./tokenize.ts";
@@ -99,6 +99,13 @@ function nextWord(t: string, { pattern }: Spelling, from: number): number {
   return -1;
 }
 
+/** The first of these names in a line, as it is written there. Null if there is none. */
+export function asWritten(line: string, name: Spelling): string | null {
+  const at = nextWord(line, name, 0);
+  name.pattern.lastIndex = Math.max(at, 0);
+  return at < 0 ? null : (name.pattern.exec(line)?.[0] ?? null);
+}
+
 /** The other names under which the thing `name`, defined in `path`, can be called: "my-box" for MyBox in a template, name for getName, Box for BoxAttribute. */
 export function otherSpellings(name: string, path: string): Spelling[] {
   const key = nameKey(name).replaceAll("$", "");
@@ -119,7 +126,9 @@ const holds = (words: Uint32Array, spellings: readonly Spelling[]): boolean => s
 /** What is known of a file: its words, or `why` they can not be told. It holds as long as size and times are the same. */
 interface Known { path: string; size: number; mtime: number; ctime: number; words: Uint8Array | null; why: string | null }
 
-function keep(ix: HfyIndex, read: readonly Known[]): void {
+/** Keeps them for the next question. Not for names that look like secrets: the words could be guessed from their hashes. */
+function keep(ix: HfyIndex, all: readonly Known[]): void {
+  const read = all.filter((o) => !looksSecret(o.path));
   if (read.length === 0) return;
   try {
     const put = ix.db.prepare("INSERT OR REPLACE INTO words(path, size, mtime, ctime, words, why) VALUES(?,?,?,?,?,?)");
@@ -127,6 +136,11 @@ function keep(ix: HfyIndex, read: readonly Known[]): void {
   } catch {
     // another process is writing: they are read again next time
   }
+}
+
+/** The files whose words are kept though they are not listed any more (deleted, or ignored by now), or have a name that looks like a secret. */
+export function outdated(ix: HfyIndex, listed: ReadonlySet<string>): string[] {
+  return (ix.db.prepare("SELECT path FROM words").all() as { path: string }[]).map((r) => r.path).filter((p) => !listed.has(p) || looksSecret(p));
 }
 
 /** For each group of spellings, the indexed files that can hold one of them. */
@@ -174,6 +188,8 @@ export function linesWith(text: string, spellings: readonly Spelling[]): Map<num
 
 /** The largest file outside the index that is looked at. */
 const LARGEST = 5_000_000;
+/** How many bytes of text outside the index are looked at in all, the smallest files first. What is kept of them is at most about as large. */
+export const OUTSIDE = { most: 100_000_000 };
 /** zip (also jar, docx), PDF, gzip, compress, bzip2, xz, 7z, zstd, lz4, rar, cab: what is inside can not be seen. */
 const PACKED = /^(?:PK\x03\x04|\x1f[\x8b\x9d]|BZh[1-9]1AY|\xfd7zXZ|7z\xbc\xaf|\x28\xb5\x2f\xfd|\x04\x22\x4d\x18|Rar!|MSCF\0|%PDF)/;
 /** Packed files that do not say so in their first bytes. */
@@ -222,6 +238,9 @@ function restOf(ix: HfyIndex, all: readonly string[]): Rest {
   const packed: string[] = [];
   const media: string[] = [];
   const missing: string[] = [];
+  const secret: string[] = [];
+  const found: Known[] = [];
+  /** What is there. Files are only noted, with what is known of them if they are unchanged. */
   const look = (path: string, known: Known | undefined): void => {
     let st: Stats;
     try {
@@ -235,20 +254,31 @@ function restOf(ix: HfyIndex, all: readonly string[]): Rest {
       if (to === undefined || (!listed.has(to) && !all.some((p) => p.startsWith(`${to}/`)))) unseen.push(`${path} (a link to something that is not searched)`);
       return;
     }
-    let o = known;
-    if (o === undefined || o.size !== st.size || o.mtime !== st.mtimeMs || o.ctime !== st.ctimeMs) read.push((o = { path, size: st.size, mtime: st.mtimeMs, ctime: st.ctimeMs, ...examine(ix, path, st.size) }));
-    if (o.why === PACKED_AWAY) packed.push(path);
-    else if (o.why === NO_CODE) media.push(path);
-    else if (o.why !== null) unseen.push(`${path} (${o.why})`);
+    if (looksSecret(path)) return void secret.push(path);
+    found.push(known !== undefined && known.size === st.size && known.mtime === st.mtimeMs && known.ctime === st.ctimeMs ? known : { path, size: st.size, mtime: st.mtimeMs, ctime: st.ctimeMs, words: null, why: null });
+  };
+  let total = 0;
+  const sort = (f: Known): void => {
+    if (f.why === null && f.size <= LARGEST && total + f.size > OUTSIDE.most) return void unseen.push(`${f.path} (over the limit for all files outside the index)`);
+    let o = f;
+    if (o.why === null && o.words === null) read.push((o = { ...f, ...examine(ix, f.path, f.size) }));
+    if (o.why === null) total += o.size;
+    if (o.why === PACKED_AWAY) packed.push(o.path);
+    else if (o.why === NO_CODE) media.push(o.path);
+    else if (o.why !== null) unseen.push(`${o.path} (${o.why})`);
     else if (o.words !== null) texts.push(o);
   };
   const rest = all.filter((p) => !indexed.has(p) && !ofIndex(p));
   const bad = load("why IS NOT NULL");
   const [first, then] = [rest.filter((p) => p.endsWith("/") || bad.has(p)), rest.filter((p) => !p.endsWith("/") && !bad.has(p))];
+  const bySize = (a: Known, b: Known): number => a.size - b.size || (a.path < b.path ? -1 : 1);
   for (const p of first) look(p, bad.get(p));
+  found.sort(bySize).forEach(sort);
   if (unseen.length === 0) {
     const others = load("path NOT IN (SELECT path FROM files)");
+    found.length = 0;
     for (const p of then) look(p, others.get(p));
+    found.sort(bySize).forEach(sort);
   }
   keep(ix, read);
   let scope: Scope | null = null;
@@ -262,6 +292,7 @@ function restOf(ix: HfyIndex, all: readonly string[]): Rest {
     const not: string[] = [];
     if (packed.length > 0) not.push(`${several(packed.length, "packed file was", "packed files were")} not opened: ${named([...new Set(packed.map((p) => p.slice(p.lastIndexOf("/") + 1)))])}`);
     if (media.length > 0) not.push(`${several(media.length, "picture, sound or font was", "pictures, sounds or fonts were")} not searched`);
+    if (secret.length > 0) not.push(`${several(secret.length, "file whose name looks like a secret was", "files whose names look like secrets were")} not looked at: ${named(secret)}`);
     if (missing.length > 0) not.push(`submodules that are not checked out: ${named(missing)}`);
     if (rest.length + indexed.size < all.length) not.push("the index of hfy itself was not searched");
     if (ignored.length > 0) not.push(`git ignores, so not looked at: ${named([...ignored.filter((p) => p.endsWith("/")), ...ignored.filter((p) => !p.endsWith("/"))])}`);
