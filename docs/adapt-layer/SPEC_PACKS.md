@@ -38,7 +38,7 @@ Money: listing the default set of all three example packs costs about 1,640 toke
 
 ### 2.1 Kinds of part
 
-A kind is decided by **how the thing comes to act**, not by its name or place.
+A kind is decided by **how the thing comes to act**, not by what its maker calls it.
 
 | Kind | Acts when | Told by (first that fits) | Can become |
 |---|---|---|---|
@@ -57,7 +57,7 @@ A kind is decided by **how the thing comes to act**, not by its name or place.
 - **Known forms are data** (`forms.json`): for each host the file names, header fields, folders and event names it documents, with the date read. A new host is a new entry. It holds no pack's name.
 - **A folder with a part's file is one part**; a part's file inside it is a part of its own. A list of parts in a manifest is used to group, never to hide: what it leaves out is shown as "not in the pack's own list".
 - **A series.** Five or more sibling folders that each hold a text of the same file name, without a header: each folder is one called text, named after its folder, if at least half of them hold three instruction words. If most folders are named like languages (`en`, `pt-BR`), it is one text in translations. This stands before the known file names: a host's name for its standing file, used 267 times side by side, is a series.
-- **A table of prompts.** A CSV, TSV or JSON list of five rows or more in which one column holds 200 characters and two instruction words in at least half of the rows: each row is one called text; its name is the shortest column; a column with a person's name goes to `SOURCE.md`.
+- **A table of prompts.** A CSV, TSV or JSON list of five rows or more in which one column holds 200 characters and two instruction words in at least half of the rows: each row is one called text; its name is the shortest column whose values are nearly all different; a column with a person's name goes to `SOURCE.md`.
 - **Headers are read line by line**, not by a strict reader: a header that is not valid is normal (*measured:* 230 of 257 rule files in one collection). A path in a text is tried from the part's folder, the pack's root and the host's folder in the pack.
 - **Instruction words** (`warn.json`): *never, always, must, do not, don't, you are, should, only, make sure, respond, return, output, act as, I want you*.
 - **Copies.** Same words after white space and signs are dropped: one part. The copy in the form of the person's host is used. (*Measured:* 374 of 1,670 parts of one large collection are copies for other hosts.)
@@ -327,7 +327,7 @@ As SPEC 16: pass, stop line, one repair in between. Needs phases 0 to 2 of SPEC.
 
 | Phase | What | Useful alone as | Pass | Stop line | Price |
 |---|---|---|---|---|---|
-| **P0 Look. M** | section 2. K1 to K6 | what is in this pack, what starts by itself, what it costs | six real packs, three of them opened by nobody before the code is frozen, none of section 15 among those: of 100 things drawn by lot, a person agrees with 90 kinds; every starter found; loose share right within 5 points | under 75, or a starter missed twice: list files only, end here | 0 |
+| **P0 Look. M** | section 2. K1 to K6 | what is in this pack, what starts by itself, what it costs | six real packs, of which three are first opened after the code is frozen and are not in section 15: of 100 things drawn by lot, a person agrees with 90 kinds; every starter found; loose share right within 5 points | under 75, or a starter missed twice: list files only, end here | 0 |
 | **P1 Fit, the cheapest proof. S** | section 3; prints, changes nothing. K7 to K10 | a short list from a long pack | one person, one pack they do not know: five offers and five parts drawn by lot, mixed, not marked. The person says of each "I would use this": at least 3 of 5 offers, and at least 2 more than of the lot | two people, and offers not ahead of the lot in either: no proposals; the person picks from P0 | about 0.03 dollars a pack (*guess*), cap 1.00 for all |
 | **P2 Take whole. S** | sections 5 and 6, without cuts but with changes 2 to 4. K11 to K16 | parts without the pack | the person calls at least two of the taken parts twice in two weeks | none called twice by two people: keep P0 and P1 as a guide, place nothing | 0 |
 | **P3 Cut. M** | section 4. K17 to K20 | parts that do not speak of tools one lacks | 20 real parts, 60 warnings: none lost without a tick. The person puts back at most 1 in 5 cuts | one warning lost after the repair, or more than 2 in 5 put back: whole or leave only | about 0.05 dollars a pack (*guess*), cap 1.00 |
