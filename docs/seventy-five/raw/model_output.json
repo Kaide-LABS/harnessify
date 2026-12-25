@@ -391,6 +391,28 @@
    "saving_without_largest": -0.1
   }
  ],
+ "rivals_likely": [
+  {
+   "rival": "the agent's own compaction set to 100,000 tokens (a setting)",
+   "saving_all": 22.1,
+   "saving_without_largest": 12.4
+  },
+  {
+   "rival": "own compaction at 100,000 and no change of model",
+   "saving_all": 27.2,
+   "saving_without_largest": 18.6
+  },
+  {
+   "rival": "a person who starts a fresh conversation from a note (restart part alone)",
+   "saving_all": 30.2,
+   "saving_without_largest": 20.4
+  },
+  {
+   "rival": "Delegent's method: cheap model reads and checks, nothing else",
+   "saving_all": 15.0,
+   "saving_without_largest": 18.5
+  }
+ ],
  "saving_by_length_of_conversation": [
   {
    "turns": "2 to 14",

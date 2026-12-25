@@ -180,7 +180,7 @@ def run_arm(sessions, b, a, skip_giant=False):
         ttl = a.get("ttl") or s["ttl"]
         st = dict(ctx=0, ttl=ttl, read_tok=0, pending_out=0, fixed=a.get("fixed", FIXED), last=None)
         new_conversation(bill, st, False)
-        limit = b["giant_compact_at"] if s["giant"] else b["compact_at"]
+        limit = a.get("compact_at") or (b["giant_compact_at"] if s["giant"] else b["compact_at"])
         restart_at = a.get("restart_at")
         group, group_kind = [], None
         pending_ev = None
@@ -430,6 +430,19 @@ def main():
         alone.append(dict(part=name, saving_all=round(100 * (1 - x.total() / base_all.total()), 1),
                           saving_without_largest=round(100 * (1 - y.total() / base_wo.total()), 1)))
     result["each_part_alone_likely"] = alone
+    # rivals that need no building, likely case
+    rivals = {
+        "the agent's own compaction set to 100,000 tokens (a setting)": dict(compact_at=100_000),
+        "own compaction at 100,000 and no change of model": dict(compact_at=100_000, no_switch=full["no_switch"]),
+        "a person who starts a fresh conversation from a note (restart part alone)": singles["restart from a note"],
+        "Delegent's method: cheap model reads and checks, nothing else": singles["cheap model reads"] | {"verify": full["verify"]},
+    }
+    rv = []
+    for name, a in rivals.items():
+        x, y = run_arm(sessions, b, a), run_arm(sessions, b, a, skip_giant=True)
+        rv.append(dict(rival=name, saving_all=round(100 * (1 - x.total() / base_all.total()), 1),
+                       saving_without_largest=round(100 * (1 - y.total() / base_wo.total()), 1)))
+    result["rivals_likely"] = rv
     # by length of conversation, likely case
     by_len = []
     for lo, hi in ((2, 15), (15, 40), (40, 120), (120, 1000), (1000, 10 ** 9)):
@@ -465,6 +478,9 @@ def main():
     print("\nEACH PART ALONE, likely case (all / without largest):")
     for r in alone:
         print(f"  {r['part']:<54} {r['saving_all']:>5} / {r['saving_without_largest']:>5}")
+    print("\nRIVALS THAT NEED LITTLE OR NO BUILDING, likely case (all / without largest):")
+    for r in rv:
+        print(f"  {r['rival']:<76} {r['saving_all']:>5} / {r['saving_without_largest']:>5}")
     print("\nSAVING BY LENGTH OF CONVERSATION (bad / likely / good):")
     for r in by_len:
         print(f"  {r['turns']:<14} {r['conversations']:>4} conversations, {r['share_of_plain_bill']:>5} percent of the plain bill:"

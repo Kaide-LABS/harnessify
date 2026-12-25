@@ -54,6 +54,12 @@ EACH PART ALONE, likely case (all / without largest):
   cheap model types (blocks of 1,200 tokens and more)      0.8 /   0.7
   cheap model types every edit                            -0.0 /  -0.1
 
+RIVALS THAT NEED LITTLE OR NO BUILDING, likely case (all / without largest):
+  the agent's own compaction set to 100,000 tokens (a setting)                  22.1 /  12.4
+  own compaction at 100,000 and no change of model                              27.2 /  18.6
+  a person who starts a fresh conversation from a note (restart part alone)     30.2 /  20.4
+  Delegent's method: cheap model reads and checks, nothing else                 15.0 /  18.5
+
 SAVING BY LENGTH OF CONVERSATION (bad / likely / good):
   2 to 14         186 conversations,   6.6 percent of the plain bill:   10.4 /  37.6 /  60.0
   15 to 39        106 conversations,  12.0 percent of the plain bill:    7.7 /  36.9 /  58.8
