@@ -13,6 +13,6 @@ for (let i = 0; i < 5; i++) {
   await new Promise((ok) => p.stdout.once("data", ok));
   p.kill("SIGKILL"); await new Promise((ok) => p.on("exit", ok));
   s.answer();
-  const at = Date.now(); d.hook("SessionEnd", s); t.push(`${Date.now() - at}ms ${d.events().length} events`);
+  const at = Date.now(); d.hook("SessionEnd", s); t.push(`${Date.now() - at}ms ${d.events().length} events, after a later count ${(await new Promise((r) => setTimeout(r, i === 0 ? 11_000 : 0)), i === 0 ? (d.ok("count"), d.events().length) : "-")}`);
 }
 console.log(process.argv[2].split("/").pop(), t.join(" | "));

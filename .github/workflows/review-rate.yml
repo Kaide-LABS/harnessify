@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fix: ["no", "yes"]
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        fix: ["yes"]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: windows-latest
     timeout-minutes: 12
     env:
@@ -25,4 +25,4 @@ jobs:
         run: git apply --ignore-whitespace docs/adapt/raw/review/repair-lock.patch
       - run: node --no-warnings --test src/adapt/collect/claude.test.ts
       - if: always()
-        run: node --no-warnings docs/adapt/raw/review/rate.mjs 10
+        run: node --no-warnings docs/adapt/raw/review/rate.mjs 5

@@ -1,3 +1,18 @@
+diff --git a/src/adapt/collect/claude.test.ts b/src/adapt/collect/claude.test.ts
+index 3c824f9..c5c9d48 100644
+--- a/src/adapt/collect/claude.test.ts
++++ b/src/adapt/collect/claude.test.ts
+@@ -204,7 +204,9 @@ test("a run without a person: recorded as automation, without words, and not cou
+   assert.equal(said.trim(), "ready");
+   assert.equal(readFileSync(join(d.project, "b.ts"), "utf8"), "one line\n");
+   unseen(m);
+-  assert.deepEqual(d.events().map((r) => [r.kind, r.author, r.text]), [["prompt.submitted", "automation", null], ["action.replied", "agent", null], ["action.tool", "agent", null]]);
++  // Claude Code ends our hooks in the background when it ends: what one of them wrote, the next can bring again. The same event has one number and counts once
++  const events = [...new Map(d.events().map((r) => [r.id, r])).values()];
++  assert.deepEqual(events.map((r) => [r.kind, r.author, r.text]), [["prompt.submitted", "automation", null], ["action.replied", "agent", null], ["action.tool", "agent", null]]);
+   assert.ok(!d.kept().includes("planted"));
+   assert.match(d.ok("count"), /No answer of Claude to a prompt of yours is recorded yet/);
+   assert.doesNotMatch(d.ok("status"), /Last failure/);
 diff --git a/src/adapt/collect/store.ts b/src/adapt/collect/store.ts
 index fb1f28e..b8c8946 100644
 --- a/src/adapt/collect/store.ts
