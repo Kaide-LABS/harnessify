@@ -15,23 +15,14 @@ export const git = (dir: string, ...args: string[]): string =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 const made: string[] = [];
-const from = new Map<string, string | undefined>();
 process.on("exit", () => {
   // On Windows a git that was stopped can hold its folder a moment longer.
-  for (const dir of made) {
-    try {
-      rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
-    } catch (e) {
-      console.error("HELD", spawnSync("where.exe", ["git"], { encoding: "utf8" }).stdout, spawnSync("powershell", ["-NoProfile", "-Command", "Get-ChildItem 'C:\\Program Files\\Git', 'C:\\Program Files\\Git\\*\\bin\\git.exe' | ForEach-Object { $_.FullName }"], { encoding: "utf8" }).stdout, String(e), dir, from.get(dir));
-      console.error(spawnSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'git|sh|cat|node|mkfifo' } | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name) $($_.CommandLine)\" }"], { encoding: "utf8" }).stdout);
-    }
-  }
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 /** A folder that is removed when the test file has run. */
 export function tmp(): string {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "hfy-limit-")));
   made.push(dir);
-  from.set(dir, new Error().stack?.split("\n").slice(2, 5).join(" "));
   return dir;
 }
 
