@@ -33,7 +33,6 @@ noticed | measure | no note when a source file is not counted | R-C3: a file wit
 noticed | measure | re-wrap: closing comma kept | R-M3: a statement that is only re-wrapped adds nothing; the 
 noticed | tree | GIT_* variables of the caller are kept | GIT_ settings of the caller do not point the command somewhe
 noticed | tree | NEW a stopped git reads as: no such revision | git is stopped when it takes too long: exit code 2 and one c
-noticed | tree | NEW a stopped git reads as: no such revision | git is stopped when it takes too long: exit code 2 and one c
 noticed | tree | NEW attributes file of the settings is read | an attributes file named in git's settings is not read: an e
 noticed | tree | NEW git is looked for in the project too | a program named git that lies in the measured project is nev
 noticed | tree | NEW git is started by its bare name | a program named git that lies in the measured project is nev
@@ -41,7 +40,6 @@ noticed | tree | NEW links outside are not noted |
 noticed | tree | NEW no time limit | git is stopped when it takes too long: exit code 2 and one c
 noticed | tree | a folder that links outside is read | nothing is read through a folder that leads outside, and the
 noticed | tree | filters not switched off | nothing the repository configures is run: filters, monitor, 
-noticed | tree | links are read as files | links that lead outside are noted, in the working tree and b
 noticed | tree | links are read as files | links that lead outside are noted, in the working tree and b
 noticed | tree | monitor program not switched off | nothing the repository configures is run: filters, monitor, 
 noticed | tree | network protocols allowed | a missing object is not fetched, though the repository names
