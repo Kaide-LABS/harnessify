@@ -142,7 +142,7 @@ function twelve(): { h: Home; starts: number[] } {
     l.servers("github", "my.data-base", "idle", "claude.ai Slack").skills("notes", "never", "tidy", "anthropic-skills:sheets").say(i % 4 === 0 ? "/notes about the plan" : "Please do it. /never mind the rest, mcp__idle__tool is a name")
       .answer([2 + i, i % 2 === 0 ? w : 0, i % 2 === 0 ? 0 : w, 11_000, 50], [{ type: "thinking", thinking: "Skill never" }, tool("mcp__github__list"), tool("Bash", { command: "mcp__idle__x" })])
       .add({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_x", content: "/never and <command-name>/never</command-name>" }] } })
-      .answer([1, 0, 500, 11_000 + w, 50], [tool("mcp__my_data-base__query"), ...(i < 6 ? [tool("Skill", { skill: "anthropic-skills:sheets" })] : [])]);
+      .answer([1, 0, 500, 11_000 + w, 50], [tool("mcp__my_data-base__query"), ...(i < 7 ? [tool("Skill", { skill: "anthropic-skills:sheets" })] : [])]);
     if (i === 3) l.say("<command-message>tidy</command-message>\n<command-name>/tidy</command-name>").say("/unknown-word is private").answer([1, 0, 10, 40_000, 1]);
     l.save(h);
     if (i < 3) new Log(h, T0 + i * DAY + 200_000, { isSidechain: true, sessionId: l.id }).say("/never").answer([5, 100, 0, 0, 5], [tool("mcp__claude_ai_Slack__send")]).save(h, `${l.id}/subagents/${i === 2 ? "workflows/run/" : ""}agent-a${i}.jsonl`);
@@ -153,12 +153,9 @@ function twelve(): { h: Home; starts: number[] } {
 test("A-3: usage attributes 40 of 40 planted calls in 12 sessions, 0 wrong", () => {
   const { h } = twelve();
   const got = Object.fromEntries(report(h).usage.items.filter((i) => i.calls > 0).map((i) => [i.name, [i.calls, i.used, i.seen]]));
-  const want = { github: [12, 12, 12], "my.data-base": [12, 12, 12], sheets: [6, 6, 12], "claude.ai Slack": [3, 3, 12], notes: [3, 3, 12], tidy: [1, 1, 12], reader: [2, 2, 2] };
+  const want = { github: [12, 12, 12], "my.data-base": [12, 12, 12], sheets: [7, 7, 12], "claude.ai Slack": [3, 3, 12], notes: [3, 3, 12], tidy: [1, 1, 12], reader: [2, 2, 2] };
   assert.deepEqual(got, want);
-  // 39 of these are tool calls and typed names; the count is made up to 40 by the call below, on a server that is only in the records
-  const l = new Log(h, T0 + 12 * DAY).servers("extra").say("x").answer([1, 0, 5, 0, 1], [tool("mcp__extra__go")]);
-  l.save(h);
-  const all = report(h, true).usage.items;
+  const all = report(h).usage.items;
   assert.equal(all.reduce((n, i) => n + i.calls, 0), 40);
   assert.deepEqual(all.filter((i) => i.key !== null && i.used === 0).map((i) => i.name).sort(), ["idle", "never"]);
 });
