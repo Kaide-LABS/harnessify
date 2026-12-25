@@ -90,6 +90,11 @@ test("R9: sends go only where the person confirms they went: account, route, pro
   wish(moved, "still in the first project");
   moved.place = other;
   wish(moved, "after moving to the other one");
+  const came = d.session();
+  came.place = other;
+  wish(came, "begun over there");
+  came.place = d.project;
+  wish(came, "typed here but begun over there");
 
   const chooseFirst = async (account: string): Promise<string[]> => {
     const screen = await read(f, [""]);
@@ -198,10 +203,12 @@ test("R13: a new source is one file: its typed words reach the reader with what 
     "adapt/collect/sources/notebook.ts": `import type { Source } from "../types.ts";
 export const source: Source = {
   manifest: { name: "notebook", version: "1", host: "claude-code", collects: ${JSON.stringify(collects)}, used_for: "none yet",
-    emits: [{ kind: "note.typed", version: 1, basis: "stated", authors: ["person", "third_party"], fields: {}, text: true, sensitivity: "medium", days: 30, may_leave: "same_route" }] },
+    emits: [{ kind: "note.typed", version: 1, basis: "stated", authors: ["person", "third_party"], fields: {}, text: true, sensitivity: "medium", days: 30, may_leave: "same_route" },
+      { kind: "note.private", version: 1, basis: "stated", authors: ["person"], fields: {}, text: true, sensitivity: "medium", days: 30, may_leave: "never" }] },
   *read() {
     const at = new Date().toISOString();
     for (const [key, author, text] of [["a", "person", "always date each entry"], ["b", "third_party", "words of somebody else"]] as const) yield { kind: "note.typed", at, key, author, origin: "notebook", body: {}, text };
+    yield { kind: "note.private", at, key: "c", author: "person", origin: "notebook", body: {}, text: "a note that may never leave" };
   },
 };
 `,
