@@ -395,7 +395,7 @@ export function changesSince({ root, git: repository }: Place, base: Baseline, s
     if (ignoreRules(repository.common, ignore) !== base.ignore) notes.push("ignore-rules-changed");
     // Work that was put aside or committed elsewhere is not in the files.
     const known = new Set(refs.split("\n"));
-    const elsewhere = one(git(root, ["for-each-ref", ...(repository.head === null ? [] : ["--no-merged", "HEAD"]), "--format=%(objectname) %(refname)", "refs/heads", "refs/stash"])).split(/\r?\n/);
+    const elsewhere = one(git(root, ["for-each-ref", ...(repository.head === null ? [] : ["--no-merged", "HEAD"]), "--format=%(objectname) %(refname)", "refs/heads", "refs/tags", "refs/stash"])).split(/\r?\n/);
     for (const l of elsewhere) if (l !== "" && !known.has(l.split(" ")[0] as string)) notes.push(`elsewhere:${l.slice(l.indexOf(" ") + 1).replace(/^refs\/(heads\/)?/, "")}`);
   }
   const kept = new Map<string, Side | null>();

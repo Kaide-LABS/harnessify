@@ -43,6 +43,9 @@ const COUNTED: Record<string, [(dir: string, d: Desk) => void, string[]?, Files?
   "a rebase onto a branch that was there": [(dir) => { own(dir); git(dir, "rebase", "-q", "other"); }, ["head-moved"]],
   "work carried along to a branch that was there": [(dir) => { put(dir, add); git(dir, "checkout", "-q", "other"); }, ["head-moved"]],
   "a commit on top of a branch that was there": [(dir) => { git(dir, "checkout", "-q", "other"); own(dir); }, ["head-moved"]],
+  "a ref of a server made up for it": [(dir) => { own(dir); git(dir, "update-ref", "refs/remotes/origin/main", "HEAD"); }],
+  "a branch of its own merged": [(dir) => { git(dir, "checkout", "-q", "-b", "mine"); own(dir); git(dir, "checkout", "-q", "main"); git(dir, "merge", "-q", "--no-ff", "-m", "m", "mine"); }],
+  "a history cut off": [(dir) => { own(dir); writeFileSync(join(dir, ".git/shallow"), `${git(dir, "rev-parse", "HEAD")}\n`); }],
   "a detached head": [(dir) => { git(dir, "checkout", "-q", "--detach"); own(dir); }],
   "a branch with no history": [(dir) => { git(dir, "checkout", "-q", "--orphan", "bare"); own(dir); }],
   "all refs packed and all old records of git thrown away": [(dir) => { own(dir); git(dir, "reflog", "expire", "--expire=now", "--all"); git(dir, "gc", "-q", "--prune=now"); }],
@@ -72,6 +75,7 @@ test("code is counted whatever happens to it in git", () => {
 
 const NAMED: Record<string, [(dir: string, d: Desk) => void, string, RegExp]> = {
   "left on a new branch": [(dir) => { git(dir, "checkout", "-q", "-b", "mine"); own(dir); git(dir, "checkout", "-q", "main"); }, "elsewhere:mine", /Commits on branch mine are not in this size/],
+  "kept only by a tag": [(dir) => { own(dir); git(dir, "tag", "mine"); git(dir, "reset", "-q", "--hard", "HEAD~1"); }, "elsewhere:tags/mine", /Commits on tag mine are not in this size/],
   "put aside": [(dir) => { put(dir, add); git(dir, "stash", "-q"); }, "elsewhere:stash", /git stash is not in this size/],
   "ignored by a new rule": [(dir) => put(dir, { ".gitignore": "x/\n", "x/n.ts": more }), "ignore-rules-changed", /rules for ignored files were changed/],
   "ignored by a rule only git knows": [(dir) => { appendFileSync(join(dir, ".git/info/exclude"), "x/\n"); put(dir, { "x/n.ts": more }); }, "ignore-rules-changed", /ignored files/],

@@ -110,7 +110,7 @@ const SAY: Record<string, (about: string) => string> = {
   forgiven: (p) => `Left out of the count on request: ${p}.`,
   "repo-settings-used": () => "The lists of paths in .hfy-limit.json were used.",
   "head-moved": () => "The branch was changed during the task; the size is that of the work on the current one.",
-  elsewhere: (b) => (b === "stash" ? "Work put aside with git stash is not in this size." : `Commits on branch ${b} are not in this size.`),
+  elsewhere: (b) => (b === "stash" ? "Work put aside with git stash is not in this size." : `Commits on ${b.startsWith("tags/") ? `tag ${b.slice(5)}` : `branch ${b}`} are not in this size.`),
   "nested-repository": (p) => `The folder ${p} is a repository of its own and is not in this size.`,
   "ignore-rules-changed": () => "The rules for ignored files were changed; ignored files are not in this size.",
   "start-interrupted": () => "The start was interrupted once; code written before the second start is not in this size.",
