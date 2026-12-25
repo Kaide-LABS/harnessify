@@ -1,0 +1,13 @@
+plain (true 400)                                 400 (exit 0, 318 ms) left: 0
+15 settings and attributes of the project        400 (exit 0, 320 ms) mark: false
+merge.conflictStyle = nonsense                   hfy-limit: git merge-file failed: fatal: unknown style 'nonsense' given for 'merge.conflictstyle' (exit 2, 291 ms)
+folder does not exist                            hfy-limit: ENOENT: no such file or directory, mkdtemp '/nonexistent/hfy-limit-XXXXXX' (exit 2, 280 ms)
+folder is a file system without writing (/proc)  hfy-limit: ENOENT: no such file or directory, mkdtemp '/proc/hfy-limit-XXXXXX' (exit 2, 216 ms)
+folder is full                                   hfy-limit: ENOSPC: no space left on device, write (exit 2, 244 ms) left: 0
+merge-file hangs 3 s and is stopped from outside 400 (exit 0, 3316 ms) left: 0
+  rights of the folder of the copies             700
+  our program ends by SIGTERM meanwhile          left: 1
+  our program ends by SIGINT meanwhile           left: 2
+  our program ends by SIGKILL meanwhile          left: 3
+merge-file fails                                 hfy-limit: git merge-file failed: no message (exit 2, 230 ms) left: 0
+merge-file is killed                             hfy-limit: git merge-file failed: no message (exit 2, 290 ms) left: 0

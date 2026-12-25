@@ -1,0 +1,5 @@
+limit on | median ms 41 | said "" | env file 1 line
+limit off | median ms 39 | said "" | env file none
+no git | median ms 44 | said "" | env file none
+node alone | median ms 26
+broken settings, folder that is off: {"systemMessage":"hfy-limit: the size count did not run (/tmp/t-6LQtkk/.config/hfy-limit/config.json is not readable JSON). Nothing is held up, and nothing is limited any

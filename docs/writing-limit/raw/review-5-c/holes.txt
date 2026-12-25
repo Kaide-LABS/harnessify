@@ -1,0 +1,56 @@
+right on 
+right 21 odd blanks in 3 places: no answer 
+let through "//srv/share/file" true
+let through "#x" true
+let through "!!" true
+let through "!x" true
+let through "%x%" true
+let through "\u0000" true
+let through "a\tb" true
+let through "a]" true
+let through "=ls" true
+let through "^a^b" true
+let through "//srv/share/file]" true
+let through "\"" true
+let through "'" true
+let through " id" true
+let through "-- x" true
+right 120 patterns and the like: none is let through 
+right before on: README.md named
+right before on: lib/hook.ts named
+right before on: lib/HOOK.mjs named
+right before on: lib/hook.mjs.bak named
+right before on: lib/hook.mjs.12.tmp.txt named
+right before on: bin/hfy-limit.sh named
+right before on: bin/other named
+right before on: hooks/other.json named
+right before on: .claude-plugin/x.json named
+right before on: skill/SKILL.md named
+right before on: lib/hook.mjs.x.tmp named
+right before on: origin.json named
+right before on: lib/deep/hook.mjs named
+right after  on: README.md named
+right after  on: lib/hook.ts named
+right after  on: lib/HOOK.mjs named
+right after  on: lib/hook.mjs.bak named
+right after  on: lib/hook.mjs.12.tmp.txt named
+right after  on: bin/hfy-limit.sh named
+right after  on: bin/other named
+right after  on: hooks/other.json named
+right after  on: .claude-plugin/x.json named
+right after  on: skill/SKILL.md named
+right after  on: lib/hook.mjs.x.tmp named
+right after  on: origin.json named
+right after  on: lib/deep/hook.mjs named
+settings, link to a file | exit 0  | link stays true | left over: 0 | kept.json "{ \"host_key\": \"the-key-of-the-host\", \"repos\": { \"~/p\": { \"enabled\": true } } } "
+settings, link to a link | exit 0  | link stays true | left over: 0 | kept.json "{ \"host_key\": \"the-key-of-the-host\", \"repos\": { \"~/p\": { \"enabled\": true } } } "
+settings, link into the project | exit 0  | link stays true | left over: 0 | kept.json "{\"host_key\":\"the-key-of-the-host\"}"
+settings, link of the folder | exit 0  | link stays false | left over: 0 | kept.json "{\"host_key\":\"the-key-of-the-host\"}"
+settings, hard link | exit 0  | link stays false | left over: 0 | kept.json "{\"host_key\":\"the-key-of-the-host\"}"
+settings, dead link | exit 2 hfy-limit: ENOENT: no such file or directory, realpath '~/.config/hfy-limit/config.json' | link stays true | left over: 0 | kept.json "{\"host_key\":\"the-key-of-the-host\"}"
+settings, loop | exit 2 hfy-limit: ELOOP: too many symbolic links encountered, realpath '~/.config/hfy-limit/config.json' | link stays true | left over: 0 | kept.json "{\"host_key\":\"the-key-of-the-host\"}"
+settings, link to a folder | exit 2 hfy-limit: EISDIR: illegal operation on a directory, read | link stays true | left over: 0 | kept.json "{\"host_key\":\"the-key-of-the-host\"}"
+settings, link to a file that is no JSON | exit 2 hfy-limit: ~/.config/hfy-limit/config.json is not readable JSON | link stays true | left over: 0 | kept.json "secret text "
+settings, link to someone else's JSON | exit 2 hfy-limit: unknown setting "name" in ~/.config/hfy-limit/config.json | link stays true | left over: 0 | kept.json "{\"name\":\"x\",\"version\":\"1\"}"
+right a settings file and .env in the project change nothing 
+0 wrong

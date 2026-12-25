@@ -1,0 +1,30 @@
+TAP version 13
+# \# after off: false 2 []
+# \# on  ~/.claude/skills/hfy-limit/bin:/nix/var/nix/profiles/default/bin:/root/.local/bin:/root/.cargo/bin:/usr/local/go/bin:/opt/node22/bin:/opt/maven/bin:/opt/gradle/bin:/opt/rbenv/bin:/root/.bun/bin:/us
+# \# off /nix/var/nix/profiles/default/bin:/root/.local/bin:/root/.cargo/bin:/usr/local/go/bin:/opt/node22/bin:/opt/maven/bin:/opt/gradle/bin:/opt/rbenv/bin:/root/.bun/bin:/usr/local/sbin:/usr/local/bin:/us
+# \# type hfy-limit is ~/.claude/skills/hfy-limit/bin/hfy-limit
+# hfy-limit is ~/.claude/skills/hfy-limit/bin/hfy-limit
+# Subtest: start
+    # Subtest: limit on: ours is first; the rest of the path is the same as without the plugin
+    ok 1 - limit on: ours is first; the rest of the path is the same as without the plugin
+# \# the same without us: [ 'VENV', 'HELLO' ]
+# \# venv before, nvm: [ 'VENV', 'HELLO', '~/.claude/skills/hfy-limit/bin/hfy-limit' ]
+    # Subtest: a virtual environment active before Claude Code starts, and nvm from .bashrc
+    ok 2 - a virtual environment active before Claude Code starts, and nvm from .bashrc
+    # Subtest: off while the session runs
+    ok 3 - off while the session runs
+# \# asks, on:  gh pr list; env; npm ls
+# \# asks, off: gh pr list; env; npm ls
+    # Subtest: the same questions to the person with and without the limit
+    ok 4 - the same questions to the person with and without the limit
+    1..4
+ok 1 - start
+1..1
+# tests 4
+# suites 1
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4423.859697

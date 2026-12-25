@@ -1,0 +1,149 @@
+TAP version 13
+# Subtest: start
+    # Subtest: limit on: ours is first; the rest of the path is the same as without the plugin
+    not ok 1 - limit on: ours is first; the rest of the path is the same as without the plugin
+      location: '/tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:14:1'
+      failureType: 'testCodeFailure'
+      error: 'Maximum call stack size exceeded'
+      code: 'ERR_TEST_FAILURE'
+      name: 'RangeError'
+      stack: |-
+        readFileSync (node:fs:438:14)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:138)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+# \# other folder: [
+#   '/nix/var/nix/profiles/default/bin:/root/.local/bin:/root/.cargo/bin:/usr/local/go/bin:/opt/node22/bin:/opt/maven/bin:/opt/gradle/bin:/opt',
+#   "cat: '~/.claude/session-env/*/*': No such file or directory"
+# ]
+    # Subtest: limit off for this folder but on for another: nothing is put in, and the path has the plugin's folder where Claude Code puts it
+    ok 2 - limit off for this folder but on for another: nothing is put in, and the path has the plugin's folder where Claude Code puts it
+# \# venv by hook 0: [ 'VENV', 'OWN-NODE', 'x', '~/.claude/skills/hfy-limit/bin/hfy-limit' ]
+# \# own env file: [yes]
+# ~/.claude/skills/hfy-limit/bin/hfy-limit
+    # Subtest: the person's own CLAUDE_ENV_FILE is neither changed nor lost
+    ok 3 - the person's own CLAUDE_ENV_FILE is neither changed nor lost
+    # Subtest: the person's own SessionStart hook puts a virtual environment on the path, 0 ms later
+    ok 4 - the person's own SessionStart hook puts a virtual environment on the path, 0 ms later
+# \# venv by hook 1500: [ 'VENV', 'OWN-NODE', 'x', '~/.claude/skills/hfy-limit/bin/hfy-limit' ]
+    # Subtest: the person's own SessionStart hook puts a virtual environment on the path, 1500 ms later
+    ok 5 - the person's own SessionStart hook puts a virtual environment on the path, 1500 ms later
+    # Subtest: a virtual environment active before Claude Code starts, and nvm from .bashrc
+    not ok 6 - a virtual environment active before Claude Code starts, and nvm from .bashrc
+      location: '/tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:33:1'
+      failureType: 'testCodeFailure'
+      error: 'Maximum call stack size exceeded'
+      code: 'ERR_TEST_FAILURE'
+      name: 'RangeError'
+      stack: |-
+        readFileSync (node:fs:438:14)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:138)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+# \# home "it's a \\"hôme\\"" [
+#   'ok',
+#   'Size so far: 0 units of code. No size plan yet.',
+#   '.',
+#   '/usr/bin/sh'
+# ]
+    # Subtest: home "it's a \\"hôme\\""
+    ok 7 - home "it's a \\"hôme\\""
+# \# home "дом 家" [
+#   'ok',
+#   'Size so far: 0 units of code. No size plan yet.',
+#   '.',
+#   '/usr/bin/sh'
+# ]
+    # Subtest: home "дом 家"
+    ok 8 - home "дом 家"
+# \# home "a$HOME `id` $(id)" [
+#   'ok',
+#   'Size so far: 0 units of code. No size plan yet.',
+#   '.',
+#   '/usr/bin/sh'
+# ]
+    # Subtest: home "a$HOME `id` $(id)"
+    ok 9 - home "a$HOME `id` $(id)"
+# \# home "new\\nline" [
+#   'ok',
+#   'Size so far: 0 units of code. No size plan yet.',
+#   '.',
+#   '/usr/bin/sh'
+# ]
+    # Subtest: home "new\\nline"
+    ok 10 - home "new\\nline"
+# \# no session-env: [
+#   'ok\\n' +
+#     'hfy-limit is /tmp/hfy-limit-91XVDd/.claude/skills/hfy-limit/bin/hfy-limit'
+# ] []
+# \# sub-agent: hfy-limit is ~/.claude/skills/hfy-limit/bin/hfy-limit
+# hfy-limit is ~/.claude/skills/hfy-limit/bin/hfy-limit
+# 2
+# \# resumed: [ '2\\nhfy-limit is ~/.claude/skills/hfy-limit/bin/hfy-limit\\n2' ]
+# \# files: [
+#   '3f056965-8b51-4434-817a-bf235c7fc459',
+#   'daae7b30-0149-4eff-82f5-cf29282ba584',
+#   '3f056965-8b51-4434-817a-bf235c7fc459/sessionstart-hook-0.sh',
+#   'daae7b30-0149-4eff-82f5-cf29282ba584/sessionstart-hook-0.sh',
+#   'daae7b30-0149-4eff-82f5-cf29282ba584/starter'
+# ]
+    # Subtest: resume, clear and compact: the line is there once each and hfy-limit is ours
+    ok 11 - resume, clear and compact: the line is there once each and hfy-limit is ours
+    # Subtest: the file can not be written
+    ok 12 - the file can not be written
+    # Subtest: a sub-agent has the same path and the limit
+    ok 13 - a sub-agent has the same path and the limit
+    # Subtest: off while the session runs
+    not ok 14 - off while the session runs
+      location: '/tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:57:1'
+      failureType: 'testCodeFailure'
+      error: 'Maximum call stack size exceeded'
+      code: 'ERR_TEST_FAILURE'
+      name: 'RangeError'
+      stack: |-
+        readFileSync (node:fs:433:22)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:138)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+    # Subtest: the same questions to the person with and without the limit
+    not ok 15 - the same questions to the person with and without the limit
+      location: '/tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:61:1'
+      failureType: 'testCodeFailure'
+      error: 'Maximum call stack size exceeded'
+      code: 'ERR_TEST_FAILURE'
+      name: 'RangeError'
+      stack: |-
+        readFileSync (node:fs:433:22)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:138)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+        off (file:///tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:11:225)
+    1..15
+not ok 1 - start
+  location: '/tmp/claude-0/-home-user-harnessify/1d9cd797-66ad-5c0e-8d4f-8fbedf95014f/scratchpad/five/src/limit/zz-start.test.ts:13:1'
+  failureType: 'subtestsFailed'
+  error: '4 subtests failed'
+  code: 'ERR_TEST_FAILURE'

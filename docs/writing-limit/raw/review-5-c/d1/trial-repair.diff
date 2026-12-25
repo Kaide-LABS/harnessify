@@ -1,0 +1,8 @@
+474c474
+<   const key = (l: string): string => l.replace(/\s+/g, "");
+---
+>   const key = (l: string): string => l.replace(/[\s\0]+/g, "");
+508c508
+<     const text = git(root, ["merge-file", "--union", "-p", ...files], "", [], MAX_TOTAL).toString("utf8");
+---
+>     const text = git(root, ["merge-file", "--union", "-p", ...files], "", [["merge.conflictStyle", "merge"]], MAX_TOTAL).toString("utf8");

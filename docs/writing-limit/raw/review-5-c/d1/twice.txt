@@ -1,0 +1,30 @@
+true    | merge | first part 5 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1990 | 3c0ea62 1990 | notes merged
+true    | rebase | first part 5 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1990 | 3c0ea62 1990 | notes head-moved
+true    | merge | first part 20 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1600 | 3c0ea62 1600 | notes merged
+true    | rebase | first part 20 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1600 | 3c0ea62 1600 | notes head-moved
+true    | merge | first part 60 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1080 | 3c0ea62 1080 | notes merged
+true    | rebase | first part 60 functions, squash, 40 own functions in same file | true 2120 | now 2120 | before 1080 | 3c0ea62 1080 | notes head-moved
+true    | merge | first part 50 plain lines, squash, the same 50 written once more in the same file | true 400 | now 400 | before 0 | 3c0ea62 0 | notes merged
+true    | rebase | first part 50 plain lines, squash, the same 50 written once more in the same file | true 400 | now 400 | before 0 | 3c0ea62 0 | notes head-moved
+true    | merge | first part 5 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes merged
+true    | rebase | first part 5 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes head-moved
+true    | merge | first part 20 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes merged
+true    | rebase | first part 20 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes head-moved
+true    | merge | first part 60 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes merged
+true    | rebase | first part 60 functions, squash, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes head-moved
+true    | merge | the same, in another file | true 400 | now 400 | before 400 | 3c0ea62 400 | notes merged
+true    | rebase | the same, in another file | true 400 | now 400 | before 400 | 3c0ea62 400 | notes head-moved
+true    | merge | first part 5 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes merged
+true    | rebase | first part 5 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes head-moved
+true    | merge | first part 20 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes merged
+true    | rebase | first part 20 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes head-moved
+true    | merge | first part 60 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes merged
+true    | rebase | first part 60 functions, merge commit, 40 own functions in same file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes head-moved
+true    | merge | first part 50 plain lines, squash, 20 other plain lines in the same file | true 160 | now 160 | before 160 | 3c0ea62 160 | notes merged
+true    | rebase | first part 50 plain lines, squash, 20 other plain lines in the same file | true 160 | now 160 | before 160 | 3c0ea62 160 | notes head-moved
+true    | merge | first part 5 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes merged
+true    | rebase | first part 5 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes head-moved
+true    | merge | first part 20 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes merged
+true    | rebase | first part 20 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes head-moved
+true    | merge | first part 60 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes merged
+true    | rebase | first part 60 functions, merge commit, 40 own functions in another file | true 2120 | now 2120 | before 2120 | 3c0ea62 2120 | notes head-moved

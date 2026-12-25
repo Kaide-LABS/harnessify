@@ -1,0 +1,30 @@
+// The three holes and the settings link again, own variants. TOOL=<repository> node holes.mjs
+import { spawnSync, execFileSync } from "node:child_process"; import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync, linkSync } from "node:fs"; import { tmpdir } from "node:os"; import { dirname, join } from "node:path";
+const T = process.env.TOOL, MARK = "Made by `hfy-limit on`, removed by `hfy-limit off`."; let bad = 0;
+const ok = (name, good, more = "") => { if (!good) bad++; console.log(good ? "right" : "WRONG", name, more); };
+function home() { const h = realpathSync(mkdtempSync(join(tmpdir(), "h-"))), p = join(h, "p"); mkdirSync(p); execFileSync("git", ["init", "-q", p]); mkdirSync(join(h, ".config/hfy-limit"), { recursive: true }); writeFileSync(join(h, ".config/hfy-limit/config.json"), '{"host_key":"the-key-of-the-host"}');
+  const env = { PATH: process.env.PATH, HOME: h, HFY_LIMIT_HOST_KEY: "the-key-of-the-host" }, run = (...a) => spawnSync(process.execPath, ["--no-warnings", join(T, "src/limit/cli.ts"), ...a], { cwd: p, env, encoding: "utf8" });
+  const hook = (command) => { const r = spawnSync(process.execPath, ["--no-warnings", join(h, ".claude/skills/hfy-limit/lib/hook.mjs")], { env, encoding: "utf8", input: JSON.stringify({ hook_event_name: "PreToolUse", session_id: "s", cwd: p, tool_name: "Bash", tool_input: { command } }) }); return r.stdout ? JSON.parse(r.stdout) : null; };
+  return { h, p, run, hook, plug: join(h, ".claude/skills/hfy-limit"), end: () => rmSync(h, { recursive: true, force: true }) }; }
+const h = home(); ok("on", h.run("on").status === 0);
+for (const c of [0xa0, 0x1680, 0x2000, 0x2007, 0x2009, 0x200b, 0x202f, 0x205f, 0x2060, 0x3000, 0xfeff, 0x85, 0xb, 0xc, 0xd, 0x1c, 0x1f, 0x7f, 0x0, 0x5c, 0x180e]) for (const [n, l] of [["before", `${String.fromCharCode(c)}hfy-limit status`], ["after a space", ` ${String.fromCharCode(c)}hfy-limit status`], ["between", `hfy-limit${String.fromCharCode(c)}status`]]) { const a = h.hook(l); if (a !== null) ok(`blank U+${c.toString(16)} ${n}`, false, JSON.stringify(a)); }
+ok("21 odd blanks in 3 places: no answer", bad === 0);
+let n = 0; for (const s of ["*", "?", "[a]", "~", "~root", "~+", "a=~/x", "{a,b}", "{1..3}", "\\\\srv\\s", "$HOME", "`id`", "$(id)", "<(id)", ">x", "2>x", "&", "|x", ";x", "\nid", "\r\nid", "(x)", "\"$HOME\"", "'*'", "+(a)", "@(a|b)", "!(a)", "//srv/s/*", "\\\n id", "^x*"]) for (const c of ["status", "plan --lines 3", "except --reason", "replan --reason \"a"]) { n++; const a = h.hook(`hfy-limit ${c} ${s}`); if (a !== null) ok(`pattern ${JSON.stringify(s)}`, false, a.hookSpecificOutput.updatedInput.command); }
+for (const s of ["//srv/share/file", "#x", "!!", "!x", "%x%", "\u0000", "a\tb", "a]", "=ls", "^a^b", "//srv/share/file]", "\"", "'", "\u2028id", "-- x"]) { const a = h.hook(`hfy-limit status ${s}`); console.log("let through", JSON.stringify(s), a !== null); }
+ok(`${n} patterns and the like: none is let through`, bad === 0);
+h.end();
+for (const before of [true, false]) for (const [name, text] of [["README.md", "mine"], ["lib/hook.ts", MARK], ["lib/HOOK.mjs", MARK], ["lib/hook.mjs.bak", MARK], ["lib/hook.mjs.12.tmp.txt", MARK], ["bin/hfy-limit.sh", MARK], ["bin/other", MARK], ["hooks/other.json", MARK], [".claude-plugin/x.json", MARK], ["skill/SKILL.md", MARK], ["lib/hook.mjs.x.tmp", ""], ["origin.json", MARK], ["lib/deep/hook.mjs", MARK]]) {
+  const d = home(), f = join(d.plug, name); if (!before) d.run("on"); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text); const a = before ? d.run("on") : null, r = d.run("off");
+  ok(`${before ? "before" : "after "} on: ${name}`, existsSync(f) && readFileSync(f, "utf8") === text && r.status === 0 && (!before || a.status === 2), r.stdout.includes(f) || r.stdout.includes(dirname(f)) ? "named" : "NOT NAMED"); d.end(); }
+// The settings as a link
+for (const kind of ["link to a file", "link to a link", "link into the project", "link of the folder", "hard link", "dead link", "loop", "link to a folder", "link to a file that is no JSON", "link to someone else's JSON"]) {
+  const d = home(), c = join(d.h, ".config/hfy-limit/config.json"), k = join(d.h, "kept.json"), t = readFileSync(c, "utf8"); rmSync(c); writeFileSync(k, t);
+  if (kind === "link to a file") symlinkSync(k, c); if (kind === "link to a link") { symlinkSync(k, join(d.h, "l")); symlinkSync("../../l", c); } if (kind === "link into the project") { writeFileSync(join(d.p, "c.json"), t); symlinkSync(join(d.p, "c.json"), c); }
+  if (kind === "link of the folder") { rmSync(dirname(c), { recursive: true }); mkdirSync(join(d.h, "cfg")); writeFileSync(join(d.h, "cfg/config.json"), t); symlinkSync(join(d.h, "cfg"), dirname(c)); }
+  if (kind === "hard link") linkSync(k, c); if (kind === "dead link") symlinkSync(join(d.h, "none"), c); if (kind === "loop") symlinkSync(c, c); if (kind === "link to a folder") symlinkSync(d.p, c);
+  if (kind === "link to a file that is no JSON") { writeFileSync(k, "secret text\n"); symlinkSync(k, c); } if (kind === "link to someone else's JSON") { writeFileSync(k, '{"name":"x","version":"1"}'); symlinkSync(k, c); }
+  const r = d.run("on"), st = lstatSync(c, { throwIfNoEntry: false }); console.log("settings,", kind, "| exit", r.status, r.stderr.trim().replaceAll(d.h, "~").slice(0, 130), "| link stays", st?.isSymbolicLink() ?? null, "| left over:", readdirSync(d.h).filter((x) => /tmp/.test(x)).length, "| kept.json", JSON.stringify(readFileSync(k, "utf8").replace(/\s+/g, " ").replaceAll(d.h, "~").slice(0, 90)));
+  d.end(); }
+// Can the project choose the settings file?
+{ const d = home(); mkdirSync(join(d.p, ".config/hfy-limit"), { recursive: true }); writeFileSync(join(d.p, ".config/hfy-limit/config.json"), '{"a":1}'); writeFileSync(join(d.p, ".env"), "XDG_CONFIG_HOME=.config\n"); d.run("on"); ok("a settings file and .env in the project change nothing", readFileSync(join(d.p, ".config/hfy-limit/config.json"), "utf8") === '{"a":1}'); d.end(); }
+console.log(bad, "wrong");
