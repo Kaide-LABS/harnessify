@@ -7,7 +7,7 @@ out devise.json 707 p50/p95/max 364/1044/1502 -> 348/781/981 | none 21 -> 21 of 
 out guice.json 2160 p50/p95/max 100/811/2299 -> 100/667/1243 | none 11 -> 11 of 234 | answers that lost something 0
 out guzzle.json 887 p50/p95/max 86/311/957 -> 86/208/815 | none 0 -> 0 of 30 | answers that lost something 0
 out http4s.json 2571 p50/p95/max 284/1071/2469 -> 241/784/1260 | none 0 -> 143 of 652 | answers that lost something 0
-out jq.json 479 p50/p95/max 83/383/1213 -> 83/372/845 | none 5 -> 5 of 290 | answers that lost something 0
+out jq.json 479 p50/p95/max 83/383/1213 -> 83/394/845 | none 5 -> 5 of 290 | answers that lost something 0
 out serilog.json 1592 p50/p95/max 177/929/2168 -> 159/708/1156 | none 49 -> 49 of 339 | answers that lost something 0
 out swift-composable-architecture.json 1058 p50/p95/max 354/1043/2516 -> 243/675/1557 | none 73 -> 73 of 280 | answers that lost something 0
 out all 16705 196/857/4017 mean 300 -> 16705 179/653/1888 mean 240
