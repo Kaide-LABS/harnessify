@@ -153,9 +153,9 @@ export function weigh({ changes: read, notes: seen }: Changes, options: Options 
     const cls = classOf(c.path, { ...options.facts, existed: c.old !== null });
     if (c.now !== null && c.now.text === null) {
       binary.push(c);
-      if (cls === "code" && (!MEDIA.test(c.path) || typeof c.now.behindZeros === "string")) notes.push(`source-not-counted:${c.path}`);
+      if ((cls === "code" && (!MEDIA.test(c.path) || typeof c.now.behindZeros === "string")) || (cls === "test" && isSource(c.path))) notes.push(`source-not-counted:${c.path}`);
       // Below the size limit a file is binary only because of a zero byte.
-      if ((cls === "code" || cls === "test") && isSource(c.path) && c.now.bytes <= MAX_TEXT_BYTES) unreadable.push(c.path);
+      if (cls === "code" && isSource(c.path) && c.now.bytes <= MAX_TEXT_BYTES) unreadable.push(c.path);
     }
     if (c.now !== read[i]?.now) notes.push(`zero-bytes:${c.path}`);
     if (/(^|\/)\.gitignore$/.test(c.path)) notes.push("ignore-rules-changed");

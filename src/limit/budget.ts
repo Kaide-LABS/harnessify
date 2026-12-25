@@ -1,5 +1,6 @@
 // The budget (SPEC.md section 4 and the verdict of 9.1): arithmetic and yes/no checks over a task's record. Nothing here reads a file, and no model decides.
 
+import { STOPS } from "./findings.ts";
 import type { Evidence, Measure } from "./measure.ts";
 import type { Kind, Settings, Task } from "./state.ts";
 import { w2, w3, w3a, w4, w6, w6s } from "./text.ts";
@@ -187,7 +188,7 @@ export function judge(t: Task, c: Count, final: boolean): Verdict {
     t.send_backs_used++;
     return report(t, c, "send_back", reasons, []);
   }
-  const notes = [above(t.refuse_above) && "over-line", above(t.first_cap) && above(t.refuse_above) && "over-estimate", blocking.length > 0 && "findings-open", t.exception !== null && "exception"];
+  const notes = [above(t.refuse_above) && "over-line", above(t.first_cap) && above(t.refuse_above) && "over-estimate", blocking.some((id) => STOPS[id] === "always") && "findings-open", t.exception !== null && "exception"];
   return report(t, c, "accept", [], notes.filter((n) => n !== false));
 }
 /** The same numbers without a decision. */

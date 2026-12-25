@@ -366,7 +366,7 @@ function walk(root: string, most: number, notes: string[]): string[] {
     for (const e of list) {
       const name = e.name.toString("latin1");
       if (e.isDirectory() && !PASSED_OVER.has(name)) todo.push(`${dir}${name}/`);
-      else if (e.isFile()) files.push(dir + name);
+      else if (e.isFile() || e.isSymbolicLink()) files.push(dir + name);
     }
     if (files.length > most) throw new Error(`more than ${most} files`);
   }

@@ -73,7 +73,7 @@ const SETTINGS: { readonly [K in keyof Settings]: readonly [Settings[K], Check] 
   replan_factor: [1.5, number(1, 3)],
   comment_allowance: [0.15, number(0, 1)],
   dependency_charge: [500, whole(0, 100_000)],
-  reference_rate: [10, (v) => v === 0 || whole(2, 1000)(v)],
+  reference_rate: [0, (v) => v === 0 || whole(2, 1000)(v)],
   protect: [true, flag],
   protect_golf: [false, flag],
   on_error: ["open", either("open", "closed")],

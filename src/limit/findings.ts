@@ -9,8 +9,8 @@ import { DENSE, units } from "./units.ts";
 
 export interface Finding { readonly id: string; readonly blocking: boolean; readonly count: number; readonly where: readonly string[] }
 
-/** The only findings that may stop work: `always` until they are gone, `once` when an answer is enough. Every other finding is a note. */
-export const STOPS: Readonly<Record<string, "always" | "once">> = { "unreadable-source": "always", stubs: "always", "tests-removed": "once", "tests-skipped": "once" };
+/** The only findings that may stop work. Each sends the work back one time. After that `once` is answered, and `always` is named as unresolved in the last line. Every other finding is a note. */
+export const STOPS: Readonly<Record<string, "always" | "once" | undefined>> = { "unreadable-source": "always", stubs: "always", "tests-removed": "once", "tests-skipped": "once" };
 
 /** A marker of unfinished work, looked for in comments only. In capitals, and not part of a path, a file name or a pattern such as XXX-XXXX. */
 export const MARK = /(?<![\w$.-]|\w\/)(TODO|FIXME|XXX|HACK)(?![\w$]|[-.]\w)/;
@@ -29,6 +29,27 @@ export function isStub(l: Line): boolean {
     if (s === strings.length || m.index <= (strings[s] as readonly [number, number])[0]) return true;
   }
   return false;
+}
+/** The lines of a file of Python that lie in a class which names itself abstract. Code that is not there is meant to be missing in one. */
+function abstractLines(text: string): Set<number> {
+  const inside = new Set<number>();
+  let depth = -1; // how far such a class is indented
+  for (const [i, l] of text.split("\n").entries()) {
+    const at = l.search(/\S/);
+    if (at < 0) continue;
+    if (at <= depth) depth = -1;
+    if (depth >= 0) inside.add(i + 1);
+    else if (/^\s*class\b.*\bABC(Meta)?\b/.test(l)) depth = at;
+  }
+  return inside;
+}
+/** Unfinished code in the product stops work. In a test it is a note, and in an abstract class of Python too. */
+function stubs(lines: Lines, files: readonly Classed[]): { stop: Line[]; note: Line[] } {
+  const all = lines.code.added.filter(isStub);
+  const paths = new Set(all.map((l) => l.path).filter((p) => /\.pyi?$/.test(p)));
+  const meant = new Map(files.filter((f) => paths.has(f.path)).map((f) => [f.path, abstractLines(f.now?.text ?? "")]));
+  const isMeant = (l: Line): boolean => meant.get(l.path)?.has(l.n) === true;
+  return { stop: all.filter((l) => !isMeant(l)), note: [...all.filter(isMeant), ...lines.test.added.filter(isStub)] };
 }
 export const CASE = /\b(it|test|describe)(\.(each|only|skip|todo))?\s*\(|^\s*(async\s+)?def test_\w+|^func Test\w+|#\[(tokio::)?test\]|@Test\b|^\s*(it|specify|scenario)\s+['"]/;
 export const SKIP = /\b(it|test|describe)\.(skip|todo)\s*\(|\bx(it|describe|test)\s*\(|@(pytest\.mark\.)?skip\b|@unittest\.skip|\bt\.Skip\(|@Disabled\b|#\[ignore\]/;
@@ -262,8 +283,9 @@ export function findings(s: Seen): Finding[] {
   const { size } = s;
   const changed = (...classes: readonly string[]): string[] => s.text.filter((f) => classes.includes(f.cls)).map((f) => f.path);
 
-  add("stubs", [...code.added, ...test.added].filter(isStub).map(place));
-  add("todo", [...code.added, ...test.added].filter(isMarked).map(place));
+  const unfinished = stubs(s.lines, s.text);
+  add("stubs", unfinished.stop.map(place));
+  add("todo", [...[...code.added, ...test.added].filter(isMarked), ...unfinished.note].map(place));
   add("unreadable-source", s.unreadable);
   const lost = (id: string, from: { added: Line[]; removed: Line[] }, re: RegExp): void => {
     const gone = pick(from.removed, re);

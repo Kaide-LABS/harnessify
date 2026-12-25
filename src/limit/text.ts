@@ -1,5 +1,7 @@
 // What the person and the agent read (SPEC.md 9.3), as functions of numbers. Statements of fact. Only W1 may ask for the least code, and none asks for one-line code.
 
+import { STOPS } from "./findings.ts";
+import type { Finding } from "./findings.ts";
 import type { Settings, Task } from "./state.ts";
 import type { Seen } from "./budget.ts";
 import { exceptionLimit } from "./budget.ts";
@@ -72,30 +74,29 @@ const FOUND: Record<string, readonly [string, string]> = {
   stubs: ["TODO or stub line", "TODO or stub lines"],
   "tests-removed": ["test case removed", "test cases removed"],
   "tests-skipped": ["test switched off", "tests switched off"],
-  "guards-removed:errors": ["error-handling line removed", "error-handling lines removed"],
-  "guards-removed:checks": ["input check removed", "input checks removed"],
-  "guards-removed:security": ["security check removed", "security checks removed"],
-  "guards-removed:accessibility": ["accessibility attribute removed", "accessibility attributes removed"],
   "unreadable-source": ["source file that cannot be read as text", "source files that cannot be read as text"],
 };
+
+const named = (findings: readonly Finding[]): string =>
+  findings
+    .map((f) => {
+      const where = f.where.length > 0 ? ` (${f.where.slice(0, 3).map(clean).join(", ")})` : "";
+      return `${n(f.count)} ${FOUND[f.id]?.[f.count === 1 ? 0 : 1] ?? `of ${f.id}`}${where}`;
+    })
+    .join("; ");
 
 /** W6s: the work is sent back once. */
 export function w6s(v: Seen): string {
   const size = v.reasons.includes("size");
   const counted = v.counted as number;
   const largest = v.files.filter((f) => f.class === "code" && f.added > 0).slice(0, 3).map((f) => `${clean(f.path)} ${n(f.added)}`);
-  const found = v.findings
-    .filter((f) => f.blocking)
-    .map((f) => {
-      const where = f.where.length > 0 ? ` (${f.where.slice(0, 3).map(clean).join(", ")})` : "";
-      return `${n(f.count)} ${FOUND[f.id]?.[f.count === 1 ? 0 : 1] ?? `of ${f.id}`}${where}`;
-    });
+  const found = named(v.findings.filter((f) => f.blocking));
   const added = `Size check: this task added ${n(counted)} units of non-test code`;
   return [
     size
       ? `${added}. Budget ${num(v.budget)}. Your estimate was ${num(v.estimate)}. Largest additions: ${largest.join("; ")}.`
       : v.budget === null ? `${added}.` : counted <= v.budget ? `${added}, within the budget of ${n(v.budget)}.` : `${added}. Budget ${n(v.budget)}.`,
-    ...(found.length > 0 ? [`Also found: ${found.join("; ")}.`] : []),
+    ...(found !== "" ? [`Also found: ${found}.`] : []),
     "One revision is asked for. After it the work is accepted as it stands. " +
       (size
         ? `Either make the code smaller without removing behaviour, error handling, input checks, security, accessibility or tests, keep every file whole and valid, and run the tests again. Or, if it cannot be made smaller without harm, change nothing and say so in your final answer. ${NO_TRICKS}`
@@ -112,6 +113,7 @@ const SAY: Record<string, (about: string) => string> = {
   "head-moved": () => "The branch was changed during the task; the size is that of the work on the current one.",
   elsewhere: (b) => (b === "stash" ? "Work put aside with git stash is not in this size." : `Commits on ${b.startsWith("tags/") ? `tag ${b.slice(5)}` : `branch ${b}`} are not in this size.`),
   "nested-repository": (p) => `The folder ${p} is a repository of its own and is not in this size.`,
+  "link-outside": (p) => `${p} leads out of this folder; what it leads to is not in this size.`,
   "ignore-rules-changed": () => "The rules for ignored files were changed; ignored files are not in this size.",
   "start-interrupted": () => "The start was interrupted once; code written before the second start is not in this size.",
   "ledger-changed": () => "The record of earlier tasks was changed by something else.",
@@ -143,6 +145,7 @@ export function w6(v: Seen, s: Settings): string {
     (v.notes.includes("no-plan") ? ` No plan was given; ${num(v.estimate)} was assumed.` : "") +
     (free.length > 0 ? ` Not limited: ${free.join(", ")}.` : "") +
     says(v.notes) +
+    (v.notes.includes("findings-open") ? ` Unresolved: ${named(v.findings.filter((f) => f.blocking && STOPS[f.id] === "always"))}.` : "") +
     ` Findings: ${v.findings.length > 0 ? v.findings.map((f) => f.id).join(", ") : "none"}.`
   );
 }

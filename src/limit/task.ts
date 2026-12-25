@@ -113,7 +113,7 @@ export function start(a: At, id: string, estimate?: { units: number; kind: Kind 
       mine.unmeasured = reason;
       add(mine, "unmeasured");
       logError(dir, `task ${id}: ${reason}`);
-    } else add(mine, ...baseline.notes);
+    } else add(mine, ...baseline.notes.filter((n) => !n.startsWith("link-outside:"))); // only a new link is worth a word
     if (estimate !== undefined) budget.plan(mine, estimate.units, estimate.kind, "host");
     saveTask(box, mine);
     return { v: 1, task: id, enabled: true, mode: mine.settings.mode, reference: mine.reference, notes: mine.notes, message: baseline === null ? w7(reason, dir) : w1(mine.settings) };
