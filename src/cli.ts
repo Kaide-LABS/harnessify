@@ -1,8 +1,11 @@
 #!/usr/bin/env -S node --no-warnings
-// hfy index | update | pack "<query>" --budget N | fetch E1a2b3c4d | fetch path:10-40 | stats
+// hfy index | update | pack "<query>" --budget N | fetch E1a2b3c4d | fetch path:10-40 | stats | start scan|usage
 import { HfyIndex } from "./index.ts";
 import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
+
+// the start-up profile has options of its own and needs no index
+if (process.argv[2] === "start") process.exit(await (await import("./start/cli.ts")).start(process.argv.slice(3)));
 
 const SWITCHES = new Set(["json", "no-grep", "no-update"]); // --no-grep is accepted and ignored: there is no grep channel any more;
 const VALUES = new Set(["repo", "db", "budget", "pack"]);
@@ -11,7 +14,7 @@ const words: string[] = [];
 
 function usage(problem = ""): never {
   if (problem !== "") console.error(problem);
-  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | stats');
+  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | stats | start scan|usage');
   process.exit(2);
 }
 

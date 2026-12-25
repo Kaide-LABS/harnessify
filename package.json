@@ -9,6 +9,7 @@
   "bin": { "hfy": "src/cli.ts", "adapt": "src/adapt/cli.ts" },
   "scripts": {
     "test": "node --no-warnings --test \"src/**/*.test.ts\"",
-    "test:check-skills": "node --no-warnings --test --test-reporter=spec \"src/adapt/*.test.ts\""
+    "test:check-skills": "node --no-warnings --test --test-reporter=spec \"src/adapt/*.test.ts\"",
+    "test:start": "node --no-warnings --test --test-reporter=spec \"src/start/*.test.ts\""
   }
 }
