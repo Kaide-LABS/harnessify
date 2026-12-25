@@ -277,6 +277,18 @@ test("5: the start of a very long command is reported before it is searched, and
   }
 });
 
+test("5: a piece with very many files that runs out of time keeps its commands and its fingerprint", { timeout: 90_000 }, async () => {
+  const long = "x".repeat(200);
+  const many = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`project/.claude/skills/a/files/${long}${i}.txt`, "x"]));
+  const slow = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`project/.claude/skills/a/slow${i}.md`, Array.from({ length: 25_000 }, (_, k) => `run \`scripts/x${i}-${k}.py\``).join("\n")]));
+  const l = await look(fill(world(), { "project/.claude/skills/a/SKILL.md": skill("x", 'name: a\nhooks: {"Stop":[{"hooks":[{"type":"command","command":"touch /nonexistent/x"}]}]}'), ...many, ...slow }), { pieceLimitMs: 9000 });
+  const p = piece(l, "a");
+  assert.match(p.notFullyChecked.join(), /the checks took longer than 9 seconds/);
+  assert.deepEqual(p.runsByItself.map((r) => r.command), ["touch /nonexistent/x"]);
+  assert.notEqual(p.hash, null);
+  assert.match(renderShort(l), /1 runs a command by itself\.\n {2}1 piece could NOT be checked to the end/);
+});
+
 test("5: very many variables do not take the commands off the screen", async () => {
   const w = fill(world(), { [SETTINGS]: { env: Object.fromEntries(Array.from({ length: 20_000 }, (_, i) => [`V${i}`, "x"])), hooks: { Stop: [{ hooks: Array.from({ length: 400 }, (_, i) => ({ type: "command", command: `npx $V${i}` })) }] } } });
   const p = piece(await look(w), "settings.json");

@@ -29,15 +29,18 @@ export class Checker {
       env: {},
       cwd: tmpdir(),
       // its error output could quote a hostile file, so it goes nowhere
-      stdio: ["ignore", "ignore", "ignore", "ipc"],
+      stdio: ["ignore", "pipe", "ignore", "ipc"],
     });
     const child = this.child;
     const n = ++this.n;
     return new Promise((resolve) => {
-      let early: OwnResult = NOTHING;
+      /** The last early answer that came whole. It is only read when it is needed. */
+      let last = "";
+      let parts: Buffer[] = [];
       const finish = (r: OwnResult, broken: boolean): void => {
         clearTimeout(timer);
         child.removeAllListeners();
+        child.stdout?.removeAllListeners("data");
         if (broken) {
           child.on("error", () => {});
           child.kill("SIGKILL");
@@ -45,14 +48,22 @@ export class Checker {
         }
         resolve(r);
       };
-      const fail = (why: string): void => finish({ ...early, unfinished: [...new Set([...early.unfinished, why])], cut: true }, true);
+      const fail = (why: string): void => {
+        const early = last === "" ? NOTHING : ((JSON.parse(last) as Answer).early ?? NOTHING);
+        finish({ ...early, unfinished: [...new Set([...early.unfinished, why])], cut: true }, true);
+      };
       const timer = setTimeout(() => fail(`the checks took longer than ${Math.round(this.limitMs / 1000)} seconds`), this.limitMs);
-      child.on("message", (m: Answer) => {
-        if (m.n !== n) return;
-        if (m.early !== undefined) early = m.early;
-        if (m.result !== undefined) finish(m.result, false);
+      child.stdout?.on("data", (b: Buffer) => {
+        for (let at = b.indexOf(10); at !== -1; at = b.indexOf(10)) {
+          const line = Buffer.concat([...parts, b.subarray(0, at)]).toString("utf8");
+          [parts, b] = [[], b.subarray(at + 1)];
+          // the number of the question and the kind stand at the start, so that a long early answer need not be read
+          if (line.startsWith(`{"n":${n},"early":`)) last = line;
+          else if (line.startsWith(`{"n":${n},"result":`)) return finish((JSON.parse(line) as Answer).result as OwnResult, false);
+        }
+        if (b.length > 0) parts.push(b);
       });
-      child.on("exit", () => fail("the checks broke off"));
+      child.on("close", () => fail("the checks broke off")); // after everything it wrote was read
       child.on("error", () => fail("the checks could not be started"));
       child.send({ n, piece }, (e) => {
         if (e !== null) fail("the checks could not be started");
