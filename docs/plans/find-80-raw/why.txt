@@ -1,0 +1,25 @@
+places 174 | not in the first 200 of today's list: {'dev': 12.3, 'held': 16.7}
+  words shared, ranked too low                                                dev   4.7 held   9.0 | right file listed  10.7 | ac-n04 atuin-n01 atuin-n02 atuin-n04 fineract-n02 fineract-n03 kanboard-n03 medplum-n01 medplum-n04
+  piece badly cut: head of a file or a nameless part, words are there         dev   7.7 held   0.0 | right file listed   6.0 | ac-n04 kanboard-n01 kanboard-n02 kanboard-n03 medplum-n01 medplum-n03 ntfy-n01 ntfy-n03 ntfy-n04
+  language: names guessed while Elixir was not read                           dev   0.0 held   5.7 | right file listed   3.7 | livebook-n01 livebook-n02 livebook-n03 livebook-n04 livebook-n05
+  words shared, one call away, ranked too low                                 dev   0.0 held   2.0 | right file listed   2.0 | mf-n04 sq-n03
+
+right file, then its best pieces (order of the plan):
+  file in best 10                       79.9%
+  files 10, best 3 pieces of each       46.4%
+  files 10, best 6 pieces of each       61.5%
+  files 10, best 12 pieces of each      73.2%
+  file in best 20                       90.2%
+  files 20, best 3 pieces of each       53.1%
+  files 20, best 6 pieces of each       70.1%
+  files 20, best 12 pieces of each      83.0%
+  file in best 40                       94.8%
+  files 40, best 3 pieces of each       55.9%
+  files 40, best 6 pieces of each       73.8%
+  files 40, best 12 pieces of each      87.4%
+  file in best 5                        72.4%
+  files 5, best 3 pieces of each        41.6%
+  files 5, best 6 pieces of each        55.6%
+  files 5, best 12 pieces of each       65.7%
+
+listed, plan's order: {'set 1 @50': 91.1, 'set 1 @100': 94.4, 'set 1 @200': 95.6, 'set 2 @50': 64.7, 'set 2 @100': 77.8, 'set 2 @200': 85.7}

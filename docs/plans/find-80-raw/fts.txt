@@ -1,0 +1,4 @@
+lobsters files 600 pieces 4443 | write 0.0 s, 1 MB | five views, ms: median 14 slowest 17 | characters 1327355 | functions of 3 lines or more, no tests 1303 their characters 475728
+miniflux files 662 pieces 6824 | write 0.1 s, 3 MB | five views, ms: median 29 slowest 34 | characters 5811251 | functions of 3 lines or more, no tests 2149 their characters 1203164
+medplum files 4828 pieces 84135 | write 0.7 s, 22 MB | five views, ms: median 169 slowest 227 | characters 42627407 | functions of 3 lines or more, no tests 12396 their characters 10375135
+fineract files 7840 pieces 142512 | write 1.0 s, 44 MB | five views, ms: median 312 slowest 427 | characters 54342319 | functions of 3 lines or more, no tests 23669 their characters 15604849

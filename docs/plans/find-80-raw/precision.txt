@@ -1,0 +1,5 @@
+today's list, direct as today    plain 63%  all 40 questions 51%
+today's list, direct tight       plain 63%  all 40 questions 68%
+plan @50, direct tight           plain 69%  all 40 questions 73%
+plan @75, direct tight           plain 70%  all 40 questions 74%
+plan @100, direct tight          plain 73%  all 40 questions 75%

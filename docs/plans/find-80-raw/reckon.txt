@@ -1,0 +1,38 @@
+set 1  plan @50   listed  91.1% | without 6 arguable places  92.9% | questions with all places listed  83%, with at least one  93%, with the first one  90%
+dev    plan @50   listed  84.7% | without 9 arguable places  86.8% | questions with all places listed  73%, with at least one  93%, with the first one  87%
+all    plan @50   listed  78.4% | without 17 arguable places  79.8% | questions with all places listed  66%, with at least one  91%, with the first one  83%
+set 1  plan @75   listed  93.3% | without 6 arguable places  95.2% | questions with all places listed  87%, with at least one  97%, with the first one  90%
+dev    plan @75   listed  87.7% | without 9 arguable places  90.2% | questions with all places listed  76%, with at least one  97%, with the first one  87%
+all    plan @75   listed  82.4% | without 17 arguable places  84.1% | questions with all places listed  70%, with at least one  93%, with the first one  85%
+set 1  plan @100  listed  94.4% | without 6 arguable places  96.4% | questions with all places listed  87%, with at least one  97%, with the first one  90%
+dev    plan @100  listed  90.4% | without 9 arguable places  93.2% | questions with all places listed  82%, with at least one  97%, with the first one  89%
+all    plan @100  listed  86.4% | without 17 arguable places  87.9% | questions with all places listed  76%, with at least one  96%, with the first one  89%
+set 1  plan @200  listed  95.6% | without 6 arguable places  97.6% | questions with all places listed  90%, with at least one 100%, with the first one  93%
+dev    plan @200  listed  92.7% | without 9 arguable places  95.7% | questions with all places listed  88%, with at least one 100%, with the first one  93%
+all    plan @200  listed  90.8% | without 17 arguable places  92.6% | questions with all places listed  83%, with at least one  99%, with the first one  92%
+set 1  today @50  listed  82.2% | without 6 arguable places  83.3% | questions with all places listed  63%, with at least one  87%, with the first one  77%
+dev    today @50  listed  66.7% | without 9 arguable places  68.8% | questions with all places listed  43%, with at least one  81%, with the first one  70%
+all    today @50  listed  64.6% | without 17 arguable places  65.2% | questions with all places listed  46%, with at least one  81%, with the first one  68%
+set 2  plan @50   listed  64.7% | without 11 arguable places  64.8% | questions with all places listed  48%, with at least one  88%, with the first one  76%
+set 2  plan @75   listed  70.6% | without 11 arguable places  71.2% | questions with all places listed  53%, with at least one  90%, with the first one  80%
+set 2  plan @100  listed  77.8% | without 11 arguable places  78.1% | questions with all places listed  64%, with at least one  94%, with the first one  88%
+set 2  plan @200  listed  85.7% | without 11 arguable places  86.8% | questions with all places listed  77%, with at least one  99%, with the first one  91%
+set 2  today @50  listed  45.6% | without 11 arguable places  44.3% | questions with all places listed  28%, with at least one  76%, with the first one  60%
+held   plan @50   listed  72.0% | without 8 arguable places  73.0% | questions with all places listed  58%, with at least one  88%, with the first one  79%
+held   plan @75   listed  77.0% | without 8 arguable places  78.1% | questions with all places listed  64%, with at least one  90%, with the first one  83%
+held   plan @100  listed  82.4% | without 8 arguable places  82.7% | questions with all places listed  69%, with at least one  94%, with the first one  89%
+held   plan @200  listed  88.9% | without 8 arguable places  89.5% | questions with all places listed  79%, with at least one  99%, with the first one  91%
+held   today @50  listed  62.5% | without 8 arguable places  61.6% | questions with all places listed  48%, with at least one  81%, with the first one  67%
+
+Reckoning, all questions of a set: listed x share chosen (set 1 92%, set 2 95%) + direct questions with the tight answer
+  set 1 today @50  77% of 103 places; if the choice falls to 85%: 71%
+  set 1 plan @50   83% of 103 places; if the choice falls to 85%: 77%
+  set 1 plan @75   85% of 103 places; if the choice falls to 85%: 79%
+  set 1 plan @100  86% of 103 places; if the choice falls to 85%: 80%
+  set 1 plan @200  87% of 103 places; if the choice falls to 85%: 81%
+  set 2 today @50  53% of 103 places; if the choice falls to 85%: 48%
+  set 2 plan @50   67% of 103 places; if the choice falls to 85%: 61%
+  set 2 plan @75   71% of 103 places; if the choice falls to 85%: 65%
+  set 2 plan @100  77% of 103 places; if the choice falls to 85%: 70%
+  set 2 plan @200  83% of 103 places; if the choice falls to 85%: 76%
+{'today @50': 65, 'plan @50': 75, 'plan @75': 78, 'plan @100': 81, 'plan @200': 85}
