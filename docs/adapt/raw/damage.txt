@@ -71,3 +71,26 @@ noticed   cli.ts: forget everything takes the settings away only at the end <- r
 noticed   testkit.ts: the tests pass over damage without being told <- repair2.test.ts: half a line left by a killed hook: the program counts it as damaged, a
 noticed   filter.ts: no accents before an apostrophe in an address <- repair2.test.ts: an e-mail address goes as a whole, with accents as one sign or as two,
 noticed   testkit.ts: the tests' git tidies up in the background <- repair2.test.ts: the tests' git starts nothing in the background, which would change fi
+
+# third repair: the damages of the filter, the count's rules and repair3.test.ts (a control has to be NOT SEEN)
+noticed   filter.ts: hidden characters hide a key <- filter.test.ts: hidden characters do not hide a key
+noticed   filter.ts: card numbers under the wrong label <- filter.test.ts: a card is called a card, and another long number is not
+NOT SEEN  types.ts: control, nothing changed (repair3)
+noticed   filter.ts: the last look of the filter is gone <- filter.test.ts: the last look: what only shows after the first round is not let throug
+noticed   filter.ts: a label takes only what its rule found <- repair3.test.ts: the passwords of the review, through the real path
+noticed   filter.ts: the word behind a find stays <- repair3.test.ts: the passwords of the review, through the real path
+noticed   filter.ts: the word before a find stays <- repair3.test.ts: 6,000 made-up secrets: where a label is, no three signs of the secret 
+noticed   filter.ts: many signs may stay beside a label <- repair3.test.ts: a label takes its whole word, and only its word
+noticed   filter.ts: a rule reads what another has replaced <- repair3.test.ts: the passwords of the review, through the real path
+noticed   filter.ts: of two ranges that overlap only the first counts <- repair3.test.ts: the order of the rules does not matter for what is left over
+noticed   judge.ts: a no that agrees is a correction <- repair3.test.ts: a no that agrees is not counted as a correction
+noticed   filter.ts: an account number without its check digits <- filter.test.ts: numbers of papers and accounts: by their check digits, or beside a tel
+noticed   judge.ts: a loosely similar prompt is a complaint <- count.test.ts: the rules for a prompt: yes, no, and unclear
+noticed   filter.ts: no accents in the domain of an address <- repair2.test.ts: an e-mail address goes as a whole, with accents as one sign or as two,
+noticed   filter.ts: only the first plain word is taken: the value stays beside the label <- repair2.test.ts: a password like Otter4463 does not stand, whatever small word is befor
+noticed   filter.ts: no stepping over small words <- repair2.test.ts: a password that is a plain word: it is never shown as replaced while i
+noticed   filter.ts: after a word that is no value, nothing is looked for <- repair2.test.ts: a password like Otter4463 does not stand, whatever small word is befor
+noticed   filter.ts: our own labels look like passwords <- repair2.test.ts: our own labels are not taken for a value: the filter does not refuse s
+noticed   filter.ts: words in brackets hide the value <- repair2.test.ts: a tag, a table cell, an arrow, words in brackets, a long sentence befo
+noticed   filter.ts: no long sentence before the value <- repair2.test.ts: a tag, a table cell, an arrow, words in brackets, a long sentence befo
+noticed   filter.ts: half a PIN written in groups stays <- repair2.test.ts: no part of a value is left beside its label: signs inside it, digits i
