@@ -107,6 +107,7 @@ export function judge(isFile: (name: string) => boolean = () => false) {
   let named = 0; // failures by the lines that name one; a runner prints both, so the larger of the two is told
   let empty = false;
   let trouble = "";
+  let dry = false; // npm, pnpm and yarn print the command of a script before they run it
   let plan = 0;
   let begun = 0; // Cargo's test programs that said how many tests they would run and not yet how those ended
   const failures: Failure[] = [];
@@ -127,6 +128,7 @@ export function judge(isFile: (name: string) => boolean = () => false) {
     }
     lines.line(l);
     go.line(l);
+    dry ||= /^[>$] /.test(l) && isDryRun(l.split(" "));
     let m: RegExpExecArray | null;
     if ((m = /^(#|ℹ) (pass|fail|cancelled|tests)\s+(\d+)\s*$/.exec(l)) !== null) {
       const n = Number(m[3]);
@@ -197,7 +199,7 @@ export function judge(isFile: (name: string) => boolean = () => false) {
       if (begun > 0) return say("CUT", "a test program of Cargo began and never said how its tests ended");
       if (call === null) return say("UNSURE", `the shell does more here than start one program, so exit code 0 may not be the tests' own; ${ALONE}`);
       if (files > 0 && seen > 0) return say("UNSURE", "a test file is counted as passed without a test of its own: it has none, none matched, or it left early");
-      if (isDryRun(call)) return say("NO_TEST_SEEN", "with --dry-run a runner names tests and runs none");
+      if (dry || isDryRun(call)) return say("NO_TEST_SEEN", "with --dry-run a runner names tests and runs none");
       if (seen <= 0 && goPackage) return say("NO_TEST_SEEN", "exit code 0, but go test shows which tests passed only with -v: run it with -v");
       if (seen <= 0) return say("NO_TEST_SEEN", empty || files > 0 ? "exit code 0, and the output says that no test ran" : "exit code 0, but no test was seen to pass");
       if (how.leftEarly === true) return say("UNSURE", "a test file called process.exit before all its tests were done, and Node reports only the tests until then");

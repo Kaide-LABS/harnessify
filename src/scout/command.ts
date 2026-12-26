@@ -51,5 +51,5 @@ export function isRunner(call: readonly string[]): boolean {
   const from = call.findIndex((w) => !/^\w+=/.test(w)); // after `NAME=value`
   return RUNNER.test(call.slice(from).map((w) => (/^[\w@.:/+=,-]+$/.test(w) ? w : "?")).join(" "));
 }
-/** Mocha's --dry-run, in every spelling it takes, names each test as passed and runs none. */
-export const isDryRun = (call: readonly string[]): boolean => call.some((w) => /^-+dry[-_]?run/i.test(w));
+/** Mocha's --dry-run, in both spellings and also in a variable (MOCHA_OPTIONS), names each test as passed and runs none. */
+export const isDryRun = (call: readonly string[]): boolean => call.some((w) => /(?:^|=|\s)--dry-?run/i.test(w));
