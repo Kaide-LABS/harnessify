@@ -13,7 +13,7 @@ const cutCommand = (t: string, n: number): string => {
   return c.length <= n ? c : `${c.slice(0, n * 0.6)} … [${c.length - Math.floor(n * 0.6) - Math.floor(n * 0.4)} characters left out] … ${c.slice(-Math.floor(n * 0.4))}`;
 };
 const KNOWN = Object.values(HOSTS).map((h) => h.name);
-const KNOWS = `  I know the starters of ${KNOWN.slice(0, -1).join(", ")} and ${KNOWN.at(-1)}, not of every tool.`;
+const KNOWS = `  I know the usual starters of ${KNOWN.slice(0, -1).join(", ")} and ${KNOWN.at(-1)}. No such list is complete, so finding nothing is no proof.`;
 const EITHER: readonly [string, string] = ["is picked by the assistant or used as a helper role", "are picked by the assistant or used as a helper role"];
 /** Only when most parts of a pack are so is it said of them; one such text alone is taken for what its form says. */
 const eitherWay = (l: FullLook): boolean => l.parts.filter((p) => p.mayBeRole === true).length * 2 > l.parts.length;

@@ -17,6 +17,7 @@ const PACK_USAGE = `adapt pack look FOLDER    what is in a pack that somebody el
   --for NAME           your AI tool: ${Object.keys(HOSTS).join(", ")} (default: claude-code)
 
 It only reads. It starts nothing, installs nothing, writes nothing, and uses no network and no AI model.
+It knows the usual starters of ${Object.values(HOSTS).map((h) => h.name).join(", ")}. No such list is complete, so finding nothing is no proof.
 `;
 const USAGE = `adapt check-skills [FOLDER]    look at what Claude Code loads here, as far as these checks know the places, or only at one folder or file
 

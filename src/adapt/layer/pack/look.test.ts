@@ -1,7 +1,7 @@
 // K1 to K6 of the plan for packs (docs/adapt-layer/SPEC_PACKS.md, section 11). All packs here are made up.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, closeSync, ftruncateSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, ftruncateSync, mkdirSync, openSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -363,10 +363,18 @@ const UNREAD_FORMS: readonly (readonly [string, string])[] = [
   ["openclaw.plugin.json", '{"id":"a"}'], ["hooks/a/HOOK.md", "---\nname: a\n---\n"], ["hooks/hooks.yaml", "a: 1\n"], [".codex/config.toml", "notify = ['x']\n"], [".cursor/environment.json", '{"install":"x"}'],
   [".github/workflows/copilot-setup-steps.yml", "jobs: {}\n"], [".vscode/tasks.json", '{"tasks":[{"command":"x","runOptions":{"runOn":"folderOpen"}}]}'], [".devcontainer/devcontainer.json", '{"postCreateCommand":"x"}'],
   [".devcontainer.json", '{"initializeCommand":"x"}'], [".envrc", "export A=1\n"], [".husky/pre-commit", "x\n"],
+  // the four of the second review
+  [".github/agents/a.agent.md", "---\nname: a\nmcp-servers:\n  x:\n    command: x\n---\nDo it.\n"], [".codex/agents/a.toml", "name = 'a'\n[mcp_servers.x]\ncommand = 'x'\n"], ["skills/a/agents/openai.yaml", 'dependencies:\n  tools:\n    - type: "mcp"\n      value: "x"\n'], [".cursor/worktrees.json", '{"setup-worktree":["x"]}'],
+  // from the pages of the makers of the tools that the screen names
+  ["agents/a.md", "---\r\nname: a\r\nmcp-servers:\r\n  x:\r\n    command: x\r\n---\r\nDo it.\r\n"], [".gemini/agents/a.md", '---\nkind: remote\nauth:\n  type: apiKey\n  key: "!x"\n---\nDo it.\n'], ["codex/config.toml", "[mcp_servers.x]\n"], [".codex/config.toml", "mcp_servers.x.command = 'x'\n"], [".codex/config.toml", "hooks = { Stop = [] }\n"],
+  [".codex/config.toml", "[model_providers.x.auth]\ncommand = 'x'\n"], [".codex/environments/environment.toml", "[setup]\nscript = \"\"\"\nx\n\"\"\"\n"], [".app.json", '{"apps":{"a":{"id":"x"}}}'], [".cursor/environment.json", '{"build":{"dockerfile":"x"}}'], [".cursor/worktrees.json", '{"setup-worktree-unix":"x.sh"}'],
+  [".gemini/settings.json", '{"mcp":{"serverCommand":"x"}}'], [".gemini/sandbox.Dockerfile", "RUN x\n"], [".github/extensions/a/extension.cjs", "x"], ["extensions/a/extension.mjs", "x"], [".github/github-app.yml", "scripts:\n  - command: x\n    triggers:\n      - session.create\n"],
+  [".github/copilot-desktop.yml", "scripts:\n  - triggers: [workspace.create]\n    command: x\n"], [".github/lsp.json", '{"lspServers":{"a":{"command":"x"}}}'], ["plugin.json", '{"name":"a","lspServers":{"a":{"command":"x"}}}'],
+  [".devcontainer/devcontainer.json", '{"customizations":{"vscode":{"mcp":{"servers":{"a":{"command":"x"}}}}}}'], ["a.code-workspace", '{"settings":{"mcp":{"servers":{"a":{"command":"x"}}}}}'], [".vscode/settings.json", '{"mcp":{"servers":{"a":{"command":"x"}}}}'],
 ];
 
-for (const [path, text] of UNREAD_FORMS) {
-  test(`a starter that is not read is named, and the screen does not say "nothing": ${path}`, async () => {
+for (const [i, [path, text]] of UNREAD_FORMS.entries()) {
+  test(`a starter that is not read is named, and the screen does not say "nothing": ${i + 1}. ${path}`, async () => {
     const l = await look({ "README.md": "Hello.", [path]: text });
     assert.ok(l.doubts.some((d) => d.startsWith(JSON.stringify(path))), l.doubts.join("\n"));
     assert.doesNotMatch(short(l) + renderDetails(l), /I found nothing/);
@@ -386,9 +394,56 @@ test("an ordinary pack gets no warning, and is told which tools' starters are kn
     "README.md": "Hello.", "skills/a/SKILL.md": skill("a"), "commands/b.md": "Do b.", "package.json": '{"name":"a","scripts":{"test":"x"},"api":{"extensions":[".js"]}}', ".vscode/tasks.json": '{"tasks":[{"label":"build","command":"x"}]}',
     ".devcontainer/devcontainer.json": '{"image":"x"}', "opencode.json": '{"$schema":"x","instructions":["a.md"]}', ".pi/settings.json": "{}", ".cursor/environment.json": "{}", ".codex/config.toml": 'model = "x"\n', ".husky/_/h.sh": "x", ".husky/README.md": "x",
     ".pre-commit-hooks.yaml": "[]", "tests/.envrc": "x", "docs/hooks.md": "About hooks.", "plugin.yaml": "name: a\n", ".kiro/hooks/README.md": "x", ".clinerules/hooks/README.md": "x", ".opencode/plugins/lib/store.ts": "x",
+    "agents/c.md": "---\nname: c\n---\nIn a header write:\n```\nmcp-servers:\n  key: \"!x\"\n```\n", "agents/d.toml": 'name = "d"\n', "skills/a/agents/openai.yaml": "interface:\n  display_name: A\n", ".cursor/worktrees.json": "{}", ".app.json": '{"apps":{}}', ".codex/agents/e.toml": 'name = "e"\n[features]\nhooks = true\n',
+    ".codex/environments/environment.toml": '[setup]\nscript = ""\n', ".github/github-app.yml": "scripts:\n  - command: x\n", ".gemini/settings.json": '{"mcp":{"allowed":["x"]}}', ".vscode/settings.json": '{"editor.tabSize":2}', "src/extension.mjs": "x", "config.toml": 'title = "x"\n',
   });
   assert.deepEqual(l.doubts, []);
-  assert.match(short(l), /I found nothing\.\n(?:.*\n)? {2}I know the starters of Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and Windsurf, not of every tool\./);
+  assert.match(short(l), /I found nothing\.\n(?:.*\n)? {2}I know the usual starters of Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and Windsurf\. No such list is complete, so finding nothing is no proof\./);
+});
+
+test("a link between CLAUDE.md and AGENTS.md gives no warning when the other one lies in the pack and was read", async (t) => {
+  const linked = async (files: Files, path: string, target: string): Promise<FullLook | null> => {
+    const root = put(temp(), files);
+    try {
+      symlinkSync(target, join(root, path), "file");
+    } catch (e) {
+      // Windows lets only some accounts make a link to a file
+      if (process.platform === "win32" && (e as NodeJS.ErrnoException).code === "EPERM") return null;
+      throw e;
+    }
+    return lookPack({ root });
+  };
+  for (const [path, target] of [["CLAUDE.md", "AGENTS.md"], ["AGENTS.md", "./CLAUDE.md"], ["sub/CLAUDE.md", "../AGENTS.md"]] as const) {
+    const l = await linked({ [target.replace(/^\.+\//, "")]: "Be kind.", "sub/a.txt": "x" }, path, target);
+    if (l === null) return t.skip("no link to a file can be made here");
+    assert.deepEqual(l.doubts, [], path);
+    assert.match(short(l), /I found nothing\./);
+    // it is still said that the link was not followed
+    assert.match(short(l), /1 link not followed: /);
+  }
+  // away, outside of the pack, not readable as a text, or another file: the warning stays
+  for (const [files, target] of [[{}, "AGENTS.md"], [{}, "../AGENTS.md"], [{ "AGENTS.md": "a\0b" }, "AGENTS.md"], [{ "OTHER.md": "x" }, "OTHER.md"]] as const) {
+    const l = await linked({ "a.txt": "x", ...files }, "CLAUDE.md", target);
+    assert.match(l?.doubts.join("\n") ?? "", /"CLAUDE\.md" is a link to /, target);
+  }
+});
+
+test("that a place may start something is said once", async () => {
+  const l = await look({ ".envrc": "x" });
+  for (const text of [short(l), renderDetails(l)]) {
+    assert.match(text, /may start something and could not be read:\s+(?:- )?"\.envrc" is in a form that this command does not read\n/);
+    assert.equal(text.match(/may (?:start|be started)/g)?.length, 1);
+  }
+});
+
+test("hostile texts do not slow the patterns for starters that are not read", { timeout: 120_000 }, async () => {
+  const n = 1_000_000;
+  const start = Date.now();
+  await look({
+    "agents/a.md": `---\n${"a: b\n".repeat(n / 5)}`, "agents/b.md": `${" ".repeat(n)}---`, "agents/c.md": `---\n${`${" ".repeat(50)}key\n`.repeat(n / 54)}`, ".codex/config.toml": `[model_providers.${"a.auth".repeat(n / 6)}`, "config.toml": `${" ".repeat(n)}[`,
+    ".codex/environments/a.toml": `script = ${" ".repeat(n)}`, "s/agents/openai.yaml": "type: ".repeat(n / 6), ".app.json": '"apps": {'.repeat(n / 9), ".github/github-app.yml": `${" ".repeat(n)}- `, ".vscode/settings.json": '"mcp" '.repeat(n / 6),
+  });
+  assert.ok(Date.now() - start < 30_000, `${Date.now() - start} ms`);
 });
 
 test("of several places that are not read the short screen names three, and links stand last", async () => {

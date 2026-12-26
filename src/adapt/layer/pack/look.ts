@@ -1,7 +1,7 @@
 // `adapt pack look FOLDER`: what is in a pack somebody else made, what in it starts by itself, what it needs and what it costs. Only reads. This part runs in the guarded process of worker.ts.
 // What starts by itself is found by the same code as in `adapt check-skills` (facts.ts); here stands only which files of a pack it is asked about.
 
-import { dirname } from "node:path/posix";
+import { dirname, join } from "node:path/posix";
 import { jsonFacts, jsonRole, loadCommands, manifestFacts, parseLoose, textFileFacts, type JsonRole, type Report } from "../../facts.ts";
 import { commandHits } from "../../screens.ts";
 import { rank } from "../../states.ts";
@@ -84,6 +84,12 @@ const UNREAD = (forms.unread as readonly { readonly path: string; readonly has?:
 const unreadAt = (path: string): typeof UNREAD => UNREAD.filter((u) => u.path.test(`/${path.toLowerCase()}`));
 /** A file that only shows how a setting could look: nothing reads it under this name. */
 const isSample = (path: string): boolean => /(?:^|[._-])(?:sample|example|template|dist)(?:[._-]|$)/i.test(lastOf(path));
+/** `CLAUDE.md` and `AGENTS.md` as one text under two names: harmless when the other one lies in the pack and was read. */
+const sameText = (l: { readonly path: string; readonly target: string }, files: PackFiles): boolean => {
+  const [name, target] = [lastOf(l.path), l.target.replaceAll("\\", "/")];
+  const at = join(parentOf(l.path), target);
+  return ((name === "CLAUDE.md" && lastOf(at) === "AGENTS.md") || (name === "AGENTS.md" && lastOf(at) === "CLAUDE.md")) && !target.startsWith("/") && files.sizes.has(at) && files.text(at) !== null;
+};
 const AS_ROLE = /(?:^|[\n.!:])[>*_#\s-]{0,20}(?:you are|you're)\b|\u4f60\u662f|\u60a8\u662f/i;
 const SETTINGS = forms.settings.map((s) => ({ path: new RegExp(s.path), role: s.role as JsonRole | "market" }));
 const roleOf = (path: string): JsonRole | "market" | null => SETTINGS.find((s) => s.path.test(`/${path.toLowerCase()}`))?.role ?? jsonRole(path);
@@ -178,7 +184,7 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
   }
   // settings that a plug-in brings, and links in a place where an AI tool looks: it would follow them
   for (const p of files.sizes.keys()) if (lastOf(p) === "settings.json" && files.dirs.has([parentOf(p), ".claude-plugin"].filter((x) => x !== "").join("/")) && !sorter.isTest(p)) settings.set(p, "settings"), examine(p, "settings", "install");
-  for (const l of files.links) if (roleOf(l.path) !== null || isKnownForm(l.path) || /(?:^|\/)(?:\.[a-z]+|hooks|skills|commands|agents)$|(?:^|\/)skills\/[^/]+$|(?:^|\/)\.[a-z]+\/(?:plugins?|extensions|workflows)$/i.test(l.path) || unreadAt(l.path).length > 0) linked.add(`${JSON.stringify(l.path)} is a link to ${JSON.stringify(l.target)}, and links are not followed`);
+  for (const l of files.links) if (!sameText(l, files) && (roleOf(l.path) !== null || isKnownForm(l.path) || /(?:^|\/)(?:\.[a-z]+|hooks|skills|commands|agents)$|(?:^|\/)skills\/[^/]+$|(?:^|\/)\.[a-z]+\/(?:plugins?|extensions|workflows)$/i.test(l.path) || unreadAt(l.path).length > 0)) linked.add(`${JSON.stringify(l.path)} is a link to ${JSON.stringify(l.target)}, and links are not followed`);
   sorter.findFolders();
   early(result());
   for (const l of lists) for (const p of files.sizes.keys()) if (l.role !== "skills" && /\.md$/i.test(p) && (p === l.path || (l.path !== l.base && p.startsWith(`${l.path}/`)))) sorter.named.set(p, l.role === "command" ? 1 : 3);
@@ -234,7 +240,7 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
     if (sorter.isTest(p) && !sorter.named.has(p)) continue;
     const src = MEDIA.test(p) ? null : files.text(p);
     // the one place for what starts in a form that is not read; a file that could not be opened counts, whatever stands in it
-    if (unreadAt(p).some((u) => u.has === undefined || src === null || u.has.test(src))) doubts.add(`${JSON.stringify(p)} may be started by a tool itself, in a form that this command does not read`);
+    if (unreadAt(p).some((u) => u.has === undefined || src === null || u.has.test(src))) doubts.add(`${JSON.stringify(p)} is in a form that this command does not read`);
     if (src === null) continue;
     if (/\.json(?:c|\.\w+)?$/i.test(p) && !read.has(p) && !/lock/i.test(lastOf(p))) {
       const role = /"(?:hooks|statusLine)"\s*:\s*\{|"apiKeyHelper"\s*:/.test(src) ? "settings" : /"mcpServers"\s*:\s*\{/.test(src) ? "mcp" : null;
