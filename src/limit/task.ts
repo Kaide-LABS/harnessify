@@ -11,10 +11,11 @@ import { isOpen, stranded } from "./stranded.ts";
 import { STOPS } from "./findings.ts";
 import type { Finding } from "./findings.ts";
 import type { Measure } from "./measure.ts";
+import { PLAIN, rateOf, scaled } from "./rate.ts";
 import { DEFAULTS, allTasks, dropCopies, folderOf, hash, ledger, ledgerHolds, loadTask, locked, logError, newTask, readSettings, saveTask, stateHome, storeOf, tidy, toLedger } from "./state.ts";
 import type { Box, Kind, Settings, Task } from "./state.ts";
 import { excepted, replanned, status as statusText, w1, w1c, w7 } from "./text.ts";
-import { causeOf, changesSince, enclosing, isIgnored, mainOf, placeOf, takeBaseline } from "./tree.ts";
+import { causeOf, changesSince, enclosing, isIgnored, mainOf, placeOf, projectFiles, takeBaseline } from "./tree.ts";
 import type { Baseline, Change, Place } from "./tree.ts";
 
 export const COUNTER = "1.1.0";
@@ -52,6 +53,18 @@ export function at(repo: string, id?: string, closing = false): At | null {
 }
 const facts = (s: Settings) => ({ counted: s.counted_paths, uncounted: s.uncounted_paths, generated: s.generated_paths });
 const add = (t: Task, ...notes: readonly string[]): void => void (t.notes = [...new Set([...t.notes, ...notes])]);
+/** The units of a line of this project, from its files as they are now. Where they cannot be read, the plain rate holds and nothing else changes. */
+function rateAt(place: Place, s: Settings): number {
+  try {
+    const files = projectFiles(place);
+    return files === null ? PLAIN.rate : rateOf(files.paths, files.read, facts(s)).rate;
+  } catch {
+    return PLAIN.rate;
+  }
+}
+/** A size as it was asked for: in lines, or in units. */
+export type Asked = number | { readonly lines: number };
+const unitsOf = (size: Asked, t: Task): number => (typeof size === "number" ? size : size.lines * t.rate);
 const since = (when: string): number => Date.now() - Date.parse(when);
 
 /** Set by the hook program, which Claude Code starts and not the agent. */
@@ -94,7 +107,7 @@ function mustBeOpen(t: Task): void {
   if (t.closed) throw new Error(`task ${t.task} is closed`);
 }
 
-export function start(a: At, estimate?: { units: number; kind: Kind }, agent: string | null = null, agent_version: string | null = null) {
+export function start(a: At, estimate?: { units: Asked; kind: Kind }, agent: string | null = null, agent_version: string | null = null) {
   const { dir, place } = a;
   const id = a.id as string;
   const token = randomUUID();
@@ -128,7 +141,7 @@ export function start(a: At, estimate?: { units: number; kind: Kind }, agent: st
     saveTask(box, fresh);
     return fresh;
   });
-  if (t.starting === null) return answer(t, t.plan !== null && budget.isLimited(t) ? w1c(t) : w1(t.settings), [...t.notes, "resumed"]);
+  if (t.starting === null) return answer(t, t.plan !== null && budget.isLimited(t) ? w1c(t) : w1(t.settings, t.rate), [...t.notes, "resumed"]);
 
   // The copies are made without the lock: they can take a while, and nobody else touches those of this task.
   let baseline: Baseline | null = null;
@@ -138,19 +151,22 @@ export function start(a: At, estimate?: { units: number; kind: Kind }, agent: st
   } catch (e) {
     reason = (e as Error).message.split("\n")[0] as string;
   }
+  const rate = t.settings.mode === "limit" && baseline !== null ? rateAt(place, t.settings) : PLAIN.rate;
   return locked(dir, (box) => {
     const mine = loadTask(box, id);
     if (mine?.starting !== token) throw new Error(`another command started task ${id} in the meantime`);
     mine.starting = null;
     mine.baseline = baseline;
+    mine.rate = rate;
+    mine.settings = scaled(mine.settings, rate);
     if (baseline === null) {
       dropCopies(box, id);
       add(mine, `count-failed:${reason}`, "unmeasured");
       logError(dir, `task ${id}: ${reason}`);
     } else add(mine, ...baseline.notes.filter((n) => !n.startsWith("link-outside:"))); // only a new link is worth a word
-    if (estimate !== undefined) budget.plan(mine, estimate.units, estimate.kind, "host");
+    if (estimate !== undefined) budget.plan(mine, unitsOf(estimate.units, mine), estimate.kind, "host");
     saveTask(box, mine);
-    return answer(mine, baseline === null ? w7(reason, dir) : w1(mine.settings));
+    return answer(mine, baseline === null ? w7(reason, dir) : w1(mine.settings, rate));
   });
 }
 
@@ -163,7 +179,7 @@ export const unlimited = (main: string, session: string, agent_version: string |
   });
 
 /** What an agent must be told again when its conversation was cut down. */
-export const again = (s: Settings, t: Task | null): string => (s.mode === "show" || (t !== null && !budget.isLimited(t)) ? "" : [...(t?.plan ? [w1c(t)] : []), w1(s)].join("\n"));
+export const again = (s: Settings, t: Task | null): string => (s.mode === "show" || (t !== null && !budget.isLimited(t)) ? "" : [...(t?.plan ? [w1c(t)] : []), w1(t?.settings ?? s, t?.rate)].join("\n"));
 
 /** A file as a write would leave it. */
 interface Pending { readonly path: string; readonly old: string | null; readonly now: string }
@@ -213,7 +229,7 @@ export function write(a: At, file: string, next: (now: string) => string | null)
   return counted(a, (box, t, c) => {
     if (c === null || c.measure.counted === null) return allow;
     t.counted = c.measure.counted - c.fetched;
-    const answer = budget.admit(t, c.adds);
+    const answer = budget.admit(t, c.adds, path);
     t.most = t.counted + (answer.decision === "refuse" ? 0 : Math.max(0, c.adds));
     saveTask(box, t);
     return answer;
@@ -295,9 +311,9 @@ function why(reason: string, least = 20): string {
   return reason.trim().slice(0, 1000);
 }
 
-export const plan = (a: At, units: number, kind: Kind, json: boolean) =>
+export const plan = (a: At, size: Asked, kind: Kind, json: boolean) =>
   change(a, false, (t) => {
-    budget.plan(t, units, kind, "agent");
+    budget.plan(t, unitsOf(size, t), kind, "agent");
     const answer = budget.planned(t);
     return json ? answer : answer.message;
   });
@@ -314,13 +330,13 @@ const claim = (a: At, act: (t: Task, w: budget.Work) => string): string =>
     saveTask(box, t);
     return out;
   });
-export const replan = (a: At, units: number, kind: Kind | undefined, reason: string): string => claim(a, (t, w) => replanned(t, budget.replan(t, units, kind, why(reason), w)));
+export const replan = (a: At, size: Asked, kind: Kind | undefined, reason: string): string => claim(a, (t, w) => replanned(t, budget.replan(t, unitsOf(size, t), kind, why(reason), w)));
 export const except = (a: At, reason: string): string => claim(a, (t, w) => excepted(t, budget.except(t, why(reason), w)));
 
-export const raise = (a: At, units: number, reason: string) =>
+export const raise = (a: At, size: Asked, reason: string) =>
   change(a, true, (t) => {
     mustHavePlan(t);
-    budget.raise(t, units, why(reason, 1));
+    budget.raise(t, unitsOf(size, t), why(reason, 1));
     return { v: 1, task: t.task, raised: t.raised, ...budget.linesOf(t) };
   });
 

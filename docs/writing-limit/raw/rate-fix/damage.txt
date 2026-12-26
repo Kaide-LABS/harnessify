@@ -1,0 +1,16 @@
+noticed | no rate from the project | rate.test.ts: a task takes the rate of the project at its start; lines are turned by it; what the task writes does not move it
+noticed | the lines that stand for sizes do not follow the rate | rate.test.ts: a task takes the rate of the project at its start; lines are turned by it; what the task writes does not move it
+noticed | plan --lines at 10 a line again | rate.test.ts: a task takes the rate of the project at its start; lines are turned by it; what the task writes does not move it
+noticed | packed lines count in full | rate.test.ts: very long lines count for no more than 60 units each
+noticed | no upper bound | rate.test.ts: too little code gives the starting value of the language, and no project gets less or more than three times it
+noticed | no lower bound | rate.test.ts: too little code gives the starting value of the language, and no project gets less or more than three times it
+noticed | tests and vendored files in the sample | rate.test.ts: tests, made and vendored files, packed files and comments say nothing of the rate
+noticed | made files in the sample | rate.test.ts: tests, made and vendored files, packed files and comments say nothing of the rate
+noticed | too few lines taken as enough | rate.test.ts: too little code gives the starting value of the language, and no project gets less or more than three times it
+noticed | everything over the line passes | rate.test.ts: a little over passes with one remark; more over passes with the request to cut; far over is refused
+noticed | far over is let in too | rate.test.ts: a little over passes with one remark; more over passes with the request to cut; far over is refused
+noticed | the same file is refused again | rate.test.ts: a file refused once is not thrown away again: no larger, it lands and is cut; larger is another matter
+noticed | requests to cut are not counted | rate.test.ts: refusals and requests to cut together are no more than the refusals were
+noticed | what was to be cut is not sent back | rate.test.ts: what passed within the margin is not sent back; what was to be cut and was not is
+noticed | the agent is not told of the cut | rate.test.ts: in the hook a write to be cut goes on with words for the agent and no decision of ours; a refusal denies
+15 faults, 0 not noticed

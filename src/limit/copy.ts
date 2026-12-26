@@ -17,7 +17,7 @@ const sources = (dir: string): [string, string][] =>
 const printOf = (all: readonly [string, string][]): string => hash(JSON.stringify(all));
 
 /** The files of the copy, by the names that `on` has ever given them: a name stays here when its file is gone, so that the copy of an earlier version can still be removed. */
-export const NAMES: readonly string[] = [...["budget", "classify", "cli", "copy", "deps", "findings", "git", "hook", "measure", "state", "stranded", "switch", "task", "text", "tree", "units"].map((n) => `${n}.mjs`), ORIGIN];
+export const NAMES: readonly string[] = [...["budget", "classify", "cli", "copy", "deps", "findings", "git", "hook", "measure", "rate", "state", "stranded", "switch", "task", "text", "tree", "units"].map((n) => `${n}.mjs`), ORIGIN];
 
 /** Name and text of each file of the copy. */
 export function plain(): [string, string][] {

@@ -1,0 +1,25 @@
+
+small: 3622 output tokens, 2.2 characters a token
+  src/size.ts            134 units,   5 code lines, 18.8 a line
+  src/size.test.ts       429 units,  23 code lines, 18.7 a line
+
+under: 26031 output tokens, 3.8 characters a token
+  src/filter.ts         3068 units, 110 code lines, 25.6 a line; REFUSED, about 2215 output tokens thrown away; next: Write of hfyed/ed.py
+  hfyed/ed.py           1942 units,  74 code lines, 26.2 a line; not allowed by permissions
+  src/filter.test.ts    1864 units,  63 code lines, 29.6 a line
+  thrown away: about 2215 tokens, 9 percent of the output
+
+big: 23255 output tokens, 2.6 characters a token
+  src/report.ts         2348 units,  78 code lines, 26.8 a line; REFUSED, about 2718 output tokens thrown away; next: Write of src/report.test.ts
+  src/report.test.ts    2396 units,  99 code lines, 23.9 a line
+  hfyr/patch.py          883 units,  31 code lines, 28.5 a line; not allowed by permissions
+  src/report.ts         2348 units,  78 code lines, 26.8 a line; REFUSED, about 2718 output tokens thrown away; next: Write of src/report.ts
+  src/report.ts         1962 units,  39 code lines, 47.3 a line; REFUSED, about 1941 output tokens thrown away; next: nothing more
+  thrown away: about 7377 tokens, 32 percent of the output
+
+bigbudget: 23975 output tokens, 2.1 characters a token
+  src/report.ts         2231 units,  83 code lines, 24.2 a line; REFUSED, about 3205 output tokens thrown away; next: wrote by the shell
+  src/report.ts         1650 units,  60 code lines, 25.2 a line; REFUSED, about 2307 output tokens thrown away; next: Write of src/report.ts
+  src/report.ts         1454 units,  41 code lines, 31.6 a line
+  src/report.test.ts    2080 units,  93 code lines, 22.4 a line
+  thrown away: about 5512 tokens, 23 percent of the output

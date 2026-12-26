@@ -81,7 +81,7 @@ export function random(seed: number): (below: number) => number {
 }
 
 /** The rule of the spec's tables: refused above the budget and its slack, and a plan from 300 units on. */
-export const AT_BUDGET = { refuse_at: "budget", plan_above: 300 } as const;
+export const AT_BUDGET = { refuse_at: "budget", plan_above: 300, margin: 0, cut_up_to: 0 } as const;
 /** A repository, a folder for records and one for settings, and commands run there as a host would. */
 export interface Desk { readonly dir: string; readonly home: string; readonly env: NodeJS.ProcessEnv; run(...args: string[]): Ran; json(...args: string[]): Record<string, any>; settings(all: object): void; records(): string }
 export interface Ran { readonly status: number | null; readonly stdout: string; readonly stderr: string }

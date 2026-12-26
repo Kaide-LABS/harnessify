@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { DEADLINE, failed } from "./tree.ts";
 import type { Baseline, Store } from "./tree.ts";
+import { UNITS_PER_LINE } from "./units.ts";
 
 export const KINDS = ["fix", "feature", "refactor", "new"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -48,6 +49,10 @@ const SETTINGS = {
   end_ratio: setting(0.2, number(0, 10)),
   ceilings: setting<Record<Kind, number>>({ fix: 1500, feature: 6000, refactor: 6000, new: 12_000 }, (v) => table(v) && Object.entries(v).every(([k, n]) => either(...KINDS)(k) && whole(300, 10_000_000)(n))),
   factor: setting(1, number(0.5, 1.5)),
+  /** A write this much above the line goes ahead with a remark. */
+  margin: setting(0.25, number(0, 1)),
+  /** Up to this much above the line a write goes ahead and the agent is asked to cut what stands; above it the write is refused. */
+  cut_up_to: setting(0.5, number(0, 2)),
   default_estimate: setting(700, whole(1, 10_000_000)),
   max_refusals: setting(3, whole(0, 10)),
   after_refusals: setting<"accept" | "ask">("accept", either("accept", "ask")),
@@ -117,6 +122,8 @@ export function newTask(task: string, settings: Settings, starting: string | nul
     /** Set while the start is being recorded: which command does it. */
     starting,
     baseline: null as Baseline | null,
+    /** Units to a line, as the project had them at the start. The settings below are already brought to it. */
+    rate: UNITS_PER_LINE as number,
     /** As they were at the start. */
     settings,
     plan: null as { units: number; kind: Kind; source: "agent" | "host" | "default"; at: string } | null,
@@ -133,6 +140,12 @@ export function newTask(task: string, settings: Settings, starting: string | nul
     plan_refused: false,
     refusals: 0,
     refused_units: 0,
+    /** Writes that went ahead with the request to cut. They use up refusals. */
+    cuts: 0,
+    /** A write within the margin was spoken of. */
+    remarked: false,
+    /** What was refused: the path and the size the task would have had. */
+    refused: [] as { path: string; total: number }[],
     /** Units of writes that went ahead after the last refusal. */
     units_after_cap: 0,
     send_backs_used: 0,
@@ -295,7 +308,9 @@ export function loadTask(box: Box, id: string): Task | null {
   const t = unseal(text) as unknown as Task | null;
   if (t === null) throw setAside(box, id);
   if (t.task !== id) throw new Error(`${id} and ${t.task} are the same name on this machine`);
-  return t;
+  // A task that an earlier version began has none of these.
+  const older: Partial<Task> = { rate: UNITS_PER_LINE, cuts: 0, remarked: false, refused: [] };
+  return { ...older, ...t };
 }
 
 /** Every task with a sound record. `bad` holds one error for each that has none. */
