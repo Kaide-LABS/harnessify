@@ -183,6 +183,7 @@ export function planServer(project: string, s: Server): Plan {
 function without(now: Buffer, s: Server, all: readonly Change[]): string {
   const had = !all.some((c) => c.server?.list === s.list && (c.before === null || (JSON.parse(c.before.replace(/^\uFEFF/, "")) as Settings)[s.list] === undefined));
   return rewrite(now, (all) => {
+    if (!listed(all, s).some(isEntry(s))) return all; // taken out by hand already
     const rest = listed(all, s).filter((e) => !isEntry(s)(e));
     const next = { ...all, [s.list]: rest };
     if (rest.length === 0 && !had) delete next[s.list];

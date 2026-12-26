@@ -124,6 +124,13 @@ test("undo when the settings file is gone, or a server was taken away after `ada
   assert.equal(h.read(), null);
   assert.match(await h.undo("chg_0001"), /undone already/);
 
+  const byHand = new Desk().state({ mcpServers: { a: stdio() } });
+  byHand.write('{"deniedMcpServers": []}');
+  await byHand.take("a");
+  byHand.write('{"model":"x"}');
+  await byHand.undo("chg_0001");
+  assert.equal(byHand.read(), '{"model":"x"}'); // no empty list is put in
+
   const both = new Desk().state({ mcpServers: { a: stdio() } }).used() as Desk;
   await both.adapt(["start"], ["yes", "1", "yes"]);
   const skills = both.read();
