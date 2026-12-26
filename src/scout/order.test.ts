@@ -258,7 +258,7 @@ test("the last line is true: the words, the guesses that stand in the code, what
   assert.equal(last(text), `searched 18 files for: session, renewed, teleporting, gribbles; guessed: renewSession3, ttl. The cheap model read ${list.length} pieces of ${new Set(list.map((p) => p.path)).size} files; in none of them: teleporting, gribbles. The lines are current; other places may exist.`);
   assert.equal(last((await b.go(q, honest(1))).text), last(text), "the kept answer says the same");
   const off = last((await b.go(`${q} soon`)).text);
-  assert.match(off, /^searched 18 files for: session, renewed, teleporting, gribbles, soon\. Word hits only, no file was read through; in no file: teleporting, gribbles, soon\. /);
+  assert.match(off, /^searched 18 files for: session, renewed, teleporting, gribbles, soon\. Word hits only, no file was read through; in no indexed file: teleporting, gribbles, soon\. /);
   const none = last((await b.go(`${q} once`, (p, ms) => (isPicks(p) ? answer({ picks: [], none: true }) : honest()(p, ms)))).text);
   assert.match(none, /^searched 18 files for: .* The cheap model read \d+ pieces of \d+ files; in none of them: teleporting, gribbles, once\.$/);
   for (const t of [text, off, none]) assert.doesNotMatch(t, /nothing else|does not exist|no other/);

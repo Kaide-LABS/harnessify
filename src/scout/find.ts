@@ -450,7 +450,7 @@ export function closing(r: Result): string {
     ? [`looked up by name in ${r.files} files: ${listed(names, 120)}.`, ...(none === "" ? [] : [`Not searched for: ${none}.`])]
     : [
         `searched ${r.files} files for: ${asked.length === 0 ? "(no word to search)" : listed(asked, 80)}${guessed.length === 0 ? "" : `; ${given ? "given" : "guessed"}: ${listed(guessed, 120)}`}.`,
-        read === 0 ? `Word hits only, no file was read through${none === "" ? "" : `; in no file: ${none}`}.` : `The cheap model read ${read} pieces of ${files} files${none === "" ? "" : `; in none of them: ${none}`}.`,
+        read === 0 ? `Word hits only, no file was read through${none === "" ? "" : `; in no indexed file: ${none}`}.` : `The cheap model read ${read} pieces of ${files} files${none === "" ? "" : `; in none of them: ${none}`}.`,
       ];
   if (r.ranges.length > 0) out.push("The lines are current; other places may exist.");
   return plain(out.join(" "));
