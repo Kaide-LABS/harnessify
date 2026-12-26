@@ -1,0 +1,907 @@
+{
+  "schema_version": 1,
+  "set": "find-new",
+  "repos": {
+    "fd": {
+      "remote": "sharkdp/fd",
+      "commit": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811"
+    },
+    "sqlite-utils": {
+      "remote": "simonw/sqlite-utils",
+      "commit": "ede1f8ff4d8b0c3de3559bebe92ee57c2d2bc564"
+    },
+    "jsoup": {
+      "remote": "jhy/jsoup",
+      "commit": "d90d57521d931db7bf7ee464a4c0a1a9293db088"
+    },
+    "miniflux": {
+      "remote": "miniflux/v2",
+      "commit": "a3a5bf320781422e50050c63875fe506bdb3344e"
+    },
+    "lobsters": {
+      "remote": "lobsters/lobsters",
+      "commit": "af5497b5caad2f5a601737e382b692d389a8d10f"
+    },
+    "actual": {
+      "remote": "actualbudget/actual",
+      "commit": "50547d265457a7ac0936586754a973a06d2f0468"
+    }
+  },
+  "queries": [
+    {
+      "id": "fd-n01",
+      "repo": "fd",
+      "kind": "how-it-works",
+      "query": "When I ask for files changed since some moment, in which ways may I write that moment, and in what order are those readings tried?",
+      "expect": [
+        {
+          "path": "src/filter/time.rs",
+          "startLine": 29,
+          "endLine": 77
+        }
+      ],
+      "answer": "First as a length of time back from now (2weeks, P5D), then as an exact timestamp, then as a date or date and time in the local time zone, and last as @ followed by seconds since 1970. A value that is of the right form but out of range is an error at once and is not tried any further."
+    },
+    {
+      "id": "fd-n02",
+      "repo": "fd",
+      "kind": "cross-file",
+      "query": "I hand all the results to a single command at once. What happens when there are too many for one call, and can I choose how many go into each call?",
+      "expect": [
+        {
+          "path": "src/exec/mod.rs",
+          "startLine": 173,
+          "endLine": 203
+        },
+        {
+          "path": "src/cli.rs",
+          "startLine": 513,
+          "endLine": 529
+        }
+      ],
+      "answer": "The results are spread over several calls. Before a path is added, the running command is finished and a new one begun if the chosen number is reached or if the path would not fit on the command line. The batch size option sets the number; its default of zero means no limit of its own."
+    },
+    {
+      "id": "fd-n03",
+      "repo": "fd",
+      "kind": "how-it-works",
+      "query": "The same kind of search sometimes gives me a neatly ordered list and sometimes a jumbled one. What decides which I get?",
+      "expect": [
+        {
+          "path": "src/walk.rs",
+          "startLine": 122,
+          "endLine": 125
+        },
+        {
+          "path": "src/walk.rs",
+          "startLine": 196,
+          "endLine": 247
+        },
+        {
+          "path": "src/walk.rs",
+          "startLine": 268,
+          "endLine": 291
+        }
+      ],
+      "answer": "Results are first held back. If the search ends while they are still held, they are sorted and then printed. If more than 1000 come in or the waiting time runs out (100 ms unless set), the held ones are printed unsorted and all later ones are printed as they come."
+    },
+    {
+      "id": "fd-n04",
+      "repo": "fd",
+      "kind": "cross-file",
+      "query": "Somebody made a file whose name holds invisible terminal codes. How is my screen kept safe when such a file is listed, whether plainly, in colour or in my own layout, and when do the untouched bytes go out anyway?",
+      "expect": [
+        {
+          "path": "src/sanitize.rs",
+          "startLine": 8,
+          "endLine": 43
+        },
+        {
+          "path": "src/sanitize.rs",
+          "startLine": 47,
+          "endLine": 72
+        },
+        {
+          "path": "src/output.rs",
+          "startLine": 91,
+          "endLine": 115
+        },
+        {
+          "path": "src/output.rs",
+          "startLine": 139,
+          "endLine": 172
+        },
+        {
+          "path": "src/output.rs",
+          "startLine": 190,
+          "endLine": 225
+        }
+      ],
+      "answer": "Control characters and invisible or direction-changing characters are written as visible escapes such as \\x1B, but only if the output is a terminal. All three ways of printing go through the same helper. When the output goes to a pipe or file the name is passed on unchanged."
+    },
+    {
+      "id": "fd-n05",
+      "repo": "fd",
+      "kind": "call-path",
+      "query": "I run several commands on every file that was found and one of them fails. Do the later commands and the other files still get their turn, and how does that failure end up in the final exit status?",
+      "expect": [
+        {
+          "path": "src/exec/command.rs",
+          "startLine": 64,
+          "endLine": 98
+        },
+        {
+          "path": "src/exec/job.rs",
+          "startLine": 18,
+          "endLine": 42
+        },
+        {
+          "path": "src/walk.rs",
+          "startLine": 414,
+          "endLine": 430
+        },
+        {
+          "path": "src/exit_codes.rs",
+          "startLine": 14,
+          "endLine": 23
+        },
+        {
+          "path": "src/exit_codes.rs",
+          "startLine": 46,
+          "endLine": 51
+        }
+      ],
+      "answer": "The later commands for that file are skipped, because the loop returns at the first failure. The other files still get their turn. Each worker merges the results of its files, the results of all workers are merged again, and any failure gives a general error, exit status 1."
+    },
+    {
+      "id": "fd-n06",
+      "repo": "fd",
+      "kind": "exact-name",
+      "query": "What does broken_symlink_from_err do, and when does it hand the original error back?",
+      "expect": [
+        {
+          "path": "src/walk.rs",
+          "startLine": 641,
+          "endLine": 682
+        }
+      ],
+      "answer": "It turns the walk error for a symlink with a missing target into a normal entry, with the path and depth taken from the error. It returns the original error if the innermost error is not 'not found', or if the path is not a symlink."
+    },
+    {
+      "id": "sq-n01",
+      "repo": "sqlite-utils",
+      "kind": "how-it-works",
+      "query": "I add a link from one table to another without saying which other table I mean. Which names does it try, going by the name of my column?",
+      "expect": [
+        {
+          "path": "sqlite_utils/db.py",
+          "startLine": 3629,
+          "endLine": 3645
+        }
+      ],
+      "answer": "The column name itself. If it ends in _id, also the name without _id and that name with an s added; otherwise the name with an s added. No s is added after an s. Upper and lower case do not matter. If no such table exists it raises an error that lists the names tried."
+    },
+    {
+      "id": "sq-n02",
+      "repo": "sqlite-utils",
+      "kind": "how-it-works",
+      "query": "I let the tool make up the id of a row out of the row's own contents. What exactly goes into that id, and does the order of the fields matter?",
+      "expect": [
+        {
+          "path": "sqlite_utils/utils.py",
+          "startLine": 617,
+          "endLine": 624
+        }
+      ],
+      "answer": "The id is the SHA-1 hash of the row written as compact JSON, or of only the chosen columns if some are named. The keys are sorted first, so their order does not matter."
+    },
+    {
+      "id": "sq-n03",
+      "repo": "sqlite-utils",
+      "kind": "cross-file",
+      "query": "I load a CSV export into the database. How does it work out that a column holds numbers, and could that spoil codes with leading zeros in a table I already had?",
+      "expect": [
+        {
+          "path": "sqlite_utils/cli.py",
+          "startLine": 1207,
+          "endLine": 1217
+        },
+        {
+          "path": "sqlite_utils/cli.py",
+          "startLine": 1307,
+          "endLine": 1310
+        },
+        {
+          "path": "sqlite_utils/utils.py",
+          "startLine": 465,
+          "endLine": 511
+        }
+      ],
+      "answer": "While the rows are read, each column keeps the types that every non-empty value so far could be read as: integer first, then float, else text. The guessed types are applied only if this command created the table, so a table that was there before keeps its types and its leading zeros."
+    },
+    {
+      "id": "sq-n04",
+      "repo": "sqlite-utils",
+      "kind": "cross-file",
+      "query": "I query two data files with the same name from different folders in one go, without a database on disk. What are their tables called?",
+      "expect": [
+        {
+          "path": "sqlite_utils/cli.py",
+          "startLine": 2237,
+          "endLine": 2244
+        },
+        {
+          "path": "sqlite_utils/utils.py",
+          "startLine": 641,
+          "endLine": 659
+        }
+      ],
+      "answer": "The first table takes the file name without its extension, the second gets _2 added, then _3 and so on. A number that would clash with the name of another given file is skipped. Names that differ only in upper and lower case count as the same."
+    },
+    {
+      "id": "sq-n05",
+      "repo": "sqlite-utils",
+      "kind": "how-it-works",
+      "query": "The tool can remember how many rows each table has. What is set up when I switch that on for the whole database, how does the number stay right, when is it used in place of really counting, and how can it be worked out anew?",
+      "expect": [
+        {
+          "path": "sqlite_utils/db.py",
+          "startLine": 1247,
+          "endLine": 1259
+        },
+        {
+          "path": "sqlite_utils/db.py",
+          "startLine": 1261,
+          "endLine": 1275
+        },
+        {
+          "path": "sqlite_utils/db.py",
+          "startLine": 1277,
+          "endLine": 1287
+        },
+        {
+          "path": "sqlite_utils/db.py",
+          "startLine": 2348,
+          "endLine": 2355
+        },
+        {
+          "path": "sqlite_utils/db.py",
+          "startLine": 3769,
+          "endLine": 3814
+        }
+      ],
+      "answer": "A small counts table is made, and every ordinary table gets one trigger for inserts and one for deletes that add or take away one, plus a first real count. The stored number is used if the database object has counts switched on and a number is stored; otherwise the rows are counted. A reset empties the counts table and counts again every table that has the triggers."
+    },
+    {
+      "id": "sq-n06",
+      "repo": "sqlite-utils",
+      "kind": "callers",
+      "query": "Which methods in sqlite_utils use ensure_autocommit_on?",
+      "expect": [
+        {
+          "path": "sqlite_utils/db.py",
+          "startLine": 901,
+          "endLine": 914
+        },
+        {
+          "path": "sqlite_utils/db.py",
+          "startLine": 1217,
+          "endLine": 1220
+        },
+        {
+          "path": "sqlite_utils/db.py",
+          "startLine": 1229,
+          "endLine": 1232
+        }
+      ],
+      "answer": "Three: query, for PRAGMA statements when no transaction is open, and enable_wal and disable_wal around the change of journal mode."
+    },
+    {
+      "id": "js-n01",
+      "repo": "jsoup",
+      "kind": "how-it-works",
+      "query": "When I send off a web form taken from a page, what is sent for a drop-down list where nothing was chosen, for boxes that are ticked or not ticked, and for fields that are switched off?",
+      "expect": [
+        {
+          "path": "src/main/java/org/jsoup/nodes/FormElement.java",
+          "startLine": 118,
+          "endLine": 155
+        }
+      ],
+      "answer": "For a drop-down list with nothing chosen, its first option is sent. A ticked box or radio button sends its value, or 'on' if it has none; an unticked one is left out. Fields that are disabled or have no name are left out, and so are buttons and image inputs."
+    },
+    {
+      "id": "js-n02",
+      "repo": "jsoup",
+      "kind": "how-it-works",
+      "query": "Accented letters in the header lines that a web server sends back can arrive garbled. How does the library tell that this happened and put them right?",
+      "expect": [
+        {
+          "path": "src/main/java/org/jsoup/helper/HttpConnection.java",
+          "startLine": 1229,
+          "endLine": 1283
+        }
+      ],
+      "answer": "If the value could have been read as ISO-8859-1, it is turned back into those bytes. If the bytes are well-formed UTF-8 and at least one of them is not plain ASCII, they are read again as UTF-8. Otherwise the value is left alone."
+    },
+    {
+      "id": "js-n03",
+      "repo": "jsoup",
+      "kind": "cross-file",
+      "query": "When I clean a visitor's HTML with the basic set of allowed tags, links get marked so that search engines do not follow them. Where does that mark come from, and which links are spared?",
+      "expect": [
+        {
+          "path": "src/main/java/org/jsoup/safety/Cleaner.java",
+          "startLine": 213,
+          "endLine": 232
+        },
+        {
+          "path": "src/main/java/org/jsoup/safety/Safelist.java",
+          "startLine": 134,
+          "endLine": 152
+        }
+      ],
+      "answer": "The basic safelist enforces rel=nofollow on links, and the cleaner writes enforced attributes over whatever was there. Before that it drops the mark for links whose host is the same as the host of the page's own address."
+    },
+    {
+      "id": "js-n04",
+      "repo": "jsoup",
+      "kind": "cross-file",
+      "query": "I fetched and parsed a very big page and the end was missing, without any error. What is the limit when I set none, where does the reading stop, and how can I find out afterwards that something was cut off?",
+      "expect": [
+        {
+          "path": "src/main/java/org/jsoup/helper/HttpConnection.java",
+          "startLine": 635,
+          "endLine": 646
+        },
+        {
+          "path": "src/main/java/org/jsoup/helper/HttpConnection.java",
+          "startLine": 984,
+          "endLine": 986
+        },
+        {
+          "path": "src/main/java/org/jsoup/helper/HttpConnection.java",
+          "startLine": 1050,
+          "endLine": 1058
+        },
+        {
+          "path": "src/main/java/org/jsoup/helper/HttpConnection.java",
+          "startLine": 1160,
+          "endLine": 1163
+        },
+        {
+          "path": "src/main/java/org/jsoup/internal/ControllableInputStream.java",
+          "startLine": 92,
+          "endLine": 102
+        },
+        {
+          "path": "src/main/java/org/jsoup/internal/ControllableInputStream.java",
+          "startLine": 244,
+          "endLine": 255
+        }
+      ],
+      "answer": "The default limit is 2 MB. The response body is wrapped in a stream with that limit, which reports the end of the data once the limit is used up and notes whether more was waiting. Parsing records this, and isTruncated on the response tells it."
+    },
+    {
+      "id": "js-n05",
+      "repo": "jsoup",
+      "kind": "cross-file",
+      "query": "A page I fetch sends me on to a different site. Which of my cookies, headers with login details and posted form data go along, does the request stay a post, and after how many hops does it give up?",
+      "expect": [
+        {
+          "path": "src/main/java/org/jsoup/helper/HttpConnection.java",
+          "startLine": 833,
+          "endLine": 837
+        },
+        {
+          "path": "src/main/java/org/jsoup/helper/HttpConnection.java",
+          "startLine": 876,
+          "endLine": 889
+        },
+        {
+          "path": "src/main/java/org/jsoup/helper/HttpConnection.java",
+          "startLine": 895,
+          "endLine": 901
+        },
+        {
+          "path": "src/main/java/org/jsoup/helper/HttpConnection.java",
+          "startLine": 928,
+          "endLine": 954
+        },
+        {
+          "path": "src/main/java/org/jsoup/helper/HttpConnection.java",
+          "startLine": 1201,
+          "endLine": 1204
+        },
+        {
+          "path": "src/main/java/org/jsoup/helper/CookieUtil.java",
+          "startLine": 38,
+          "endLine": 68
+        }
+      ],
+      "answer": "If scheme, host or port differ, the Authorization and Cookie headers and the cookies set on the request are removed; cookies from the cookie store are chosen again for the new address. After 301, 302 or 303 a post becomes a GET and its data, body and content headers are dropped; after 307 or 308 it stays a post with its data, but a streamed body is refused. It gives up at 20 redirects."
+    },
+    {
+      "id": "js-n06",
+      "repo": "jsoup",
+      "kind": "exact-name",
+      "query": "What does Safelist.removeProtocols do, and when does it refuse?",
+      "expect": [
+        {
+          "path": "src/main/java/org/jsoup/safety/Safelist.java",
+          "startLine": 485,
+          "endLine": 511
+        }
+      ],
+      "answer": "It takes the given URL protocols off the list allowed for one attribute of one tag, and removes the list if it becomes empty. It throws if a name is empty or if no protocols were set for that tag and attribute."
+    },
+    {
+      "id": "mf-n01",
+      "repo": "miniflux",
+      "kind": "how-it-works",
+      "query": "One of my rules says to hide an article and another says to keep it. Which one wins, and what happens to articles that match no keep rule?",
+      "expect": [
+        {
+          "path": "internal/reader/filter/filter.go",
+          "startLine": 105,
+          "endLine": 131
+        }
+      ],
+      "answer": "Hiding wins, because block rules and the older block pattern are looked at first. If there are keep rules, an article that matches none of them is hidden. The older keep pattern counts only if there are no keep rules, and is ignored if it is not a valid pattern."
+    },
+    {
+      "id": "mf-n02",
+      "repo": "miniflux",
+      "kind": "how-it-works",
+      "query": "How are the minutes needed to read an article guessed from its text, and is that different for Chinese or Japanese?",
+      "expect": [
+        {
+          "path": "internal/reader/readingtime/readingtime.go",
+          "startLine": 16,
+          "endLine": 58
+        }
+      ],
+      "answer": "HTML tags are removed. Normally the words are counted and divided by the user's reading speed, rounded up. If more than half of the first hundred or so letters are Chinese, Japanese or Korean, characters are counted and divided by a separate speed."
+    },
+    {
+      "id": "mf-n03",
+      "repo": "miniflux",
+      "kind": "cross-file",
+      "query": "How does a refresh notice that a site has published nothing new since last time, so that it need not read the feed again, and what does it still note down in that case?",
+      "expect": [
+        {
+          "path": "internal/reader/handler/handler.go",
+          "startLine": 245,
+          "endLine": 250
+        },
+        {
+          "path": "internal/reader/handler/handler.go",
+          "startLine": 361,
+          "endLine": 372
+        },
+        {
+          "path": "internal/reader/fetcher/response_handler.go",
+          "startLine": 103,
+          "endLine": 117
+        }
+      ],
+      "answer": "Unless caching is ignored, it sends the ETag and Last-Modified values saved last time. The feed counts as unchanged on a 304 answer, or if the ETag is the same, or, without an ETag, if Last-Modified is the same. It then only saves a new Last-Modified value, if one was sent."
+    },
+    {
+      "id": "mf-n04",
+      "repo": "miniflux",
+      "kind": "cross-file",
+      "query": "Old articles vanish from my reader by themselves after a while. After how long are they deleted, which ones are spared, and why do they not come back as unread when the feed still lists them?",
+      "expect": [
+        {
+          "path": "internal/cli/cleanup_tasks.go",
+          "startLine": 25,
+          "endLine": 49
+        },
+        {
+          "path": "internal/config/options.go",
+          "startLine": 134,
+          "endLine": 149
+        },
+        {
+          "path": "internal/storage/entry.go",
+          "startLine": 122,
+          "endLine": 127
+        },
+        {
+          "path": "internal/storage/entry.go",
+          "startLine": 349,
+          "endLine": 362
+        },
+        {
+          "path": "internal/storage/entry.go",
+          "startLine": 380,
+          "endLine": 421
+        }
+      ],
+      "answer": "Read articles go 60 days after they were stored and unread ones after 180, unless set otherwise. Starred and shared articles are spared. For each deleted article the feed and hash are kept in a tombstone table; the insert is refused if there is a tombstone, and the refresh passes over it quietly."
+    },
+    {
+      "id": "mf-n05",
+      "repo": "miniflux",
+      "kind": "cross-file",
+      "query": "A site was down for a while and now my reader no longer checks it by itself. After how many failures does it stop, how is a failure counted, and how can the person running the server clear the counts for everybody?",
+      "expect": [
+        {
+          "path": "internal/reader/handler/handler.go",
+          "startLine": 31,
+          "endLine": 39
+        },
+        {
+          "path": "internal/model/feed.go",
+          "startLine": 103,
+          "endLine": 107
+        },
+        {
+          "path": "internal/config/options.go",
+          "startLine": 546,
+          "endLine": 553
+        },
+        {
+          "path": "internal/cli/scheduler.go",
+          "startLine": 34,
+          "endLine": 42
+        },
+        {
+          "path": "internal/storage/batch.go",
+          "startLine": 48,
+          "endLine": 54
+        },
+        {
+          "path": "internal/storage/feed.go",
+          "startLine": 480,
+          "endLine": 483
+        },
+        {
+          "path": "internal/cli/cli.go",
+          "startLine": 181,
+          "endLine": 186
+        }
+      ],
+      "answer": "It stops after 3 failures by default; 0 means no limit. Each failed refresh adds one to the feed's error count and saves it with the message. The scheduler only picks feeds whose count is below the limit. The command line option reset-feed-errors sets all counts to zero."
+    },
+    {
+      "id": "mf-n06",
+      "repo": "miniflux",
+      "kind": "callers",
+      "query": "Who calls ProcessEntryWebPage, and what do they do with the result?",
+      "expect": [
+        {
+          "path": "internal/ui/entry_scraper.go",
+          "startLine": 52,
+          "endLine": 64
+        },
+        {
+          "path": "internal/api/entry_handlers.go",
+          "startLine": 521,
+          "endLine": 534
+        }
+      ],
+      "answer": "Two handlers. The one of the web pages always saves the new title and content and returns the content and reading time. The one of the API saves only if update_content is asked for, and returns the same two values."
+    },
+    {
+      "id": "lb-n01",
+      "repo": "lobsters",
+      "kind": "how-it-works",
+      "query": "I want to answer again in a heated thread and am told to wait. How is the waiting time worked out, and who never has to wait?",
+      "expect": [
+        {
+          "path": "app/models/comment.rb",
+          "startLine": 273,
+          "endLine": 296
+        }
+      ],
+      "answer": "Two minutes, plus one for each flag on the comments above in the reply chain, plus one more for each of those flags that is your own, counted from your last comment in that thread. Moderators never wait, nor does anyone who writes a comment that is not a reply."
+    },
+    {
+      "id": "lb-n02",
+      "repo": "lobsters",
+      "kind": "cross-file",
+      "query": "How often may I change my name on the site, and how does it stop somebody else from taking the name I gave up?",
+      "expect": [
+        {
+          "path": "app/models/user.rb",
+          "startLine": 673,
+          "endLine": 681
+        },
+        {
+          "path": "app/models/username.rb",
+          "startLine": 31,
+          "endLine": 39
+        }
+      ],
+      "answer": "Once a year. When a name is changed, the old name's record gets the time it was given up and a record for the new name is made. A name that was given up in the last five years is refused."
+    },
+    {
+      "id": "lb-n03",
+      "repo": "lobsters",
+      "kind": "cross-file",
+      "query": "I flagged a post and then also wrote a comment on it. Does my flag still count against the post, and where are the totals worked out?",
+      "expect": [
+        {
+          "path": "app/models/vote.rb",
+          "startLine": 19,
+          "endLine": 26
+        },
+        {
+          "path": "app/models/story.rb",
+          "startLine": 611,
+          "endLine": 624
+        },
+        {
+          "path": "app/models/topic.rb",
+          "startLine": 291,
+          "endLine": 298
+        }
+      ],
+      "answer": "No. The shared filter for counted votes leaves out flags by people who have commented on the same story. Both the story's score and flag total and the score of its topic are calculated with that filter."
+    },
+    {
+      "id": "lb-n04",
+      "repo": "lobsters",
+      "kind": "cross-file",
+      "query": "Other members can propose a better headline for my post. Who is allowed to do so, and how many must agree before the headline really changes?",
+      "expect": [
+        {
+          "path": "app/models/story.rb",
+          "startLine": 173,
+          "endLine": 174
+        },
+        {
+          "path": "app/models/story.rb",
+          "startLine": 520,
+          "endLine": 529
+        },
+        {
+          "path": "app/models/story.rb",
+          "startLine": 821,
+          "endLine": 853
+        },
+        {
+          "path": "app/models/user.rb",
+          "startLine": 185,
+          "endLine": 186
+        },
+        {
+          "path": "app/models/user.rb",
+          "startLine": 347,
+          "endLine": 349
+        }
+      ],
+      "answer": "Members who are no longer new, have at least 10 karma and have not lost the right to invite, but not the author, and not on posts that were moderated or carry a privileged tag. As soon as two people propose exactly the same headline, it is saved."
+    },
+    {
+      "id": "lb-n05",
+      "repo": "lobsters",
+      "kind": "cross-file",
+      "query": "Somebody closes their account. What happens to their private messages, unused invitations and badly rated comments, and how do they get back in later, or when must they talk to a moderator first?",
+      "expect": [
+        {
+          "path": "app/models/user.rb",
+          "startLine": 417,
+          "endLine": 442
+        },
+        {
+          "path": "app/models/user.rb",
+          "startLine": 450,
+          "endLine": 472
+        },
+        {
+          "path": "app/controllers/login_controller.rb",
+          "startLine": 70,
+          "endLine": 77
+        },
+        {
+          "path": "app/controllers/login_controller.rb",
+          "startLine": 151,
+          "endLine": 154
+        },
+        {
+          "path": "app/controllers/login_controller.rb",
+          "startLine": 182,
+          "endLine": 203
+        }
+      ],
+      "answer": "Messages are marked as deleted on their side, unused invitations are marked as used, and comments with a score below zero are deleted. Logging in is refused, but resetting the password opens the account again. With negative karma, more than three removed posts in 30 days or a place on the list of flagged commenters the account is held, and then login and password reset are both refused until a moderator helps."
+    },
+    {
+      "id": "lb-n06",
+      "repo": "lobsters",
+      "kind": "callers",
+      "query": "Where is Tag#can_be_applied_by? called in the application code?",
+      "expect": [
+        {
+          "path": "app/controllers/suggestions_controller.rb",
+          "startLine": 15,
+          "endLine": 17
+        },
+        {
+          "path": "app/controllers/suggestions_controller.rb",
+          "startLine": 48,
+          "endLine": 51
+        },
+        {
+          "path": "app/models/story.rb",
+          "startLine": 554,
+          "endLine": 556
+        },
+        {
+          "path": "app/models/tag.rb",
+          "startLine": 50,
+          "endLine": 57
+        }
+      ],
+      "answer": "Four places: twice when a suggestion is saved, once to find unsuitable tags and once to keep the suitable ones; in the tag check of a story; and in the list of tags with their filter counts."
+    },
+    {
+      "id": "ac-n01",
+      "repo": "actual",
+      "kind": "how-it-works",
+      "query": "I join two entries that turn out to be the same purchase. How is it decided which of the two stays?",
+      "expect": [
+        {
+          "path": "packages/loot-core/src/server/transactions/merge.ts",
+          "startLine": 197,
+          "endLine": 222
+        }
+      ],
+      "answer": "The one that came from the bank stays, seen first by an import id and then by an imported payee name. If that does not decide it, the one with the earlier date stays."
+    },
+    {
+      "id": "ac-n02",
+      "repo": "actual",
+      "kind": "how-it-works",
+      "query": "How many old copies of my budget are kept, and which ones are thrown away first?",
+      "expect": [
+        {
+          "path": "packages/loot-core/src/server/budgetfiles/backups.ts",
+          "startLine": 81,
+          "endLine": 104
+        }
+      ],
+      "answer": "At most ten. Of today's copies the newest three are kept, of every other day only the newest one. If more than ten are left, the oldest go."
+    },
+    {
+      "id": "ac-n03",
+      "repo": "actual",
+      "kind": "how-it-works",
+      "query": "I load my bank's list of payments, and some of them are already in my books because I typed them in. How does the program recognise them, even when the dates differ a little?",
+      "expect": [
+        {
+          "path": "packages/loot-core/src/server/accounts/sync.ts",
+          "startLine": 821,
+          "endLine": 841
+        },
+        {
+          "path": "packages/loot-core/src/server/accounts/sync.ts",
+          "startLine": 927,
+          "endLine": 1000
+        },
+        {
+          "path": "packages/loot-core/src/server/accounts/sync.ts",
+          "startLine": 1012,
+          "endLine": 1051
+        }
+      ],
+      "answer": "It looks in the same account for entries with the same amount up to seven days earlier or later, normally only ones without an import id of their own, and sorts them by nearness in date. A first round pairs entries with the same payee, a second round takes the nearest one that is still free."
+    },
+    {
+      "id": "ac-n04",
+      "repo": "actual",
+      "kind": "cross-file",
+      "query": "I delete my side of a payment between two of my own accounts. What happens to the entry in the other account, and what if that one is part of a split payment?",
+      "expect": [
+        {
+          "path": "packages/loot-core/src/server/transactions/index.ts",
+          "startLine": 158,
+          "endLine": 169
+        },
+        {
+          "path": "packages/loot-core/src/server/transactions/transfer.ts",
+          "startLine": 95,
+          "endLine": 118
+        },
+        {
+          "path": "packages/loot-core/src/server/transactions/transfer.ts",
+          "startLine": 148,
+          "endLine": 152
+        }
+      ],
+      "answer": "After the deletion the transfer step runs for each deleted entry and deletes the linked entry too. If the linked entry is part of a split it is kept, but loses its payee and its link and becomes a normal entry."
+    },
+    {
+      "id": "ac-n05",
+      "repo": "actual",
+      "kind": "call-path",
+      "query": "My rent is set up to be entered by itself. What gets it entered on the right day, and what happens to the months I missed while the program was closed?",
+      "expect": [
+        {
+          "path": "packages/loot-core/src/server/schedules/app.ts",
+          "startLine": 596,
+          "endLine": 636
+        },
+        {
+          "path": "packages/loot-core/src/server/schedules/app.ts",
+          "startLine": 662,
+          "endLine": 683
+        },
+        {
+          "path": "packages/loot-core/src/server/schedules/app.ts",
+          "startLine": 717,
+          "endLine": 801
+        },
+        {
+          "path": "packages/loot-core/src/server/schedules/app.ts",
+          "startLine": 889,
+          "endLine": 931
+        },
+        {
+          "path": "packages/loot-core/src/shared/schedules.ts",
+          "startLine": 57,
+          "endLine": 81
+        }
+      ],
+      "answer": "Once a day, after a sync, the program goes through all open schedules. One that is due or missed and set to post gets an entry dated on its due date. For a repeating schedule it then moves on to the next date and repeats this until nothing is missed, so every missed month is entered. After a failed sync nothing is entered and it is tried again after a later sync."
+    },
+    {
+      "id": "ac-n06",
+      "repo": "actual",
+      "kind": "exact-name",
+      "query": "What does trimHistory in the server's undo code keep, and what does it throw away?",
+      "expect": [
+        {
+          "path": "packages/loot-core/src/server/undo.ts",
+          "startLine": 25,
+          "endLine": 25
+        },
+        {
+          "path": "packages/loot-core/src/server/undo.ts",
+          "startLine": 34,
+          "endLine": 44
+        }
+      ],
+      "answer": "It throws away everything after the current position, which is what could have been redone. Of the rest it keeps what follows the last 20 markers, that is the last 20 steps, and moves the position to the end."
+    },
+    {
+      "id": "fd-n07",
+      "repo": "fd",
+      "kind": "not-in-repo",
+      "query": "Which option makes it look for a word inside the files instead of in their names?",
+      "expect": [],
+      "answer": "None. It only looks at names, paths and file properties, never at what a file contains.",
+      "note": "Absent. Checked: listed every option in src/cli.rs and every filter in src/filter and src/walk.rs. git grep -iE 'content|read_to_string|File::open|BufReader' in src/ finds nothing that opens a found file to search it. Contents are only touched through a command the user runs on the results."
+    },
+    {
+      "id": "js-n07",
+      "repo": "jsoup",
+      "kind": "not-in-repo",
+      "query": "Where does it run the scripts of a page, so that text they add later shows up in the parsed document?",
+      "expect": [],
+      "answer": "Nowhere. Scripts are kept as plain data and are never run.",
+      "note": "Absent. Checked: git grep -iE 'javascript|scriptengine|rhino|nashorn|graal' in src/main finds no engine, and pom.xml has no such dependency. All hits for 'script' are about parsing the tag, keeping its text as data, or noscript."
+    },
+    {
+      "id": "mf-n07",
+      "repo": "miniflux",
+      "kind": "not-in-repo",
+      "query": "Where is the daily e-mail with a summary of my unread articles put together and sent?",
+      "expect": [],
+      "answer": "Nowhere. The program sends no e-mail at all.",
+      "note": "Absent. Checked: git grep -iE 'smtp|sendmail|mailer|digest|newsletter' over the Go code and go.mod finds only hash digests; net/mail is imported in internal/template/functions.go only to recognise an address. internal/integration has chat, push and bookmark services but no mail service."
+    },
+    {
+      "id": "ac-n07",
+      "repo": "actual",
+      "kind": "not-in-repo",
+      "query": "Where is the photo of a receipt stored when I attach it to a purchase?",
+      "expect": [],
+      "answer": "Nowhere. An entry cannot have a file or picture attached.",
+      "note": "Absent. Checked: git grep -iE 'receipt|attachment' over the TypeScript, JavaScript and SQL files finds only an unused icon, test texts and the download header of the budget file. The transactions table in init.sql and the migrations has no column for a file."
+    }
+  ]
+}
