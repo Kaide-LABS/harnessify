@@ -111,6 +111,53 @@ end
   ]);
 });
 
+test("Elixir: types and callbacks that stand right under each other each keep their own lines", () => {
+  const text = `defmodule A do
+  @doc "The name"
+  @callback name() :: atom()
+  @doc "The child"
+  @callback child_id() :: atom()
+  @doc "The repo"
+  @callback repo() :: atom()
+  @typedoc "An era"
+  @type era :: bce | ce
+  @type year :: integer
+  @type month :: 1..12
+  @type day ::
+          1..31
+  # the hour
+  @type hour :: 0..23
+  defstruct a: 1
+  @spec get(hour) :: day
+  def get(x), do: x
+end
+`;
+  assert.deepEqual(symbols({ "a.ex": text }), ["A:1-19", "name:2-3", "child_id:4-5", "repo:6-7", "era:8-9", "year:10-10", "month:11-11", "day:12-13", "hour:15-15", "%A{}:16-16", "get:17-18"]);
+  const c = chunkFile("a.ex", text);
+  for (const s of ["name", "child_id", "repo", "era", "year", "month", "day", "hour"]) assert.match(c.find((x) => x.symbol === s)!.text, new RegExp(`^  @(?:callback|type) ${s}\\b`, "m"), s);
+});
+
+test("Elixir: a text on a line of its own behind 'do:' is the end of the function, not the function below", () => {
+  const text = `defmodule A do
+  defp message(:guest),
+    do:
+      "This belongs to a guest"
+
+  defp message(:owner),
+    do:
+      "Only one #{x()} owner"
+
+  def other(x),
+    do:
+      # why
+      ~s(a b)
+
+  def last(x), do: x
+end
+`;
+  assert.deepEqual(symbols({ "a.ex": text }), ["A:1-16", "message:2-8", "other:10-13", "last:15-15"]);
+});
+
 test("Elixir: clauses of one function with the same number of parameters are one definition, others are not", () => {
   const text = `defmodule A do
   @doc "one"

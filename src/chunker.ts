@@ -171,7 +171,9 @@ function attachLeadingComments(lines: readonly string[], starts: Start[], finder
   if (finderName === "md") return;
   for (let i = 0; i < starts.length; i++) {
     const s = starts[i] as Start;
-    const floor = i === 0 ? 0 : (starts[i - 1] as Start).line + 1;
+    // In Elixir a definition can itself begin with "@": what stands above goes no further up than the end of the definition before
+    const last = starts[i - 1];
+    const floor = last === undefined ? 0 : finderName === "elixir" ? (last.end < s.def ? last.end : last.def) + 1 : last.line + 1;
     let l = s.line;
     if (l - 1 > floor && (lines[l - 1] as string).trim() === "" && /\*\/\s*$/.test(lines[l - 2] as string)) l -= 1; // "*/", one blank line, definition
     // Elixir writes the text of "@doc" above the function: its lines go with it, as far as the definition before does not hold them
@@ -313,7 +315,7 @@ function elixirEnds(lines: readonly string[], code: readonly string[], inside: R
   }
   const indents = lines.map(width);
   const nextCode: number[] = new Array<number>(n + 1).fill(n);
-  for (let i = n - 1; i >= 0; i--) nextCode[i] = (code[i] ?? "").trim() === "" ? (nextCode[i + 1] as number) : i;
+  for (let i = n - 1; i >= 0; i--) nextCode[i] = (code[i] ?? "").trim() === "" && (inside.has(i) || /^\s*(?:#|$)/.test(lines[i] as string)) ? (nextCode[i + 1] as number) : i; // a line with nothing but a string is a value
   let steps = 10_000 + 20 * n;
   return (def) => {
     const own = indents[def] as number;
