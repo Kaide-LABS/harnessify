@@ -130,7 +130,8 @@ test("on says so when it writes into a settings file that git would commit", () 
 
 test("no secret stays in the state folder: a checker's task, a question, an assignment in a check's output", () => {
   const made = `sk-ant-${"x".repeat(24)}`;
-  const d = desk({ "a.js": "export const a = 1;\n", "fake.cjs": "console.log('DB_PASS=hunter2 and db_password=abcd MYSQL_PWD=zz9'); process.exit(1);\n" });
+  const [pass, word, pwd] = ["zq-hunter2", "zq-abcd", "zq-zz9"] as const;
+  const d = desk({ "a.js": "export const a = 1;\n", "fake.cjs": `console.log('DB_PASS=${pass} and db_password=${word} MYSQL_PWD=${pwd}'); process.exit(1);\n` });
   ok(d.hfy("scout", "on"));
   const command = `API_TOKEN=${made} npm test`;
   d.hook({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { subagent_type: "checker", prompt: `Run \`${command}\` and report ${made}.` } });
@@ -138,7 +139,10 @@ test("no secret stays in the state folder: a checker's task, a question, an assi
   d.hfy("scout", "check", "node fake.cjs");
   const state = join(d.home, "state/hfy");
   const kept = readdirSync(state, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => readFileSync(join(e.parentPath, e.name), "latin1")).join("\n");
-  for (const secret of [made, "hunter2", "abcd", "zz9"]) assert.ok(!kept.includes(secret), secret);
+  for (const secret of [made, pass, word, pwd]) {
+    assert.match(secret, /-/, "ids, hashes and names of temporary folders hold no such mark, so a secret is never found by chance");
+    assert.ok(!kept.includes(secret), secret);
+  }
   // the checker may still run exactly what it was given, and nothing else
   assert.equal(d.bash(`${HFY} scout check '${command}'`, "checker").stdout, "");
   assert.equal(d.bash(`${HFY} scout check 'API_TOKEN=other npm test'`, "checker").out.permissionDecision, "deny");
