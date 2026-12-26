@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:
 import { homedir, tmpdir } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 import { within } from "../git.ts";
+import { why } from "./why.ts";
 
 export interface Config {
   readonly kind: "command" | "anthropic" | "openai-compatible";
@@ -113,7 +114,7 @@ export function destination(c: Config): string {
 /** The most one call can cost by the set price. Claude Code adds a few thousand tokens of its own, stored at twice the price. */
 export const most = (c: Config, prompt: string): number => ((Buffer.byteLength(prompt) / 3 + (c.kind === "command" ? 8000 : 0)) * c.price.input + ANSWER_TOKENS * c.price.output) / 1e6;
 
-/** The back end of these settings. `project`: a program that lies in there is never started. Errors are in hfy's own words: nothing a provider or a program said is passed on. */
+/** The back end of these settings. `project`: a program that lies in there is never started. Errors are in hfy's own words: nothing a provider said is passed on, and of a program that failed only its cleaned first line (why.ts). */
 export function back(c: Config, project: string): Ask {
   if (c.kind === "command") return (prompt, ms) => run(c.command, project, prompt, ms);
   const key = c.keyEnv === "" ? "" : (process.env[c.keyEnv] ?? "");
@@ -133,6 +134,14 @@ const model = (r: any): Pick<Answer, "model"> => {
   const [ms, out, thinking] = [r.duration_api_ms, r.usage?.output_tokens, r.usage?.output_tokens_details?.thinking_tokens ?? 0].map(price);
   return typeof ms === "number" && typeof out === "number" ? { model: { ms, out, thinking: thinking ?? 0 } } : {};
 };
+/** A failed call of the scout's program. `usd`: what the program says it cost, null if it says nothing. */
+export class Failed extends Error {
+  readonly usd: number | null;
+  constructor(message: string, usd: number | null) {
+    super(message);
+    this.usd = usd;
+  }
+}
 const late = (ms: number): Error => new Error(`no answer within ${Math.round(ms / 1000)} s`);
 
 async function post(url: string, headers: Record<string, string>, body: object, ms: number): Promise<any> {
@@ -208,6 +217,8 @@ async function run(command: readonly string[], project: string, prompt: string, 
   const env = { ...process.env };
   delete env.CLAUDECODE; // set inside a session of Claude Code
   delete env.CLAUDE_PROJECT_DIR;
+  // without a network Claude Code tries for longer than the scout waits, and then the reason is never heard
+  env.CLAUDE_CODE_MAX_RETRIES ??= "2";
   const cwd = mkdtempSync(join(tmpdir(), "hfy-scout-"));
   const clear = (): void => {
     try {
@@ -217,9 +228,10 @@ async function run(command: readonly string[], project: string, prompt: string, 
     }
   };
   return new Promise<Answer>((resolve, reject) => {
-    const child = spawn(file, args, { cwd, env, stdio: ["pipe", "pipe", "ignore"], detached: process.platform !== "win32", windowsHide: true, windowsVerbatimArguments: verbatim });
+    const child = spawn(file, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true, windowsVerbatimArguments: verbatim });
     const parts: Buffer[] = [];
     let size = 0;
+    let errors = ""; // the beginning of what it wrote on stderr
     let over = false;
     const end = (done: () => void): void => {
       if (over) return;
@@ -229,6 +241,7 @@ async function run(command: readonly string[], project: string, prompt: string, 
       running.delete(halt);
       if (process.platform !== "win32") stop(child); // what it started and left behind
       child.stdout.destroy();
+      child.stderr.destroy();
       clear();
       done();
     };
@@ -242,19 +255,26 @@ async function run(command: readonly string[], project: string, prompt: string, 
     child.stdout.on("data", (b: Buffer) => {
       parts.push(b);
       if ((size += b.length) > ANSWER_BYTES) fail(new Error("the answer is too long"));
-      else if (child.exitCode === 0) whole();
+      else if (child.exitCode !== null) whole(child.exitCode);
+    });
+    child.stderr.setEncoding("utf8").on("data", (t: string) => {
+      if (errors.length < 8000) errors += t;
     });
     child.stdin.on("error", () => {}); // it ended without reading
     child.stdin.end(prompt);
     // Something that the program started and left behind may hold its output open for as long as it lives; a whole answer does not wait for that.
-    const whole = (): void => {
+    const whole = (code: number): void => {
       try {
-        if (typeof JSON.parse(Buffer.concat(parts).toString("utf8")) === "object") finish(0);
+        if (typeof JSON.parse(Buffer.concat(parts).toString("utf8")) === "object") finish(code);
       } catch {
         // not all is read yet, or it is plain text: "close" tells
       }
     };
-    child.on("exit", (code) => code === 0 && whole());
+    child.on("exit", (code) => {
+      if (code !== null) whole(code);
+      // the same for stderr, and for a program that fails in plain text: its output is at an end, only stderr is still held
+      setTimeout(() => child.stdout.readableEnded && finish(code), 500).unref();
+    });
     child.on("close", (code) => finish(code));
     const finish = (code: number | null): void => {
       if (over) return;
@@ -267,8 +287,8 @@ async function run(command: readonly string[], project: string, prompt: string, 
       }
       // Claude Code wraps its answer: {"result": text, "is_error": ..., "total_cost_usd": ...}
       const wrapped = typeof r?.result === "string";
-      if (code !== 0) end(() => reject(new Error(`the scout's program ended with code ${code ?? "none"}`)));
-      else if (wrapped && r.is_error === true) end(() => reject(new Error("the scout's program reported an error")));
+      const json = typeof r === "object" ? r : null;
+      if (code !== 0 || json?.is_error === true) end(() => reject(new Failed(why(code, json, text, errors), price(json?.total_cost_usd))));
       else end(() => resolve(wrapped ? { text: r.result, usd: price(r.total_cost_usd), ...model(r) } : { text, usd: null }));
     };
   });

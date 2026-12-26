@@ -8,6 +8,6 @@
 
 **No saving has been shown.** The first question in a project may take about 20 seconds on Windows.
 
-**What you see:** Claude uses `find` before it reads files. The first time it asks for permission; choose "Yes, and don't ask again". `scout: off` in the answer means that line 4 was not typed here.
+**What you see:** Claude uses `find` before it reads files. The first time it asks for permission; choose "Yes, and don't ask again". `scout: off` in the answer means that line 4 was not typed here. `scout: failed (...)` says why the cheap model did not answer, for example an old `ANTHROPIC_API_KEY` in your environment; the answer then comes from plain code alone.
 **Does it help?** `hfy log` cannot tell. It shows, for today and the last seven days, how many questions there were, how they were answered, how long they took, how much text they gave and what the cheap model cost for them (not for the helpers). `hfy log off` stops that.
 **Stop:** `hfy scout off` in the project, `hfy off search` for everything. Remove it all: `hfy remove --data`; if something is still on that has to be switched off first, it says what and changes nothing.

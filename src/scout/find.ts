@@ -17,7 +17,7 @@ import { fileNameIn } from "../question.ts";
 import { searchIndex } from "../search.ts";
 import type { SearchResult } from "../search.ts";
 import { nameKey, tokenize } from "../tokenize.ts";
-import { back, destination, most, settings } from "./back.ts";
+import { back, destination, Failed, most, settings } from "./back.ts";
 import type { Answer, Ask, Config } from "./back.ts";
 import { DEFAULTS, find as whereOn } from "./install.ts";
 import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, keyOf, normal, pieces, pointer, size, store, touch } from "./layer.ts";
@@ -416,11 +416,19 @@ function capped(db: DatabaseSync, c: Config, ask: Ask, paid: { usd: number }): A
       throw e;
     }
     paid.usd += usd;
-    const a = await ask(prompt, ms);
-    if (a.usd !== null) {
-      paid.usd += a.usd - usd;
-      db.prepare("UPDATE spent SET usd = max(0, usd + ?) WHERE day = ?").run(a.usd - usd, today);
+    const correct = (cost: number): void => {
+      paid.usd += cost - usd;
+      db.prepare("UPDATE spent SET usd = max(0, usd + ?) WHERE day = ?").run(cost - usd, today);
+    };
+    let a: Answer;
+    try {
+      a = await ask(prompt, ms);
+    } catch (e) {
+      // a call that the program says was free goes back to the day's limit
+      if (e instanceof Failed && e.usd === 0) correct(0);
+      throw e;
     }
+    if (a.usd !== null) correct(a.usd);
     return a;
   };
 }

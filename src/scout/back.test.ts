@@ -60,7 +60,7 @@ test("S-5: a scout that hangs, fails, floods or answers rubbish ends in today's 
     ["process.exit(3);", /ended with code 3/],
     ["process.stdout.write('SCOUT-WORDS '.repeat(400000));", /the answer is too long/],
     ["console.log('SCOUT-WORDS I cannot help with that');", /no usable answer/],
-    ["console.log(JSON.stringify({ result: 'SCOUT-WORDS not logged in', is_error: true }));", /reported an error/],
+    ["console.log(JSON.stringify({ result: 'SCOUT-WORDS not logged in', is_error: true }));", /the scout.s program is not signed in/],
     ["console.log('{\"names\": [], \"picks\": [{\"piece\": 900}]}');", /no valid range/],
   ];
   await Promise.all(bodies.map(async ([body, why]) => {
@@ -72,6 +72,7 @@ test("S-5: a scout that hangs, fails, floods or answers rubbish ends in today's 
     assert.match(r.stdout, /path=5 .*scout=failed/);
     assert.match(r.stdout, why);
     assert.match(r.stdout, /^\d+\| /m, "the candidates are printed");
+    // of a program that says it failed, the reason is told (why.test.ts); of its answers nothing
     assert.doesNotMatch(r.stdout + r.stderr, /SCOUT|logged/);
     assert.ok(Date.now() - t < (process.platform === "linux" ? 8000 : 20_000), `${Date.now() - t}`);
   }));

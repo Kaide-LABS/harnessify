@@ -5,7 +5,8 @@ import { HfyIndex } from "../index.ts";
 import { find, off, on, planOn, status } from "./install.ts";
 import type { Settings } from "./install.ts";
 import { keep, served } from "./layer.ts";
-import { destination, settings } from "./back.ts";
+import { config, destination, settings } from "./back.ts";
+import { keysSet } from "./why.ts";
 import { indexError, spent } from "./find.ts";
 import { listFiles } from "../files.ts";
 import { check, log } from "./run.ts";
@@ -25,6 +26,16 @@ const privately = (p: Project): string =>
 /** Said before the question and in `status`: the day's limit is not all that can be spent. */
 const limit = (cap: number): string => `At most $${cap} a day is spent on questions to \`hfy find\` in this repository. What the helpers \`reader\` and \`checker\` cost is not counted and has no limit here.`;
 
+/** Free to check: no model is called. Claude Code takes these before the person's sign-in. Only the name is said, never the value. */
+function keyWarning(): string[] {
+  try {
+    if (config().kind !== "command") return []; // there the key is named in the settings
+  } catch {
+    // the settings are wrong, which is said elsewhere; the usual ones are a command
+  }
+  return keysSet().map((name) => `WARNING: ${name} is set in this environment: the cheap model is then paid through this key and not through your sign-in.`);
+}
+
 export async function main(argv: string[]): Promise<number> {
   try {
     const { values: o, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { ...Object.fromEntries(["repo", "model", "min-files", "min-tokens", "question", "timeout", "lines", "grep"].map((n) => [n, { type: "string" as const }])), yes: { type: "boolean" as const } } });
@@ -43,6 +54,7 @@ export async function main(argv: string[]): Promise<number> {
       const wanted = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) as Partial<Settings>;
       const plan = planOn(p, wanted);
       console.log(`\`hfy scout on\` gives Claude Code in ${p.root} two helpers on a cheap model, \`reader\` and \`checker\`, with hooks that hold them.\nFrom then on \`hfy find\` may ask a cheap model. It sends the question, names and pieces of this project's code (${privately(p)})\nto: ${destination(c)}.\nKeys and passwords of common forms are taken out first, but not every secret is recognised: do not switch this on where a secret in the code must not reach that provider.\n${limit(c.dailyCap)}\n\`hfy find --no-scout\` sends nothing. Another provider: docs/FIND.md. To stop: hfy scout off.`);
+      for (const w of keyWarning()) console.log(w);
       if (plan.make.length + plan.change.length > 0) {
         const { agreed, show, terminal } = await import("../setup/main.ts");
         const io = terminal();
@@ -55,6 +67,7 @@ export async function main(argv: string[]): Promise<number> {
     } else if (command === "off") console.log(off(p));
     else if (command === "status") {
       console.log(status(p));
+      for (const w of keyWarning()) console.log(w);
       const to = find(p)?.record.settings.find || "nowhere";
       const db = layer(p);
       console.log(`hfy find may send code to: ${to}${to === "nowhere" ? "" : to === destination(settings()) ? `. Set aside or spent today on those questions: $${spent(db).toFixed(4)}` : ". WARNING: config.json now names another place; hfy find asks nobody until you run `hfy scout on` again"}`);
