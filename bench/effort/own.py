@@ -44,9 +44,9 @@ def runs():
         t = T[r['task']]; good = set(json.load(open(f'{W}/own/{r["task"]}.good.json'))); d = f'{W}/own/run-{r["id"]}'
         shutil.rmtree(d, ignore_errors=True); subprocess.run(['cp', '-a', f'{W}/runs/{r["id"]}/work', d], check=True); old_tests(t, d)
         o = suite(d, files(t)) or {}; bad = {k for k in good if not o.get(k)}
-        for _ in range(2):  # again, only the files with a failure, on their own
+        for _ in range(2):  # again, the whole suite: the report does not name the file of a test
             if not bad: break
-            o = suite(d, sorted({k.split(' :: ')[0] for k in bad})) or {}; bad = {k for k in bad if not o.get(k)}
+            o = suite(d, files(t)) or {}; bad = {k for k in bad if not o.get(k)}
         shutil.rmtree(d); open(OUT + '/own.jsonl', 'a').write(json.dumps(dict(id=r['id'], solved=r['solved'], own_failed=sorted(bad))) + '\n')
         print(r['id'], 'solved' if r['solved'] else 'FAILED', 'own tests failing:', len(bad), flush=True)
 if __name__ == '__main__': os.makedirs(W + '/own', exist_ok=True); base(sys.argv[2:] or list(T)) if sys.argv[1] == 'base' else runs()

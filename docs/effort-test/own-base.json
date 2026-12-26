@@ -34,5 +34,41 @@
   "tests": 91,
   "good": 89,
   "seconds": 18
+ },
+ "k3": {
+  "files": 327,
+  "tests": 3480,
+  "good": 3479,
+  "seconds": 277
+ },
+ "k6": {
+  "files": 282,
+  "tests": 3045,
+  "good": 3044,
+  "seconds": 184
+ },
+ "k11": {
+  "files": 359,
+  "tests": 3828,
+  "good": 3827,
+  "seconds": 364
+ },
+ "k12": {
+  "files": 353,
+  "tests": 3809,
+  "good": 3808,
+  "seconds": 301
+ },
+ "k14": {
+  "files": 349,
+  "tests": 3760,
+  "good": 3759,
+  "seconds": 295
+ },
+ "k16": {
+  "files": 143,
+  "tests": 1259,
+  "good": 1258,
+  "seconds": 32
  }
 }
