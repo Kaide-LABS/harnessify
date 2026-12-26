@@ -1,7 +1,7 @@
 // Reads the session files that Claude Code writes (tried with 2.1.250, 2.1.328 and 2.1.358). It never writes to them. Only here is known how they look.
 //
-// Who wrote a prompt is taken from Claude Code's own mark on it, `origin: {kind: "human"}`, and from nothing else. The input of a hook does not have that mark: a prompt that the
-// assistant scheduled for later arrives there exactly like a typed one.
+// Who wrote a prompt is taken from Claude Code's own marks on it (`byPerson`, the one rule for every command): `origin: {kind: "human"}`, and no mark that speaks against it. The input of a
+// hook does not have these marks: a prompt that the assistant scheduled for later arrives there exactly like a typed one.
 
 import { closeSync, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 
@@ -48,7 +48,7 @@ type Entry = Record<string, any>;
 /** The model writes the name of a tool or a skill, so it can be any text. One is believed if the call went through, as only what exists can; or if it is one of Claude Code's own. */
 const OWN = new Set("Agent AskUserQuestion Bash BashOutput Edit EnterPlanMode EnterWorktree ExitPlanMode ExitWorktree Glob Grep KillShell LSP Monitor MultiEdit NotebookEdit NotebookRead PowerShell Read SendMessage Skill Task TaskCreate TaskGet TaskList TaskOutput TaskStop TaskUpdate TodoWrite ToolSearch WebFetch WebSearch Workflow Write".split(" "));
 const word = (n: unknown): string | null => (typeof n === "string" && /^[\w.:@/+[\]-]{1,100}$/.test(n) ? n : null);
-const NAMES = "system-reminder|ide_[a-z_]+|task-notification|local-command-[a-z]+|bash-[a-z]+|command-message|user-prompt-submit-hook";
+const NAMES = "system-reminder|ide_[a-z_]+|terminal(?= name=\")|browser(?= tabGroupId=\")|browser_instruction|uploaded_files|connected_office_files|task-notification|local-command-[a-z]+|bash-[a-z]+|command-message|user-prompt-submit-hook";
 const HOST = new RegExp(String.raw`<(${NAMES})\b[^>]*>[^]*?(?:<\/\1>|$)`, "g");
 
 // What the program itself is known to add to a typed prompt: these blocks, closed, on lines of their own before or after the person's words. Nothing else may be taken off `raw`.
@@ -77,7 +77,18 @@ export function typed(input: string): Typed {
   return { text: long || text === "" ? null : text, chars: text.length, pasted, pasted_chars, quoted_chars: Math.max(0, all - text.length), left_out: long ? "long" : null, command, raw: unadded(input) };
 }
 
-const textOf = (content: unknown): string | null => (typeof content === "string" ? content : Array.isArray(content) && content.every((c) => ["text", "image", "document"].includes(c?.type)) ? content.map((c) => (typeof c.text === "string" ? c.text : "")).join("\n") : null);
+/**
+ * A whole block that a window puts beside the typed words: the editor's selection, or a terminal or browser tab named with `@`. The shapes are those that Claude Code 2.1.358 itself knows
+ * them by. The block goes as a whole, as what it quotes can hold its closing tag.
+ */
+const BESIDE = /^<(?:ide_(?:selection|opened_file)>The user |terminal name="|browser tabGroupId="|browser_instruction>|uploaded_files>|connected_office_files>)/;
+function textOf(content: unknown): string | null {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content) || !content.every((c) => ["text", "image", "document"].includes(c?.type))) return null;
+  const texts = content.map((c) => (typeof c.text === "string" ? c.text : ""));
+  // a text that stands alone is what was typed, however it begins
+  return (content.length > 1 ? texts.filter((t) => !BESIDE.test(t)) : texts).join("\n");
+}
 function typedOf(text: string, content: unknown): Typed {
   const t = typed(text);
   return Array.isArray(content) && content.some((c) => c?.type === "image" || c?.type === "document") ? { ...t, raw: `${t.raw}\n[image or document]` } : t;
@@ -115,6 +126,24 @@ function note(e: Entry, c: Cursor, print: (text: string) => string): void {
   }
 }
 
+/**
+ * Windows in which a person types, although Claude Code marks the message `promptSource: "sdk"` there: the window drives the program through the SDK. The names are those of
+ * https://code.claude.com/docs/en/monitoring-usage (`app.entrypoint`). JetBrains needs none: its plugin runs `claude` in the terminal of the IDE.
+ */
+export const TYPING_APPS: ReadonlySet<string> = new Set(["claude-vscode", "claude-desktop", "claude-desktop-3p"]);
+/**
+ * Did the person write this message? `queued`: the attachment of a message that was sent while Claude was at work; else null. A script (`claude -p`, the SDK) has no `origin`, also when
+ * it was started from a window above and carries its name; one that claims an origin still carries an entrypoint of its own.
+ */
+export function byPerson(e: Entry, queued: Entry | null): boolean {
+  const mark = queued ?? e;
+  if (mark.origin?.kind !== "human" || mark.isMeta === true || e.isMeta === true || e.isCompactSummary === true || e.promptSource === "system") return false;
+  // `/loop` and cron
+  if (e.turnOrigin === "scheduled" || e.scheduledTaskId !== undefined || e.scheduledFireId !== undefined) return false;
+  const app = String(e.entrypoint);
+  return e.promptSource === "sdk" || app.startsWith("sdk") ? TYPING_APPS.has(app) : true;
+}
+
 function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator<Fact> {
   if (e.isSidechain === true || typeof e.timestamp !== "string") return;
   if (e.type === "system") return void (e.subtype === "turn_duration" && (yield* close(c, e.durationMs)));
@@ -123,7 +152,7 @@ function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator
     const a = e.attachment ?? {};
     if (a.type !== "queued_command" || a.commandMode !== "prompt") return;
     const text = textOf(a.prompt);
-    const person = a.origin?.kind === "human" && a.isMeta !== true;
+    const person = byPerson(e, a);
     if (text !== null) yield { ...base, key: String(a.source_uuid ?? e.uuid), turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typedOf(text, a.prompt), during: true, shape: `queued/${word(a.origin?.kind) ?? "none"}` };
     return;
   }
@@ -158,7 +187,7 @@ function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator
     yield { ...base, key: `${c.turn}:interrupted`, turn: c.turn, type: "interrupted" };
     return;
   }
-  const person = e.origin?.kind === "human" && e.isMeta !== true && !["system", "sdk"].includes(e.promptSource);
+  const person = byPerson(e, null);
   // what the program adds beside a prompt: the text of a skill, the output of a command
   if (!person && (e.turnCompanion === true || (e.origin === undefined && e.promptSource === undefined))) return;
   note(e, c, print);

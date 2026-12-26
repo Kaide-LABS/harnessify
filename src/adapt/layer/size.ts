@@ -5,7 +5,7 @@ import { lstatSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { full, homeOf, same, Store } from "../collect/store.ts";
-import { changes, facts, start, typed } from "../collect/transcript.ts";
+import { byPerson, changes, facts, start, typed } from "../collect/transcript.ts";
 import { forgotten } from "./forgotten.ts";
 import { Refused } from "./ledger.ts";
 import { layerHome, numbers, safe } from "./screens.ts";
@@ -138,10 +138,9 @@ export function readHistory(claude: string, projectOf: (folder: string) => strin
       }
       const results = e.type === "user" ? blocks.filter((b) => b?.type === "tool_result") : [];
       if (results.length === 0) {
-        // a prompt that the person typed: the marks are those the reader goes by
+        // a prompt that the person typed, by the rule that the recorder and the reader go by
         const queued = e.type === "attachment" && e.attachment?.type === "queued_command" && e.attachment.commandMode === "prompt";
-        const origin = queued ? e.attachment.origin : e.origin;
-        if (side || (e.type !== "user" && !queued) || origin?.kind !== "human" || e.isMeta === true || e.attachment?.isMeta === true || e.isCompactSummary === true || ["system", "sdk"].includes(e.promptSource)) return;
+        if (side || (e.type !== "user" && !queued) || !byPerson(e, queued ? e.attachment : null)) return;
         const text = typeof content === "string" ? content : blocks.map((b) => (b?.type === "text" ? String(b.text) : "")).join("\n");
         const t = typed(text);
         push({ type: "ask", at, key: String((queued ? e.attachment.source_uuid : null) ?? e.uuid ?? ""), project: project(), side, call: hint(t.text, lists) });
