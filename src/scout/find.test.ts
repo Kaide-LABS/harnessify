@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { HfyIndex } from "../index.ts";
 import { ROOT, git } from "../limit/testkit.ts";
 import type { Ask } from "./back.ts";
-import { WIDE, answer, bench, chance, honest, isPicks, live, pick, project, seen } from "./findkit.ts";
+import { WIDE, answer, bench, chance, honest, isAgain, isPicks, live, pick, project, seen } from "./findkit.ts";
 import { checked, get } from "./find.ts";
 import { desk } from "./testkit.ts";
 
@@ -26,15 +26,15 @@ test("S-1: the five rules in their order; no model on the first four", async () 
   }
 });
 
-test("S-2: never more than three calls, and two when both answers are valid", async () => {
+test("S-2: never more than four calls, and at most three when all answers are valid; a bad second look is not asked again", async () => {
   const b = bench();
   const by = chance(7);
   const junk = ["", "no", "[]", "{", '{"names": 3}', '{"picks": "x"}', "null", '{"names": [1]}'];
   for (let i = 0; i < 150; i++) {
     b.calls = [];
     let bad = 0;
-    const { r } = await b.go(`${WIDE} try ${i}`, (p, ms) => (by(2) === 0 ? (bad++, answer(junk[by(junk.length)])) : honest()(p, ms)));
-    assert.ok(b.calls.length <= 3 && (bad > 0 || b.calls.length === 2), `${b.calls.length}`);
+    const { r } = await b.go(`${WIDE} try ${i}`, (p, ms) => (by(2) === 0 ? (isAgain(p) || bad++, answer(junk[by(junk.length)])) : honest()(p, ms)));
+    assert.ok(b.calls.length <= 4 && (bad > 0 || b.calls.length <= 3) && b.calls.filter(isAgain).length <= 1, `${b.calls.length}`);
     assert.equal(r.scout, bad > 1 ? "failed" : "used");
     if (r.scout === "failed") assert.ok(r.ranges.length > 0 && r.reason === "no usable answer");
   }

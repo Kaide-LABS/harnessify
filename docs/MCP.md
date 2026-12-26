@@ -8,7 +8,7 @@ How good it is: with plain code alone the search did **not** meet its pass marks
 
 | Tool | What it does | Arguments |
 |---|---|---|
-| `find` | answers "where is ..." with the exact current lines, each piece with a key; at most about 2,500 tokens | `question` (needed): plain words, a name, or "what calls X". `words`: up to 10 words or names that the code may use, if the AI knows some; the scout is then asked once and not twice. What is wrong in them is left out |
+| `find` | answers "where is ..." with the exact current lines, each piece with a key; at most about 2,500 tokens | `question` (needed): plain words, a name, or "what calls X". `words`: up to 10 words or names that the code may use, if the AI knows some; the scout is then asked one time less. What is wrong in them is left out |
 | `get` | gives the lines of a key again, or a path with a line range; says `STALE` if they changed | `ref` (needed): `E1a2b3c4d` or `path:10-40`. `around`: 0 to 200 more lines on both sides |
 
 The project is `--repo`, else the variable `CLAUDE_PROJECT_DIR` if it is set, else the folder the server was started in; in a git repository all of it. **Your home folder and the root of a disk are refused.**

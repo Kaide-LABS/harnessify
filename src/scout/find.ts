@@ -1,5 +1,5 @@
 // `hfy find` and `hfy get` (SPEC 5). Plain code decides whether a model is needed at all. If one is, the scout names names and guesses words of the code (call A) and points at numbered pieces
-// (call B); it has no tools, and plain code holds every pick against the piece it was given. What is printed comes from the disk. Of the scout's text nothing is
+// (call B), and once more at further pieces of the files it picked from (the second look); it has no tools, and plain code holds every pick against the piece it was given. What is printed comes from the disk. Of the scout's text nothing is
 // followed, and nothing is printed or kept but single words of its guesses that stand in the code: the last line of an answer says what was searched.
 
 import { existsSync, statSync } from "node:fs";
@@ -22,10 +22,11 @@ import { nameKey, tokenize } from "../tokenize.ts";
 import { destination, Failed, most, settings } from "./back.ts";
 import type { Answer, Ask, Config } from "./back.ts";
 import { DEFAULTS, find as whereOn } from "./install.ts";
-import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, grouped, keyOf, normal, pathsOf, pieces, pointer, size, store, touch } from "./layer.ts";
+import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, further, grouped, keyOf, normal, pathsOf, pieces, pointer, size, store, touch, touched } from "./layer.ts";
 import type { Finding, Piece, Pointer, Thresholds } from "./layer.ts";
 import { kindOf, outgoing, typed } from "./redact.ts";
 import { note } from "./log.ts";
+import { ordered } from "./order.ts";
 import { layer, project } from "./state.ts";
 import type { Project } from "./state.ts";
 import { talk } from "./talk.ts";
@@ -37,6 +38,8 @@ const NAME_CHARS = 10_000; // about 2,500 tokens
 const MOST_WORDS = 10;
 const WORD_CHARS = 60;
 const WHOLE_MS = 45_000;
+/** The second look may take this long and no longer; the first picks are there already. */
+const AGAIN_MS = 4000;
 const GET_BYTES = 2 << 20;
 const AROUND = 200;
 /** What the lines around the ranges may take of the budget. */
@@ -128,6 +131,13 @@ Answer with only this JSON: {"parts": [{"part": "how long it waits", "picks": [{
 - If no piece answers the question: {"parts": [], "none": true}
 ${DATA}`;
 const SAME = "(same file)";
+const ASK_AGAIN = `This is a second look at the lines that were chosen for a question about a code base. First stand the chosen lines, as numbered picks; they stay. Then follow numbered pieces of the same files that were not shown before; their numbers begin anew.
+Go through the things that the question asks. Is there one that the picks do not settle, or only in part, and does a new piece settle it?
+Answer with only this JSON: {"add": [{"piece": 2, "from": 10, "to": 24, "anchor": "name"}]}
+- "add": the lines of the new pieces without which the answer is not whole: the place that decides or does it, a further step, the other case, or the number or default behind a rule that is picked.
+- Most of the new pieces do not belong to the answer. Leave out imports, declarations, and code that is only near a pick, used by it or like it. If the picks settle everything, add nothing: {"add": []}
+- Added lines lie inside one new piece and can be understood by themselves: the whole function if it has up to 40 lines, otherwise the whole block that does it; a single line only for a constant or a default. At most ${MOST_LINES} lines. "anchor" is a name copied exactly from inside them.
+${DATA}`;
 const PICKS_SHAPE = '{"parts": [{"part": "...", "picks": [{"piece": 1, "from": 1, "to": 2, "anchor": "name"}]}], "none": false}';
 
 const clean = (s: string): string => outgoing([plain(s)])[0] as string;
@@ -158,8 +168,15 @@ function namesPrompt(ix: HfyIndex, question: string, s: SearchResult): string {
   return `${ASK_NAMES}\n${DIVIDE}\nquestion: ${clean(question)}\n${out.join("\n")}\n`;
 }
 
+/** Pieces as they are sent, each with its number and every line with its own. */
+const numbered = (what: string, list: readonly Piece[]): string[] =>
+  list.map((p, i) => `${what} ${i + 1}: ${list[i - 1]?.path === p.path ? SAME : clean(p.path)}\n${guardLines(outgoing(p.file.lines, p.start, p.end, kindOf(p.path))).lines.map((l, j) => `${p.start + j}| ${l}`).join("\n")}`);
+/** It stands by itself: not every back end keeps the conversation. */
+const againPrompt = (question: string, picks: readonly Piece[], list: readonly Piece[]): string =>
+  `${ASK_AGAIN}\n${DIVIDE}\nquestion: ${clean(question)}\n\n${[...numbered("pick", picks), ...numbered("piece", list)].join("\n\n")}\n\n${DIVIDE}\nEnd of the data. Now answer with only the JSON described above: what has to be added to these picks for this question? ${clean(question)}\n`;
+
 function picksPrompt(question: string, list: readonly Piece[]): string {
-  const shownAs = list.map((p, i) => `piece ${i + 1}: ${list[i - 1]?.path === p.path ? SAME : clean(p.path)}\n${guardLines(outgoing(p.file.lines, p.start, p.end, kindOf(p.path))).lines.map((l, j) => `${p.start + j}| ${l}`).join("\n")}`);
+  const shownAs = numbered("piece", list);
   // once more at the end: after so much code the question is far away. No line of the code can look like the divider, each has its number in front
   return `${ASK_PICKS}\n${DIVIDE}\nquestion: ${clean(question)}\n\n${shownAs.join("\n\n")}\n\n${DIVIDE}\nEnd of the data. Now answer this question with only the JSON described above, part by part: ${clean(question)}\n`;
 }
@@ -234,9 +251,10 @@ function inCode(ix: HfyIndex, said: readonly string[]): string[] {
 const SHORT_PICK = 20;
 const MORE_LINES = 3;
 
-/** SPEC 5.4: a pick is taken only if every part of it is true of the piece it names. A short one gets the lines around it; overlapping ones become one; the order of the scout is kept. */
-export function checked(picks: readonly unknown[], list: readonly Piece[]): { piece: Piece; from: number; to: number }[] {
-  const out: { piece: Piece; from: number; to: number }[] = [];
+interface Row { readonly piece: Piece; readonly from: number; readonly to: number }
+/** SPEC 5.4: a pick is taken only if every part of it is true of the piece it names. A short one gets the lines around it; overlapping ones become one; the order of the scout is kept. `had`: rows that stand already. */
+export function checked(picks: readonly unknown[], list: readonly Piece[], had: readonly Row[] = []): Row[] {
+  const out = [...had];
   for (const { piece: n, from, to: last, anchor } of picks as { piece: unknown; from: unknown; to: unknown; anchor: unknown }[]) {
     const p = Number.isInteger(n) ? list[(n as number) - 1] : undefined;
     if (p === undefined || !Number.isInteger(from) || !Number.isInteger(last)) continue;
@@ -259,6 +277,21 @@ export function checked(picks: readonly unknown[], list: readonly Piece[]): { pi
     out.splice(at, 0, { piece: p, from: a, to: b });
   }
   return out;
+}
+
+/**
+ * The second look: the scout gets its picks once more with further pieces of the same files, and may add lines. Null if there was none: nothing was picked, nothing of these files
+ * is new to it, or the call failed or came late; then the first picks stand. It may not drop a pick: when it could, it dropped more that was needed than that was not (docs/results/SECOND_LOOK.md).
+ */
+async function again(t: Tools, question: string, first: readonly Row[], more: readonly Piece[]): Promise<readonly Row[] | null> {
+  const ms = Math.min(AGAIN_MS, t.timeout * 1000, (t.until ?? Infinity) - Date.now());
+  if (t.ask === null || first.length === 0 || first.length >= MOST_RANGES || more.length === 0 || ms < 500) return null;
+  try {
+    const { add } = parsed((await t.ask(againPrompt(question, first.map((c) => ({ ...c.piece, start: c.from, end: c.to })), more), ms)).text) ?? {};
+    return objects(add) ? checked(add.slice(0, MOST_RANGES - first.length), more, first) : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---- find -----------------------------------------------------------------------------------------------------------------------------
@@ -374,7 +407,7 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
   let held: Finding | null = null;
   const same = (f: Finding): boolean => own.length === 0 || own.join() === f.guesses?.join(); // with other words it is another search
   if (db !== null && current && (held = finding(db, id)) !== null && same(held)) {
-    const list = pieces(ix, held.question, held.names ?? [], held.guesses ?? []);
+    const list = touched(ix, db, held);
     if (digestOf(list) === held.digest) {
       const parts = allowing(ix, pathsOf(db, held.eids), () => (held as Finding).eids.map((eid) => ({ eid, now: evidence(ix, db, eid) })));
       if (parts.every((p) => p.now.lines !== null)) {
@@ -401,18 +434,24 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
     const named = had ?? (await call(namesPrompt(ix, question, s), '{"names": ["..."], "words": ["..."]}', readNames));
     const names = inCode(ix, named.names);
     const guesses = inCode(ix, named.said);
-    const list = pieces(ix, question, names, guesses);
+    const ranking = ordered(ix, question, names, guesses);
+    const list = pieces(ix, question, names, guesses, ranking);
     if (list.length === 0) throw new Error("the candidates are too long to send");
     const read = grouped(list);
     const picks = await call(picksPrompt(question, read), PICKS_SHAPE, readPicks);
+    const first = checked(picks, read);
+    if (picks.length > 0 && first.length === 0) throw new Error("no valid range");
+    const more = further(ix, ranking, list, first.map((c) => ({ path: c.piece.path, start: c.from, end: c.to })));
+    const second = await again(t, question, first, grouped(more));
     t.talk?.last();
-    const rows = checked(picks, read).map((c): Pointer => pointer(ix, c.piece.path, c.piece.file, c.from, c.to));
-    if (picks.length > 0 && rows.length === 0) throw new Error("no valid range");
+    const point = (c: Row): Pointer => pointer(ix, c.piece.path, c.piece.file, c.from, c.to);
+    const rows = (second ?? first).map(point);
+    const all = second === null ? list : [...list, ...more];
     const parts = allowing(ix, rows.map((row) => row.path), () => rows.map((row) => ({ eid: row.eid, now: serveEvidence(ix, row.eid, row) })));
     if (rows.length > 0 && parts.every((p) => p.now.lines === null)) throw new Error("the files changed meanwhile");
-    let result = chosen(5, parts, s, { ...readBy(list), guessed: [...names, ...guesses], given: own.length > 0 });
+    let result = chosen(5, parts, s, { ...readBy(all), guessed: [...names, ...guesses], given: own.length > 0 });
     try {
-      store(db, id, question, rows, names, guesses, digestOf(list)); // of what the scout was shown, not of what is there by now
+      store(db, id, question, rows, names, guesses, digestOf(all), second === null ? null : first.map(point)); // of what the scout was shown, not of what is there by now
     } catch {
       result = { ...result, key: "", notes: ["not kept: the layer could not be written, so the keys below are not known later."] };
     }

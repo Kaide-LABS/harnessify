@@ -11,6 +11,7 @@ import type { HfyIndex } from "../index.ts";
 import { evidenceId } from "../pack.ts";
 import type { SearchResult } from "../search.ts";
 import { decode } from "../safe-read.ts";
+import type { Hit } from "../search.ts";
 import { ordered } from "./order.ts";
 import { redact } from "./redact.ts";
 
@@ -37,20 +38,23 @@ const PIECE_HEAD = 22; // and the path, once for each file
 const LONG = 0.15;
 const SMALLEST = 200;
 
+export type Ranking = ReturnType<typeof ordered>;
+const bytesOf = (file: Seen, start: number, end: number): number => file.lines.slice(start - 1, end).reduce((n, l) => n + Buffer.byteLength(l) + 8, 0);
+
 /**
  * The pieces for a question in the order of `ordered`, short ones a little earlier, as many as fit. The same list is shown to the scout and kept as a digest, so a finding is current exactly as long
  * as the scout would be shown the same code.
  */
-export function pieces(ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[] = []): Piece[] {
+export function pieces(ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[] = [], ranking: Ranking = ordered(ix, question, names, guesses)): Piece[] {
   const out: Piece[] = [];
   let room = PIECE_BYTES;
   const known = new Set<string>();
-  const { hits, files } = ordered(ix, question, names, guesses);
+  const { hits, files } = ranking;
   const all = hits.flatMap((h) => {
     const file = files.get(h.path);
     if (file === null) return [];
     const end = Math.min(h.end, file.lines.length);
-    const bytes = file.lines.slice(h.start - 1, end).reduce((n, l) => n + Buffer.byteLength(l) + 8, 0);
+    const bytes = bytesOf(file, h.start, end);
     return [{ h, file, end, bytes, worth: h.score / Math.max(SMALLEST, bytes) ** LONG }];
   }).sort((x, y) => y.worth - x.worth); // equals stay in their order
   for (const { h, file, end, bytes } of all) {
@@ -61,6 +65,33 @@ export function pieces(ix: HfyIndex, question: string, names: readonly string[],
     room -= cost;
     known.add(h.path);
     out.push({ path: h.path, start: h.start, end, file });
+  }
+  return out;
+}
+
+const FURTHER_BYTES = 10_000;
+/**
+ * For the second look: pieces of the files that the scout picked from which were not on its list. In turn the best one of the ranking and the one nearest to a pick, as
+ * many as fit. The definitions of names that the picks use were tried as well and brought less than either.
+ */
+export function further(ix: HfyIndex, { hits, files }: Ranking, list: readonly Piece[], picked: readonly { path: string; start: number; end: number }[]): Piece[] {
+  type Place = Pick<Hit, "path" | "start" | "end">;
+  const paths = [...new Set(picked.map((p) => p.path))];
+  const chunks = ix.db.prepare('SELECT f.path AS path, c.start AS start, c."end" AS "end" FROM chunks c JOIN files f ON f.id = c.file_id WHERE f.path = ? ORDER BY c.start');
+  const away = (c: Place): number => Math.min(...picked.filter((p) => p.path === c.path).map((p) => Math.max(0, p.start - c.end, c.start - p.end)));
+  const near = paths.flatMap((path) => chunks.all(path) as unknown as Place[]).map((c) => ({ c, d: away(c) })).sort((x, y) => x.d - y.d).map(({ c }) => c); // equals stay in their order
+  const best = hits.filter((h) => paths.includes(h.path));
+  const out: Piece[] = [];
+  let room = FURTHER_BYTES;
+  for (let i = 0; i < Math.max(best.length, near.length); i++) for (const c of [best[i], near[i]]) {
+    const file = c === undefined ? null : files.get(c.path);
+    if (c === undefined || file === null) continue;
+    const end = Math.min(c.end, file.lines.length);
+    if (end < c.start || [...list, ...out].some((p) => p.path === c.path && p.start <= c.start && end <= p.end)) continue;
+    const cost = bytesOf(file, c.start, end) + PIECE_HEAD;
+    if (cost > room) continue;
+    room -= cost;
+    out.push({ path: c.path, start: c.start, end, file });
   }
   return out;
 }
@@ -154,14 +185,14 @@ export function keep(ix: HfyIndex, db: DatabaseSync, question: string, refs: rea
   return { id, ids: good.map((g) => g.eid), text: `${refused}kept ${id}: ${good.map((g) => `${g.eid} ${g.path}:${g.start}-${g.end}`).join(", ")}\n` };
 }
 
-/** `names`, `guesses`: what the scout of `hfy find` named and guessed for this question; null if a reader kept it. */
-export function store(db: DatabaseSync, id: string, question: string, rows: readonly Pointer[], names: readonly string[] | null, guesses: readonly string[] | null, digest: string): void {
+/** `names`, `guesses`: what the scout of `hfy find` named and guessed for this question; null if a reader kept it. `first`: what it picked before its second look; null if it had none. */
+export function store(db: DatabaseSync, id: string, question: string, rows: readonly Pointer[], names: readonly string[] | null, guesses: readonly string[] | null, digest: string, first: readonly Pointer[] | null = null): void {
   const now = Date.now();
   db.exec("BEGIN IMMEDIATE");
   try {
     const add = db.prepare("INSERT OR REPLACE INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?)");
-    for (const g of rows) add.run(g.eid, g.path, g.start, g.end, g.file_sha, g.range_sha, g.line_hashes, g.copies, g.ordinal, g.twins);
-    db.prepare("INSERT OR REPLACE INTO finding(qid, question, eids, digest, created, used, names, words) VALUES(?,?,?,?,?,?,?,?)").run(id, question, rows.map((g) => g.eid).join(","), digest, now, now, ...[names, guesses].map((l) => (l === null ? null : JSON.stringify(l))));
+    for (const g of [...rows, ...(first ?? [])]) add.run(g.eid, g.path, g.start, g.end, g.file_sha, g.range_sha, g.line_hashes, g.copies, g.ordinal, g.twins);
+    db.prepare("INSERT OR REPLACE INTO finding(qid, question, eids, digest, created, used, names, words, first) VALUES(?,?,?,?,?,?,?,?,?)").run(id, question, rows.map((g) => g.eid).join(","), digest, now, now, ...[names, guesses, first === null ? null : first.map((g) => g.eid)].map((l) => (l === null ? null : JSON.stringify(l))));
     db.prepare("DELETE FROM finding WHERE used < ? OR qid IN (SELECT qid FROM finding ORDER BY used DESC LIMIT -1 OFFSET ?)").run(now - MONTH_MS, MOST_FINDINGS);
     db.prepare("DELETE FROM evidence WHERE rowid <= (SELECT max(rowid) FROM evidence) - ?").run(MOST_EVIDENCE);
     db.exec("COMMIT");
@@ -171,13 +202,20 @@ export function store(db: DatabaseSync, id: string, question: string, rows: read
   }
 }
 
-export interface Finding { readonly question: string; readonly eids: readonly string[]; readonly names: readonly string[] | null; /** Null also if it was kept before the scout guessed words. */ readonly guesses: readonly string[] | null; readonly digest: string; readonly created: number }
+export interface Finding { readonly question: string; readonly eids: readonly string[]; readonly names: readonly string[] | null; /** Null also if it was kept before the scout guessed words. */ readonly guesses: readonly string[] | null; /** What the scout had picked before its second look; null if it had none. */ readonly first: readonly string[] | null; readonly digest: string; readonly created: number }
 /** What is kept under a key; null if nothing is. No id in it means: the scout looked and chose nothing. */
 export function finding(db: DatabaseSync, id: string): Finding | null {
-  const f = db.prepare("SELECT question, eids, names, words, digest, created FROM finding WHERE qid = ?").get(id) as { question: string; eids: string; names: string | null; words: string | null; digest: string; created: number } | undefined;
+  const f = db.prepare("SELECT question, eids, names, words, first, digest, created FROM finding WHERE qid = ?").get(id) as { question: string; eids: string; names: string | null; words: string | null; first: string | null; digest: string; created: number } | undefined;
   if (f === undefined) return null;
   const list = (v: string | null): string[] | null => (v === null ? null : (JSON.parse(v) as string[]));
-  return { question: f.question, eids: f.eids.split(",").filter((e) => e !== ""), names: list(f.names), guesses: list(f.words), digest: f.digest, created: f.created };
+  return { question: f.question, eids: f.eids.split(",").filter((e) => e !== ""), names: list(f.names), guesses: list(f.words), first: list(f.first), digest: f.digest, created: f.created };
+}
+/** The code that a kept question touches now: what the scout would be shown, at its second look too. */
+export function touched(ix: HfyIndex, db: DatabaseSync, f: Finding): Piece[] {
+  const ranking = ordered(ix, f.question, f.names ?? [], f.guesses ?? []);
+  const list = pieces(ix, f.question, [], [], ranking);
+  const picked = (f.first ?? []).map((eid) => evidence(ix, db, eid)).filter((r) => r.lines !== null);
+  return picked.length === 0 ? list : [...list, ...further(ix, ranking, list, picked)];
 }
 export const touch = (db: DatabaseSync, id: string): void => void db.prepare("UPDATE finding SET used = ? WHERE qid = ?").run(Date.now(), id);
 
@@ -198,7 +236,7 @@ export function served(ix: HfyIndex, db: DatabaseSync, id: string): Served | nul
     return { before, now: evidence(ix, db, eid) };
   });
   const gone = parts.filter((p) => p.now.status === "STALE").length;
-  const moved = digestOf(pieces(ix, f.question, f.names ?? [], f.guesses ?? [])) !== f.digest;
+  const moved = digestOf(touched(ix, db, f)) !== f.digest;
   const out = [`finding ${id}, kept ${new Date(f.created).toISOString().slice(0, 16)}Z for: ${words(f.question)}`];
   if (gone > 0) out.push(`STALE: ${gone} of ${parts.length} ranges changed or are gone since the reader looked; ask again.`);
   if (moved) out.push("CHANGED SINCE: code that this question touches was changed or added; these lines may no longer be the whole answer.");
