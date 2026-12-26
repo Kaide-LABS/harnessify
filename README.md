@@ -1,14 +1,43 @@
 # Harnessify
 
-Cut the tokens an AI coding agent spends reading, without making its answers worse.
+Small tools for people who let an AI coding agent work on their project. The aim is to cut the tokens the agent spends reading and writing without making its work worse. **That aim is not proven**, see below. Harnessify itself calls no model.
 
-A cheap model does the reading and searching. Plain code fetches the exact text and checks it. The strong model gets short pointers plus real evidence. Works with any provider, as a command line tool and an MCP server.
+## What works today
 
-**Status: planning.** Nothing is built here yet. See [PLAN.md](PLAN.md). The first job is to measure whether the saving is real.
+| What | In plain words |
+|---|---|
+| Search | finds places in a project and gives the exact current lines, on the command line (`hfy pack`) or to other AI tools (`hfy mcp`) |
+| Writing limit | limits how much code Claude Code may write for a task, switched per folder |
+| `hfy cost` | shows what your Claude Code sessions paid for ([COST.md](docs/COST.md)) |
+| `adapt check-skills` | lists what Claude Code loads and what of it runs by itself ([CHECK_SKILLS.md](docs/CHECK_SKILLS.md)) |
 
-The full spec / swarm / review stack that used to be called Harnessify now lives in [Kaide-LABS/kstack](https://github.com/Kaide-LABS/kstack).
+## Tested only by us
 
-Apache-2.0.
+- Everything here was tested by the people and agents who built it, not by outside users.
+- The installed copy and the switching of features were tried on Linux. On Windows and macOS they have a CI job that has not run yet.
+- The search for other AI tools was tested with a client of our own, **not tried in Claude Code itself** and not tried in Cursor.
+
+## What is not proven
+
+- **The pass marks of the search were not met** ([measurements](docs/results/PHASE1A_QUALITY.md)). On the questions kept apart from tuning it found 36.1 percent of the wanted places where the mark is 55, with a precision of 9.4 percent where the mark is 25, at a budget of 8,000 tokens. Questions about a name do much better than questions that describe behaviour in other words (8 of 9 against 5 of 27 on that set). Limits of these numbers: a small set (27 questions), code only, measured on an earlier version of the search that was not measured on this set again after later fixes.
+- The writing limit has **not been shown to save anything**.
+- **No end-to-end saving with a real model has been measured**, and none is promised.
+
+## Install, switch on, switch off, remove
+
+You need Node 22.18 or newer (not 23.0 to 23.4).
+
+```
+npm install -g --allow-remote=root https://github.com/Kaide-LABS/harnessify/archive/refs/heads/main.tar.gz
+hfy features        # what there is; after the install everything is off
+hfy on search       # or: hfy on limit, in the folder it is for
+hfy off search
+hfy remove          # or: hfy remove --data, to delete the saved data too
+```
+
+Use `hfy remove`, not `npm uninstall` alone. The guides: [INSTALL.md](docs/INSTALL.md) for each system, step by step; [MCP.md](docs/MCP.md) for the search in other AI tools; [USE.md](docs/writing-limit/USE.md) for the writing limit.
+
+The full spec / swarm / review stack that used to be called Harnessify now lives in [Kaide-LABS/kstack](https://github.com/Kaide-LABS/kstack). Apache-2.0.
 
 ## Size of a change: `hfy-limit measure`
 
@@ -28,7 +57,7 @@ The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was chec
 
 ## The writing limit in Claude Code
 
-`hfy-limit on` switches it on for a folder, `hfy-limit off` off again: Claude states how large a larger job will be, is told a budget, and is refused what goes above its own estimate, but never below about 150 lines. After an update of this repository `on` is typed again. It is off by default, and it has not been shown yet that it saves anything. The guide is `docs/writing-limit/USE.md`; how it was built and tried is in `docs/writing-limit/BUILD_5.md` and `docs/writing-limit/FIXES_REVIEW_5.md`.
+`hfy on limit` (or `hfy-limit on`) switches it on for a folder, `hfy off limit` off again: Claude states how large a larger job will be, is told a budget, and is refused what goes above its own estimate, but never below about 150 lines. After an update of Node or Harnessify type `hfy on limit` again. It is off by default. The guide is `docs/writing-limit/USE.md`; how it was built and tried is in `docs/writing-limit/BUILD_5.md` and `docs/writing-limit/FIXES_REVIEW_5.md`.
 
 ## The retrieval core
 

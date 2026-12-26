@@ -9,7 +9,6 @@ import { ROOT, put, tmp } from "../limit/testkit.ts";
 import { FEATURES } from "./features.ts";
 import type { Feature } from "./features.ts";
 import { main } from "./main.ts";
-import { NOT_YET } from "./search.ts";
 import { KEY, everything, home, inside, launch, matches } from "./testkit.ts";
 import type { Home } from "./testkit.ts";
 
@@ -37,7 +36,7 @@ test("features: one line each, all off; a third object shows without another cha
   assert.equal(lines.length, 2);
   assert.match(lines[0] as string, /^limit +off .*not been shown to save anything.*per folder/i);
   assert.match(lines[1] as string, /^search +off /);
-  assert.ok((lines[1] as string).includes(NOT_YET));
+  assert.ok((lines[1] as string).includes("in our own tests the search did not meet its pass marks"));
   for (const f of FEATURES) assert.deepEqual(Object.keys(f).sort(), ["does", "id", "isOn", "off", "on", "planOff", "planOn", "scope"]);
   const made: Feature = { ...(FEATURES[1] as Feature), id: "made-up", isOn: () => true };
   (FEATURES as Feature[]).push(made);
@@ -50,16 +49,19 @@ test("features: one line each, all off; a third object shows without another cha
   }
 });
 
-test("search: the warning stands wherever it is described, as long as hfy mcp is not built", () => {
+test("search: nothing calls it unbuilt, mcp is in the usage line, and the command of the manifest answers", () => {
   const h = home();
+  const unbuilt = /not work yet|not built/;
   const said = ok(h, "on", "search", "--yes");
-  assert.ok(said.indexOf(NOT_YET) < said.indexOf("make: ") && said.lastIndexOf(NOT_YET) > said.indexOf("make: "), said);
-  assert.match(said, /sessions started from now on/);
-  assert.ok(JSON.parse(readFileSync(manifest(h), "utf8")).description.includes(NOT_YET));
-  assert.match(ok(h, "features"), /search +on .*not built/);
-  const mcp = launch(h, "hfy", "mcp");
-  assert.deepEqual([mcp.status, mcp.stdout], [2, ""]);
-  assert.match(mcp.stderr, /^hfy: `hfy mcp` is not built yet\.\n$/);
+  assert.match(said, /plugin is written\. Claude Code loads it only in sessions started from now on\./);
+  const text = readFileSync(manifest(h), "utf8");
+  for (const t of [said, text, ok(h, "features")]) assert.doesNotMatch(t, unbuilt);
+  assert.ok(JSON.parse(text).description.startsWith("Harnessify: search a project and read exact lines. Made by"));
+  assert.match(launch(h, "hfy").stderr, /\| mcp \[--repo DIR\]$/m);
+  const { command, args } = JSON.parse(text).mcpServers.hfy;
+  const r = spawnSync(command, args, { cwd: h.project, env: h.env, encoding: "utf8", timeout: 120_000, input: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}\n' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).result.serverInfo.name, "harnessify");
 });
 
 test("search: exactly one file with the right command; old paths are renewed; off takes it away", () => {

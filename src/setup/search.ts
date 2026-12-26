@@ -7,8 +7,6 @@ import { intact, sign } from "../limit/copy.ts";
 import { replace, skills } from "../limit/switch.ts";
 import type { Changes } from "../limit/switch.ts";
 
-/** Said wherever the feature is described, until the server is built. */
-export const NOT_YET = "but it does not work yet because the server it starts, `hfy mcp`, is not built";
 const MARK = "Made by `hfy on search`, removed by `hfy off search`.";
 
 const folder = (): string => join(skills(), "hfy-search");
@@ -16,7 +14,7 @@ const inner = (): string => join(folder(), ".claude-plugin");
 const manifest = (): string => join(inner(), "plugin.json");
 const server = () => ({ command: process.execPath, args: [fileURLToPath(new URL("../../bin/hfy.mjs", import.meta.url)), "mcp"] });
 const wanted = (): string =>
-  sign(`${JSON.stringify({ name: "hfy-search", description: `Harnessify: search a project and read exact lines, ${NOT_YET}. ${MARK}`, mcpServers: { hfy: server() } }, null, 2)}\n`, MARK);
+  sign(`${JSON.stringify({ name: "hfy-search", description: `Harnessify: search a project and read exact lines. ${MARK}`, mcpServers: { hfy: server() } }, null, 2)}\n`, MARK);
 
 /** Our manifest, untouched since, or a half-written `.tmp` of it. Everything else is the person's. */
 function isOurs(path: string): boolean {
@@ -71,7 +69,7 @@ export function planOff(): Changes {
 
 export function on(): string {
   if (planOn().make.length + planOn().change.length > 0) replace(manifest(), wanted(), 0o644);
-  return `The search plugin is written, ${NOT_YET}. Claude Code loads the plugin only in sessions started from now on.`;
+  return "The search plugin is written. Claude Code loads it only in sessions started from now on.";
 }
 
 export function off(): string {

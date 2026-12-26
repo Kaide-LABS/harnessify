@@ -56,7 +56,7 @@ export const FEATURES: readonly Feature[] = [
   },
   {
     id: "search",
-    does: `Gives Claude Code a search of a project with exact lines, ${search.NOT_YET}.`,
+    does: "Lets Claude Code search a project and read exact lines; in our own tests the search did not meet its pass marks.",
     scope: "Every project in Claude Code.",
     isOn: search.isOn,
     planOn: search.planOn,

@@ -10,6 +10,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync
 import { basename, dirname, join } from "node:path";
 import { chunkFile } from "./chunker.ts";
 import { MAX_FILE_BYTES, isIndexable, listFiles, looksSecret } from "./files.ts";
+import { secretPath } from "./fetch.ts";
 import { sha256 } from "./hash.ts";
 import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
@@ -68,6 +69,8 @@ export class HfyIndex {
   readonly dbPath: string;
   readonly db: DatabaseSync;
   readonly reader: RepoReader;
+  /** Files with secret-looking names are neither indexed nor served, also if git tracks them. Only the MCP server sets it. */
+  readonly strict: boolean;
   private chunkCount = -1;
   private chunkCountAt = -1;
   private reading = false;
@@ -75,8 +78,9 @@ export class HfyIndex {
   /** What the last update of this process found in the folder, whether or not it is indexed. Null before that. */
   listed: readonly string[] | null = null;
 
-  constructor(repoDir: string, dbPath: string = defaultDbPath(repoDir)) {
+  constructor(repoDir: string, dbPath: string = defaultDbPath(repoDir), options: { readonly strict?: boolean } = {}) {
     this.repoDir = repoDir;
+    this.strict = options.strict ?? false;
     dbPath = checkedIndexPath(repoDir, dbPath); // before anything is made or opened
     this.dbPath = dbPath;
     this.reader = new RepoReader(repoDir);
@@ -210,7 +214,7 @@ export class HfyIndex {
     this.reader.reset();
     const { files, warning } = listFiles(this.repoDir);
     this._warning = warning;
-    const listed = files.filter(isIndexable);
+    const listed = files.filter((p) => isIndexable(p) && !(this.strict && secretPath(this.repoDir, p)));
     type Todo = { path: string; size: number; mtime: number; ctime: number; sha: string; text: string; prevId: number | null };
     const todo: Todo[] = [];
     const seen = new Set<string>();
@@ -232,12 +236,13 @@ export class HfyIndex {
         unchanged++;
         continue;
       }
-      let buf;
+      let buf: Buffer | null;
       try {
-        buf = readFileSync(`${this.repoDir}/${path}`);
+        buf = this.strict ? this.reader.read(path) : readFileSync(`${this.repoDir}/${path}`);
       } catch {
-        continue; // unreadable: treated like a missing file, the rest of the update goes on
+        buf = null;
       }
+      if (buf === null) continue; // unreadable: treated like a missing file, the rest of the update goes on
       bytesRead += buf.length;
       if (buf.includes(0)) continue; // binary; not marked as seen, so rows from when it was text are removed
       seen.add(path);

@@ -126,3 +126,19 @@ jobs:
           node-version: 22
       - run: npm install --prefix ../claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
       - run: node --no-warnings --test src/limit/claude.test.ts
+  # the install, switch, remove and MCP tests on the systems that are otherwise not covered
+  setup-and-mcp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings --test "src/setup/*.test.ts" "src/mcp/*.test.ts"
