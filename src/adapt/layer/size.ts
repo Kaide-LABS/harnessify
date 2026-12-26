@@ -5,7 +5,7 @@ import { lstatSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { full, homeOf, same, Store } from "../collect/store.ts";
-import { CHANGES, facts, start, typed } from "../collect/transcript.ts";
+import { changes, facts, start, typed } from "../collect/transcript.ts";
 import { forgotten } from "./forgotten.ts";
 import { Refused } from "./ledger.ts";
 import { layerHome, numbers, safe } from "./screens.ts";
@@ -69,8 +69,11 @@ function changed(before: unknown, after: unknown): number {
   return Math.max(added, [...left.values()].reduce((a, b) => a + b, 0));
 }
 const COMMIT = /(?:^|[;&|({\n])\s*(?:[A-Za-z_]\w*=\S*\s+)*git(?:\.exe)?(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+commit(?![\w-])(?![^;&|\n]*--dry-run)/;
-/** The message of a commit can hold anything, so quoted text is not looked at; `git -C "a folder" commit` keeps its folder. */
-const commits = (command: string): boolean => COMMIT.test(command.replace(/(?<!-[cC] )("(?:[^"\\]|\\.)*"|'[^']*')/g, '""'));
+/**
+ * The message of a commit can hold anything, so quoted text is not looked at; `git -C "a folder" commit` keeps its folder. A comment goes in the same pass: an apostrophe in it opens
+ * no quote, and a `#` in quotes begins no comment.
+ */
+const commits = (command: string): boolean => COMMIT.test(command.replace(/(?<=-[cC] )(?:"(?:[^"\\]|\\.)*"|'[^']*')|("(?:[^"\\]|\\.)*"|'[^']*')|(?<![^\s;&|()])#[^\n]*/g, (all, quoted?: string) => (quoted !== undefined ? '""' : all.startsWith("#") ? "" : all)));
 
 type Raw = Record<string, any>;
 interface Asked { name: string; file: string; lines: number; command: string }
@@ -163,7 +166,7 @@ export function readHistory(claude: string, projectOf: (folder: string) => strin
           if (e.toolDenialKind === "user-rejected" || r === "User rejected tool use") continue;
           const named = r?.bashEditDiff?.files;
           if (Array.isArray(named)) push({ type: "shell", at, key, project: project(), side, files: named.map((f: Raw) => same(resolve(cwd || ".", String(f?.filePath)))).filter((f: string) => !own(f)) });
-          else if (CHANGES.test(call.command.replace(/\d?>&\d|\d?>\s*(?:\/dev\/null|\$null|NUL\b)/g, " "))) push({ type: "shell", at, key, project: project(), side, files: null });
+          else if (changes(call.command.replace(/\d?>&\d|\d?>\s*(?:\/dev\/null|\$null|NUL\b)/g, " "))) push({ type: "shell", at, key, project: project(), side, files: null });
           if (ok && commits(call.command)) push({ type: "commit", at, key: `${key}:commit`, project: project(), side });
         }
       }

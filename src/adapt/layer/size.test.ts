@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { Desk, print, put, Session, tmp } from "../collect/testkit.ts";
-import { typed } from "../collect/transcript.ts";
+import { changes, typed } from "../collect/transcript.ts";
 import { count, hint, LISTS, measurement, readHistory, sizes, verdict } from "./size.ts";
 import type { Lists } from "./size.ts";
 import { projects } from "./turns.ts";
@@ -104,6 +104,40 @@ test("what a commit is", () => {
     bash(s, command);
     edit(s, "b.ts");
     assert.equal(counted(desk).jobs.length, ends ? 2 : 1, command);
+  }
+});
+
+test("an apostrophe in a comment hides no commit, and a comment is none", () => {
+  const yes = ["# Let's commit\ngit commit -m 'x'", "npm test # it's fine\ngit commit -m 'x'", "# don't\n# can't, won't\ngit add -A && git commit -m \"it's done\"", "echo '# not a comment'; git commit -m 'x'", 'git -C "/a #1 folder" commit -m \'x\'', "git add a#b.ts; git commit -m 'x'"];
+  const no = ["# git commit -m x", "ls # then; git commit -m x", "echo \"# it's\n; git commit\"", "ls # Let's\necho '; git commit'"];
+  for (const [command, ends] of [...yes.map((c) => [c, true] as const), ...no.map((c) => [c, false] as const)]) {
+    const desk = made();
+    const s = session(desk);
+    edit(s, "a.ts");
+    bash(s, command);
+    edit(s, "b.ts");
+    assert.equal(counted(desk).jobs.length, ends ? 2 : 1, command);
+  }
+});
+
+test("a hostile command of 200,000 letters takes no time, here and in the recorder", () => {
+  for (const command of ["a/".repeat(100_000), "git x ".repeat(33_000), `git${" ".repeat(200_000)}`]) {
+    const desk = made();
+    bash(session(desk), command);
+    const from = performance.now();
+    counted(desk);
+    assert.ok(performance.now() - from < 2000, `${command.slice(0, 8)}: ${performance.now() - from} ms`);
+  }
+});
+
+test("which commands may change files is judged as before", () => {
+  const before = /\b(?:git\s+(?:\S+\s+)*?(?:checkout|restore|reset|stash|revert|apply|am|pull|merge|rebase|switch|clean|cherry-pick)|sed|perl|awk|mv|rm|cp|tee|patch|truncate|dd|python3?|node|npx|prettier|eslint|biome|ruff|black|gofmt|rustfmt|(?:\S*\s)?(?:format|fmt|fix))\b|>/;
+  const parts = ["git", " ", "  ", "\n", "checkout", "am", "fix", "format", "x", "/", "-", "_", "sed", "é", "digit", ".", "merge", "cherry-pick", "'", "log"];
+  let n = 7;
+  const next = (below: number): number => (n = (n * 48271) % 2147483647) % below;
+  for (let i = 0; i < 100_000; i++) {
+    const command = Array.from({ length: 1 + next(9) }, () => parts[next(parts.length)]).join("");
+    assert.equal(changes(command), before.test(command), JSON.stringify(command));
   }
 });
 

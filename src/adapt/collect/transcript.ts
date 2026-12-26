@@ -35,7 +35,14 @@ const CHUNK = 1 << 20;
 /** Longer text is hardly typed by hand. Versions before 2.1.3xx did not mark what was pasted. */
 const TYPED = { chars: 1000, lines: 6 };
 /** Commands that can change files without saying so. */
-export const CHANGES = /\b(?:git\s+(?:\S+\s+)*?(?:checkout|restore|reset|stash|revert|apply|am|pull|merge|rebase|switch|clean|cherry-pick)|sed|perl|awk|mv|rm|cp|tee|patch|truncate|dd|python3?|node|npx|prettier|eslint|biome|ruff|black|gofmt|rustfmt|(?:\S*\s)?(?:format|fmt|fix))\b|>/;
+const CHANGES = /\b(?:sed|perl|awk|mv|rm|cp|tee|patch|truncate|dd|python3?|node|npx|prettier|eslint|biome|ruff|black|gofmt|rustfmt|format|fmt|fix)\b|>/;
+const GIT_CHANGES = /\s(?:checkout|restore|reset|stash|revert|apply|am|pull|merge|rebase|switch|clean|cherry-pick)\b/;
+/** Two steps and no pattern that looks ahead from every word: a command can be very long, and a hostile one took a minute. */
+export function changes(command: string): boolean {
+  if (CHANGES.test(command)) return true;
+  const git = /\bgit(?=\s)/.exec(command);
+  return git !== null && GIT_CHANGES.test(command.slice(git.index + 3));
+}
 
 type Entry = Record<string, any>;
 /** The model writes the name of a tool or a skill, so it can be any text. One is believed if the call went through, as only what exists can; or if it is one of Claude Code's own. */
@@ -131,7 +138,7 @@ function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator
       yield { ...base, key: `${c.turn}:replied`, turn: c.turn, type: "replied" };
     }
     for (const b of Array.isArray(e.message?.content) ? e.message.content : [])
-      if (b?.type === "tool_use" && typeof b.id === "string") c.tools[b.id] = { name: word(b.name) ?? "unknown", skill: b.name === "Skill" ? word(b.input?.skill) : null, command: typeof b.input?.command === "string" && CHANGES.test(b.input.command) };
+      if (b?.type === "tool_use" && typeof b.id === "string") c.tools[b.id] = { name: word(b.name) ?? "unknown", skill: b.name === "Skill" ? word(b.input?.skill) : null, command: typeof b.input?.command === "string" && changes(b.input.command) };
     return;
   }
   if (e.type !== "user" || e.isCompactSummary === true) return;
