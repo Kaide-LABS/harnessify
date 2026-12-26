@@ -138,9 +138,10 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
     try {
       const v = parseLoose(src);
       const manifest = (entry: unknown, base: string): void => {
+        if (base !== "") sorter.bases.add(base);
         for (const n of manifestFacts(entry, path, src, report("install"))) {
           const at = [base, n.path].filter((x) => x !== "" && x !== ".").join("/");
-          if (n.role === "command" || n.role === "agent" || n.role === "skills") lists.push({ base, role: n.role, path: at });
+          if (n.role === "command" || n.role === "agent" || n.role === "skills") lists.push({ base, role: n.role, path: at }), at !== "" && sorter.bases.add(at);
           else if (files.sizes.has(at)) examine(at, n.role, "install");
           else doubts.add(`${JSON.stringify(path)} names ${JSON.stringify(at)}, which is not there`);
         }
@@ -157,12 +158,17 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
     const role = roleOf(path);
     if (role !== null) settings.set(path, role);
   }
-  const order = [...settings].sort(([, a], [, b]) => Number(b === "market" || b === "manifest") - Number(a === "market" || a === "manifest"));
-  for (const [path, role] of order) {
+  // the lists first, and a plug-in's own list after the list of plug-ins that names it
+  const turn = (role: string): number => (role === "market" ? 0 : role === "manifest" ? 1 : 2);
+  for (const [path, role] of [...settings].sort(([, a], [, b]) => turn(a) - turn(b))) {
     if (sorter.isTest(path)) inTests++;
     // a folder such as `hooks` can hold other lists too; those are looked at below, by what is in them
     else if (role !== "hooks" || /(?:^|\/)hooks\.json$/i.test(path) || /"hooks"/.test(files.text(path) ?? '"hooks"')) examine(path, role, /(?:^|\/)\.(?!mcp)[a-z]+\/(?:.*\/)?[^/]+$/i.test(path) && role !== "market" && role !== "manifest" ? "open" : "install");
   }
+  // settings that a plug-in brings, and links in a place where an AI tool looks: it would follow them
+  for (const p of files.sizes.keys()) if (lastOf(p) === "settings.json" && files.dirs.has([parentOf(p), ".claude-plugin"].filter((x) => x !== "").join("/")) && !sorter.isTest(p)) settings.set(p, "settings"), examine(p, "settings", "install");
+  for (const l of files.links) if (roleOf(l.path) !== null || isKnownForm(l.path) || /(?:^|\/)(?:\.[a-z]+|hooks|skills|commands|agents)$|(?:^|\/)skills\/[^/]+$/i.test(l.path)) doubts.add(`${JSON.stringify(l.path)} is a link to ${JSON.stringify(l.target)}, and links are not followed`);
+  sorter.findFolders();
   early(result());
   for (const l of lists) for (const p of files.sizes.keys()) if (l.role !== "skills" && /\.md$/i.test(p) && (p === l.path || (l.path !== l.base && p.startsWith(`${l.path}/`)))) sorter.named.set(p, l.role === "command" ? 1 : 3);
 

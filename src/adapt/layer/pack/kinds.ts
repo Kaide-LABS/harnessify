@@ -87,7 +87,9 @@ export interface Placed {
 export class Sorter {
   readonly files: PackFiles;
   /** Folders that hold a SKILL.md or a text of a series: what lies below belongs to the part. */
-  readonly folders: Set<string>;
+  folders = new Set<string>();
+  /** Places that a list of plug-ins or a plug-in names: they act wherever they lie, also below a folder called `tests`. */
+  readonly bases = new Set<string>();
   /** Named in a manifest, so it acts wherever it lies. */
   readonly named = new Map<string, Kind>();
   /** Texts and data that a part names, directly or through another one. */
@@ -97,19 +99,24 @@ export class Sorter {
 
   constructor(files: PackFiles) {
     this.files = files;
-    this.folders = new Set([...files.sizes.keys()].filter((p) => /(?:^|\/)skill\.md$/i.test(p) && !this.isTest(p)).map(parentOf));
+  }
+
+  /** After the lists of the pack were read, because they decide what is only a test. */
+  findFolders(): void {
+    this.folders = new Set([...this.files.sizes.keys()].filter((p) => /(?:^|\/)skill\.md$/i.test(p) && !this.isTest(p)).map(parentOf));
   }
 
   /** Below a folder for tests. The part's own folder does not count: `web-tests/SKILL.md` is a part. */
   isTest(path: string): boolean {
     const dirs = parentOf(path).split("/");
-    const own = this.folders === undefined ? (/(?:^|\/)skill\.md$/i.test(path) ? dirs.length - 1 : -1) : this.owner(path) === "" ? -1 : this.owner(path).split("/").length - 1;
-    return dirs.some((d, i) => i !== own && TEST_FOLDER.test(d));
+    const own = /(?:^|\/)skill\.md$/i.test(path) ? dirs.length - 1 : this.owner(path) === "" ? -1 : this.owner(path).split("/").length - 1;
+    const named = dirs.findLastIndex((_, i) => this.bases.has(dirs.slice(0, i + 1).join("/")));
+    return dirs.some((d, i) => i > named && i !== own && TEST_FOLDER.test(d));
   }
 
-  /** The folder of the part it lies in, or "" (also when the pack as a whole is one part: then it only owns what it names). */
+  /** The folder of the part it lies in, or "" (also when the pack or a plug-in as a whole is one part: then it only owns what it names, and its `commands` are commands). */
   owner(path: string): string {
-    for (let d = parentOf(path); d !== ""; d = parentOf(d)) if (this.folders.has(d)) return d;
+    for (let d = parentOf(path); d !== ""; d = parentOf(d)) if (this.folders.has(d) && !this.files.dirs.has(`${d}/.claude-plugin`)) return d;
     return "";
   }
 

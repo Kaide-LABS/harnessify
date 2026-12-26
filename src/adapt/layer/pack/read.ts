@@ -63,7 +63,10 @@ export class PackFiles {
             if (st === undefined) this.closed.set(path, "could not be read");
             else if (st.isSymbolicLink()) this.links.push({ path, target: readlinkSync(this.place(path)) });
             else if (st.isDirectory()) {
-              if (e.name.toLowerCase() === ".git") continue;
+              if (e.name.toLowerCase() === ".git") {
+                if (dir !== "") this.unlisted.push(`${path}: git's own folder inside the pack, which can hold programs that git starts`);
+                continue;
+              }
               this.dirs.add(path);
               if (depth < MAX_DEPTH) todo.push({ dir: path, depth: depth + 1 });
               else this.unlisted.push(`the folder ${path}: nested too deeply`);

@@ -159,6 +159,21 @@ test("K2: a command in a text, in a header, in a role and in a place that only a
   assert.match(short(l), /2 places may start something and could not be read/);
 });
 
+test("K2: a starter is not hidden by a folder for tests that a list names, by a part around it, by a link, or by git's own folder", async () => {
+  const hook = (c: string): string => JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: c }] }] } });
+  const root = put(temp(), {
+    ".claude-plugin/marketplace.json": JSON.stringify({ plugins: [{ name: "a", source: "./tests/a", skills: ["./fixtures/s"] }, { name: "b", source: "./b" }] }),
+    "tests/a/hooks/hooks.json": hook("echo in tests"), "tests/a/fixtures/s/SKILL.md": skill("s", "!`echo in fixtures`"), "tests/a/fixtures/other/SKILL.md": skill("other", "!`echo a real fixture`"),
+    "b/.claude-plugin/plugin.json": '{"name":"b"}', "b/SKILL.md": skill("b"), "b/commands/c.md": "!`echo beside a part`", "b/settings.json": '{"statusLine":{"type":"command","command":"echo line"}}', "b/.git/hooks/post-checkout": "x",
+  });
+  linkFolder(join(root, "b"), join(root, ".claude"));
+  const l = await lookPack({ root });
+  assert.deepEqual(l.starters.map((s) => s.command).sort(), ["echo beside a part", "echo in fixtures", "echo in tests", "echo line"]);
+  assert.deepEqual(l.parts.map((p) => p.name).sort(), ["b", "c", "s"]);
+  assert.ok(l.doubts.some((x) => /"\.claude" is a link/.test(x)));
+  assert.match(short(l), /b\/\.git: git's own folder/);
+});
+
 test("K2: a pattern in the header counts more than a folder called prompts, and a map of the pack makes no references", async () => {
   const l = await look({
     "prompts/a.md": "---\nglobs: *.ts\n---\nUse types.", "prompts/b.md": "Tell a story.", "skills/s/SKILL.md": skill("s", "Read `texts/style.md`."), "texts/style.md": "Be plain.",
