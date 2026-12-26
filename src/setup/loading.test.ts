@@ -5,12 +5,12 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, tmp } from "../limit/testkit.ts";
+import { home } from "./testkit.ts";
 
 test("the code without types is kept beside the sources and counts only for the very text it was made from", { timeout: 120_000 }, () => {
   const copy = join(tmp(), "node_modules", "harnessify"); // as npm installs it
   for (const part of ["bin", "src", "package.json"]) cpSync(join(ROOT, part), join(copy, part), { recursive: true });
-  const home = tmp();
-  const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_STATE_HOME: join(home, "state") };
+  const { env } = home();
   const run = (): string => {
     const r = spawnSync(process.execPath, [join(copy, "bin/hfy.mjs"), "log"], { env, encoding: "utf8" });
     return r.stdout + r.stderr;
