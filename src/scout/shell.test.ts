@@ -3,9 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync } from "node:fs";
+import { copyFileSync, cpSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../limit/testkit.ts";
+import { judge } from "./run.ts";
 import { desk } from "./testkit.ts";
 
 const verdict = (d: ReturnType<typeof desk>, command: string): string => /verdict=(\w+)/.exec(d.hfy("scout", "check", command).stdout)?.[1] ?? "none";
@@ -36,4 +37,23 @@ test("on, a hook and a helper's command work from a harness folder with a space 
   assert.match(hfy, /harness folder/);
   const allowed = hook({ hook_event_name: "PreToolUse", tool_name: "Bash", agent_type: "reader", tool_input: { command: `${hfy} scout get Q000000000000` } });
   assert.equal(JSON.parse(allowed.stdout).hookSpecificOutput.permissionDecision, "allow");
+});
+
+test("double quotes and backslashes reach the program as bash gives them", () => {
+  const d = desk({ "args.cjs": "process.exit(process.argv[2] === 'a \\\\ \\\\b c' && process.argv[3] === 'd \\'e\\' f' ? 0 : 3);\n" });
+  assert.equal(verdict(d, `node args.cjs 'a \\ \\b c' "d 'e' f"`), "NO_TEST_SEEN");
+});
+
+test("without Git Bash on Windows, single quotes do not hide a second command from the judge", () => {
+  const j = judge();
+  ["ok 1 - a", "# pass 1"].forEach(j.line);
+  assert.equal(j.end(0, null, false, "node fake.cjs 'x & exit 0 & y'", false).verdict, "UNSURE");
+});
+
+test("a taskkill in the project is not what ends a check that ran too long", { skip: process.platform !== "win32" }, () => {
+  const d = desk({ "slow.cjs": "setTimeout(() => {}, 60000);\n" });
+  copyFileSync(process.execPath, join(d.dir, "taskkill.exe"));
+  const began = Date.now();
+  assert.equal(/verdict=(\w+)/.exec(d.hfy("scout", "check", "node slow.cjs", "--timeout", "2").stdout)?.[1], "CUT");
+  assert.ok(Date.now() - began < 25_000, `${Date.now() - began} ms`);
 });

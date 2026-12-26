@@ -25,13 +25,6 @@ jobs:
         with:
           node-version: 22
       - run: node --no-warnings --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./.github/annotate.mjs --test-reporter-destination=stdout "src/scout/*.test.ts"
-      # for one run only: the same tests on the code before the repair
-      - if: always() && matrix.os == 'windows-latest'
-        shell: bash
-        run: |
-          git fetch -q --depth=1 origin bfd9066ce670d0b598c50c08c1013e6f934a1c39
-          git worktree add -q ../before FETCH_HEAD && cp -r .github/annotate.mjs ../before/ && cd ../before
-          ANNOTATE="before - " node --no-warnings --test --test-reporter=./annotate.mjs --test-reporter-destination=stdout "src/scout/*.test.ts" || true
   test:
     runs-on: ubuntu-latest
     steps:
