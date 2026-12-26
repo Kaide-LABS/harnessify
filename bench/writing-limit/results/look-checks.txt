@@ -1,0 +1,187 @@
+ok  complete S: text
+ok  complete S: effort medium
+ok  complete S: countdown none
+ok  complete S: no Agent, no web
+ok  complete S: every figure saved
+ok  complete S: the sum of the requests is the total
+ok  complete O: text
+ok  complete O: effort medium
+ok  complete O: countdown 75632
+ok  complete O: no Agent, no web
+ok  complete O: every figure saved
+ok  complete O: the sum of the requests is the total
+ok  complete W: text
+ok  complete W: effort low
+ok  complete W: countdown none
+ok  complete W: no Agent, no web
+ok  complete W: every figure saved
+ok  complete W: the sum of the requests is the total
+ok  complete X: text
+ok  complete X: effort low
+ok  complete X: countdown none
+ok  complete X: no Agent, no web
+ok  complete X: every figure saved
+ok  complete X: the sum of the requests is the total
+ok  complete S: warm-up like the real one
+ok  complete O: warm-up like the real one
+ok  complete W: warm-up like the real one
+ok  dbcli S: text
+ok  dbcli S: effort medium
+ok  dbcli S: countdown none
+ok  dbcli S: no Agent, no web
+ok  dbcli S: every figure saved
+ok  dbcli S: the sum of the requests is the total
+ok  dbcli O: text
+ok  dbcli O: effort medium
+ok  dbcli O: countdown 58132
+ok  dbcli O: no Agent, no web
+ok  dbcli O: every figure saved
+ok  dbcli O: the sum of the requests is the total
+ok  dbcli W: text
+ok  dbcli W: effort low
+ok  dbcli W: countdown none
+ok  dbcli W: no Agent, no web
+ok  dbcli W: every figure saved
+ok  dbcli W: the sum of the requests is the total
+ok  dbcli X: text
+ok  dbcli X: effort low
+ok  dbcli X: countdown none
+ok  dbcli X: no Agent, no web
+ok  dbcli X: every figure saved
+ok  dbcli X: the sum of the requests is the total
+ok  dbcli S: warm-up like the real one
+ok  dbcli O: warm-up like the real one
+ok  dbcli W: warm-up like the real one
+ok  sheet S: text
+ok  sheet S: effort medium
+ok  sheet S: countdown none
+ok  sheet S: no Agent, no web
+ok  sheet S: every figure saved
+ok  sheet S: the sum of the requests is the total
+ok  sheet O: text
+ok  sheet O: effort medium
+ok  sheet O: countdown 39132
+ok  sheet O: no Agent, no web
+ok  sheet O: every figure saved
+ok  sheet O: the sum of the requests is the total
+ok  sheet W: text
+ok  sheet W: effort low
+ok  sheet W: countdown none
+ok  sheet W: no Agent, no web
+ok  sheet W: every figure saved
+ok  sheet W: the sum of the requests is the total
+ok  sheet X: text
+ok  sheet X: effort low
+ok  sheet X: countdown none
+ok  sheet X: no Agent, no web
+ok  sheet X: every figure saved
+ok  sheet X: the sum of the requests is the total
+ok  sheet S: warm-up like the real one
+ok  sheet O: warm-up like the real one
+ok  sheet W: warm-up like the real one
+ok  cron S: text
+ok  cron S: effort medium
+ok  cron S: countdown none
+ok  cron S: no Agent, no web
+ok  cron S: every figure saved
+ok  cron S: the sum of the requests is the total
+ok  cron O: text
+ok  cron O: effort medium
+ok  cron O: countdown 52632
+ok  cron O: no Agent, no web
+ok  cron O: every figure saved
+ok  cron O: the sum of the requests is the total
+ok  cron W: text
+ok  cron W: effort low
+ok  cron W: countdown none
+ok  cron W: no Agent, no web
+ok  cron W: every figure saved
+ok  cron W: the sum of the requests is the total
+ok  cron X: text
+ok  cron X: effort low
+ok  cron X: countdown none
+ok  cron X: no Agent, no web
+ok  cron X: every figure saved
+ok  cron X: the sum of the requests is the total
+ok  cron S: warm-up like the real one
+ok  cron O: warm-up like the real one
+ok  cron W: warm-up like the real one
+ok  split S: text
+ok  split S: effort medium
+ok  split S: countdown none
+ok  split S: no Agent, no web
+ok  split S: every figure saved
+ok  split S: the sum of the requests is the total
+ok  split O: text
+ok  split O: effort medium
+ok  split O: countdown 32132
+ok  split O: no Agent, no web
+ok  split O: every figure saved
+ok  split O: the sum of the requests is the total
+ok  split W: text
+ok  split W: effort low
+ok  split W: countdown none
+ok  split W: no Agent, no web
+ok  split W: every figure saved
+ok  split W: the sum of the requests is the total
+ok  split X: text
+ok  split X: effort low
+ok  split X: countdown none
+ok  split X: no Agent, no web
+ok  split X: every figure saved
+ok  split X: the sum of the requests is the total
+ok  split S: warm-up like the real one
+ok  split O: warm-up like the real one
+ok  split W: warm-up like the real one
+ok  rooms S: text
+ok  rooms S: effort medium
+ok  rooms S: countdown none
+ok  rooms S: no Agent, no web
+ok  rooms S: every figure saved
+ok  rooms S: the sum of the requests is the total
+ok  rooms O: text
+ok  rooms O: effort medium
+ok  rooms O: countdown 31132
+ok  rooms O: no Agent, no web
+ok  rooms O: every figure saved
+ok  rooms O: the sum of the requests is the total
+ok  rooms W: text
+ok  rooms W: effort low
+ok  rooms W: countdown none
+ok  rooms W: no Agent, no web
+ok  rooms W: every figure saved
+ok  rooms W: the sum of the requests is the total
+ok  rooms X: text
+ok  rooms X: effort low
+ok  rooms X: countdown none
+ok  rooms X: no Agent, no web
+ok  rooms X: every figure saved
+ok  rooms X: the sum of the requests is the total
+ok  rooms S: warm-up like the real one
+ok  rooms O: warm-up like the real one
+ok  rooms W: warm-up like the real one
+ok  call 1: 60000, low, only Bash
+ok  call 2: 60000, low, only Bash
+ok  call 3: 70000, low, only Bash
+ok  stops at a made-up cap of 5: 10 sessions, 3.34 dollars
+ok  canary: S taken for S is valid
+ok  canary: S taken for O is noticed
+ok  canary: S taken for W is noticed
+ok  canary: S taken for X is noticed
+ok  canary: O taken for S is noticed
+ok  canary: O taken for O is valid
+ok  canary: O taken for W is noticed
+ok  canary: O taken for X is noticed
+ok  canary: W taken for S is noticed
+ok  canary: W taken for O is noticed
+ok  canary: W taken for W is valid
+ok  canary: W taken for X is noticed
+ok  canary: X taken for S is noticed
+ok  canary: X taken for O is noticed
+ok  canary: X taken for W is noticed
+ok  canary: X taken for X is valid
+ok  canary: another version is noticed
+ok  canary: another model is noticed
+ok  canary: hidden checks seen is noticed
+ok  canary: helpers there is noticed
+all right
