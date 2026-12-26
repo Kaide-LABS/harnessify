@@ -9,7 +9,7 @@ import { inside, readSmall } from "../read.ts";
 import { folders, lines, names, ofTool, serverKey } from "./claude-start.ts";
 import type { Places } from "./claude-start.ts";
 
-export interface Look extends Places { readonly home: string; readonly env: NodeJS.ProcessEnv; /** The organisation's folder; a test gives its own. */ readonly managed?: string; /** The folder the person stands in, where a session would begin; without it the project. */ readonly start?: string }
+export interface Look extends Places { readonly home: string; readonly env: NodeJS.ProcessEnv; /** The organisation's folder; a test gives its own. */ readonly managed?: string; /** The folder the person stands in, where a session would begin; without it the project. */ readonly start?: string; /** Another system than this one, for a test. */ readonly platform?: NodeJS.Platform }
 export type Source = "shared" | "local" | "personal" | "plugin" | "connector" | "managed" | "desktop" | "session";
 export const FROM: Record<Source, string> = {
   shared: ".mcp.json of a project", local: "your own setup of this project", personal: "your own setup, all projects", plugin: "a plug-in", connector: "claude.ai connector",
@@ -39,7 +39,7 @@ export interface Server {
 /** Off for the person's own sessions only (tried with 2.1.358). */
 export const PENDING = "not approved yet: Claude Code asks you before a session of yours starts it. A run by a program (`claude -p`) starts it without asking";
 const BYPASS = "not approved yet, but a session that bypasses permissions, which you agreed to once, starts it without asking";
-const SPLIT = "a session begun in this subfolder and one begun at the top of the project differ in this: each reads settings of its own";
+const SPLIT = "a session begun in this folder and one begun at the top of the project can differ in this: which settings they read is not the same";
 
 function json(path: string, within?: string, most?: number): Obj | null {
   const text = readSmall(path, within, most);
@@ -141,24 +141,28 @@ function allowed(entries: readonly Obj[], s: Pick<Server, "name" | "source" | "e
 
 /** The servers of the project. From a subfolder: what a session begun there and one begun at the top would do; where they differ, it is not known. */
 export function configured(p: Look, seen: Seen): Server[] {
-  const top = begun(p, p.project, seen);
   const start = full(p.start ?? p.project);
-  if (start === full(p.project)) return top;
-  const below = new Map(begun(p, start, seen).map((s) => [s.name, s]));
+  const below = start !== full(p.project);
+  const top = begun(p, p.project, seen, true);
+  // on Windows a session in a subfolder did not read settings.local.json of the top, on Linux it did (tried with 2.1.358): there both are held against each other
+  const windows = (p.platform ?? process.platform) === "win32";
+  const others = [...(below ? [begun(p, start, seen, true)] : []), ...(windows ? [begun(p, start, seen, false)] : [])].map((all) => new Map(all.map((s) => [s.name, s])));
   return top.map((s) => {
-    const b = below.get(s.name) ?? s;
-    return (s.off === null) !== (b.off === null) ? { ...s, off: null, unsure: SPLIT } : s.off !== null || s.unsure !== null ? s : b;
+    const all = [s, ...others.flatMap((o) => o.get(s.name) ?? [])];
+    if (all.some((x) => (x.off === null) !== (s.off === null))) return { ...s, off: null, unsure: SPLIT };
+    return s.off !== null ? s : (all.find((x) => x.unsure !== null) ?? s);
   });
 }
 
-function begun(p: Look, start: string, seen: Seen): Server[] {
+/** `atRoot`: with settings.local.json of the repository's main folder, where the session begins in another one. */
+function begun(p: Look, start: string, seen: Seen, atRoot: boolean): Server[] {
   const inventory = takeInventory({ project: p.project, home: p.home, env: p.env, managed: p.managed ?? managedFolder() });
   // of a second worktree Claude Code keeps the approvals under the main checkout, whose settings.local.json counts too, and more than the one here
   const root = inventory.main ?? p.project;
   const read = (...files: string[]): Obj[] => [...new Set(files)].filter((f) => !skipped(f)).flatMap((f) => json(f) ?? []);
   const organisation = p.managed ?? managedFolder();
   const own = read(join(p.claude, "settings.json"));
-  const ofProject = read(join(start, ".claude", "settings.json"), join(start, ".claude", "settings.local.json"), join(root, ".claude", "settings.local.json"));
+  const ofProject = read(join(start, ".claude", "settings.json"), join(start, ".claude", "settings.local.json"), ...(atRoot ? [join(root, ".claude", "settings.local.json")] : []));
   const above = [join(organisation, "managed-settings.json"), ...names(join(organisation, "managed-settings.d")).filter((n) => /^[^.].*\.json$/i.test(n)).map((n) => join(organisation, "managed-settings.d", n))].flatMap((f) => json(f) ?? []);
   const settings = [...own, ...ofProject, ...above]; // the later one counts more
   const state = states(p);

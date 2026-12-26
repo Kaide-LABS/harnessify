@@ -314,9 +314,9 @@ test("a server that only sessions had stands apart, with what that means and whe
 });
 
 /** As `adapt servers` says it when the person stands in this folder. */
-async function from(h: Desk, folder: string): Promise<Record<string, string[]>> {
+async function from(h: Desk, folder: string, platform: NodeJS.Platform = "linux"): Promise<Record<string, string[]>> {
   let out = "";
-  assert.equal(await run(["servers", "--project", folder], { env: h.env, keyboard: false, say: (t = "") => void (out += `${t}\n`), ask: async () => null }, { home: h.root, managed: join(h.root, "managed") }), 0, out);
+  assert.equal(await run(["servers", "--project", folder], { env: h.env, keyboard: false, say: (t = "") => void (out += `${t}\n`), ask: async () => null }, { home: h.root, managed: join(h.root, "managed"), platform }), 0, out);
   return groups(out);
 }
 const MAIL = "claude.ai Moss Mail";
@@ -330,6 +330,11 @@ test("blocker: a server approved or switched on for a subfolder or in the main c
   put(h.project, { ".claude/settings.json": '{"deniedMcpServers": [{"serverName": "mine"}]}' });
   assert.deepEqual(await from(h, h.project), { CONNECTED: [MAIL], OFF: ["mine", "one", "two"] });
   assert.deepEqual(await from(h, sub), { CONNECTED: [MAIL], "NOT KNOWN": ["mine", "one"], OFF: ["two"] });
+  // on Windows the file at the top did not count in a subfolder
+  h.write('{"deniedMcpServers": [{"serverName": "mine"}], "enabledMcpjsonServers": ["two"]}');
+  put(h.project, { ".claude/settings.json": "{}" });
+  assert.deepEqual(await from(h, sub), { CONNECTED: [MAIL, "two"], "NOT KNOWN": ["one"], OFF: ["mine"] });
+  assert.deepEqual(await from(h, sub, "win32"), { CONNECTED: [MAIL], "NOT KNOWN": ["mine", "one", "two"] });
 
   // in a second worktree the approvals and settings.local.json of the main checkout count, and more than its own
   const m = new Desk().state({}, { one: stdio(), two: stdio() });
@@ -342,6 +347,7 @@ test("blocker: a server approved or switched on for a subfolder or in the main c
   assert.deepEqual(await from(m, tree), { CONNECTED: ["mine"], OFF: ["one", "two"] });
   m.write('{"enabledMcpjsonServers": ["one"]}');
   assert.deepEqual(await from(m, tree), { CONNECTED: ["mine", "one"], OFF: ["two"] });
+  assert.deepEqual(await from(m, tree, "win32"), { CONNECTED: ["mine"], "NOT KNOWN": ["one"], OFF: ["two"] });
   m.write('{"enableAllProjectMcpServers": true}');
   put(tree, { [SETTINGS]: '{"enableAllProjectMcpServers": false}' });
   assert.deepEqual(await from(m, tree), { CONNECTED: ["mine", "one", "two"] });
