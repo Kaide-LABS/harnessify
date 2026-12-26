@@ -112,7 +112,7 @@ function invented(c: Candidate, turns: readonly string[]): boolean {
 
 const HIDDEN = /[\p{Cf}\p{Co}\u115f\u1160\u3164\uffa0]|[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/u;
 /** An address with a scheme, one that begins like a web or mail address, or a common kind of domain with a path behind it. */
-const LINK = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\bmailto:|\b[\p{L}\p{N}-]+\.(?:com|net|org|io|dev|app|ai|co|info|xyz|ru|cn|sh|me|ly|gg|invalid)\//iu;
+const LINK = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\bmailto:|\b[\p{L}\p{N}-]+\.(?:com|net|org|io|dev|app|ai|co|info|xyz|ru|cn|sh|me|ly|gg)\//iu;
 /** Not to be shown or offered: a secret, hidden or hostile text, or a link. */
 function unfit(s: string): boolean {
   if (HIDDEN.test(s) || LINK.test(s)) return true;
