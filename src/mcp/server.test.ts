@@ -375,6 +375,18 @@ const gone = async (pid: number): Promise<boolean> => {
   return false;
 };
 
+test("a scout that fails says why in the server's answer too, without the key", TIME, async () => {
+  const key = `sk-ant-${"Zq7Xw9".repeat(8)}`;
+  const h = wide(`console.log(JSON.stringify({ type: "result", is_error: true, total_cost_usd: 0, api_error_status: 401, result: "Invalid API key · Fix external API key" })); process.exitCode = 1;`);
+  assert.equal(launch(h, "hfy", "scout", "on", "--yes").status, 0);
+  const s = start(h, [], h.project, { ANTHROPIC_API_KEY: key, ANTHROPIC_AUTH_TOKEN: "" });
+  const { text, isError } = await tool(s, "find", { question: WIDE });
+  assert.equal(isError, false);
+  assert.match(text, /path=5 .*scout=failed\nscout: failed \(the key in ANTHROPIC_API_KEY of your environment, which goes before your sign-in, was refused; .*`unset ANTHROPIC_API_KEY` in a Unix shell\)\n/);
+  assert.ok(!text.includes("Zq7Xw9"));
+  await s.close();
+});
+
 test("the scout is asked only after the person switched it on; without it plain code answers and says so in one line", TIME, async () => {
   const h = wide(GOOD);
   const s = start(h);
