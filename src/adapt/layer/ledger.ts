@@ -1,5 +1,5 @@
-// Every change is one line in the ledger, written with its price before the change is made, and is undone in one step. The only thing that can be changed in phase 0 is
-// `skillOverrides` in the project's `.claude/settings.local.json`.
+// Every change is one line in the ledger, written with its price before the change is made, and is undone in one step. What can be changed, all in the project's
+// `.claude/settings.local.json`: `skillOverrides` (form 6), and one entry of `deniedMcpServers` or `disabledMcpjsonServers` (form 9).
 
 import { createHash, randomUUID } from "node:crypto";
 import { chmodSync, closeSync, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import { program } from "../../git.ts";
 import { onlyMine } from "../collect/access.ts";
 import { git } from "../collect/gitrun.ts";
 import { flush, homeOf, replaceFile, Store } from "../collect/store.ts";
+import { maskSecrets, visible } from "../text.ts";
 
 export class Refused extends Error {}
 /** `~/.adapt`, or `ADAPT_HOME`. */
@@ -17,10 +18,12 @@ const hash = (b: Buffer | null): string | null => (b === null ? null : createHas
 
 export interface Change {
   readonly id: string;
-  readonly form: 6;
+  readonly form: 6 | 9;
   readonly host: "claude-code";
   readonly project: string;
-  readonly what: "skills to name-only";
+  readonly what: "skills to name-only" | "server taken away";
+  /** Form 9: the one entry that was added; `skills` is then empty. */
+  readonly server?: Server;
   readonly skills: readonly { name: string; tokens: number; why: string }[];
   /** Tokens saved at each start. */
   readonly saves: number;
@@ -55,9 +58,12 @@ export function moved(c: Change): boolean {
   const now = typeof c.folder === "string" ? numberOf(c.project) : null;
   return now !== null && now !== c.folder;
 }
-export type Line = Change | { readonly id: string; readonly event: "undone" | "not-written"; readonly at: string };
+export interface Server { readonly name: string; readonly list: "deniedMcpServers" | "disabledMcpjsonServers" }
+/** What the person said of a server, or was told once. `entry` is a salted hash of the entry that was spoken of: a changed entry is another server. */
+export type Said = { readonly server: string; readonly say: "tool" | "suggested"; readonly salt: string; readonly entry: string; readonly at: string };
+export type Line = Change | Said | { readonly id: string; readonly event: "undone" | "not-written"; readonly at: string };
 
-export function ledger(home: string): { changes: (Change & { ended: "undone" | "not-written" | null })[]; damaged: number } {
+export function ledger(home: string): { changes: (Change & { ended: "undone" | "not-written" | null })[]; said: Said[]; damaged: number } {
   let text = "";
   try {
     // a pipe would never end
@@ -68,10 +74,12 @@ export function ledger(home: string): { changes: (Change & { ended: "undone" | "
   }
   const changes = new Map<string, Change & { ended: "undone" | "not-written" | null }>();
   let damaged = 0;
+  const said: Said[] = [];
   for (const raw of text.split("\n").filter((l) => l !== "")) {
     try {
       const l = JSON.parse(raw) as Line;
-      if ("event" in l) {
+      if ("say" in l) said.push(l);
+      else if ("event" in l) {
         const c = changes.get(l.id);
         if (c !== undefined) changes.set(l.id, { ...c, ended: l.event, undone_at: l.event === "undone" ? l.at : null });
       } else if (/^chg_\d{4,}$/.test(l.id) && typeof l.wrote === "string" && typeof l.project === "string" && Array.isArray(l.skills)) changes.set(l.id, { ...l, ended: null });
@@ -80,7 +88,7 @@ export function ledger(home: string): { changes: (Change & { ended: "undone" | "
       damaged++;
     }
   }
-  return { changes: [...changes.values()], damaged };
+  return { changes: [...changes.values()], said, damaged };
 }
 /** One more line, on the disk before this returns. */
 function note(home: string, line: Line): void {
@@ -131,8 +139,11 @@ function unseenByGit(project: string): void {
 }
 
 const compact = (t: string): string => t.replace(/("(?:\\.|[^"\\])*")|\s+/g, "$1");
-/** The new text with the keys set; every other key keeps its value and its place. */
-export function withOverrides(before: Buffer | null, names: readonly string[]): string {
+export const remember = (home: string, said: Said): void => alone(home, () => note(home, said));
+
+type Settings = Record<string, unknown>;
+/** The new text after `edit`; every other key keeps its value and its place. */
+function rewrite(before: Buffer | null, edit: (all: Settings) => Settings): string {
   const old = before === null ? "{}\n" : before.toString("utf8");
   const bom = old.startsWith("\uFEFF") ? "\uFEFF" : "";
   let all: Record<string, unknown>;
@@ -145,10 +156,39 @@ export function withOverrides(before: Buffer | null, names: readonly string[]): 
   if (!object(all) || (all.skillOverrides !== undefined && !object(all.skillOverrides))) throw new Refused(`${SHOWN} does not have the shape of a settings file.`);
   // a key that stands twice, or a number that would be written another way, would not survive being written anew
   if (compact(old.slice(bom.length)) !== JSON.stringify(all) || (before !== null && !Buffer.from(old).equals(before))) throw new Refused(`${SHOWN} holds something that would not come out the same if it were written anew.`);
-  const next = { ...all, skillOverrides: { ...(all.skillOverrides as object | undefined), ...Object.fromEntries(names.map((n) => [n, "name-only"])) } };
+  const next = edit(all);
   const indent = /\n([ \t]+)"/.exec(old)?.[1] ?? (before !== null && !old.trim().includes("\n") && old.trim() !== "{}" ? "" : "  ");
   const text = JSON.stringify(next, null, indent);
   return bom + (old.includes("\r\n") ? text.replaceAll("\n", "\r\n") : text) + (/\r?\n$/.exec(old)?.[0] ?? "");
+}
+
+export const withOverrides = (before: Buffer | null, names: readonly string[]): string =>
+  rewrite(before, (all) => ({ ...all, skillOverrides: { ...(all.skillOverrides as object | undefined), ...Object.fromEntries(names.map((n) => [n, "name-only"])) } }));
+
+const listed = (all: Settings, s: Server): unknown[] => {
+  const list = all[s.list] ?? [];
+  if (!Array.isArray(list)) throw new Refused(`${SHOWN} does not have the shape of a settings file.`);
+  return list;
+};
+const isEntry = (s: Server) => (e: unknown): boolean => (s.list === "disabledMcpjsonServers" ? e === s.name : (e as { serverName?: unknown } | null)?.serverName === s.name);
+export function planServer(project: string, s: Server): Plan {
+  const before = read(project);
+  unseenByGit(project);
+  return { project, before, after: rewrite(before, (all) => {
+    if (listed(all, s).some(isEntry(s))) throw new Refused(`That server is already listed under "${s.list}" in ${SHOWN}.`);
+    return { ...all, [s.list]: [...listed(all, s), s.list === "disabledMcpjsonServers" ? s.name : { serverName: s.name }] };
+  }) };
+}
+/** The file without this one entry; a list that only Adapt made goes with it, whichever of its entries goes last. `all`: every change on record of this project. */
+function without(now: Buffer, s: Server, all: readonly Change[]): string {
+  const had = !all.some((c) => c.server?.list === s.list && (c.before === null || (JSON.parse(c.before.replace(/^\uFEFF/, "")) as Settings)[s.list] === undefined));
+  return rewrite(now, (all) => {
+    if (!listed(all, s).some(isEntry(s))) return all; // taken out by hand already
+    const rest = listed(all, s).filter((e) => !isEntry(s)(e));
+    const next = { ...all, [s.list]: rest };
+    if (rest.length === 0 && !had) delete next[s.list];
+    return next;
+  });
 }
 
 export interface Plan { readonly project: string; readonly before: Buffer | null; readonly after: string }
@@ -194,16 +234,16 @@ function put(project: string, data: string | Buffer): void {
   if (mode !== undefined) chmodSync(file, mode & 0o777);
 }
 
-export function apply(home: string, p: Plan, skills: Change["skills"], saves: number): Change {
+export function apply(home: string, p: Plan, skills: Change["skills"], saves: number, server?: Server): Change {
   return alone(home, () => {
     unseenByGit(p.project);
     if (hash(read(p.project)) !== hash(p.before)) throw new Refused(`${SHOWN} changed since it was read. Run the command again.`);
     leftovers(p.project);
     const last = ledger(home).changes.reduce((n, c) => Math.max(n, Number(c.id.slice(4))), 0);
     const change: Change = {
-      id: `chg_${String(last + 1).padStart(4, "0")}`, form: 6, host: "claude-code", project: p.project, what: "skills to name-only", skills, saves,
+      id: `chg_${String(last + 1).padStart(4, "0")}`, ...(server === undefined ? { form: 6, what: "skills to name-only" } as const : { form: 9, what: "server taken away", server } as const), host: "claude-code", project: p.project, skills, saves,
       before: p.before === null ? null : p.before.toString("utf8"), wrote: p.after, made_folder: lstatSync(join(p.project, ".claude"), { throwIfNoEntry: false }) === undefined, accepted_at: new Date().toISOString(),
-      rule: null, where: SHOWN, wrote_hash: hash(Buffer.from(p.after)) as string, why: skills.map((s) => `${s.name}: ${s.why}`).join("; "), in_effect_from: "the next session", undone_at: null, by: "person", adds_chars: 0, folder: numberOf(p.project),
+      rule: null, where: SHOWN, wrote_hash: hash(Buffer.from(p.after)) as string, why: server === undefined ? skills.map((s) => `${s.name}: ${s.why}`).join("; ") : "chosen by the person", in_effect_from: "the next session", undone_at: null, by: "person", adds_chars: 0, folder: numberOf(p.project),
     };
     note(home, change);
     try {
@@ -217,14 +257,25 @@ export function apply(home: string, p: Plan, skills: Change["skills"], saves: nu
   });
 }
 
+/** The name of a server comes from files that others can write: this is how it is said on a screen. */
+export const spoken = (name: string): string => visible(maskSecrets(name.slice(0, 120)));
+/** What a change left in the file, in words. */
+const leftBy = (c: Change): string => (c.server === undefined ? `the "name-only" lines of ${c.skills.map((s) => `"${s.name}"`).join(", ")} under "skillOverrides"` : `the entry "${spoken(c.server.name)}" under "${c.server.list}"`);
+const byHand = (c: Change): string => `If ${c.server === undefined ? 'it was moved, remove the "name-only" lines from "skillOverrides"' : `it was moved, remove ${leftBy(c)}`} in its settings file by hand.`;
+
 export interface Undone {
   readonly done: boolean;
+  /** Form 9, the file was changed since: only Adapt's entry was taken out. */
+  readonly entryOnly?: boolean;
+  /** Form 9, the settings file is not there any more: there was nothing to take out. */
+  readonly gone?: boolean;
   /** When not done: what is different from what Adapt wrote. Names of keys only; other values are not ours to show. */
   readonly differs: readonly string[];
 }
 export function undo(home: string, id: string): Undone {
   return alone(home, () => {
-    const c = ledger(home).changes.find((c) => c.id === id);
+    const { changes } = ledger(home);
+    const c = changes.find((c) => c.id === id);
     if (c === undefined) throw new Refused("There is no such change. `adapt undo` lists them.");
     if (c.ended !== null) throw new Refused(c.ended === "undone" ? "That change was undone already." : "That change was never written.");
     // a folder that was moved keeps what was set in it: nothing may then count as put back
@@ -234,28 +285,50 @@ export function undo(home: string, id: string): Undone {
     } catch {
       throw new Refused("The folder of that change can not be looked at, so nothing was changed. The change stays on record.");
     }
-    if (!there) throw new Refused('The folder of that change is not there any more, so nothing was changed. If it was moved, remove the "name-only" lines from "skillOverrides" in its settings file by hand.');
+    if (!there) throw new Refused('The folder of that change is not there any more, so nothing was changed. ' + byHand(c));
     leftovers(c.project);
     const now = read(c.project);
     const before = c.before === null ? null : Buffer.from(c.before);
     // another folder under the old name, without what Adapt wrote: the one that was changed is somewhere else and keeps it
-    if (hash(now) !== hash(Buffer.from(c.wrote)) && moved(c)) throw new Refused('Another folder stands where that change was made, so nothing was changed. If the changed one was moved, remove the "name-only" lines from "skillOverrides" in its settings file by hand.');
+    if (hash(now) !== hash(Buffer.from(c.wrote)) && moved(c)) throw new Refused('Another folder stands where that change was made, so nothing was changed. ' + byHand(c).replace("it was moved", "the changed one was moved"));
     if (hash(now) === hash(Buffer.from(c.wrote))) {
       if (before !== null) put(c.project, before);
       else {
         rmSync(settingsOf(c.project), { force: true });
         flush(join(c.project, ".claude"), true);
       }
-    } else if (hash(now) !== hash(before)) return { done: false, differs: differences(c, now) };
-    // the folder that was made for the file goes too, also when the file was deleted by hand
-    const folder = join(c.project, ".claude");
-    if (before === null && c.made_folder && lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() === true && readdirSync(folder).length === 0) {
-      rmdirSync(folder);
-      flush(c.project, true);
+    } else if (hash(now) !== hash(before)) {
+      const here = changes.filter((x) => x.project === c.project);
+      if (c.server === undefined) {
+        const later = here.filter((x) => x.ended === null && x.server !== undefined && x.accepted_at > c.accepted_at).map((x) => x.id);
+        return { done: false, differs: [...differences(c, now), ...(later.length === 0 ? [] : [`changed later by Adapt itself: put back ${later.reverse().join(", then ")} first, then this one`])] };
+      }
+      // Claude Code writes into this file too: then only the one entry goes, and everything else stays
+      if (now !== null) {
+        const text = without(now, c.server, here);
+        // undone in another order than made: the last one gives back the first file, byte for byte, or none
+        const first = here.find((x) => x.before !== null && rewrite(Buffer.from(x.before), (all) => all) === text);
+        if (first === undefined && text.trim() === "{}" && here.some((x) => x.before === null)) {
+          rmSync(settingsOf(c.project), { force: true });
+          flush(join(c.project, ".claude"), true);
+          removeFolder(c.project, here);
+        } else put(c.project, first === undefined ? text : Buffer.from(first.before as string));
+      }
+      note(home, { id, event: "undone", at: new Date().toISOString() });
+      return { done: true, differs: [], ...(now === null ? { gone: true } : { entryOnly: true }) };
     }
+    // the folder that was made for the file goes too, also when the file was deleted by hand
+    if (before === null) removeFolder(c.project, [c]);
     note(home, { id, event: "undone", at: new Date().toISOString() });
     return { done: true, differs: [] };
   });
+}
+/** The folder that Adapt made for the file, when nothing else is in it. */
+function removeFolder(project: string, by: readonly Change[]): void {
+  const folder = join(project, ".claude");
+  if (!by.some((c) => c.made_folder) || lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() !== true || readdirSync(folder).length > 0) return;
+  rmdirSync(folder);
+  flush(project, true);
 }
 function differences(c: Change, now: Buffer | null): string[] {
   if (now === null) return ["the file is not there any more"];
@@ -299,13 +372,13 @@ const stays = (l: Listed): string => (l.link === null ? "" : ` ledger.jsonl is a
 export function beforeForgetting(l: Listed): string {
   const open = inEffect(l);
   const unknown = l.unsure ? " The list of changes by `adapt start` can not be read in full: undo ends also for changes that can not be named here, and what they set stays in the .claude/settings.local.json of those projects." : "";
-  const known = open.length === 0 ? "" : ` With the list of changes by \`adapt start\` and its copies of settings files goes undo: \`adapt undo\` can not put back ${open.map((c) => `${c.id} (in ${c.project})`).join(", ")} any more.`;
+  const known = open.length === 0 ? "" : ` With the list of changes by \`adapt start\` and \`adapt servers\` and its copies of settings files goes undo: \`adapt undo\` can not put back ${open.map((c) => `${c.id} (in ${c.project})`).join(", ")} any more.`;
   return `${known}${unknown}${stays(l)}${known === "" && unknown === "" ? "" : " To undo first, answer no."}`;
 }
 /** And after: what stays in the settings files, which are the person's and not ours. */
 export function staying(l: Listed): string {
-  const named = inEffect(l).map((c) => ` What ${c.id} set stays in ${settingsOf(c.project)} if that file is still there; to take it out, remove the "name-only" lines of ${c.skills.map((s) => `"${s.name}"`).join(", ")} under "skillOverrides".`).join("");
-  return `${named}${l.unsure ? ' The list of changes could not be read in full: what else `adapt start` set stays in .claude/settings.local.json of those projects; look for "name-only" under "skillOverrides". Copies that a stopped command left in their .git or .claude folders could not be looked for.' : ""}`;
+  const named = inEffect(l).map((c) => ` What ${c.id} set stays in ${settingsOf(c.project)} if that file is still there; to take it out, remove ${leftBy(c)}.`).join("");
+  return `${named}${l.unsure ? ' The list of changes could not be read in full: what else `adapt start` set stays in .claude/settings.local.json of those projects; look for "name-only" under "skillOverrides", and for entries under "deniedMcpServers" and "disabledMcpjsonServers". Copies that a stopped command left in their .git or .claude folders could not be looked for.' : ""}`;
 }
 /** Removes the ledger (of a link, only the link) and copies that a killed command left. `left`: projects where such a copy could not be removed. */
 export function forgetLedger(home: string): { removed: boolean; left: string[] } {

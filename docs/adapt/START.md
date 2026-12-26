@@ -10,7 +10,7 @@ Adapt shows you how you work with Claude Code. **Everything is off until you swi
 
 In each line, put the folder of your own project in place of `C:\my project`. Where a screen says `adapt something`, type `node --no-warnings src\adapt\main.ts something`.
 
-## The four parts
+## The five parts
 
 ### 1. Recorder: how often do you correct Claude?
 
@@ -60,6 +60,17 @@ node --no-warnings src\adapt\main.ts sizes
 - **Does:** counts the files and lines that Claude changed in each job of the last 30 days. You pick the projects.
 - **Shows:** numbers only: how many jobs, how many large ones, and whether the size could have been guessed before.
 - **Leaves the computer:** nothing. **Costs:** nothing. It stores nothing.
+
+### 5. Servers: what is connected, and what can go?
+
+```
+node --no-warnings src\adapt\main.ts servers --project "C:\my project"
+```
+
+- **Does:** lists the MCP servers and claude.ai connectors of this project from Claude Code's own files: where each comes from, what it starts, what it costs in every session and whether it was used in 30 days. It starts none of them.
+- **Offers** to take some away: one entry each in one settings file of the project, only after your yes; `undo` brings it back. The desktop app and claude.ai itself are not touched; the screen says where to switch off there.
+- With `--numbers` in place of `--project ...` (or beside it) it prints numbers without any name, to share. `check-servers` in place of `servers` shows what was found about each, and with a name the texts it sends to Claude: `check-servers "claude.ai Some Name"`.
+- **Leaves the computer:** nothing. **Costs:** nothing.
 
 ## Delete everything
 

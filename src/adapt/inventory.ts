@@ -417,7 +417,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     if (dirname(d) === d) break;
   }
   connectorFile(join(places.managed, "managed-mcp.json"), "managed");
-  const stateFiles = [...new Set([...(env.CLAUDE_CONFIG_DIR !== undefined && isAbsolute(env.CLAUDE_CONFIG_DIR) ? [] : [join(home, ".claude.json")]), ...configs.filter((c) => !samePath(c, join(home, ".claude"))).map((c) => join(c, ".claude.json"))])];
+  const stateFiles = [...new Set([...(env.CLAUDE_CONFIG_DIR !== undefined && isAbsolute(env.CLAUDE_CONFIG_DIR) ? [] : [join(home, ".claude.json")]), ...configs.filter((c) => env.CLAUDE_CONFIG_DIR !== undefined || !samePath(c, join(home, ".claude"))).map((c) => join(c, ".claude.json"))])];
   for (const stateFile of stateFiles) {
     const state = readJson(stateFile);
     if (state.problem !== undefined) add({ kind: "connector", name: ".claude.json", scope: "personal", path: stateFile, shape: "file", blocked: `the file with your personal connectors ${state.problem}` });
