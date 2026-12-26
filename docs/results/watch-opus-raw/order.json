@@ -1,0 +1,38 @@
+{
+ "never": [
+  "fineract-n02",
+  "fineract-n03",
+  "medplum-n01",
+  "medplum-n03",
+  "medplum-n04",
+  "atuin-n01",
+  "atuin-n02",
+  "atuin-n04",
+  "kanboard-n01",
+  "kanboard-n02",
+  "kanboard-n03",
+  "kanboard-n04",
+  "livebook-n01",
+  "livebook-n03",
+  "livebook-n04"
+ ],
+ "once": [
+  "ntfy-n04",
+  "livebook-n05"
+ ],
+ "whole": [
+  "fineract-n01",
+  "fineract-n04",
+  "fineract-n05",
+  "medplum-n02",
+  "medplum-n05",
+  "atuin-n03",
+  "atuin-n05",
+  "ntfy-n01",
+  "ntfy-n02",
+  "ntfy-n03",
+  "ntfy-n05",
+  "kanboard-n05",
+  "livebook-n02"
+ ]
+}
