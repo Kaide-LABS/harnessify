@@ -3,6 +3,8 @@
 import { HfyIndex } from "./index.ts";
 import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
+import { existsSync } from "node:fs";
+import { stateHome } from "./scout/state.ts";
 
 const SWITCHES = new Set(["json", "no-grep", "no-update"]); // --no-grep is accepted and ignored: there is no grep channel any more;
 const VALUES = new Set(["repo", "db", "budget", "pack"]);
@@ -11,7 +13,7 @@ const words: string[] = [];
 
 function usage(problem = ""): never {
   if (problem !== "") console.error(problem);
-  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | stats | cost --help (see docs/COST.md)');
+  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | find "<question>" | get <key> | stats | cost --help (see docs/COST.md) | scout on|off|status');
   process.exit(2);
 }
 
@@ -20,6 +22,16 @@ const argv = process.argv.slice(2);
 if (argv[0] === "cost") {
   const { main } = await import("./cost/main.js");
   await main(argv.slice(1));
+  process.exit();
+}
+// `scout` has options of its own too.
+if (argv[0] === "scout") {
+  const { main } = await import("./scout/cli.ts");
+  process.exit(await main(argv.slice(1)));
+}
+if (argv[0] === "find" || argv[0] === "get") {
+  const { main } = await import("./scout/find.ts");
+  process.exitCode = await main(argv);
   process.exit();
 }
 for (let i = 0; i < argv.length; i++) {
@@ -54,6 +66,12 @@ try {
   console.error(`hfy: ${(e as Error).message}`);
   process.exit(2);
 }
+/** Only while the scout is on for this folder; without a state folder nothing is loaded and nothing differs. */
+const scout = async () => {
+  if (!existsSync(stateHome())) return null;
+  const { scoutFor } = await import("./scout/pack.ts");
+  return scoutFor(ix);
+};
 try {
   if (cmd === "index" || cmd === "update") {
     const s = ix.update();
@@ -63,13 +81,28 @@ try {
     const q = positional.join(" ");
     if (q === "") usage();
     if (!has("no-update")) ix.update();
+    const s = has("json") ? null : await scout();
+    const known = s?.known(q, !has("no-update"));
+    if (known !== undefined && known.text !== "") {
+      process.stdout.write(known.text);
+      s?.close();
+      ix.close();
+      process.exit(0);
+    }
+    process.stdout.write(known?.note ?? "");
     const p = buildPack(ix, q, { budget: positive("budget", "8000") });
     if (has("json")) console.log(JSON.stringify({ packId: p.packId, ...(p.warning !== "" ? { warning: p.warning } : {}), notes: p.notes, notFound: p.notFound, unknownNames: p.unknownNames, items: p.items.map(({ lines: _l, ...r }) => r) }, null, 1));
-    else process.stdout.write(p.text);
+    else process.stdout.write(p.text + (s?.rule(p.search) ?? ""));
+    s?.close();
   } else if (cmd === "fetch") {
     const spec = positional[0];
     if (spec === undefined) usage();
-    const r = fetchEvidence(ix, spec, has("pack") ? positive("pack", "") : undefined);
+    let r = fetchEvidence(ix, spec, has("pack") ? positive("pack", "") : undefined);
+    if (r.status === "STALE" && /^E[0-9a-f]{8}$/i.test(spec) && !has("pack")) {
+      const s = await scout();
+      r = s?.fetch(spec) ?? r;
+      s?.close();
+    }
     process.stdout.write(r.text);
     process.exitCode = r.status === "STALE" ? 3 : 0;
   } else if (cmd === "stats") {

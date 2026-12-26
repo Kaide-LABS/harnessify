@@ -1,0 +1,92 @@
+// Where the scout keeps what it knows: outside the project, one folder per repository, readable by its owner only. One SQLite file holds the findings (the
+// index layer), the check runs and which model a helper really ran on. Work folders of one repository share it; what is switched on is kept per work folder.
+
+import { chmodSync, mkdirSync, realpathSync, renameSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { askGit } from "../git.ts";
+import { sha256 } from "../hash.ts";
+
+export interface Project {
+  /** The top of the work folder, with links resolved. */
+  readonly root: string;
+  /** The state folder of the repository. */
+  readonly dir: string;
+  /** git's own list of files to leave out, or null without git. */
+  readonly exclude: string | null;
+}
+
+export function stateHome(): string {
+  const xdg = process.env.XDG_STATE_HOME ?? "";
+  return join(isAbsolute(xdg) ? xdg : join(homedir(), ".local/state"), "hfy");
+}
+
+export function project(folder: string): Project {
+  const here = realpathSync.native(folder);
+  const git = (...args: string[]): string | null => {
+    const r = askGit(here, ["rev-parse", ...args]);
+    return r.status === 0 ? r.out.replace(/\r?\n$/, "") : null;
+  };
+  const top = git("--show-toplevel");
+  const root = top === null ? here : realpathSync.native(top);
+  const common = top === null ? null : git("--git-common-dir");
+  const exclude = top === null ? null : git("--git-path", "info/exclude");
+  const dir = join(stateHome(), sha256(common === null ? root : realpathSync.native(resolve(here, common))).slice(0, 16));
+  return { root, dir, exclude: exclude === null ? null : resolve(here, exclude) };
+}
+
+const TABLES = `
+CREATE TABLE IF NOT EXISTS evidence(eid TEXT PRIMARY KEY, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, twins TEXT);
+CREATE TABLE IF NOT EXISTS finding(qid TEXT PRIMARY KEY, question TEXT, eids TEXT, digest TEXT, created INTEGER, used INTEGER, names TEXT);
+CREATE TABLE IF NOT EXISTS spent(day TEXT PRIMARY KEY, calls INTEGER, usd REAL);
+CREATE TABLE IF NOT EXISTS run(id TEXT PRIMARY KEY, created INTEGER, command TEXT, exit INTEGER, signal TEXT, verdict TEXT, report TEXT);
+CREATE TABLE IF NOT EXISTS agent_run(agent TEXT, run TEXT, PRIMARY KEY(agent, run));
+CREATE TABLE IF NOT EXISTS asked(session TEXT, prompt TEXT, created INTEGER);
+CREATE TABLE IF NOT EXISTS helper(root TEXT, name TEXT, model TEXT, at INTEGER, PRIMARY KEY(root, name));
+`;
+
+/** The layer of a repository. A file that SQLite can not read is put aside and a new one is begun: a damaged layer must not stop a command. */
+export function layer(p: Project): DatabaseSync {
+  mkdirSync(p.dir, { recursive: true, mode: 0o700 });
+  const file = join(p.dir, "layer.db");
+  const open = (): DatabaseSync => {
+    const db = new DatabaseSync(file);
+    try {
+      db.exec("PRAGMA busy_timeout=20000;");
+      db.exec(`PRAGMA journal_mode=WAL; ${TABLES}`);
+      chmodSync(file, 0o600);
+      // a layer made before `hfy find` has no names; two processes may both see that
+      if (db.prepare("SELECT 1 FROM pragma_table_info('finding') WHERE name = 'names'").get() === undefined) {
+        try {
+          db.exec("ALTER TABLE finding ADD COLUMN names TEXT");
+        } catch (e) {
+          if (!/duplicate column/i.test((e as Error).message)) throw e;
+        }
+      }
+      return db;
+    } catch (e) {
+      db.close();
+      throw e;
+    }
+  };
+  // SQLite does not wait, whatever busy_timeout says, while another process is switching a new file to WAL; so the opening is tried again
+  const patiently = (): DatabaseSync => {
+    for (const end = Date.now() + 20_000; ; ) {
+      try {
+        return open();
+      } catch (e) {
+        if (!/database is locked|busy/i.test((e as Error).message) || Date.now() > end) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 + Math.floor(Math.random() * 20));
+      }
+    }
+  };
+  try {
+    return patiently();
+  } catch (e) {
+    if (!/not a database|malformed/i.test((e as Error).message)) throw e;
+    renameSync(file, `${file}.bad-${Date.now()}`);
+    console.error(`hfy: warning: ${file} could not be read; it was put aside and a new one begun.`);
+    return patiently();
+  }
+}
