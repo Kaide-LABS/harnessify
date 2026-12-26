@@ -77,6 +77,7 @@ state("records and no settings", "here", (w) => (recorded(w), rmSync(join(collec
 state("damaged ledger", "elsewhere", (w) => (changed(w), writeFileSync(join(home(w), "ledger.jsonl"), "{ half a line\n")));
 state("damaged settings", "here", (w) => (recorded(w), writeFileSync(join(collect(w), "config.json"), "{ not json")));
 state("damaged settings, elsewhere", "elsewhere", (w) => (changed(w), recorded(w), writeFileSync(join(collect(w), "config.json"), "{ not json")));
+state("damaged settings, gone", "gone", (w) => (recorded(w), writeFileSync(join(collect(w), "config.json"), "{ not json")));
 state("the ledger is a folder", "elsewhere", (w) => (changed(w), asFolder(join(home(w), "ledger.jsonl"))));
 state("the record is a folder", "here", (w) => (recorded(w), asFolder(new Store(collect(w)).events(PROJ))));
 state("the ledger may not be read", "elsewhere", (w) => (changed(w), locked(w, join(home(w), "ledger.jsonl"))), posix);
@@ -161,7 +162,17 @@ type Claim = [RegExp, (w: World, folder: string, m: RegExpExecArray) => boolean]
 const computer = (w: World) => truth(w, null);
 const off = (w: World, folder: string | null): boolean => !truth(w, folder).on && !truth(w, folder).settingsUnknown;
 const empty = (w: World, folder: string): boolean => truth(w, folder).events === 0 && !truth(w, folder).unsure;
+/** Really not there; a folder that may not be looked at is something else. */
+const absent = (p: string): boolean => {
+  try {
+    return !statSync(p).isDirectory();
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT";
+  }
+};
 const CLAIMS: Claim[] = [
+  [/These folders are not there any more, but have records\./g, (w) => absent(w.other)],
+  [/this folder is not there any more/g, (w) => absent(w.other)],
   [/Nothing is recorded: no source is switched on, on this computer\./g, (w) => !computer(w).held && off(w, null)],
   [/(?<!Nothing is recorded: )[Nn]o source is switched on, on this computer\.|and no source is switched on\./g, (w) => off(w, null)],
   [/(?:Nothing|Nothing was found that) is recorded for (.+?)\.$/gm, (w, f) => !truth(w, f).held],
@@ -193,8 +204,6 @@ const OTHER = [
   /Whether a source is switched on (?:for .+?|on this computer) can not be seen\./g,
   /so it is not known what they hold/g,
   /can not be (?:looked at|read|matched|listed|seen|removed|switched)[^.\n]*/g,
-  /These folders are not there any more, but have records\./g,
-  /this folder is not there any more/g,
   /What a request begins with: not measured\. No session of this project with an answer is on record that says it/g,
   /a first message with a picture does not say it/g,
   /no session has been recorded live yet; if you have worked here since, it does not work/g,
@@ -289,6 +298,8 @@ for (const [name, make, skip] of STATES)
 
 test("a change in a folder below the one asked from is this one's", () => {
   const w = world("below");
+  // no repository: that would join the two folders as well
+  rmSync(join(w.here, ".git"), { recursive: true });
   changed(w);
   const r = spawnSync(process.execPath, ["--no-warnings", CLI, "forget", "project"], { encoding: "utf8", cwd: w.here, env: { ...process.env, ...w.h.env } });
   assert.match(r.stderr, /holds what `adapt start` changed/);
