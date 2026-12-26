@@ -5,7 +5,7 @@
     "academic": true,
     "githubLookup": true,
     "crossProviderCheck": true,
-    "maxItems": 9
+    "maxItems": 14
   },
   "roles": {
     "planner": {
