@@ -47,7 +47,7 @@ test("the install command is the same everywhere, and INSTALL.md holds what a pe
   for (const part of [
     COMMAND, "22.18", "23.0 to 23.4", "nodejs.org", "nvm", "npm.cmd", "## Windows".slice(3), "macOS", "Linux",
     "hfy features", "hfy on limit", "hfy on search", "hfy off limit", "--yes", "host key", "hfy remove\n", "hfy remove --data", ".hfy",
-    "npm uninstall", "skills/hfy-limit", "skills/hfy-search", "~/.claude", "CLAUDE_CONFIG_DIR", "has not run yet",
+    "npm uninstall", "skills/hfy-limit", "skills/hfy-search", "~/.claude", "CLAUDE_CONFIG_DIR", "nobody has tried it there by hand",
   ]) assert.ok(INSTALL.includes(part), part);
   assert.doesNotMatch(INSTALL, /^\W*sudo\b/m);
 });
@@ -56,7 +56,7 @@ test("MCP.md: the Cursor block, marked as not tried, and the size of the tool li
   const block = /\*\*This was not tried\.\*\*[^\n]*\n\n```json\n([\s\S]*?)```/.exec(MCP);
   assert.ok(block);
   assert.deepEqual(JSON.parse(block[1] as string), { mcpServers: { hfy: { command: "hfy", args: ["mcp", "--repo", "${workspaceFolder}"] } } });
-  for (const part of ["about 200 tokens (794 characters / 4)", "up to `budget`", "not tried in Claude Code itself", "harnessify/index", "hfy remove --data", "batch", "home folder and the root of a disk", "secrets.py"]) assert.ok(MCP.includes(part), part);
+  for (const part of ["about 200 tokens (794 characters / 4)", "up to `budget`", "More than that was not tried", "harnessify/index", "hfy remove --data", "batch", "home folder and the root of a disk", "secrets.py"]) assert.ok(MCP.includes(part), part);
 });
 
 test("one CI job runs the setup and MCP tests on Windows and macOS", () => {

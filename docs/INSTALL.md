@@ -15,7 +15,7 @@ The command is the same on every system:
 npm install -g --allow-remote=root https://github.com/Kaide-LABS/harnessify/archive/refs/heads/main.tar.gz
 ```
 
-It downloads the `main` branch. **We have not tried it with this address**; we tried installing a package made from the same code. After the install **everything is off**.
+It downloads the `main` branch. We tried it on Linux with npm 10, 11 and 12, with the same kind of address for the branch this was built on. After the install **everything is off**.
 
 ### Windows
 
@@ -83,4 +83,4 @@ After an update of Node or Harnessify type `hfy on` again for each feature that 
 
 ## What was tried
 
-Installed copies were tried on Linux. Windows and macOS have a CI job (an automatic test run) that has not run yet. `hfy on search` has not been tried in Claude Code itself; see [MCP.md](MCP.md).
+On Linux: the install from GitHub, `on`, `off` and `remove`, by hand and by automatic tests. On Windows and macOS: automatic tests only, with a packed copy instead of the download; nobody has tried it there by hand. `hfy on search` was tried in Claude Code 2.1.358 on Linux; see [MCP.md](MCP.md).

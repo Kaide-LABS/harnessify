@@ -14,8 +14,8 @@ Small tools for people who let an AI coding agent work on their project. The aim
 ## Tested only by us
 
 - Everything here was tested by the people and agents who built it, not by outside users.
-- The installed copy and the switching of features were tried on Linux. On Windows and macOS they have a CI job that has not run yet.
-- The search for other AI tools was tested with a client of our own, **not tried in Claude Code itself** and not tried in Cursor.
+- Installing from GitHub, switching on, switching off and removing were tried by hand on Linux only. On Windows and macOS automatic tests do the same with a packed copy; nobody has tried it there by hand.
+- The search was tried in Claude Code itself with one short question, and OpenCode connects to it. It was not tried in Cursor.
 
 ## What is not proven
 

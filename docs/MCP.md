@@ -19,7 +19,15 @@ The project is `--repo`, else the variable `CLAUDE_PROJECT_DIR` if it is set, el
 hfy on search
 ```
 
-This writes one plugin file; no settings file of Claude Code is opened. Sessions started from then on load it. It was tested with a client of our own; **not tried in Claude Code itself**.
+This writes one plugin file; no settings file of Claude Code is opened. Sessions started from then on load it. It was tried in Claude Code 2.1.358 on Linux with one short question: Claude found the tool, used it and gave the right line. More than that was not tried.
+
+## OpenCode
+
+**OpenCode connects to it** (tried with `opencode mcp list`; no question was asked there). In `opencode.json` in the project:
+
+```json
+{ "mcp": { "hfy": { "type": "local", "command": ["hfy", "mcp"], "enabled": true } } }
+```
 
 ## Cursor
 
