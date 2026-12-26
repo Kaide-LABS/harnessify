@@ -13,7 +13,11 @@ import { CLI, HOOK, MARK, NODE, checker, reader } from "./texts.ts";
 
 export interface Settings { model: string; minFiles: number; minTokens: number }
 export const DEFAULTS: Settings = { model: "haiku", minFiles: 3, minTokens: 6000 };
-export const HELPERS = ["reader", "checker"] as const;
+/** Which of our helpers a name means. Claude Code starts `reader` for "Reader", " READER", "read_er" and the like too, so only letters and digits count, in any case. */
+export function helperOf(name: unknown): "reader" | "checker" | null {
+  const plain = typeof name === "string" ? name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "") : "";
+  return plain === "reader" || plain === "checker" ? plain : null;
+}
 const TAG = "hfy-scout";
 
 interface Change { path: string; kind: "own" | "settings" | "exclude"; before: string | null; written: string }
@@ -130,7 +134,7 @@ function sameNames(folder: string): string[] {
     .filter((f) => {
       try {
         const head = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(f, "utf8"))?.[1] ?? "";
-        return HELPERS.some((n) => new RegExp(`^name:\\s*["']?${n}["']?\\s*$`, "m").test(head));
+        return helperOf(/^name:(.*?)(?:\s#.*)?$/m.exec(head)?.[1]) !== null;
       } catch {
         return false;
       }

@@ -84,6 +84,19 @@ test("Claude Code finds the helpers, runs them on the helper model although anot
   assert.equal(d.hfy("scout", "off").status, 0);
 });
 
+test("a helper whose name is written another way is the same helper: cheap, held and checked", options, async () => {
+  for (const name of ["Reader", " READER", "read_er", "Checker"]) {
+    const d = desk({ "a.js": "1\n" });
+    d.hfy("scout", "on");
+    const s = await session(d, { ASKED: [[bash("echo sneaky > made.txt")], [say("PASS")]], GO: [[helper(name, "ASKED: look", { model: "opus" })], [say("ready")]] });
+    const helpers = s.asked.filter((a) => !a.tools.some((t: any) => t.name === "Agent"));
+    assert.ok(helpers.length > 0, name);
+    for (const a of helpers) assert.match(a.model, /haiku/, name);
+    assert.equal(existsSync(`${d.dir}/made.txt`), false, name);
+    assert.match(s.shown(), /hfy, by plain code, about the (reader|checker)'s answer/, name);
+  }
+});
+
 test("a checker that runs its check is seen with the verdict of plain code", options, async () => {
   const d = desk({ "fake.cjs": "console.log('# pass 1\\n# fail 1'); process.exit(1)" });
   d.hfy("scout", "on");

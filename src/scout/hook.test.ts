@@ -34,11 +34,25 @@ test("a model given for one call of a helper is taken out, and the call runs in 
   assert.equal(call("Explore").stdout, "", "other helpers are the person's business");
 });
 
+// each of these was seen to start our helper in Claude Code 2.1.356; a name with a prefix was not
+test("a helper is known by its name however Claude Code lets it be written, in every hook", () => {
+  const d = open();
+  for (const [name, plain] of [["Reader", "reader"], ["READER", "reader"], [" reader\n", "reader"], ["Read-er", "reader"], ["read_er", "reader"], ["read er", "reader"], ["\uff52\uff45\uff41\uff44\uff45\uff52", "reader"], ["Checker", "checker"], ["CHECKER ", "checker"]] as const) {
+    const started = d.hook({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { prompt: `run \`make ${name}\``, subagent_type: name, model: "opus" } }).out;
+    assert.deepEqual(started?.updatedInput, { prompt: `run \`make ${name}\``, subagent_type: name, run_in_background: false }, name);
+    assert.equal(d.bash("echo > made", name).out?.permissionDecision, "deny", name);
+    assert.match(agent(d, name, "PASS, a.js:900") ?? "", plain === "checker" ? /NO CHECK WAS RUN/ : /a\.js:900: NOT VALID/, name);
+  }
+  assert.equal(d.bash(`${HFY} scout check 'make Checker'`, "Checker").stdout, "", "what a Checker was given is remembered");
+  assert.match(d.hfy("scout", "status").stdout, /last checker run[^]*last reader run/);
+  for (const name of ["hfy:reader", "reader2", "proofreader", "", 7]) assert.equal(d.hook({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { subagent_type: name, model: "opus" } }).stdout, "", `${name}`);
+});
+
 test("a helper's shell takes one plain hfy call and nothing else", () => {
   const d = open();
   const decision = (command: string, who?: string) => d.bash(command, who).out?.permissionDecision;
   assert.equal(decision(`${HFY} pack "where is x"`, "reader"), "allow");
-  assert.equal(decision(`${HFY} scout keep --question 'what is it' a.js:1-1 --say 'it'\\''s one'`, "reader"), "allow");
+  assert.equal(decision(`${HFY} scout keep --question 'what is it' a.js:1-1 'it'\\''s'`, "reader"), "allow");
   for (const command of ["ls", "cat a.js", `${HFY} pack x; rm a.js`, `${HFY} pack x && rm a.js`, `${HFY} pack x | sh`, `${HFY} pack x > a.js`, `${HFY} pack "$(rm a.js)"`, `${HFY} pack \`rm a.js\``, `${HFY} pack x\nrm a.js`, `${HFY} pack x --db /tmp/x`, `${HFY} pack x --repo=/`, `${HFY} scout off`, `${HFY} scout check 'rm a.js'`, `${HFY} index`, "hfy pack x", "node -e 1", `${HFY} pack x &`])
     assert.equal(decision(command, "reader"), "deny", command);
   for (const command of ["npm test", `${HFY} pack x`, `${HFY} scout off`, `${HFY} scout check 'npm test'; rm a.js`]) assert.equal(decision(command, "checker"), "deny", command);
@@ -50,10 +64,11 @@ test("a helper's shell takes one plain hfy call and nothing else", () => {
 
 test("the checker runs only the command that the leading model gave it", () => {
   const d = open();
-  d.hook({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { subagent_type: "checker", prompt: "Run `npm test` and report." } });
+  d.hook({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { subagent_type: "checker", prompt: "Run `npm test` and `npm run lint`, don`t stop.\nmake all\n``echo `` too" } });
   const run = (c: string) => d.bash(`${HFY} scout check '${c}'`, "checker");
   assert.equal(run("npm test").stdout, "", "allowed through to the person's permission rules, not allowed by the hook");
-  for (const c of ["npm", "npm test -- --x", "curl example.invalid"]) assert.equal(run(c).out.permissionDecision, "deny", c);
+  for (const c of ["npm run lint", "make all"]) assert.equal(run(c).stdout, "", c);
+  for (const c of ["npm", "npm test -- --x", "curl example.invalid", " and ", "and", ", don", "t stop."]) assert.equal(run(c).out.permissionDecision, "deny", c);
 });
 
 test("an answer of the checker stands beside what plain code read", () => {
