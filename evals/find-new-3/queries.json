@@ -1,0 +1,272 @@
+{
+ "schema_version": 1,
+ "set": "find-new-3",
+ "repos": {
+  "paperless": {
+   "remote": "paperless-ngx/paperless-ngx",
+   "commit": "53e5bf00b0c128b4b97abf112851c0448d22293c"
+  },
+  "navidrome": {
+   "remote": "navidrome/navidrome",
+   "commit": "759695ae53a36c004b48eb7ba3ddc2b87765c092"
+  },
+  "vaultwarden": {
+   "remote": "dani-garcia/vaultwarden",
+   "commit": "d9c15a57f626348db121e48341e2a4c6b56b5547"
+  },
+  "bookstack": {
+   "remote": "BookStackApp/BookStack",
+   "commit": "e3198608d9f6c797ab31fec8b3fa38821ed45f33"
+  },
+  "jellyfin": {
+   "remote": "jellyfin/jellyfin",
+   "commit": "83d0d0e7f76e23e2e085c8ff67d28b772d35967d"
+  },
+  "directus": {
+   "remote": "directus/directus",
+   "commit": "a7420163e1ffb83d82946797fd870a9fff8e8f57"
+  }
+ },
+ "queries": [
+  {
+   "id": "paperless-n01",
+   "repo": "paperless",
+   "kind": "cross-file",
+   "query": "The same paper gets handed in twice. Is the second copy stored as well or thrown away, and who decides that?"
+  },
+  {
+   "id": "paperless-n02",
+   "repo": "paperless",
+   "kind": "cross-file",
+   "query": "I threw a document away last week. When is it gone for good, and how often does the program look?"
+  },
+  {
+   "id": "paperless-n03",
+   "repo": "paperless",
+   "kind": "cross-file",
+   "query": "My scanner writes its files slowly into the folder that is being watched. How does the program avoid picking up a half-finished one?"
+  },
+  {
+   "id": "paperless-n04",
+   "repo": "paperless",
+   "kind": "how-it-works",
+   "query": "A mail from my mailbox could not be handled properly. Is it tried again at the next check?"
+  },
+  {
+   "id": "paperless-n05",
+   "repo": "paperless",
+   "kind": "how-it-works",
+   "query": "My scanner reads only one side of a sheet. How do two passes become one document, and how long may I take to turn the stack over?"
+  },
+  {
+   "id": "paperless-d01",
+   "repo": "paperless",
+   "kind": "exact-name",
+   "query": "What does get_separation_pages return?"
+  },
+  {
+   "id": "paperless-d02",
+   "repo": "paperless",
+   "kind": "callers",
+   "query": "Who calls mailbox_login?"
+  },
+  {
+   "id": "navidrome-n01",
+   "repo": "navidrome",
+   "kind": "how-it-works",
+   "query": "The website that my listening is reported to is down tonight. Are those plays lost, and when is it tried again?"
+  },
+  {
+   "id": "navidrome-n02",
+   "repo": "navidrome",
+   "kind": "how-it-works",
+   "query": "How much of a song do I have to hear before it counts as played?"
+  },
+  {
+   "id": "navidrome-n03",
+   "repo": "navidrome",
+   "kind": "cross-file",
+   "query": "I gave a friend a link to an album without saying how long it should work. When does it stop working, and what does the friend see then?"
+  },
+  {
+   "id": "navidrome-n04",
+   "repo": "navidrome",
+   "kind": "cross-file",
+   "query": "I moved my music files into other folders. Do the songs keep their stars and play counts, and what becomes of songs whose files are really gone?"
+  },
+  {
+   "id": "navidrome-n05",
+   "repo": "navidrome",
+   "kind": "cross-file",
+   "query": "What holds back somebody who keeps guessing passwords on the sign-in page?"
+  },
+  {
+   "id": "navidrome-d01",
+   "repo": "navidrome",
+   "kind": "callers",
+   "query": "Where is isFilteredOut called?"
+  },
+  {
+   "id": "navidrome-d02",
+   "repo": "navidrome",
+   "kind": "callers",
+   "query": "What calls validateIPAgainstList?"
+  },
+  {
+   "id": "vaultwarden-n01",
+   "repo": "vaultwarden",
+   "kind": "cross-file",
+   "query": "Somebody typed my right password but did not get past the second step. Do I hear of it, and after how long?"
+  },
+  {
+   "id": "vaultwarden-n02",
+   "repo": "vaultwarden",
+   "kind": "cross-file",
+   "query": "The person I named as a helper for emergencies asks to be let in and I do not react. When do they get in, and am I reminded before that?"
+  },
+  {
+   "id": "vaultwarden-n03",
+   "repo": "vaultwarden",
+   "kind": "cross-file",
+   "query": "Do deleted entries of the vault disappear from the bin by themselves after some time?"
+  },
+  {
+   "id": "vaultwarden-n04",
+   "repo": "vaultwarden",
+   "kind": "cross-file",
+   "query": "The little picture of a website could not be loaded. Is that tried again every time I look, or only later?"
+  },
+  {
+   "id": "vaultwarden-n05",
+   "repo": "vaultwarden",
+   "kind": "cross-file",
+   "query": "For signing in I am sent a code by mail as the second step. How many wrong tries do I have with it, and how long is it good?"
+  },
+  {
+   "id": "vaultwarden-d01",
+   "repo": "vaultwarden",
+   "kind": "exact-name",
+   "query": "What does obscure_email leave readable?"
+  },
+  {
+   "id": "vaultwarden-d02",
+   "repo": "vaultwarden",
+   "kind": "callers",
+   "query": "Who calls check_limit_login?"
+  },
+  {
+   "id": "bookstack-n01",
+   "repo": "bookstack",
+   "kind": "cross-file",
+   "query": "I deleted a page by mistake some weeks ago. How long can I still get it back, and what finally sets off its removal?"
+  },
+  {
+   "id": "bookstack-n02",
+   "repo": "bookstack",
+   "kind": "config-default",
+   "query": "How many old versions of a page are kept, and what happens to the oldest?"
+  },
+  {
+   "id": "bookstack-n03",
+   "repo": "bookstack",
+   "kind": "cross-file",
+   "query": "How long may a new colleague wait before using the link in the invitation mail, and is that the same as for confirming a mail address?"
+  },
+  {
+   "id": "bookstack-n04",
+   "repo": "bookstack",
+   "kind": "cross-file",
+   "query": "Two people are changing the same page at the same time. Does anybody get warned?"
+  },
+  {
+   "id": "bookstack-n05",
+   "repo": "bookstack",
+   "kind": "cross-file",
+   "query": "Somebody answers my remark under a page. Who is sent a mail about it, and who is skipped?"
+  },
+  {
+   "id": "bookstack-d01",
+   "repo": "bookstack",
+   "kind": "callers",
+   "query": "Which places call checkTokenAndGetUserId?"
+  },
+  {
+   "id": "jellyfin-n01",
+   "repo": "jellyfin",
+   "kind": "cross-file",
+   "query": "How far into a film must I be before it offers to carry on from there, and when is it ticked off as seen?"
+  },
+  {
+   "id": "jellyfin-n02",
+   "repo": "jellyfin",
+   "kind": "cross-file",
+   "query": "After how many wrong passwords is an account shut, and who can set that number?"
+  },
+  {
+   "id": "jellyfin-n03",
+   "repo": "jellyfin",
+   "kind": "cross-file",
+   "query": "If I leave a film paused for hours, does the server end it by itself?"
+  },
+  {
+   "id": "jellyfin-n04",
+   "repo": "jellyfin",
+   "kind": "call-path",
+   "query": "I copy new films into a folder of the library. How soon does the server notice, and what if copying takes longer than that?"
+  },
+  {
+   "id": "jellyfin-n05",
+   "repo": "jellyfin",
+   "kind": "cross-file",
+   "query": "Is the list of what happened on the server ever shortened by itself?"
+  },
+  {
+   "id": "jellyfin-d01",
+   "repo": "jellyfin",
+   "kind": "exact-name",
+   "query": "What does CheckForIdlePlayback do?"
+  },
+  {
+   "id": "directus-n01",
+   "repo": "directus",
+   "kind": "how-it-works",
+   "query": "Someone asks for a new password. How long is the link in the mail good, and can it be used twice?"
+  },
+  {
+   "id": "directus-n02",
+   "repo": "directus",
+   "kind": "cross-file",
+   "query": "What happens to an account after too many wrong passwords, and how many are allowed at first?"
+  },
+  {
+   "id": "directus-n03",
+   "repo": "directus",
+   "kind": "cross-file",
+   "query": "Does the record of who changed what keep growing for ever?"
+  },
+  {
+   "id": "directus-n04",
+   "repo": "directus",
+   "kind": "how-it-works",
+   "query": "I gave an outsider a link that may be opened only a few times. What is checked each time it is opened?"
+  },
+  {
+   "id": "directus-n05",
+   "repo": "directus",
+   "kind": "cross-file",
+   "query": "When I let the server fetch a file from a web address, what keeps that from reaching machines in our own network?"
+  },
+  {
+   "id": "directus-d01",
+   "repo": "directus",
+   "kind": "exact-name",
+   "query": "When does shouldClearCache say no?"
+  },
+  {
+   "id": "directus-d02",
+   "repo": "directus",
+   "kind": "callers",
+   "query": "Where is validateUserCountIntegrity called?"
+  }
+ ]
+}
