@@ -91,7 +91,9 @@ test("the same for codes, and for the Chinese and Japanese words", () => {
 
 test("no part of a value is left beside its label: signs inside it, digits in groups", () => {
   for (const [text, left] of [["password: Otter;4463", "4463"], ["PASSWORD=Ot,ter4463", "ter4463"], ["the password is Tr0ub'4dor", "4dor"], ["the pin is 49 32", "32"], ["the door code is 4417 8080", "8080"]] as const) assert.ok(!filter(text).text.includes(left), `${text} => ${filter(text).text}`);
-  assert.equal(filter("password=Otter4463,timeout=30").text, "password=[[PASSWORD_1]],timeout=30");
+  // since the third repair a label takes its whole word
+  assert.equal(filter("password=Otter4463,timeout=30").text, "[[PASSWORD_1]]");
+  assert.equal(filter("password=Otter4463, timeout=30").text, "[[PASSWORD_1]], timeout=30");
 });
 
 test("our own labels are not taken for a value: the filter does not refuse such a text", () => {

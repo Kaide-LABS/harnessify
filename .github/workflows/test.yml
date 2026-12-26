@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -25,12 +26,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [record, store, count, git, switch, filter, repair, repair2] # side by side: process starts are slow here
+        part: [record, store, count, git, switch, filter, repair, repair2, repair3] # side by side: process starts are slow here
     runs-on: windows-latest
     timeout-minutes: 10
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with:
           node-version: 22

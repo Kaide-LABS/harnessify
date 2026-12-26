@@ -108,7 +108,7 @@ const code: Span = (text, at) => {
 
 type Rule = readonly [label: string, find: RegExp, only?: ((match: string, group: string | undefined) => boolean) | null, span?: Span];
 /** The first group is what is taken away; without a group, all of it. With a span, the match ends before the value and the span says what goes. */
-const RULES: readonly Rule[] = [
+export const RULES: Rule[] = [
   ["KEY", /-----BEGIN [^\n]{0,60}PRIVATE KEY[^]*?(?:-----END [^\n]{0,60}-----|$)/g],
   ["KEY", /\bssh-(?:rsa|ed25519|dss) [A-Za-z0-9+/=]{20,}/g],
   // addresses: with a login or a token in them, or that lead into somebody's storage
@@ -215,6 +215,57 @@ export interface Filtered { readonly text: string; readonly count: number; /** H
 
 /** Nothing but our own labels, and signs between them. */
 const DONE = /^(?:\[\[[A-Z]+_\d+\]\]|[^\p{L}\p{N}])*$/u;
+/** A word ends at a blank; in writings without blanks between words, at each of their signs. */
+const APART = /[\s\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}]/u;
+/** What may stay between a label and the end of its word: a sign or two, as in `acme),`. */
+const stays = (rest: string): boolean => rest.length < 3 && !/[\p{L}\p{M}\p{N}]/u.test(rest);
+
+/** A range of the text that a rule wants taken away. */
+interface Mark { from: number; to: number; label: string; rank: number }
+/** Every rule reads the same text, so what one finds hides nothing from another. */
+function marks(text: string, rules: readonly Rule[]): Mark[] {
+  const found: Mark[] = [];
+  rules.forEach(([label, find, only, span], rank) => {
+    const mark = (from: number, to: number): void => void found.push({ from, to, label, rank });
+    let done = 0;
+    for (const m of text.matchAll(find)) {
+      const end = m.index + m[0].length;
+      if (span === undefined) {
+        const value = m[1] ?? m[0];
+        if (!DONE.test(value) && only?.(m[0], m[1]) !== false) mark(end - value.length, end);
+        continue;
+      }
+      const at = end < done ? null : span(text, end, /\s$/.test(m[0]));
+      if (at === null || at[0] < done || DONE.test(text.slice(...at))) continue;
+      mark(...at);
+      done = at[1];
+    }
+  });
+  return found;
+}
+/** To whole words: no letter or digit of a word with a secret in it stays. */
+function widen(text: string, m: Mark): void {
+  let from = m.from;
+  let to = m.to;
+  while (from > 0 && !APART.test(text[from] as string) && !APART.test(text[from - 1] as string)) from--;
+  while (to < text.length && !APART.test(text[to - 1] as string) && !APART.test(text[to] as string)) to++;
+  if (!stays(text.slice(from, m.from))) m.from = from;
+  if (!stays(text.slice(m.to, to))) m.to = to;
+}
+/** Ranges that overlap become one, under the label of the earliest rule among them. */
+function joined(all: readonly Mark[]): Mark[] {
+  const out: Mark[] = [];
+  for (const m of [...all].sort((a, b) => a.from - b.from)) {
+    const last = out.at(-1);
+    if (last === undefined || m.from >= last.to) out.push({ ...m });
+    else {
+      last.to = Math.max(last.to, m.to);
+      if (m.rank < last.rank) [last.label, last.rank] = [m.label, m.rank];
+    }
+  }
+  return out;
+}
+
 /** Labels are numbered inside one text: the same value gets the same label there. Throws if it can not vouch for the result; then nothing may be stored. `name`: the name of a model or a tool, in which a number is no telephone. */
 export function filter(input: string, names: readonly string[] = [], name = false): Filtered {
   if (input.length > LONGEST) throw new Error("text too long for the filter");
@@ -223,43 +274,24 @@ export function filter(input: string, names: readonly string[] = [], name = fals
   const numbers = new Map<string, number>();
   let count = 0;
   let taken = 0;
-  const put = (label: string, value: string): string => {
-    let name = seen.get(value);
-    if (name === undefined) {
-      numbers.set(label, (numbers.get(label) ?? 0) + 1);
-      seen.set(value, (name = `[[${label}_${numbers.get(label)}]]`));
+  const source = input.replace(HIDDEN, "").normalize("NFD");
+  const found = marks(source, rules);
+  for (const m of found) widen(source, m);
+  let out = "";
+  let done = 0;
+  for (const m of joined(found)) {
+    const value = source.slice(m.from, m.to);
+    let put = seen.get(value);
+    if (put === undefined) {
+      numbers.set(m.label, (numbers.get(m.label) ?? 0) + 1);
+      seen.set(value, (put = `[[${m.label}_${numbers.get(m.label)}]]`));
     }
     count++;
     taken += value.length;
-    return name;
-  };
-  const pass = (text: string): string => {
-    for (const [label, find, only, span] of rules) {
-      if (span === undefined) {
-        text = text.replace(find, (match: string, ...rest: unknown[]) => {
-          const group = typeof rest[0] === "string" ? rest[0] : undefined;
-          const value = group ?? match;
-          if (DONE.test(value) || only?.(match, group) === false) return match;
-          return match.slice(0, match.length - value.length) + put(label, value);
-        });
-        continue;
-      }
-      let out = "";
-      let done = 0;
-      for (const m of text.matchAll(find)) {
-        const at = m.index + m[0].length;
-        const found = at < done ? null : span(text, at, /\s$/.test(m[0]));
-        if (found === null || found[0] < done || DONE.test(text.slice(...found))) continue;
-        out += text.slice(done, found[0]) + put(label, text.slice(...found));
-        done = found[1];
-      }
-      text = out + text.slice(done);
-    }
-    return text;
-  };
-  const text = pass(input.replace(HIDDEN, "").normalize("NFD")).normalize("NFC");
-  const before = count;
-  pass(text.normalize("NFD"));
-  if (count !== before) throw new Error("the filter still finds something in its own result");
+    out += source.slice(done, m.from) + put;
+    done = m.to;
+  }
+  const text = (out + source.slice(done)).normalize("NFC");
+  if (marks(text.normalize("NFD"), rules).length > 0) throw new Error("the filter still finds something in its own result");
   return { text, count, taken };
 }

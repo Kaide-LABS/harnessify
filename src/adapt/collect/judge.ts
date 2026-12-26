@@ -18,6 +18,8 @@ const CLEAR: readonly [RegExp, string][] = [
   [start(String.raw`(?:wrong|incorrect|not like (?:that|this)|not (?:that|this) (?:one|file|way)|try again|do it again|redo)\b`), "rejects the result"],
 ];
 const MAYBE = /\b(?:actually|instead|rather|should(?:n't| not)? (?:be|have)|not (?:quite|really|yet|good|enough)|too (?:long|much|many|short|complicated|verbose|big|slow)|shorter|simpler|why (?:did|do|are|is|does|didn't) (?:you|it|this|that)|are you sure|again|error|fails?|failed|failing|wrong|broken|bug|doesn't|does not|don't|do not|isn't|is not|not|no|without|unnecessary|undo|revert|fix (?:it|that|this)|change (?:it|that|this) (?:back|to)|only|just|but|however|still|wait|stop|never|always|hmm+)\b/i;
+/** After a blunt "no", these may as well agree: "no, that is fine". */
+const AGREES = /\b(?:fine|great|good|perfect|thanks|thank you|keep (?:it|that|this|them)|leave (?:it|that|this|them)|as (?:it )?is|continue|carry on|go ahead)\b/i;
 /** A few of these stand in nearly every English sentence. */
 const ENGLISH = /\b(?:the|a|an|to|and|is|it|in|of|for|that|this|with|on|you|please|can|now|what|how|all|yes|ok|okay|go|run|add|make|use|commit|continue|thanks|thank|great|good|done|next|do|try|fix|show|test|tests|write|create|update|remove|push|looks|sure|perfect|explain|check|look|also|proceed|yep|yeah|nice|cool)\b/i;
 
@@ -34,7 +36,13 @@ export function judge(text: string | null, command: string | null, before: strin
   if (text === null) return { verdict: "unclear", why: "its text was not kept" };
   const plain = text.replace(/[\u2018\u2019]/g, "'");
   if (/^\s*no (?:problem|worries|need|thanks|thank you|rush|more|issues?|errors?)\b/i.test(plain)) return { verdict: /need/i.test(plain) ? "unclear" : "no", why: "a friendly no" };
-  for (const [re, why] of CLEAR) if (re.test(plain)) return { verdict: "yes", why };
+  const agrees = AGREES.test(plain);
+  let doubt = false;
+  for (const [re, why] of CLEAR) if (re.test(plain)) {
+    if (!(agrees && why === "begins with no")) return { verdict: "yes", why };
+    doubt = true;
+  }
+  if (doubt) return { verdict: "unclear", why: "begins with no, but agrees" };
   if (before !== null && words(before).size >= 5) {
     const same = alike(before, plain);
     if (same >= 0.8) return { verdict: "yes", why: "asks the same again" };

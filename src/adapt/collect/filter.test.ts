@@ -55,13 +55,15 @@ test("a card is called a card, and another long number is not", () => {
 });
 
 test("the last look: what only shows after the first round is not let through", () => {
-  // the name is part of a longer word until the number before it is gone
-  assert.throws(() => filter("+49 171 1234567jane", ["jane"]), /still finds something/);
+  // a listed word that is also the name of a label is found again in the label
+  assert.throws(() => filter("to jane@example.org now", ["email"]), /still finds something/);
 });
 
 test("hidden characters do not hide a key", () => {
   const k = KEYS[0] as string;
   assert.equal(filter(`${k.slice(0, 9)}\u200b${k.slice(9)}`).text, "[[KEY_1]]");
+  // inside a telling word: the whole word of a key goes anyway, so only this shows that they are taken out first
+  assert.equal(filter("tok\u200ben: tulip").text, "token: [[PASSWORD_1]]");
 });
 
 test("ordinary prompts stay as they are", () => {
