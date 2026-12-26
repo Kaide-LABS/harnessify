@@ -295,7 +295,7 @@ test("the command `adapt`: answers through a pipe change nothing, and the figure
   assert.equal(piped.status, 1);
   assert.match(piped.stdout, /at the keyboard/);
   assert.match(adapt(["start", "--numbers"]).stdout, /can go: \d+ tokens/);
-  assert.match(adapt(["undo"]).stdout, /changed nothing/);
+  assert.match(adapt(["undo"]).stdout, /No change by `adapt start` is on record/);
   assert.deepEqual(h.all(), all);
 });
 

@@ -6,6 +6,8 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { program } from "../../git.ts";
+import { holds, related } from "../layer/holds.ts";
+import { beforeForgetting, forgetLedger, listOfChanges, staying } from "../layer/ledger.ts";
 import { onlyMine } from "./access.ts";
 import { allSources, Off, room, stillOn, take } from "./core.ts";
 import { countTurns, FEWEST, random, rateOf, shuffle, splitAA } from "./count.ts";
@@ -81,8 +83,38 @@ function folder(): string {
 }
 function settings(): Config {
   const c = store.config();
-  if (c === null) throw new Problem("Nothing is recorded: no source was ever switched on. `adapt on` shows what there is.");
-  return c;
+  if (c !== null) return c;
+  const n = recorded().length;
+  const more = `${n === 0 ? "" : `\nThere are records of ${one(n, "project")} all the same: \`adapt forget project\` works for one, \`adapt forget everything\` for all.`}${listed()}`;
+  throw new Problem(`${more === "" ? "Nothing is recorded: no" : "No"} source is switched on. \`adapt on\` shows what there is.${more}`);
+}
+/** What the list of changes by `adapt start` holds that can be about the folder that is meant. */
+const listed = (folder: string | null = meant()): string => holds(dirname(store.home), folder);
+/** Projects of which there is a folder here. */
+const recorded = (): string[] => store.projects().filter((id) => existsSync(store.dir(id)));
+/** Where each project lies, also one that the settings no longer name or that can not be read from them. */
+function known(c: Config | null): Config {
+  const beside = recorded().flatMap((id) => {
+    const path = orNull(() => readFileSync(join(store.dir(id), WHERE), "utf8"));
+    return path === null ? [] : [[id, { path, on: {} }] as const];
+  });
+  return { ...(c as Config), projects: { ...Object.fromEntries(beside), ...c?.projects } };
+}
+/** Why there is nothing to work on here. It says that nothing is recorded only if nothing of ours can be about this folder. */
+function nothing(c: Config | null, words: string): Problem {
+  const here = meant();
+  const all = known(c).projects;
+  const paths = [...new Set(Object.values(all).map((p) => p.path))];
+  const near = paths.filter((p) => isThere(p) && related(p, here));
+  const gone = paths.filter((p) => !isThere(p));
+  const lines = (some: string[]): string => some.map((p) => `\n  ${p}`).join("");
+  let more = "";
+  if (store.at(known(c), here) !== null) more += "\nThere are records of it that our settings no longer name: `adapt forget project` removes them.";
+  else if (near.length > 0) more += `\nThere are records for folders that belong together with this one; --project with one of them reaches them:${lines(near)}`;
+  if (gone.length > 0) more += `\nThese folders are not there any more, but have records. If one of them was renamed to this, give its old path with --project:${lines(gone)}`;
+  if (recorded().some((id) => all[id] === undefined)) more += "\nThere are records that can not be matched to a folder: `adapt forget everything` removes them.";
+  more += listed();
+  return new Problem(more === "" ? `${words} is recorded for ${here}.` : `No source is switched on, and no event can be shown, for ${here}.${more}`);
 }
 /** The settings, or null and why there are none. For what has to work whatever became of them. */
 function anySettings(): { c: Config | null; why: string } {
@@ -96,8 +128,7 @@ const isThere = (path: string): boolean => statSync(path, { throwIfNoEntry: fals
 function mine(c = settings()): [string, Project] {
   const id = store.at(c, meant());
   if (id !== null) return [id, c.projects[id] as Project];
-  const gone = Object.values(c.projects).filter((p) => !isThere(p.path)).map((p) => `\n  ${p.path}`);
-  throw new Problem(`Nothing is recorded for ${meant()}.${gone.length === 0 ? "" : `\nThese folders are not there any more, but have records. If one of them was renamed to this, give its old path with --project:${gone.join("")}`}`);
+  throw nothing(c, "Nothing");
 }
 const named = (name: string): Source => {
   const s = sources.find((s) => s.manifest.name === name);
@@ -228,7 +259,7 @@ function switchOff(name: string | undefined): void {
     // off has to work, whatever became of our settings
     const left = disconnect();
     for (const id of store.projects()) dropMemory(id, null);
-    return say(why === "" ? `Nothing is switched on.${leftAlone(left)}` : `Our settings could not be read (${why}), so the connection to Claude Code was taken out for all projects.${leftAlone(left)}`);
+    return say(why === "" ? `Nothing is switched on.${leftAlone(left)}${listed()}` : `Our settings could not be read (${why}), so the connection to Claude Code was taken out for all projects.${leftAlone(left)}`);
   }
   const [id, p] = mine(c);
   if (name !== undefined && p.on[name] === undefined && !broken.includes(name)) named(name);
@@ -280,10 +311,10 @@ function status(): void {
   const { c, why } = anySettings();
   const connected = connections().some(plugged);
   if (c === null) {
-    say(why === "" ? "Nothing is switched on." : `Our settings can not be read (${why}). While that is so, nothing is recorded.`);
+    say(why === "" ? "Nothing is switched on." : `Our settings can not be read (${why}). While that is so, nothing is recorded by the sources.`);
     if (connected) say("But the connection to Claude Code is still there. `adapt off` takes it out.");
     if (store.projects().length > 0) say(`There are records of ${one(store.projects().length, "project")}. \`adapt forget project\` works for one, \`adapt forget everything\` for all.`);
-    return say(`Everything lies in ${store.home}.`);
+    return say(`What the sources record lies in ${store.home}.${listed(null)}`);
   }
   for (const [id, p] of Object.entries(c.projects)) {
     const on = Object.keys(p.on);
@@ -294,11 +325,11 @@ function status(): void {
     say(`  on: ${on.length === 0 ? "nothing" : Object.entries(p.on).map(([n, g]) => `${n} (since ${day(g.since)})`).join(", ")}`);
     if (!isThere(p.path)) say(`  this folder is not there any more. If it was renamed: \`adapt off --project "${p.path}"\`, or \`forget project\` with the same; then switch on at the new place`);
     if (read === null) say("  the record can not be read");
-    say(`  ${one(records.length, "event")}, ${Math.ceil(size / 1000).toLocaleString("en")} KB${records.length === 0 ? "" : `, the newest recorded ${day(records.reduce((a, r) => (r.recorded_at > a ? r.recorded_at : a), ""))} (UTC)`}`);
+    if (read !== null) say(`  ${one(records.length, "event")}, ${Math.ceil(size / 1000).toLocaleString("en")} KB${records.length === 0 ? "" : `, the newest recorded ${day(records.reduce((a, r) => (r.recorded_at > a ? r.recorded_at : a), ""))} (UTC)`}`);
     if (unknown > 0) say(`  ${one(unknown, "line")} of another version, kept but not read`);
     if (damaged > 0) say(`  ${one(damaged, "damaged line")}, not read`);
     if (size > LARGEST) say("  THE RECORD IS FULL (50 MB): nothing more is added until you forget something");
-    if (on.includes("hooks") && !records.some((r) => r.source.adapter === "hooks")) say("  no session has been recorded live yet; if you have worked here since, it does not work (tried with Claude Code 2.1.328 and 2.1.358; 2.1.250 is too old)");
+    if (read !== null && on.includes("hooks") && !records.some((r) => r.source.adapter === "hooks")) say("  no session has been recorded live yet; if you have worked here since, it does not work (tried with Claude Code 2.1.328 and 2.1.358; 2.1.250 is too old)");
   }
   const events = wanted(c);
   if (events.length > 0 && !plugged(c.claude)) say(`The connection to Claude Code is missing from ${pluginFolder(c.claude)}. Switch a source on again to repair it.`);
@@ -311,7 +342,7 @@ function status(): void {
     } catch {
       say("There was a failure, but its note can not be read.");
     }
-  say(`Everything lies in ${store.home}${process.platform === "win32" ? "" : ", readable only by you"}. Words that must never be stored: one in a line in ${store.listFile}`);
+  say(`What the sources record lies in ${store.home}${process.platform === "win32" ? "" : ", readable only by you"}. Words that must never be stored: one in a line in ${store.listFile}${listed(null)}`);
 }
 
 const plainWords = (r: Envelope): string => {
@@ -353,6 +384,7 @@ function show(word: string | undefined): void {
   say(`Recorded for ${p.path}: ${one(some.length, "event")}${some.length > last ? `, here the last ${last} (--last N for more)` : ""}. Times are UTC.`);
   for (const [kind, n] of [...some.reduce((m, r) => m.set(r.kind, (m.get(r.kind) ?? 0) + 1), new Map<string, number>())].sort()) say(`  ${String(n).padStart(6)}  ${kind}`);
   for (const r of some.slice(-last)) say(`${day(r.at)}  ${r.id}  ${plainWords(r)}`);
+  if (some.length === 0 && listed() !== "") say(`No event is recorded, but:${listed()}`);
   if (unknown + damaged > 0) say(`Not shown: ${one(unknown, "line")} of another version, ${one(damaged, "damaged line")}.`);
 }
 
@@ -561,17 +593,16 @@ function forgetEvent(c: Config | null, id: string, what: string): number {
   return n;
 }
 async function forgetProject(c: Config | null, why: string): Promise<void> {
-  let ids: string[];
-  let path = meant();
-  if (c !== null) {
-    const [id, p] = mine(c);
-    [ids, path] = [[id], p.path];
-  } else {
-    ids = store.projects().filter((id) => same(orNull(() => readFileSync(join(store.dir(id), WHERE), "utf8")) ?? "") === same(path));
-    if (ids.length === 0) throw new Problem(`Nothing was found that is recorded for ${path}. \`adapt forget everything\` removes all there is.`);
+  const all = known(c);
+  const at = store.at(all, meant());
+  if (at === null) {
+    const none = nothing(c, "Nothing was found that");
+    throw new Problem(`${none.message}${why === "" ? "" : "\nOur settings can not be read and may name the folder."} \`adapt forget everything\` removes all there is.`);
   }
-  await sure(`All records of ${path} will be removed, and its sources switched off.`);
-  if (c === null || Object.keys(c.projects[ids[0] as string]?.on ?? {}).length > 0) switchOff(undefined);
+  const path = (all.projects[at] as Project).path;
+  const ids = Object.keys(all.projects).filter((id) => same((all.projects[id] as Project).path) === same(path));
+  await sure(`All records of ${path} will be removed, and its sources switched off.${listed(path) === "" ? "" : " Not what ledger.jsonl holds: that is named afterwards."}`);
+  if (c === null || ids.some((id) => Object.keys(c.projects[id]?.on ?? {}).length > 0)) switchOff(undefined);
   // the records first: if somebody holds them, the next try has to find the project again
   for (const id of ids) if (existsSync(store.dir(id)) && store.alone(id, 5000, () => (rmSync(store.dir(id), { recursive: true, force: true }), true)) === null) throw new Problem(BUSY);
   if (c !== null)
@@ -579,16 +610,13 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
       const now = settings();
       store.saveConfig({ ...now, projects: Object.fromEntries(Object.entries(now.projects).filter(([k]) => !ids.includes(k))) });
     });
-  const layer = await import("../layer/ledger.ts");
-  const kept = orNull(() => layer.ledger(layer.adaptHome()).changes.some((c) => same(c.project) === same(path))) === true;
-  say(`All records of ${path} are gone from our files${kept ? ", but one" : ""}. Claude Code's own session files were not touched.`);
-  if (kept) say("Stays: what `adapt start` changed here, in ledger.jsonl with a copy of the settings file from before and after, so that `adapt undo` works. `adapt forget everything` removes it.");
+  const stays = listed(path);
+  say(`All records of ${path} are gone from our files${stays === "" ? "" : ", but for what is named below"}. Claude Code's own session files were not touched.${stays}`);
   if (why !== "") say("Our settings can not be read and may still name the folder. `adapt forget everything` removes them.");
 }
 async function forgetEverything(): Promise<void> {
-  const layer = await import("../layer/ledger.ts");
-  const changes = orNull(() => layer.inEffect(layer.adaptHome())) ?? [];
-  await sure(`All records, for all projects, your list of words, and all switches will be removed.${layer.beforeForgetting(changes)}`);
+  const changes = listOfChanges(dirname(store.home));
+  await sure(`All records, for all projects, your list of words, and all switches will be removed.${beforeForgetting(changes)}`);
   const left = connections().flatMap((claude) => orNull(() => unplug(claude)) ?? [pluginFolder(claude)]);
   const ids = store.projects();
   const there = isThere(store.home);
@@ -606,11 +634,15 @@ async function forgetEverything(): Promise<void> {
     await new Promise((ok) => setTimeout(ok, 40));
   }
   // the ledger of `adapt start` only when the rest is gone: until then undo still works
-  if (!busy && store.ours().length === 0 && !layer.forgetLedger(layer.adaptHome())) throw new Problem("Not everything is gone: ledger.jsonl in your .adapt folder, with its copies of settings files, could not be removed. Run the command again.");
+  const list = !busy && store.ours().length === 0 ? forgetLedger(dirname(store.home)) : { removed: true, left: [] };
+  if (!list.removed) throw new Problem("Not everything is gone: ledger.jsonl in your .adapt folder, with its copies of settings files, could not be removed. Run the command again.");
   if (process.env.ADAPT_HOME === undefined) orNull(() => rmdirSync(dirname(store.home))); // only if it is empty
   const others = isThere(store.home) ? readdirSync(store.home).map((f) => join(store.home, f)) : [];
   if (busy || store.ours().length > 0) throw new Problem(`Not everything is gone: ${others.length === 0 ? "a session was writing" : others.join(", ")}. Run the command again in ten seconds.`);
-  say(`Everything is gone from our files, and nothing is switched on.${leftAlone([...left, ...others])}${layer.staying(changes)} Backups and the disk itself may still hold older copies; this program can not reach those.`);
+  const but = changes.link === null && list.left.length === 0 ? "" : ", but for what is named here,";
+  const linked = changes.link === null ? "" : ` The link ledger.jsonl is gone; the file it led to stays, with its copies of settings files: ${changes.link}`;
+  const copies = list.left.length === 0 ? "" : ` Copies of a settings file that a stopped command left may still be in the .git or .claude folder of: ${list.left.join(", ")}`;
+  say(`Everything${but} is gone from our files, and nothing is switched on.${linked}${copies}${leftAlone([...left, ...others])}${staying(changes)} Backups and the disk itself may still hold older copies; this program can not reach those.`);
 }
 
 function list(): void {

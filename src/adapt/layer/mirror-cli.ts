@@ -119,7 +119,7 @@ async function start(p: Places, io: Io): Promise<void> {
   io.say("  Read: the session files that Claude Code keeps for this project (for the sizes, and which skills were called), your rule files, the names and descriptions of your skills, and what your settings files say about skills.");
   io.say("  Not kept: anything you typed, any answer, any code. Nothing is sent anywhere and no model is asked. Nothing changes without your yes.");
   io.say("  Claude Code has a memory of its own, which Adapt does not control.");
-  io.say(`  What Adapt keeps is one list of changes, ledger.jsonl in your .adapt folder, with a copy of the settings file from before each. \`adapt undo\` puts it back; \`adapt forget everything\` removes the list.`);
+  io.say(`  What Adapt keeps is one list of changes, ledger.jsonl in your .adapt folder, with a copy of the settings file from before and after each. \`adapt undo\` puts it back; \`adapt forget everything\` removes the list.`);
   if (!YES.test((await io.ask("Look now? Type yes: ")) ?? "")) return io.say("Nothing was read.");
   const m = look(p);
   screen(m, p, io.say);
@@ -142,13 +142,13 @@ async function back(id: string | undefined, given: string | undefined, io: Io): 
   const { changes, damaged } = ledger(home);
   if (id === undefined) {
     if (damaged > 0) io.say(`${some(damaged, "damaged line")} in the ledger, not read.`);
-    if (changes.length === 0) return io.say("Adapt has changed nothing.");
+    if (changes.length === 0) return io.say(damaged > 0 ? "No change can be listed." : "No change by `adapt start` is on record. (What it set before `adapt forget everything` removed the record stays in the settings files.)");
     for (const c of changes) io.say(clean(`${c.id}  ${c.accepted_at.slice(0, 10)}  ${some(c.skills.length, "skill")} to name-only, about ${n(c.saves)} tokens  ${c.ended === null ? "" : `(${c.ended}) `}${c.project}`));
     return io.say("To put one back: adapt undo CHANGE");
   }
   if (!io.keyboard) throw new Refused(NOT_HERE);
   const c = changes.find((c) => c.id === id);
-  if (c === undefined) throw new Refused("There is no such change. `adapt undo` lists them.");
+  if (c === undefined) throw new Refused(`There is no such change on record${damaged > 0 ? " that can be read" : ""}. \`adapt undo\` lists them.`);
   if (c.ended === null) {
     let here = "";
     try {

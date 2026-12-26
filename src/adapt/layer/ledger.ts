@@ -2,12 +2,12 @@
 // `skillOverrides` in the project's `.claude/settings.local.json`.
 
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, chmodSync, lstatSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync } from "node:fs";
+import { chmodSync, closeSync, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { program } from "../../git.ts";
 import { onlyMine } from "../collect/access.ts";
 import { git } from "../collect/gitrun.ts";
-import { homeOf, replaceFile, Store } from "../collect/store.ts";
+import { flush, homeOf, replaceFile, Store } from "../collect/store.ts";
 
 export class Refused extends Error {}
 /** `~/.adapt`, or `ADAPT_HOME`. */
@@ -64,7 +64,18 @@ export function ledger(home: string): { changes: (Change & { ended: "undone" | "
   }
   return { changes: [...changes.values()], damaged };
 }
-const note = (home: string, line: Line): void => appendFileSync(ledgerFile(home), `\n${JSON.stringify(line)}\n`, { mode: 0o600 });
+/** One more line, on the disk before this returns. */
+function note(home: string, line: Line): void {
+  const fd = openSync(ledgerFile(home), "a", 0o600);
+  try {
+    writeFileSync(fd, `\n${JSON.stringify(line)}\n`);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  flush(home, true);
+  flush(dirname(home), true); // the folder itself can be new
+}
 function alone<T>(home: string, work: () => T): T {
   onlyMine(home);
   const done = new Store(home).alone("mirror", 5000, () => ({ value: work() }));
@@ -153,13 +164,15 @@ function put(project: string, data: string | Buffer): void {
   const file = settingsOf(project);
   const mode = lstatSync(file, { throwIfNoEntry: false })?.mode;
   const aside = gitFolder(project);
+  const made = lstatSync(dirname(file), { throwIfNoEntry: false }) === undefined;
   try {
     // the new file is made where git does not look: a kill before the rename must leave nothing that could be committed
-    replaceFile(file, data as string, aside === null ? undefined : join(aside, `adapt-settings-${randomUUID()}.tmp`));
+    replaceFile(file, data as string, aside === null ? undefined : join(aside, `adapt-settings-${randomUUID()}.tmp`), true);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
-    replaceFile(file, data as string); // the folder of git is on another disk
+    replaceFile(file, data as string, undefined, true); // the folder of git is on another disk
   }
+  if (made) flush(project, true);
   if (mode !== undefined) chmodSync(file, mode & 0o777);
 }
 
@@ -178,7 +191,8 @@ export function apply(home: string, p: Plan, skills: Change["skills"], saves: nu
     try {
       put(p.project, p.after);
     } catch (e) {
-      note(home, { id: change.id, event: "not-written", at: new Date().toISOString() });
+      // it can have failed after the file took its place: then the change is there, and stays on record as one that is
+      if (hash(read(p.project)) !== hash(Buffer.from(p.after))) note(home, { id: change.id, event: "not-written", at: new Date().toISOString() });
       throw e;
     }
     return change;
@@ -195,16 +209,24 @@ export function undo(home: string, id: string): Undone {
     const c = ledger(home).changes.find((c) => c.id === id);
     if (c === undefined) throw new Refused("There is no such change. `adapt undo` lists them.");
     if (c.ended !== null) throw new Refused(c.ended === "undone" ? "That change was undone already." : "That change was never written.");
+    // a folder that was moved keeps what was set in it: nothing may then count as put back
+    if (statSync(c.project, { throwIfNoEntry: false })?.isDirectory() !== true) throw new Refused('The folder of that change is not there any more, so nothing was changed. If it was moved, remove the "name-only" lines from "skillOverrides" in its settings file by hand.');
     leftovers(c.project);
     const now = read(c.project);
     const before = c.before === null ? null : Buffer.from(c.before);
     if (hash(now) === hash(Buffer.from(c.wrote))) {
       if (before !== null) put(c.project, before);
-      else rmSync(settingsOf(c.project), { force: true });
+      else {
+        rmSync(settingsOf(c.project), { force: true });
+        flush(join(c.project, ".claude"), true);
+      }
     } else if (hash(now) !== hash(before)) return { done: false, differs: differences(c, now) };
     // the folder that was made for the file goes too, also when the file was deleted by hand
     const folder = join(c.project, ".claude");
-    if (before === null && c.made_folder && lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() === true && readdirSync(folder).length === 0) rmdirSync(folder);
+    if (before === null && c.made_folder && lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() === true && readdirSync(folder).length === 0) {
+      rmdirSync(folder);
+      flush(c.project, true);
+    }
     note(home, { id, event: "undone", at: new Date().toISOString() });
     return { done: true, differs: [] };
   });
@@ -223,26 +245,59 @@ function differences(c: Change, now: Buffer | null): string[] {
   return [...out, ...(changed.length === 0 ? ["only the layout of the file differs"] : changed.map((k) => `changed since Adapt wrote it: the key "${k}"`))];
 }
 
-/** The changes that are still in the settings files. */
-export const inEffect = (home: string): Change[] => (lstatSync(ledgerFile(home), { throwIfNoEntry: false })?.isFile() === true ? ledger(home).changes.filter((c) => c.ended === null) : []);
+export interface Listed {
+  /** Every change on record, also those that were undone: each holds its copies. */
+  readonly changes: ReturnType<typeof ledger>["changes"];
+  /** The list is there and can not be read in full: it can hold more than `changes`. */
+  readonly unsure: boolean;
+  /** ledger.jsonl is a link to this file. */
+  readonly link: string | null;
+}
+export function listOfChanges(home: string): Listed {
+  let link: string | null = null;
+  try {
+    const st = lstatSync(ledgerFile(home), { throwIfNoEntry: false });
+    if (st === undefined) return { changes: [], unsure: false, link };
+    if (st.isSymbolicLink()) link = resolve(home, readlinkSync(ledgerFile(home)));
+    // a pipe would never end, and a link can lead to one
+    if (statSync(ledgerFile(home), { throwIfNoEntry: false })?.isFile() !== true) return { changes: [], unsure: true, link };
+    const { changes, damaged } = ledger(home);
+    return { changes, unsure: damaged > 0, link };
+  } catch {
+    return { changes: [], unsure: true, link };
+  }
+}
+const inEffect = (l: Listed): Change[] => l.changes.filter((c) => c.ended === null);
+const stays = (l: Listed): string => (l.link === null ? "" : ` ledger.jsonl is a link: only the link goes, and the file it leads to stays, with its copies of settings files: ${l.link}`);
 /** What `adapt forget everything` says before it asks. Paths and names go to the screen of the person only. */
-export function beforeForgetting(changes: readonly Change[]): string {
-  if (changes.length === 0) return "";
-  return ` With the list of changes by \`adapt start\` and its copies of settings files goes undo: \`adapt undo\` can not put back ${changes.map((c) => `${c.id} (in ${c.project})`).join(", ")} any more. To undo first, answer no.`;
+export function beforeForgetting(l: Listed): string {
+  const open = inEffect(l);
+  const unknown = l.unsure ? " The list of changes by `adapt start` can not be read in full: undo ends also for changes that can not be named here, and what they set stays in the .claude/settings.local.json of those projects." : "";
+  const known = open.length === 0 ? "" : ` With the list of changes by \`adapt start\` and its copies of settings files goes undo: \`adapt undo\` can not put back ${open.map((c) => `${c.id} (in ${c.project})`).join(", ")} any more.`;
+  return `${known}${unknown}${stays(l)}${known === "" && unknown === "" ? "" : " To undo first, answer no."}`;
 }
 /** And after: what stays in the settings files, which are the person's and not ours. */
-export const staying = (changes: readonly Change[]): string =>
-  changes.map((c) => ` What ${c.id} set stays in ${settingsOf(c.project)}; to take it out, remove the "name-only" lines of ${c.skills.map((s) => `"${s.name}"`).join(", ")} under "skillOverrides".`).join("");
-/** Removes the ledger with every copy it holds, and copies that a killed command left. False: the ledger is still there. */
-export function forgetLedger(home: string): boolean {
+export function staying(l: Listed): string {
+  const named = inEffect(l).map((c) => ` What ${c.id} set stays in ${settingsOf(c.project)} if that file is still there; to take it out, remove the "name-only" lines of ${c.skills.map((s) => `"${s.name}"`).join(", ")} under "skillOverrides".`).join("");
+  return `${named}${l.unsure ? ' The list of changes could not be read in full: what else `adapt start` set stays in .claude/settings.local.json of those projects; look for "name-only" under "skillOverrides". Copies that a stopped command left in their .git or .claude folders could not be looked for.' : ""}`;
+}
+/** Removes the ledger (of a link, only the link) and copies that a killed command left. `left`: projects where such a copy could not be removed. */
+export function forgetLedger(home: string): { removed: boolean; left: string[] } {
   const there = (): boolean => lstatSync(ledgerFile(home), { throwIfNoEntry: false }) !== undefined;
-  if (!there()) return true;
+  const left: string[] = [];
+  if (!there()) return { removed: true, left };
+  const { changes } = listOfChanges(home);
   try {
     alone(home, () => {
-      for (const c of ledger(home).changes) leftovers(c.project);
+      for (const project of new Set(changes.map((c) => c.project)))
+        try {
+          leftovers(project);
+        } catch {
+          left.push(project);
+        }
     });
   } catch {
-    // the ledger can not be read; it is removed all the same
+    left.push(...new Set(changes.map((c) => c.project))); // the others are at work: none was looked at
   }
   try {
     rmSync(ledgerFile(home), { recursive: true, force: true });
@@ -251,5 +306,5 @@ export function forgetLedger(home: string): boolean {
   } catch {
     // said by the caller
   }
-  return !there();
+  return { removed: !there(), left };
 }
