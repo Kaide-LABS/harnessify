@@ -56,3 +56,18 @@ noticed   claude.ts: any file named by a hook is read <- repair.test.ts: a hook 
 noticed   transcript.ts: a file that was cut is never read again <- repair.test.ts: a session file that was cut is read from its beginning again
 noticed   store.ts: no limit on the size of the record <- repair.test.ts: the record ends at 50 MB: what still fits is kept, the rest is not, an
 noticed   claude.ts: paths of sessions are kept for ever <- repair.test.ts: the path of a session that was silent for three days is forgotten, als
+NOT SEEN  types.ts: control, nothing changed (repair2)
+noticed   filter.ts: no accents in the domain of an address <- repair2.test.ts: an e-mail address goes as a whole, with accents as one sign or as two,
+noticed   filter.ts: only the first plain word is taken: the value stays beside the label <- repair2.test.ts: a password like Otter4463 does not stand, whatever small word is befor
+noticed   filter.ts: no stepping over small words <- repair2.test.ts: a password that is a plain word: it is never shown as replaced while i
+noticed   filter.ts: after a word that is no value, nothing is looked for <- repair2.test.ts: a password like Otter4463 does not stand, whatever small word is befor
+noticed   filter.ts: our own labels look like passwords <- repair2.test.ts: the same for codes, and for the Chinese and Japanese words
+noticed   filter.ts: words in brackets hide the value <- repair2.test.ts: a tag, a table cell, an arrow, words in brackets, a long sentence befo
+noticed   filter.ts: no long sentence before the value <- repair2.test.ts: a tag, a table cell, an arrow, words in brackets, a long sentence befo
+noticed   filter.ts: half a PIN written in groups stays <- repair2.test.ts: no part of a value is left beside its label: signs inside it, digits i
+noticed   cli.ts: the figure is not called a lower bound <- repair2.test.ts: the count says `at least`, also when the rules find nothing unclear
+noticed   count.ts: a judged `no` is not counted as judged <- repair2.test.ts: the count says how many answers the person judged, also those judged a
+noticed   cli.ts: forget everything takes the settings away only at the end <- repair2.test.ts: forget everything: nothing is switched on any more while it still wait
+noticed   testkit.ts: the tests pass over damage without being told <- repair2.test.ts: half a line left by a killed hook: the program counts it as damaged, a
+noticed   filter.ts: no accents before an apostrophe in an address <- repair2.test.ts: an e-mail address goes as a whole, with accents as one sign or as two,
+noticed   testkit.ts: the tests' git tidies up in the background <- repair2.test.ts: the tests' git starts nothing in the background, which would change fi

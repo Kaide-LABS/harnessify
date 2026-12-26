@@ -63,6 +63,22 @@ const ALL = [
   ["transcript.ts", "if (fstatSync(fd).size < c.offset) Object.assign(c, start());", "", "repair", "a file that was cut is never read again"],
   ["store.ts", ".filter((l) => (room -= Buffer.byteLength(l)) >= 0)", "", "repair", "no limit on the size of the record"],
   ["claude.ts", "if (now - s.at > FORGET_AFTER) delete seen[path];", "", "repair", "paths of sessions are kept for ever"],
+  // the second repair
+  ["types.ts", "export type Author", "export type Author", "repair2", "control, nothing changed (repair2)"],
+  ["filter.ts", "const LOCAL = String.raw`(?:[\\p{L}\\p{M}\\p{N}", "const LOCAL = String.raw`(?:[\\p{L}\\p{N}", "repair2", "no accents before an apostrophe in an address"],
+  ["filter.ts", "const PART = String.raw`[\\p{L}\\p{M}\\p{N}-]", "const PART = String.raw`[\\p{L}\\p{N}-]", "repair2", "no accents in the domain of an address"],
+  ["filter.ts", "if (i === 0 || words.length - i <= 2) return [w.from, (words.at(-1) as Word).to];", "if (i === 0 || words.length - i <= 2) return [w.from, w.to];", "repair2", "only the first plain word is taken: the value stays beside the label"],
+  ["filter.ts", "while (FILLER.test(words[i]?.v ?? \"\")) i++;", "", "repair2", "no stepping over small words"],
+  ["filter.ts", "return whole(through(words, strong));", "return null;", "repair2", "after a word that is no value, nothing is looked for"],
+  ["filter.ts", "!LABEL.test(v) && /\\p{L}/u.test(t)", "/\\p{L}/u.test(t)", "repair2", "our own labels look like passwords"],
+  ["filter.ts", "(?:\\s*\\([^()\\n]{0,40}\\))?", "", "repair2", "words in brackets hide the value"],
+  ["filter.ts", "{7,25}?${IS}", "{99,}?${IS}", "repair2", "no long sentence before the value"],
+  ["filter.ts", "for (const w of words) if (w.from >= end &&", "for (const w of words) if (false &&", "repair2", "half a PIN written in groups stays"],
+  ["cli.ts", "say(`Corrections per 100 answers: at least ${number(r.low)}`);", "say(`Corrections per 100 answers: ${number(r.low)}`);", "repair2", "the figure is not called a lower bound"],
+  ["count.ts", "if (yours !== undefined) on.judged = true;", "if (yours === \"yes\") on.judged = true;", "repair2", "a judged `no` is not counted as judged"],
+  ["cli.ts", "if (there) store.alone(\"config\", 5000, () => rmSync(store.configFile, { recursive: true, force: true }));\n  rmSync(store.configFile, { recursive: true, force: true });\n", "", "repair2", "forget everything takes the settings away only at the end"],
+  ["testkit.ts", "\"-c\", \"maintenance.auto=false\", \"-c\", \"gc.auto=0\", ", "", "repair2", "the tests' git tidies up in the background"],
+  ["testkit.ts", "if (cut && l.startsWith", "if (l.startsWith", "repair2", "the tests pass over damage without being told"],
 ];
 const some = ALL.slice(Number(process.argv[2] ?? 0), Number(process.argv[3] ?? ALL.length));
 let next = 0;
@@ -83,7 +99,7 @@ async function lane() {
       let out = "";
       p.stdout.on("data", (b) => (out += b));
       await new Promise((done) => p.on("close", done));
-      const failed = [...out.matchAll(/^\s*not ok \d+ - (.*)$/gm)].map((m) => m[1]).filter((n) => !["recording", "the record", "turns", "live", "switching", "repairs"].includes(n));
+      const failed = [...out.matchAll(/^\s*not ok \d+ - (.*)$/gm)].map((m) => m[1]).filter((n) => !["recording", "the record", "turns", "live", "switching", "repairs", "the second repair"].includes(n));
       console.log(`${failed.length > 0 ? "noticed   " : "NOT SEEN  "}${file}: ${what}${failed.length > 0 ? ` <- ${test}.test.ts: ${failed[0].slice(0, 70)}` : ""}`);
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

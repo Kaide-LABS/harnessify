@@ -26,7 +26,7 @@ Everything is off at first. You switch on one source at a time, for one project 
 | `adapt count --label` | Shows you up to 100 of your prompts to judge yourself, then compares. You can stop with `q` and go on later |
 | `adapt count --aa` | Puts the sessions into two groups by lot. No difference should show |
 
-**How to read the count.** The rules are plain and know little: they see a blunt "no, that is wrong". Polite corrections ("could you make it shorter?") and other languages are mostly missed or unclear. So the range and the number of unclear answers come first, and the true figure is likely higher than the single one. A person who only becomes more polite looks like progress. In a test with 80 made-up turns, 54 of 100 were corrections, and the rules alone said 19. Settle the unclear ones before you compare anything.
+**How to read the count.** The rules are plain and know little: they see a blunt "no, that is wrong". Polite corrections ("could you make it shorter?") and other languages are mostly missed or unclear. So the figure is given as **at least** so many, with the number of unclear answers and the number **you judged yourself** below it. A person who only becomes more polite looks like progress. In a test with 80 made-up turns, 54 of 100 were corrections, and the rules alone said 19. Settle the unclear ones before you compare anything, and do not compare two periods in which you judged very unequal parts: your answers usually find more corrections than the rules.
 
 ## Switch it off, and forget
 
@@ -40,7 +40,7 @@ Everything is off at first. You switch on one source at a time, for one project 
 
 In `.adapt/collect` in your home folder, or in `collect` below the folder named by `ADAPT_HOME`. Only your user can read it (an administrator of the computer always can). While `hooks` or `git` is on, there is also a folder `skills/harnessify-adapt` in Claude Code's own folder. No settings file of Claude Code is touched.
 
-Each event is deleted after 90 days, your answers about yourself after a year, also in the file you can edit. That happens the next time you use `adapt count`, or start a session while `hooks` or `git` is on.
+Each event is deleted after 90 days, your answers about yourself after a year. That happens the next time you use `adapt count`, or start a session while `hooks` or `git` is on. **The file of your answers that you can edit** is emptied only at the next `adapt count` or `adapt ask` while `about` is on, a year after its last change; after `adapt off about` it stays until you forget the project.
 
 ## Every field that is stored
 
@@ -67,24 +67,31 @@ Contents of files, results of tools, commands, Claude's answers, names of files 
 
 ## The filter, and what still comes through
 
-Before anything is stored, what looks like one of these is replaced with a label such as `[[KEY_1]]`: keys and tokens; passwords, PINs and codes beside a telling word (in about 25 languages); logins and tokens in web addresses and on command lines; e-mail addresses, phone and network addresses; card, account, tax and identity numbers; birth dates and coordinates; paths in home folders (`/home/...`, `~/...`, `$HOME/...`, `C:\Users\...`), network folders and Windows drives; and the words on your own list. The list is the file `never-store.txt` in the folder above, one entry in a line; it works for what is recorded after that. If the filter fails, the event is not stored. What you answer to `adapt ask` goes through it as well, before it is written anywhere.
+Before anything is stored, what looks like one of these is replaced with a label such as `[[KEY_1]]`: keys and tokens; passwords, PINs and codes beside a telling word (in about 25 languages), in a tag such as `<password>...</password>`, in a table cell or behind an arrow next to such a word; logins and tokens in web addresses; passwords on the command lines of common tools (`curl`, `mysql`, `zip`, `7z`, `sqlcmd`, `redis-cli`, `ldapsearch`, `mosquitto`, `smbclient`, `net use`, `http`, `openssl`, `sshpass`, `docker login`, `echo ... | sudo -S`); e-mail addresses in any alphabet, phone and network addresses; card, account, tax and identity numbers; birth dates and coordinates; paths in home folders (`/home/...`, `~/...`, `$HOME/...`, `C:\Users\...`), network folders and Windows drives; and the words on your own list. The list is the file `never-store.txt` in the folder above, one entry in a line; it works for what is recorded after that. If the filter fails, the event is not stored. What you answer to `adapt ask` goes through it as well, before it is written anywhere.
+
+**After "password is", more than the password can go.** Which word is the password can not be known. A word that looks like one (letters with digits, or a sign) is taken. A plain word takes the rest of its sentence with it, so that the real one does not stay beside a label. If more than half of a prompt goes, none of its words are kept.
 
 **It knows shapes, not meaning, and it is not a guarantee.** Made-up secrets that came through word for word:
 
-| Set | Before | Now |
+| Set | Before the last repair | Now |
 |---|---:|---:|
-| 150 of a reviewer (among them 33 of the kinds named below) | 71 | 27 |
-| 100 written before the filter was changed (8 of the kinds below) | 54 | 10 |
-| 100 written by somebody who had not seen the filter (none of the kinds below) | 30 | 9, then 1 after repairs |
+| 80 written by a helper who had not seen the filter; nothing was changed for its secrets | 15 | 7 |
+| 150 of the first reviewer (25 of kinds named below) | 27 | 26 |
+| 100 of the first repair (8 of kinds named below) | 10 | 10 |
+| 50 of the second reviewer | 22 | 4 |
+
+The last three sets were known while the filter was changed, so only the first row says something about your text.
 
 **These still come through. Decide whether you can live with that:**
 
 - **Health, pay, religion, politics, plans of your firm:** "I have ...", "my salary is ...", "we fired ...", "the merger with ...". Nothing looks for them.
-- **Names** of people, customers, firms and products that are not on your list; `@handles`; streets and house numbers.
-- **A password without a telling word near it,** with the word in a language we do not know, or all but the first word of one that has several.
-- Short phone numbers without an area code; a key cut into pieces; folders such as `/srv/customer/`; anything written in an unusual way.
+- **Names** of people, customers, firms and products that are not on your list; `@handles`; streets and house numbers; host names.
+- **A password without a telling word near it,** or with the word in a language we do not know. Also without "is", ":", "=" or "to" before it (`password actually Ab12cd34`), after "is," with a comma, or a few words before an arrow.
+- **A password that is a plain word**, after "not" and the like, or after a small word such as "now", "still" or "actually" when the sentence goes on for two words or more. In a table cell or behind an arrow, only a password with digits or signs is seen.
+- **Command lines and configuration that are not in the list above,** such as `IDENTIFIED BY '...'` in SQL or `key="SmtpPassword" value="..."`.
+- Short phone numbers without an area code; a key cut into pieces; folders such as `/srv/customer/` or `/Volumes/...`; anything written in an unusual way.
 
-It also takes harmless things away: 21 of 150 tricky but harmless prompts were changed, mostly long numbers, commit numbers and `~/` paths. If more than half of a prompt is taken away, none of its words are kept.
+**It also takes harmless things away.** Of harmless prompts, 2 of 155 ordinary ones were changed, 20 of 147 written by the helper, and 14 of 81 that aim at the newest rules (before the last repair: 2, 20 and 17). Sentences such as "the password rules are listed in the wiki" lose their end, and some lose all their words (of the 147: 2, before none; of the 81: 6, before 1).
 
 **So look yourself:** `adapt show --last 200`. What is wrong there you can `forget`.
 

@@ -28,7 +28,7 @@ describe("the second repair", { concurrency: 4 }, () => {
 
 // ---- blocker 1: e-mail addresses with accents and other alphabets
 
-const ADDRESSES = ["zoë@example.com", "josé.álvarez@example.org", "mara@büro.example", "łukasz.wróbel@poczta.example", "nguyễn.thị@thư.example", "борис@пример.рф", "ελένη@παράδειγμα.gr", "דוד@דוגמה.example", "محمد@مثال.example", "राहुल@उदाहरण.भारत", "สมชาย@ตัวอย่าง.ไทย", "김민준@예시.example", "山田@例え.jp", "o'brien@example.com", "anne-marie.d’arc@exemple.example", "zoë+rechnung@müller-büro.example", "jürgen (at) köln.example", "jürgen at köln dot example", `${"é".repeat(60)}@example.com`];
+const ADDRESSES = ["zoë@example.com", "josé.álvarez@example.org", "mara@büro.example", "łukasz.wróbel@poczta.example", "nguyễn.thị@thư.example", "борис@пример.рф", "ελένη@παράδειγμα.gr", "דוד@דוגמה.example", "محمد@مثال.example", "राहुल@उदाहरण.भारत", "สมชาย@ตัวอย่าง.ไทย", "김민준@예시.example", "山田@例え.jp", "o'brien@example.com", "zoë'anne@example.com", "anne-marie.d’arc@exemple.example", "zoë+rechnung@müller-büro.example", "jürgen (at) köln.example", "jürgen at köln dot example", `${"é".repeat(60)}@example.com`];
 
 test("an e-mail address goes as a whole, with accents as one sign or as two, and in other alphabets", () => {
   for (const address of ADDRESSES)

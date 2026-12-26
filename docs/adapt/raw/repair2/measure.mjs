@@ -1,6 +1,6 @@
 // The figures of the second repair, through the real path (session file, history, filter, store). Nothing here is real.
 // node --no-warnings docs/adapt/raw/repair2/measure.mjs [-v]     To measure older code: copy this folder into a checkout of it and run it there.
-// harmless.txt was written before the filter was changed; blind.json by a helper who had not seen the filter, and nothing was changed for it.
+// harmless.txt was written before the filter was changed; blind.json by a helper who had not seen the filter. Nothing was changed for its secrets; one rule (a word with a digit or "_" is not a small word) was changed after seeing its harmless prompts.
 import { readFileSync } from "node:fs";
 import { Desk } from "../../../../src/adapt/collect/testkit.ts";
 
