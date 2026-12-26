@@ -1,0 +1,62 @@
+{
+ "repo": "kstack",
+ "place": 8,
+ "h": "9fd510300c20ffee4afd24fbedf7547197dd2a8d",
+ "subject": "fix: a child that exits before reading stdin no longer crashes the process (EPIPE); test: Windows timing floor, mask index counts in the baseline, re-record",
+ "files": [
+  "src/dispatch/fake-provider-kit.test.ts",
+  "src/osa/parallel-off-baseline.test.ts"
+ ],
+ "before_s": [
+  12.2,
+  12.6,
+  11.6,
+  12.7,
+  11.9
+ ],
+ "before": {
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a two-phase full run matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a halted build (a phase that fails) matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a build stopped and carried on (resume) matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/dispatch/fake-provider-kit.test.ts :: src/dispatch/fake-provider-kit.test.ts": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a two-phase light run matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5
+ },
+ "before_seen": {
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a two-phase full run matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a halted build (a phase that fails) matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a build stopped and carried on (resume) matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/dispatch/fake-provider-kit.test.ts :: src/dispatch/fake-provider-kit.test.ts": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a two-phase light run matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5
+ },
+ "after_s": [
+  11.2,
+  12.4,
+  9.1,
+  10.3,
+  11.8
+ ],
+ "after": {
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a two-phase full run matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a halted build (a phase that fails) matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a build stopped and carried on (resume) matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/dispatch/fake-provider-kit.test.ts :: src/dispatch/fake-provider-kit.test.ts": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a two-phase light run matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5
+ },
+ "after_seen": {
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a two-phase full run matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a halted build (a phase that fails) matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a build stopped and carried on (resume) matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5,
+  "src/dispatch/fake-provider-kit.test.ts :: src/dispatch/fake-provider-kit.test.ts": 5,
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a two-phase light run matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)": 5
+ },
+ "must": [
+  "src/dispatch/fake-provider-kit.test.ts :: src/dispatch/fake-provider-kit.test.ts",
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a build stopped and carried on (resume) matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)",
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a halted build (a phase that fails) matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)",
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a two-phase full run matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)",
+  "src/osa/parallel-off-baseline.test.ts :: parallel parts off: a two-phase light run matches the recorded baseline (events, prompts, ledger, approval, TL;DR, summary, phase notes, commits, report)"
+ ],
+ "f2p": [],
+ "fail_after": [],
+ "out": "the tests pass before the fix"
+}

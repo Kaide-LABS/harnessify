@@ -1,0 +1,53 @@
+{
+ "repo": "kstack",
+ "place": 11,
+ "h": "04a89695fd43fbd72c1b217d5bd033b8897a4d48",
+ "subject": "ACP: a stop also leaves KStack's commit of a turn's leftover work whole",
+ "files": [
+  "src/verify/git-whole-commits.test.ts"
+ ],
+ "before_s": [
+  1.5,
+  1.5,
+  1.5,
+  1.6,
+  1.6
+ ],
+ "before": {
+  "src/verify/git-whole-commits.test.ts :: commitPaths: a cancel in the middle of the commit": 5,
+  "src/verify/git-whole-commits.test.ts :: commitEmpty: a cancel in the middle of the commit": 0,
+  "src/verify/git-whole-commits.test.ts :: stageAllAndCommit: a cancel in the middle of the commit": 0
+ },
+ "before_seen": {
+  "src/verify/git-whole-commits.test.ts :: commitPaths: a cancel in the middle of the commit": 5,
+  "src/verify/git-whole-commits.test.ts :: commitEmpty: a cancel in the middle of the commit": 5,
+  "src/verify/git-whole-commits.test.ts :: stageAllAndCommit: a cancel in the middle of the commit": 5
+ },
+ "after_s": [
+  3.6,
+  3.6,
+  3.8,
+  3.6,
+  3.6
+ ],
+ "after": {
+  "src/verify/git-whole-commits.test.ts :: commitPaths: a cancel in the middle of the commit": 5,
+  "src/verify/git-whole-commits.test.ts :: commitEmpty: a cancel in the middle of the commit": 5,
+  "src/verify/git-whole-commits.test.ts :: stageAllAndCommit: a cancel in the middle of the commit": 5
+ },
+ "after_seen": {
+  "src/verify/git-whole-commits.test.ts :: commitPaths: a cancel in the middle of the commit": 5,
+  "src/verify/git-whole-commits.test.ts :: commitEmpty: a cancel in the middle of the commit": 5,
+  "src/verify/git-whole-commits.test.ts :: stageAllAndCommit: a cancel in the middle of the commit": 5
+ },
+ "must": [
+  "src/verify/git-whole-commits.test.ts :: commitEmpty: a cancel in the middle of the commit",
+  "src/verify/git-whole-commits.test.ts :: commitPaths: a cancel in the middle of the commit",
+  "src/verify/git-whole-commits.test.ts :: stageAllAndCommit: a cancel in the middle of the commit"
+ ],
+ "f2p": [
+  "src/verify/git-whole-commits.test.ts :: commitEmpty: a cancel in the middle of the commit",
+  "src/verify/git-whole-commits.test.ts :: stageAllAndCommit: a cancel in the middle of the commit"
+ ],
+ "fail_after": []
+}

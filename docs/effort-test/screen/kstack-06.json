@@ -1,0 +1,82 @@
+{
+ "repo": "kstack",
+ "place": 6,
+ "h": "a8ddbf13a9b986827e1fdc6ed7896a7aa9ddcf4f",
+ "subject": "Ledger writes: retry a refused rename with a bounded backoff of about 10 s (RR1), with a simulated-lock test",
+ "files": [
+  "src/dispatch/turn-ledger.test.ts"
+ ],
+ "before_s": [
+  0.3,
+  0.3,
+  0.2,
+  0.3,
+  0.2
+ ],
+ "before": {
+  "src/dispatch/turn-ledger.test.ts :: src/dispatch/turn-ledger.test.ts": 0
+ },
+ "before_seen": {
+  "src/dispatch/turn-ledger.test.ts :: src/dispatch/turn-ledger.test.ts": 5
+ },
+ "after_s": [
+  0.3,
+  0.4,
+  0.4,
+  0.4,
+  0.4
+ ],
+ "after": {
+  "src/dispatch/turn-ledger.test.ts :: upsert replaces the entry with the same (phase_run_id, turn_index) in place and keeps the others": 5,
+  "src/dispatch/turn-ledger.test.ts :: RR1: a lock that is never let go fails the write after the whole budget, with the old file intact and no temp file left": 5,
+  "src/dispatch/turn-ledger.test.ts :: RR1: a ledger write survives another process holding the file for several seconds, and retries within a bounded budget": 5,
+  "src/dispatch/turn-ledger.test.ts :: an upserted entry round-trips through the file": 5,
+  "src/dispatch/turn-ledger.test.ts :: readTurnLedger returns null when the file is absent": 5,
+  "src/dispatch/turn-ledger.test.ts :: the session refinements: none support carries no id, mode none exactly when id is null, a caller-chosen provider may run without an id": 5,
+  "src/dispatch/turn-ledger.test.ts :: a corrupt ledger is never overwritten: read and upsert both throw LedgerError naming the path": 5,
+  "src/dispatch/turn-ledger.test.ts :: an upsert that cannot create the ledger directory throws LedgerError": 5,
+  "src/dispatch/turn-ledger.test.ts :: RR1: an error that is not a lock (ENOENT, or any error off Windows) is thrown at once, not retried": 5,
+  "src/dispatch/turn-ledger.test.ts :: head_after and reconcile_from are optional: an entry without them still loads, one with them round-trips, a bad one is refused": 5,
+  "src/dispatch/turn-ledger.test.ts :: 20 concurrent upserts all land (no lost write) and leave no .tmp file": 5
+ },
+ "after_seen": {
+  "src/dispatch/turn-ledger.test.ts :: upsert replaces the entry with the same (phase_run_id, turn_index) in place and keeps the others": 5,
+  "src/dispatch/turn-ledger.test.ts :: RR1: a lock that is never let go fails the write after the whole budget, with the old file intact and no temp file left": 5,
+  "src/dispatch/turn-ledger.test.ts :: RR1: a ledger write survives another process holding the file for several seconds, and retries within a bounded budget": 5,
+  "src/dispatch/turn-ledger.test.ts :: an upserted entry round-trips through the file": 5,
+  "src/dispatch/turn-ledger.test.ts :: readTurnLedger returns null when the file is absent": 5,
+  "src/dispatch/turn-ledger.test.ts :: the session refinements: none support carries no id, mode none exactly when id is null, a caller-chosen provider may run without an id": 5,
+  "src/dispatch/turn-ledger.test.ts :: a corrupt ledger is never overwritten: read and upsert both throw LedgerError naming the path": 5,
+  "src/dispatch/turn-ledger.test.ts :: an upsert that cannot create the ledger directory throws LedgerError": 5,
+  "src/dispatch/turn-ledger.test.ts :: RR1: an error that is not a lock (ENOENT, or any error off Windows) is thrown at once, not retried": 5,
+  "src/dispatch/turn-ledger.test.ts :: head_after and reconcile_from are optional: an entry without them still loads, one with them round-trips, a bad one is refused": 5,
+  "src/dispatch/turn-ledger.test.ts :: 20 concurrent upserts all land (no lost write) and leave no .tmp file": 5
+ },
+ "must": [
+  "src/dispatch/turn-ledger.test.ts :: 20 concurrent upserts all land (no lost write) and leave no .tmp file",
+  "src/dispatch/turn-ledger.test.ts :: RR1: a ledger write survives another process holding the file for several seconds, and retries within a bounded budget",
+  "src/dispatch/turn-ledger.test.ts :: RR1: a lock that is never let go fails the write after the whole budget, with the old file intact and no temp file left",
+  "src/dispatch/turn-ledger.test.ts :: RR1: an error that is not a lock (ENOENT, or any error off Windows) is thrown at once, not retried",
+  "src/dispatch/turn-ledger.test.ts :: a corrupt ledger is never overwritten: read and upsert both throw LedgerError naming the path",
+  "src/dispatch/turn-ledger.test.ts :: an upsert that cannot create the ledger directory throws LedgerError",
+  "src/dispatch/turn-ledger.test.ts :: an upserted entry round-trips through the file",
+  "src/dispatch/turn-ledger.test.ts :: head_after and reconcile_from are optional: an entry without them still loads, one with them round-trips, a bad one is refused",
+  "src/dispatch/turn-ledger.test.ts :: readTurnLedger returns null when the file is absent",
+  "src/dispatch/turn-ledger.test.ts :: the session refinements: none support carries no id, mode none exactly when id is null, a caller-chosen provider may run without an id",
+  "src/dispatch/turn-ledger.test.ts :: upsert replaces the entry with the same (phase_run_id, turn_index) in place and keeps the others"
+ ],
+ "f2p": [
+  "src/dispatch/turn-ledger.test.ts :: 20 concurrent upserts all land (no lost write) and leave no .tmp file",
+  "src/dispatch/turn-ledger.test.ts :: RR1: a ledger write survives another process holding the file for several seconds, and retries within a bounded budget",
+  "src/dispatch/turn-ledger.test.ts :: RR1: a lock that is never let go fails the write after the whole budget, with the old file intact and no temp file left",
+  "src/dispatch/turn-ledger.test.ts :: RR1: an error that is not a lock (ENOENT, or any error off Windows) is thrown at once, not retried",
+  "src/dispatch/turn-ledger.test.ts :: a corrupt ledger is never overwritten: read and upsert both throw LedgerError naming the path",
+  "src/dispatch/turn-ledger.test.ts :: an upsert that cannot create the ledger directory throws LedgerError",
+  "src/dispatch/turn-ledger.test.ts :: an upserted entry round-trips through the file",
+  "src/dispatch/turn-ledger.test.ts :: head_after and reconcile_from are optional: an entry without them still loads, one with them round-trips, a bad one is refused",
+  "src/dispatch/turn-ledger.test.ts :: readTurnLedger returns null when the file is absent",
+  "src/dispatch/turn-ledger.test.ts :: the session refinements: none support carries no id, mode none exactly when id is null, a caller-chosen provider may run without an id",
+  "src/dispatch/turn-ledger.test.ts :: upsert replaces the entry with the same (phase_run_id, turn_index) in place and keeps the others"
+ ],
+ "fail_after": []
+}

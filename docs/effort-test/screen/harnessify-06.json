@@ -1,0 +1,91 @@
+{
+ "repo": "harnessify",
+ "place": 6,
+ "h": "69b33794a51c07b19ae55881c52a899decb4afd8",
+ "subject": "check-skills: a sign for money before a slash is no variable (administrative shares of Windows)",
+ "files": [
+  "src/adapt/network.test.ts"
+ ],
+ "before_s": [
+  0.7,
+  0.7,
+  0.7,
+  0.6,
+  0.6
+ ],
+ "before": {
+  "src/adapt/network.test.ts :: posix: a link that leads to another computer is not followed, wherever it lies on the way": 5,
+  "src/adapt/network.test.ts :: posix: a home and a project on a network drive keep working; other computers stay closed": 5,
+  "src/adapt/network.test.ts :: win32: a command that names a place on another computer is NOT CHECKED, and the place is not asked for": 5,
+  "src/adapt/network.test.ts :: what lies on this computer is still asked for (the stand-in works)": 5,
+  "src/adapt/network.test.ts :: win32: a .git file that names another computer is not followed": 5,
+  "src/adapt/network.test.ts :: win32: a link that leads to another computer is not followed, wherever it lies on the way": 5,
+  "src/adapt/network.test.ts :: posix: the same place in a hook, a connector, a skill and the settings of a project": 5,
+  "src/adapt/network.test.ts :: posix: a command that names a place on another computer is NOT CHECKED, and the place is not asked for": 5,
+  "src/adapt/network.test.ts :: posix: a .git file that names another computer is not followed": 5,
+  "src/adapt/network.test.ts :: win32: the same place in a hook, a connector, a skill and the settings of a project": 5,
+  "src/adapt/network.test.ts :: win32: a home and a project on a network drive keep working; other computers stay closed": 5
+ },
+ "before_seen": {
+  "src/adapt/network.test.ts :: posix: a link that leads to another computer is not followed, wherever it lies on the way": 5,
+  "src/adapt/network.test.ts :: posix: a home and a project on a network drive keep working; other computers stay closed": 5,
+  "src/adapt/network.test.ts :: win32: a command that names a place on another computer is NOT CHECKED, and the place is not asked for": 5,
+  "src/adapt/network.test.ts :: what lies on this computer is still asked for (the stand-in works)": 5,
+  "src/adapt/network.test.ts :: win32: a .git file that names another computer is not followed": 5,
+  "src/adapt/network.test.ts :: win32: a link that leads to another computer is not followed, wherever it lies on the way": 5,
+  "src/adapt/network.test.ts :: posix: the same place in a hook, a connector, a skill and the settings of a project": 5,
+  "src/adapt/network.test.ts :: posix: a command that names a place on another computer is NOT CHECKED, and the place is not asked for": 5,
+  "src/adapt/network.test.ts :: posix: a .git file that names another computer is not followed": 5,
+  "src/adapt/network.test.ts :: win32: the same place in a hook, a connector, a skill and the settings of a project": 5,
+  "src/adapt/network.test.ts :: win32: a home and a project on a network drive keep working; other computers stay closed": 5
+ },
+ "after_s": [
+  0.6,
+  0.6,
+  0.7,
+  0.6,
+  0.7
+ ],
+ "after": {
+  "src/adapt/network.test.ts :: posix: a link that leads to another computer is not followed, wherever it lies on the way": 5,
+  "src/adapt/network.test.ts :: posix: a home and a project on a network drive keep working; other computers stay closed": 5,
+  "src/adapt/network.test.ts :: win32: a command that names a place on another computer is NOT CHECKED, and the place is not asked for": 5,
+  "src/adapt/network.test.ts :: what lies on this computer is still asked for (the stand-in works)": 5,
+  "src/adapt/network.test.ts :: win32: a .git file that names another computer is not followed": 5,
+  "src/adapt/network.test.ts :: win32: a link that leads to another computer is not followed, wherever it lies on the way": 5,
+  "src/adapt/network.test.ts :: posix: the same place in a hook, a connector, a skill and the settings of a project": 5,
+  "src/adapt/network.test.ts :: posix: a command that names a place on another computer is NOT CHECKED, and the place is not asked for": 5,
+  "src/adapt/network.test.ts :: posix: a .git file that names another computer is not followed": 5,
+  "src/adapt/network.test.ts :: win32: the same place in a hook, a connector, a skill and the settings of a project": 5,
+  "src/adapt/network.test.ts :: win32: a home and a project on a network drive keep working; other computers stay closed": 5
+ },
+ "after_seen": {
+  "src/adapt/network.test.ts :: posix: a link that leads to another computer is not followed, wherever it lies on the way": 5,
+  "src/adapt/network.test.ts :: posix: a home and a project on a network drive keep working; other computers stay closed": 5,
+  "src/adapt/network.test.ts :: win32: a command that names a place on another computer is NOT CHECKED, and the place is not asked for": 5,
+  "src/adapt/network.test.ts :: what lies on this computer is still asked for (the stand-in works)": 5,
+  "src/adapt/network.test.ts :: win32: a .git file that names another computer is not followed": 5,
+  "src/adapt/network.test.ts :: win32: a link that leads to another computer is not followed, wherever it lies on the way": 5,
+  "src/adapt/network.test.ts :: posix: the same place in a hook, a connector, a skill and the settings of a project": 5,
+  "src/adapt/network.test.ts :: posix: a command that names a place on another computer is NOT CHECKED, and the place is not asked for": 5,
+  "src/adapt/network.test.ts :: posix: a .git file that names another computer is not followed": 5,
+  "src/adapt/network.test.ts :: win32: the same place in a hook, a connector, a skill and the settings of a project": 5,
+  "src/adapt/network.test.ts :: win32: a home and a project on a network drive keep working; other computers stay closed": 5
+ },
+ "must": [
+  "src/adapt/network.test.ts :: posix: a .git file that names another computer is not followed",
+  "src/adapt/network.test.ts :: posix: a command that names a place on another computer is NOT CHECKED, and the place is not asked for",
+  "src/adapt/network.test.ts :: posix: a home and a project on a network drive keep working; other computers stay closed",
+  "src/adapt/network.test.ts :: posix: a link that leads to another computer is not followed, wherever it lies on the way",
+  "src/adapt/network.test.ts :: posix: the same place in a hook, a connector, a skill and the settings of a project",
+  "src/adapt/network.test.ts :: what lies on this computer is still asked for (the stand-in works)",
+  "src/adapt/network.test.ts :: win32: a .git file that names another computer is not followed",
+  "src/adapt/network.test.ts :: win32: a command that names a place on another computer is NOT CHECKED, and the place is not asked for",
+  "src/adapt/network.test.ts :: win32: a home and a project on a network drive keep working; other computers stay closed",
+  "src/adapt/network.test.ts :: win32: a link that leads to another computer is not followed, wherever it lies on the way",
+  "src/adapt/network.test.ts :: win32: the same place in a hook, a connector, a skill and the settings of a project"
+ ],
+ "f2p": [],
+ "fail_after": [],
+ "out": "the tests pass before the fix"
+}

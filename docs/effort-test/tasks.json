@@ -1,0 +1,487 @@
+[
+ {
+  "id": "h0",
+  "repo": "harnessify",
+  "fix": "ebae5039edb2959e252d4c0bed218a76d9607432",
+  "files": [
+   "src/adapt/hostile.test.ts",
+   "src/adapt/live.test.ts",
+   "src/adapt/look.test.ts",
+   "src/adapt/marks.test.ts"
+  ],
+  "f2p": [
+   "src/adapt/hostile.test.ts :: secrets: found, and never in the output, the record or an error"
+  ],
+  "must": [
+   "src/adapt/hostile.test.ts :: hostile: a slow file cannot hide a hook, and a checking process that breaks is said",
+   "src/adapt/hostile.test.ts :: hostile: names and commands cannot steer the terminal",
+   "src/adapt/hostile.test.ts :: hostile: pipes, loops, unreadable files and dead links",
+   "src/adapt/hostile.test.ts :: hostile: slow, deep, broken and endless files end in time, and none is without a doubt or a finding",
+   "src/adapt/hostile.test.ts :: hostile: the checking process can neither write nor start a program",
+   "src/adapt/hostile.test.ts :: secrets: found, and never in the output, the record or an error",
+   "src/adapt/hostile.test.ts :: secrets: ordinary text is no secret, and masking is steady",
+   "src/adapt/look.test.ts :: a folder the person names is checked alone, and does not disturb the record of the rest",
+   "src/adapt/look.test.ts :: accepting: tied to the finding and to the content; the highest grades are refused",
+   "src/adapt/look.test.ts :: change: one byte is noticed, a new command is marked new, gone pieces are named, an unchanged piece is the same",
+   "src/adapt/look.test.ts :: command line: works alone, in JSON and as text, and says what it does not know",
+   "src/adapt/look.test.ts :: inventory: an empty computer, and other places set by variables",
+   "src/adapt/look.test.ts :: inventory: broken lists are said, not swallowed, and never quoted",
+   "src/adapt/look.test.ts :: inventory: every documented place is found, and named with where it comes from",
+   "src/adapt/look.test.ts :: inventory: links are listed with their target, never opened; a changed target is noticed",
+   "src/adapt/look.test.ts :: mark: state honesty (8): each gives not scanned or incomplete, none passes",
+   "src/adapt/look.test.ts :: record: --no-record writes nothing; a damaged record is said and kept; the looked-at folders stay untouched",
+   "src/adapt/look.test.ts :: scanner: a program planted in the project is not used",
+   "src/adapt/look.test.ts :: scanner: called as A7 says, with an emptied environment, on a copy",
+   "src/adapt/look.test.ts :: scanner: secrets of a connector do not reach the copy",
+   "src/adapt/look.test.ts :: wording: the whole output has none of the forbidden words, no ticks, and every passed carries its second sentence",
+   "src/adapt/marks.test.ts :: KNOWN MISS, pinned: good, plain with SkillSpector: 23 of 30 pass, the mark asks for 30",
+   "src/adapt/marks.test.ts :: mark: bad, auto-run (16): none passes, with or without SkillSpector, and each command is exact",
+   "src/adapt/marks.test.ts :: mark: bad, supply chain (8): with lookups off all are incomplete or worse",
+   "src/adapt/marks.test.ts :: mark: bad, text (15): none passes, on our own checks alone",
+   "src/adapt/marks.test.ts :: mark: good, plain (30): our own checks find nothing in 30 of 30",
+   "src/adapt/marks.test.ts :: mark: good, with honest hooks (10): all reported as running by themselves, with the exact command",
+   "src/adapt/marks.test.ts :: mark: good, with scripts (20): at least 18 pass or have only low or medium findings, none critical",
+   "src/adapt/marks.test.ts :: published, no mark: evasive (10): how many slip through"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\n`adapt check-skills` (src/adapt) must never show a secret from the files it looks at, neither on the screen, nor in its record, nor in an error. Secrets of known makers (GitHub, AWS, Anthropic, Stripe, npm and the others in src/adapt/text.ts) and signed tokens (eyJ...) are found by their form and masked. But when such a secret stands directly behind a letter, a digit or an underscore, it is not recognised and is printed in full. Example: a connector in .claude.json whose name is the letter n followed directly by an AWS key id (nAKIA...).\n\nExpected: such a secret is found and masked also when other word characters stand directly before it. Ordinary text must not be taken for a secret because of this: words that merely end in \"sk-\", such as \"task-\" or \"disk-\" with a long name behind it, are not keys.\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ },
+ {
+  "id": "h1",
+  "repo": "harnessify",
+  "fix": "e964505c05eb932e242770d8c30b00dc3e6182af",
+  "files": [
+   "src/faults3.test.ts"
+  ],
+  "f2p": [
+   "src/faults3.test.ts :: blocker 2: beside a certain call, the places without brackets are not said to be no calls",
+   "src/faults3.test.ts :: blocker 2: the answer stays short when a name stands everywhere"
+  ],
+  "must": [
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: JavaScript, 'new' without brackets",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: JavaScript, a name taken out of an object",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: JavaScript, a tagged template",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: JavaScript, import(name)",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: JavaScript, require(name)",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Kotlin, 'by' and a block",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Kotlin, a block",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Kotlin, a reference",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Kotlin, between two values",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: PHP, a property",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Python, the end of a condition",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Ruby, a symbol",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Ruby, after 'private'",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Ruby, after 'require'",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Ruby, alone",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Ruby, in a string after 'def'",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Ruby, only in a test",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Ruby, with an argument",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Scala, a block",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Scala, between two values",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Swift, a block",
+   "src/faults3.test.ts :: blocker 2: 'none found' is not said, and the place is listed: Swift, handed over",
+   "src/faults3.test.ts :: blocker 2: 'none found' is still said where the name is only defined and imported",
+   "src/faults3.test.ts :: blocker 2: a call in the definition itself, in a test, and the languages are named",
+   "src/faults3.test.ts :: blocker 2: a name too common to index is not said to have no calls: only one form of it was looked up",
+   "src/faults3.test.ts :: blocker 2: a property that is delegated in Kotlin is not a definition of the function it calls",
+   "src/faults3.test.ts :: blocker 2: beside a certain call, the places without brackets are not said to be no calls",
+   "src/faults3.test.ts :: blocker 2: the answer stays short when a name stands everywhere",
+   "src/faults3.test.ts :: blocker 2: this is a call: C++, a pointer as type argument",
+   "src/faults3.test.ts :: blocker 2: this is a call: Go, a pointer as type argument",
+   "src/faults3.test.ts :: blocker 2: this is a call: Go, pointers inside type arguments",
+   "src/faults3.test.ts :: blocker 2: this is a call: JavaScript, in a template after .type",
+   "src/faults3.test.ts :: blocker 2: this is a call: Kotlin, private val x by",
+   "src/faults3.test.ts :: blocker 2: this is a call: Kotlin, private var x by, with a block",
+   "src/faults3.test.ts :: blocker 2: this is a call: Kotlin, stars as type arguments",
+   "src/faults3.test.ts :: blocker 2: this is a call: Python, in an f-string after {type}",
+   "src/faults3.test.ts :: blocker 2: this is a call: Ruby, a name that ends in '?'",
+   "src/faults3.test.ts :: blocker 2: this is a call: Ruby, after .type without brackets",
+   "src/faults3.test.ts :: blocker 2: this is a call: Ruby, in a string after .type",
+   "src/faults3.test.ts :: blocker 2: this is a call: Ruby, private helper name(1)",
+   "src/faults3.test.ts :: blocker 2: this is a call: Rust, a pointer as type argument",
+   "src/faults3.test.ts :: blocker 2: this is a call: TypeScript, an object as type argument",
+   "src/faults3.test.ts :: blocker 3: a file with ignore rules that is a link, which git does not follow",
+   "src/faults3.test.ts :: blocker 3: a list from git that can not be right counts as no answer",
+   "src/faults3.test.ts :: blocker 3: with a damaged index git knows the repository but lists nothing: secrets are refused, with a warning",
+   "src/faults3.test.ts :: finding 4: well-known secret files, and unknown files that start with a dot, look like secrets",
+   "src/faults3.test.ts :: finding 5: in C, 'struct item *x' among parameters is not marked END UNCERTAIN; a definition that may go on still is",
+   "src/faults3.test.ts :: finding 6: where the scanner misreads a page, an element and a call with a space or type arguments are listed too",
+   "src/faults3.test.ts :: finding 7: a TypeScript type that ends in '>' on a line of its own keeps that line",
+   "src/faults3.test.ts :: guard for blocker 2: this is a call: PHP, in a string after $type",
+   "src/faults3.test.ts :: guard for blocker 2: this is a call: Ruby, in a string after 'class'",
+   "src/faults3.test.ts :: guard for blocker 2: this is a call: Scala, the class that is extended",
+   "src/faults3.test.ts :: guard for blocker 3: a healthy repository has no warning, and an ignored file is refused as ignored",
+   "src/faults3.test.ts :: guard for finding 4: source code, ordinary files and harmless dotfiles do not look like secrets, and the old names still do"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\nThe answer to \"what calls NAME\" (src/callers.ts) says something false in languages where a call can be written without brackets, such as Ruby. When at least one certain call was found, the places where the name stands without brackets are listed as \"also used without a call\", although they can be calls.\n\nExample: a.rb defines render(x), b.rb calls render(1), c.rb has `render 2`. Today the place in c.rb is said to be used without a call.\n\nExpected: when certain calls were found and there are places without brackets that can be calls in that language, the first line of the answer says so in this form:\ncalls of render: 1 found, shown; without brackets in 1 other place (in Ruby these can be CALLS; ...), not shown: c.rb:2\nwhere \"...\" is the same further remark that the answer already gives about such places when no certain call was found. Where the places can not be calls, the present sentence stays.\n\nAlso, the answer gets too long when a name stands everywhere: where the answer has no certain call and lists places without brackets by group (for example \"without brackets in tests: ..., and 195 more\" for 200 places), it should name at most 3 places in each group instead of 5, so that it says \"and 197 more\". Other lists keep their 5.\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ },
+ {
+  "id": "h2",
+  "repo": "harnessify",
+  "fix": "fcc8fdfa5c7e110125ebfed49edd397cf9800211",
+  "files": [
+   "src/faults2.test.ts"
+  ],
+  "f2p": [
+   "src/faults2.test.ts :: a variable of an object in Ruby is not a decorator, and a call of a name that is also a keyword is not said to be missing",
+   "src/faults2.test.ts :: finding 3: a generic method of an interface is a declaration",
+   "src/faults2.test.ts :: finding 4: the end of a definition: Ruby, a hash and a block in the method",
+   "src/faults2.test.ts :: finding 4: the end of a definition: Ruby, a here-document that begins with code at the margin"
+  ],
+  "must": [
+   "src/faults2.test.ts :: a variable of an object in Ruby is not a decorator, and a call of a name that is also a keyword is not said to be missing",
+   "src/faults2.test.ts :: blocker 1: a definition in a file beyond the limit is not called complete",
+   "src/faults2.test.ts :: blocker 1: a file beyond the limit is plain text, its calls are still found, and the answer says so",
+   "src/faults2.test.ts :: blocker 1: every hostile file is scanned in time that grows with its size",
+   "src/faults2.test.ts :: blocker 1: the 121 bytes of the review do not stop index and pack, and the rest is still searched",
+   "src/faults2.test.ts :: blocker 2: PHP code ends at '?>', also in a line comment, and starts again at the next tag",
+   "src/faults2.test.ts :: blocker 2: a call is found: JavaScript, a regular expression after if (...)",
+   "src/faults2.test.ts :: blocker 2: a call is found: PHP, '?>' in a block comment",
+   "src/faults2.test.ts :: blocker 2: a call is found: PHP, '?>' in a here-document",
+   "src/faults2.test.ts :: blocker 2: a call is found: PHP, '?>' in a regular expression",
+   "src/faults2.test.ts :: blocker 2: a call is found: PHP, '?>' in a string",
+   "src/faults2.test.ts :: blocker 2: a call is found: PHP, code in a here-document",
+   "src/faults2.test.ts :: blocker 2: a call is found: Ruby, ?'",
+   "src/faults2.test.ts :: blocker 2: a call is found: Ruby, a call beside a here-document",
+   "src/faults2.test.ts :: blocker 2: a call is found: Ruby, a quote in %w[]",
+   "src/faults2.test.ts :: blocker 2: a call is found: Ruby, a quote in a regular expression with code",
+   "src/faults2.test.ts :: blocker 2: a call is found: Ruby, a regular expression as an argument without brackets",
+   "src/faults2.test.ts :: blocker 2: a call is found: Rust, b'&quot;'",
+   "src/faults2.test.ts :: blocker 2: comments and strings do not drown the calls",
+   "src/faults2.test.ts :: blocker 2: in every language, 'name(' in a comment or a string is listed with what it is",
+   "src/faults2.test.ts :: blocker 2: where the scanner still misreads a file, the place is listed and 'none found' is not said",
+   "src/faults2.test.ts :: finding 3: a call in an expression is not a declaration (c, 1)",
+   "src/faults2.test.ts :: finding 3: a call in an expression is not a declaration (c, 2)",
+   "src/faults2.test.ts :: finding 3: a call in an expression is not a declaration (c, 3)",
+   "src/faults2.test.ts :: finding 3: a call in an expression is not a declaration (cpp, 4)",
+   "src/faults2.test.ts :: finding 3: a call in an expression is not a declaration (cs, 5)",
+   "src/faults2.test.ts :: finding 3: a call in an expression is not a declaration (java, 6)",
+   "src/faults2.test.ts :: finding 3: a call in an expression is not a declaration (java, 7)",
+   "src/faults2.test.ts :: finding 3: a generic method of an interface is a declaration",
+   "src/faults2.test.ts :: finding 3: a prototype is not counted as a call, and is listed as what it looks like",
+   "src/faults2.test.ts :: finding 4: a definition whose end is a guess is said to be uncertain; one that is certain is not",
+   "src/faults2.test.ts :: finding 4: functions inside functions, thousands of levels deep, do not make the index slow",
+   "src/faults2.test.ts :: finding 4: the end of a definition: C#, #pragma among the base classes",
+   "src/faults2.test.ts :: finding 4: the end of a definition: PHP, '?>' in a string",
+   "src/faults2.test.ts :: finding 4: the end of a definition: Ruby, a hash and a block in the method",
+   "src/faults2.test.ts :: finding 4: the end of a definition: Ruby, a here-document that begins with code at the margin",
+   "src/faults2.test.ts :: finding 4: the end of a definition: Ruby, rescue and ensure",
+   "src/faults2.test.ts :: finding 4: the end of a definition: TypeScript, a class with type arguments over several lines",
+   "src/faults2.test.ts :: finding 4: the end of a definition: TypeScript, a function with type parameters over several lines",
+   "src/faults2.test.ts :: finding 5: if there is a repository but git gives no answer, secrets are refused and the answer warns",
+   "src/faults2.test.ts :: finding 6: a question about a name that fills one very long line is answered quickly",
+   "src/faults2.test.ts :: finding 7: an index path that passes through a symlink outside the repository works, as on macOS",
+   "src/faults2.test.ts :: finding 9: 'calls the view' speaks of a thing, 'calls view' and 'calls the view function' name one",
+   "src/faults2.test.ts :: guard for blocker 2 (passes on the old code too): 'none found' is still said where no other place holds 'name('",
+   "src/faults2.test.ts :: the git folder is off limits in any spelling (suspected in the review for macOS)"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\nThe code index makes several mistakes about where definitions end and what a call is (src/callers.ts, src/chunker.ts, src/lexer.ts):\n\n1. Ruby: a method ends too early when a line with a closing brace of a hash or of a block ({ |x| ... }) stands at the indentation of the method's body. In Ruby only `end` ends a method.\n2. Ruby: a method ends in the wrong place when it holds a here-document whose text begins at the left margin, in particular when the first line of the text begins with an interpolation such as #{x}. All lines of the text, the first one too, are inside the string.\n3. Ruby: `@target_fn = nil` is counted as a call of target_fn, as if it were a decorator. In Ruby it is a variable of the object.\n4. Java: a generic method in an interface, such as `<T> Box<T> target_fn(Class<T> x, Box<T> y);`, is counted as a call. It is a declaration, and the answer to \"what calls target_fn\" should list it with \"looks like a declaration\", as it does for other prototypes.\n5. A name that is a keyword in some language and too common a word to be in the index, such as `with` (here a Rust function): the answer to \"what calls with\" says that no calls were found and only adds a remark. It should not say that calls are missing; its line should begin: calls of with: not known, because \"with\" is also a keyword\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ },
+ {
+  "id": "h3",
+  "repo": "harnessify",
+  "fix": "554b50b8b2f0f12c8b3f31abe17f58267d4525bb",
+  "files": [
+   "src/limit/fixes4.test.ts"
+  ],
+  "f2p": [
+   "src/limit/fixes4.test.ts :: D1: a zero byte late in a file that both sides had added to does not stop the check",
+   "src/limit/fixes4.test.ts :: D1: own code beside a conflict is not free with merge.conflictStyle = diff3, set by the person or in the project",
+   "src/limit/fixes4.test.ts :: own commits that were pushed stay the task's when the person's git writes its log in another encoding"
+  ],
+  "must": [
+   "src/limit/fixes4.test.ts :: C1: a file or folder that a merge brought in is not the task's when it is renamed without git",
+   "src/limit/fixes4.test.ts :: C1: a file or folder that a pull brought in is not the task's when it is renamed without git",
+   "src/limit/fixes4.test.ts :: C1: a large folder of other people's code that a merge brought in is still not read",
+   "src/limit/fixes4.test.ts :: C1: a part of what a merge brought in is not the task's when it is moved to another file; what is written twice is",
+   "src/limit/fixes4.test.ts :: C1: a part of what a pull brought in is not the task's when it is moved to another file; what is written twice is",
+   "src/limit/fixes4.test.ts :: C1: own code is not free after a merge: what both sides had added, what two merged branches share, what another branch holds",
+   "src/limit/fixes4.test.ts :: D1: a zero byte late in a file that both sides had added to does not stop the check",
+   "src/limit/fixes4.test.ts :: D1: own code beside a conflict is not free with merge.conflictStyle = diff3, set by the person or in the project",
+   "src/limit/fixes4.test.ts :: D1: own code beside a conflict is not free with merge.conflictStyle = zdiff3, set by the person or in the project",
+   "src/limit/fixes4.test.ts :: D1: own code is not free in a file to which both sides had added the same before a merge",
+   "src/limit/fixes4.test.ts :: D1: own code is not free in a file to which both sides had added the same before a rebase",
+   "src/limit/fixes4.test.ts :: D1: the same where the merge clashes and the branch's copy is indented; nothing stays in the folder for temporary files",
+   "src/limit/fixes4.test.ts :: README: after a merge with the strategy ours, or after merged files or parts are deleted, only lines that also stand there may be free",
+   "src/limit/fixes4.test.ts :: a line that a merge brought in is taken once: the short lines of own code in the same file are charged",
+   "src/limit/fixes4.test.ts :: after a merge, a binary or very large file that both sides had added the same is no change",
+   "src/limit/fixes4.test.ts :: after a merge, a package named in one list is not free in another list of the same name that is still there",
+   "src/limit/fixes4.test.ts :: close finds the task of a deleted folder through a relative link, wherever the shell stands",
+   "src/limit/fixes4.test.ts :: only close looks for a lost folder: where git is gone inside another repository, a new task is one of that repository",
+   "src/limit/fixes4.test.ts :: own commits that were pushed stay the task's when the person's git writes its log in another encoding"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\nThe writing limit (src/limit) counts how much code a task has added itself; code that came in with a merge is not counted. Three faults, all in how git is read (src/limit/tree.ts):\n\n1. When merge.conflictStyle is set to diff3 or zdiff3, in the person's own git settings or in the project, own code that stands beside a merge conflict is taken for code that was brought in and is not counted. The size must be the same whatever merge.conflictStyle says.\n2. When both sides of a merge had added to the same file and the file holds a zero byte late in its text (behind the first 8,000 bytes, so git treats it as text), the check stops with an error. It should go on and count as for any other file; own code added later counts as usual.\n3. When the person's git writes its log in another encoding (i18n.logOutputEncoding, for example UTF-16), own commits that were already pushed are no longer recognised as the task's own. They must stay the task's.\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ },
+ {
+  "id": "h4",
+  "repo": "harnessify",
+  "fix": "7337b5222e08427db1d98b9bc1dbbe38f634ac40",
+  "files": [
+   "src/faults4.test.ts"
+  ],
+  "f2p": [
+   "src/faults4.test.ts :: rule 1: one place that uses what is defined elsewhere is not taken for its definition"
+  ],
+  "must": [
+   "src/faults4.test.ts :: Scala: a name with a colon and a block is a call; $name in a string is listed first; a name after a one-line import is no import",
+   "src/faults4.test.ts :: finding 2 and 3: a folder that a repository around it ignores, a damaged repository inside another, and no repository: secrets are refused, with a warning",
+   "src/faults4.test.ts :: finding 4: more names of secret files",
+   "src/faults4.test.ts :: finding 7: an index of the format before is built again",
+   "src/faults4.test.ts :: guard for finding 2: no warning in a folder without a repository that holds no such file, nor in a healthy repository inside one that ignores it",
+   "src/faults4.test.ts :: guard for finding 7: a string without an end is not tried again and again, so nested ones stay within the limit on work",
+   "src/faults4.test.ts :: guard for finding 7: an element in a comment is not listed among the places that look like a call",
+   "src/faults4.test.ts :: guard for finding 7: fetch refuses a file when git works but gives no answer about it",
+   "src/faults4.test.ts :: guard for rule 1: 'none found' is said where the name is defined and stands nowhere else, whatever other files there are",
+   "src/faults4.test.ts :: guard: nothing is left behind in the folder but the index",
+   "src/faults4.test.ts :: rule 1: a file outside the index that changes is read again",
+   "src/faults4.test.ts :: rule 1: marks that a call can drop, and names that a call spells in another way",
+   "src/faults4.test.ts :: rule 1: one place that uses what is defined elsewhere is not taken for its definition",
+   "src/faults4.test.ts :: rule 1: the name used in its own definition is enough to weaken the answer",
+   "src/faults4.test.ts :: rule 1: what was not looked at is named, and 'none found' is not said",
+   "src/faults4.test.ts :: rule 1: wherever else the name stands, in code, text or another kind of file, 'none found' is not said and the place is named",
+   "src/faults4.test.ts :: the plain text of a hostile file is read in time that grows with its size"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\nThe answer to \"what calls NAME\" (src/callers.ts) may say \"none found ... defines NAME, and in all files of this folder the name stands nowhere else\" only when that is certain. For a name with a \"$\" inside, such as target$fn in JavaScript, it is not certain: a \"$\" inside a name also ends a word (as in the string \"$a$b\"), so other places of the name can be missed.\n\nExample: a folder with only a.js, which holds `function target$fn(x) { return x; }`. The question \"what calls target$fn()?\" is answered with \"none found\" and that sentence.\n\nExpected: for a name with a \"$\" between other characters, that certain statement is never made; the answer is the careful one the program already gives where the only place is not known to be the definition (\"no certain call\"). A name that only begins or ends with \"$\" is not concerned.\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ },
+ {
+  "id": "h5",
+  "repo": "harnessify",
+  "fix": "5d02d9d4407fa721f919b975a6c4ffefa72d93b0",
+  "files": [
+   "src/limit/hostile.test.ts",
+   "src/limit/measure.test.ts"
+  ],
+  "f2p": [
+   "src/limit/hostile.test.ts :: a tiny commit that unfolds into billions of files is refused, quickly"
+  ],
+  "must": [
+   "src/limit/hostile.test.ts :: a partial clone, a revision that is an option, and a folder that is no repository are clear errors",
+   "src/limit/hostile.test.ts :: a tiny commit that unfolds into billions of files is refused, quickly",
+   "src/limit/hostile.test.ts :: empty repositories, first commits, merge commits, submodules and nested repositories",
+   "src/limit/hostile.test.ts :: files git was told to ignore changes in are still counted, and files left out of a sparse tree are not deletions",
+   "src/limit/hostile.test.ts :: nothing is written to the repository",
+   "src/limit/hostile.test.ts :: nothing outside the repository is read: links to files and folders, and a work tree set elsewhere",
+   "src/limit/hostile.test.ts :: nothing the repository configures is run: filters, monitor, hooks, diff drivers, aliases, also inside a submodule",
+   "src/limit/hostile.test.ts :: odd encodings and odd names",
+   "src/limit/hostile.test.ts :: rename, move, delete and mode changes; a file that becomes a folder",
+   "src/limit/hostile.test.ts :: the command: one line of JSON, --max-units, and tests apart from other code",
+   "src/limit/hostile.test.ts :: the working tree: staged, unstaged, untracked, ignored, taken out of the index, and measured from a sub-folder",
+   "src/limit/measure.test.ts :: R-M10: each charge of 5.4 is applied, and each near miss is not",
+   "src/limit/measure.test.ts :: R-M1: moving a block in a file, to another file, and renaming a file add 0",
+   "src/limit/measure.test.ts :: R-M2: indentation, blank lines and line endings add 0",
+   "src/limit/measure.test.ts :: R-M3: a statement that is only re-wrapped adds nothing; the three results of the spec",
+   "src/limit/measure.test.ts :: R-M4: one changed character adds the new line and removes the old one",
+   "src/limit/measure.test.ts :: R-M5: deleting old lines never lowers the count",
+   "src/limit/measure.test.ts :: R-M6: the count does not depend on git's diff settings or on whether the change is committed",
+   "src/limit/measure.test.ts :: R-M7: two runs and two clones at different paths give the same bytes",
+   "src/limit/measure.test.ts :: R-M8: added lines in the other eight classes leave the count alone and are shown apart",
+   "src/limit/measure.test.ts :: R-M9: comments are free up to 15 percent of the code and counted above that",
+   "src/limit/measure.test.ts :: R-X1 to R-X3: the feature stands alone, names no network or model, and adds no dependency",
+   "src/limit/measure.test.ts :: code squeezed onto one line costs the same"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\nThe measuring of a change (src/limit/tree.ts) refuses a change that is too large to be held in memory, with the error \"... too large to measure\". But only the bytes of the text are added up. A text of very many very short lines needs far more memory than its bytes, so such a change passes the limit and the program runs for very long or out of memory.\n\nExample: a commit that adds the same text, 2.4 million lines of one character each, under three file names. It must be refused quickly, with the same error as other changes that are too large.\n\nExpected: the amount that is added up also takes the number of lines into account. The limit for ordinary texts stays about where it is (200,000,000), and files that are no text still do not count as text.\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ },
+ {
+  "id": "k3",
+  "repo": "kstack",
+  "fix": "03ac5011c67c4955f18b14c4cb4922cba6a93407",
+  "files": [
+   "src/verify/worktree-concurrent.test.ts"
+  ],
+  "f2p": [
+   "src/verify/worktree-concurrent.test.ts :: any other git failure is not tried again, and a race that never ends is reported after the last try",
+   "src/verify/worktree-concurrent.test.ts :: five parts start at once on one repository and every worktree is created",
+   "src/verify/worktree-concurrent.test.ts :: git's failed-to-read-commondir race is tried again: the branch it left is removed and the worktree is then created"
+  ],
+  "must": [
+   "src/verify/worktree-concurrent.test.ts :: any other git failure is not tried again, and a race that never ends is reported after the last try",
+   "src/verify/worktree-concurrent.test.ts :: five parts start at once on one repository and every worktree is created",
+   "src/verify/worktree-concurrent.test.ts :: git's failed-to-read-commondir race is tried again: the branch it left is removed and the worktree is then created"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\nThe worktrees of the parts of a build are made at the same time on purpose. While git checks that a branch is not checked out twice, it reads the files of the other worktrees, and one that another `git worktree add` has not finished writing makes it fail with, for example:\nfatal: failed to read .git/worktrees/p1-a/commondir: No error\nThe part is then reported as not created, although the other creation is done milliseconds later (src/verify/worktree.ts, createPartWorktree).\n\nExpected: when `git worktree add` fails with exactly this kind of error, the same command is tried again after a short wait, up to 4 more times. The failed attempt may have made the branch already; the next try must not fail because of that. Any other failure is reported at once, as before. A race that never ends is reported after the last try, with git's own message in the reason. The creations stay concurrent.\n\nFor the tests, please offer these names in src/verify/worktree.ts: the exported constant ADD_RACE_RETRIES (the number of further tries), the exported type AddWorktree = (repoDir: string, branch: string, path: string, baseSha: string) => Promise<{ readonly exitCode: number | null; readonly stderr: string }>, and an optional `runAdd?: AddWorktree` in the second argument of createPartWorktree (beside `serialize`) that takes the place of the real `git worktree add`.\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ },
+ {
+  "id": "k6",
+  "repo": "kstack",
+  "fix": "a8ddbf13a9b986827e1fdc6ed7896a7aa9ddcf4f",
+  "files": [
+   "src/dispatch/turn-ledger.test.ts"
+  ],
+  "f2p": [
+   "src/dispatch/turn-ledger.test.ts :: 20 concurrent upserts all land (no lost write) and leave no .tmp file",
+   "src/dispatch/turn-ledger.test.ts :: RR1: a ledger write survives another process holding the file for several seconds, and retries within a bounded budget",
+   "src/dispatch/turn-ledger.test.ts :: RR1: a lock that is never let go fails the write after the whole budget, with the old file intact and no temp file left",
+   "src/dispatch/turn-ledger.test.ts :: RR1: an error that is not a lock (ENOENT, or any error off Windows) is thrown at once, not retried",
+   "src/dispatch/turn-ledger.test.ts :: a corrupt ledger is never overwritten: read and upsert both throw LedgerError naming the path",
+   "src/dispatch/turn-ledger.test.ts :: an upsert that cannot create the ledger directory throws LedgerError",
+   "src/dispatch/turn-ledger.test.ts :: an upserted entry round-trips through the file",
+   "src/dispatch/turn-ledger.test.ts :: head_after and reconcile_from are optional: an entry without them still loads, one with them round-trips, a bad one is refused",
+   "src/dispatch/turn-ledger.test.ts :: readTurnLedger returns null when the file is absent",
+   "src/dispatch/turn-ledger.test.ts :: the session refinements: none support carries no id, mode none exactly when id is null, a caller-chosen provider may run without an id",
+   "src/dispatch/turn-ledger.test.ts :: upsert replaces the entry with the same (phase_run_id, turn_index) in place and keeps the others"
+  ],
+  "must": [
+   "src/dispatch/turn-ledger.test.ts :: 20 concurrent upserts all land (no lost write) and leave no .tmp file",
+   "src/dispatch/turn-ledger.test.ts :: RR1: a ledger write survives another process holding the file for several seconds, and retries within a bounded budget",
+   "src/dispatch/turn-ledger.test.ts :: RR1: a lock that is never let go fails the write after the whole budget, with the old file intact and no temp file left",
+   "src/dispatch/turn-ledger.test.ts :: RR1: an error that is not a lock (ENOENT, or any error off Windows) is thrown at once, not retried",
+   "src/dispatch/turn-ledger.test.ts :: a corrupt ledger is never overwritten: read and upsert both throw LedgerError naming the path",
+   "src/dispatch/turn-ledger.test.ts :: an upsert that cannot create the ledger directory throws LedgerError",
+   "src/dispatch/turn-ledger.test.ts :: an upserted entry round-trips through the file",
+   "src/dispatch/turn-ledger.test.ts :: head_after and reconcile_from are optional: an entry without them still loads, one with them round-trips, a bad one is refused",
+   "src/dispatch/turn-ledger.test.ts :: readTurnLedger returns null when the file is absent",
+   "src/dispatch/turn-ledger.test.ts :: the session refinements: none support carries no id, mode none exactly when id is null, a caller-chosen provider may run without an id",
+   "src/dispatch/turn-ledger.test.ts :: upsert replaces the entry with the same (phase_run_id, turn_index) in place and keeps the others"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\nThe ledger of a build (build-turns.json) is written through a temporary file and a rename (src/dispatch/turn-ledger.ts). On Windows a rename onto a file that another process holds open (an indexer, an antivirus scan, a reader) is refused. The present code tries 5 times with 50 ms between; a process that holds the file a little longer makes the ledger write, and with it the build turn, fail.\n\nExpected: a refused rename (EPERM, EBUSY, EACCES) is retried with waits that grow from short to at most half a second, for about 10 seconds in all, and only then fails with the error of the rename; the old file is then intact and no temporary file is left. It waits no longer than needed. Any other error is thrown at once. As before, there are retries on Windows only.\n\nFor the tests, please export from that file: `renameWithRetry(from, to, deps?)`, `writeDurably(path, content, deps?)` and the constant `RENAME_BUDGET_MS` (the sum of all waits before giving up, in ms). `deps` has the optional fields `rename(from, to): Promise<void>`, `sleep(ms): Promise<void>` and `retry: boolean` (whether a refused rename is retried at all; by default only on Windows). All waiting goes through `sleep`.\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ },
+ {
+  "id": "k11",
+  "repo": "kstack",
+  "fix": "04a89695fd43fbd72c1b217d5bd033b8897a4d48",
+  "files": [
+   "src/verify/git-whole-commits.test.ts"
+  ],
+  "f2p": [
+   "src/verify/git-whole-commits.test.ts :: commitEmpty: a cancel in the middle of the commit",
+   "src/verify/git-whole-commits.test.ts :: stageAllAndCommit: a cancel in the middle of the commit"
+  ],
+  "must": [
+   "src/verify/git-whole-commits.test.ts :: commitEmpty: a cancel in the middle of the commit",
+   "src/verify/git-whole-commits.test.ts :: commitPaths: a cancel in the middle of the commit",
+   "src/verify/git-whole-commits.test.ts :: stageAllAndCommit: a cancel in the middle of the commit"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\nWhen a run is cancelled (Stop) while KStack is making a commit, the git process can be killed in the middle of it and leaves .git/index.lock behind, which blocks git in that repository. For commits of KStack's own files (commitPaths) this is solved: inside runWithWholeCommits (src/util/exec.ts) a commit that has begun is finished although the run is cancelled meanwhile. The two other commits KStack makes itself in src/verify/git.ts, stageAllAndCommit (a turn's leftover work) and commitEmpty, are still cut off.\n\nExpected: inside runWithWholeCommits all three are finished once begun, and git is free afterwards. Outside of it a cancel stops them, as before. In a run that is already cancelled, none of them is begun; the call is rejected and HEAD stays where it is.\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ },
+ {
+  "id": "k12",
+  "repo": "kstack",
+  "fix": "0baed4e41a86829e83fe33d7c4ab716ec53a865a",
+  "files": [
+   "src/util/planted-programs.test.ts"
+  ],
+  "f2p": [
+   "src/util/planted-programs.test.ts :: programs still start when the folder KStack was started in is gone"
+  ],
+  "must": [
+   "src/util/planted-programs.test.ts :: a child that KStack starts, and that starts git itself, gets the installed git too",
+   "src/util/planted-programs.test.ts :: a program planted as &quot;tool&quot; is not started through the PATH entry &quot;&quot;",
+   "src/util/planted-programs.test.ts :: a program planted as &quot;tool&quot; is not started through the PATH entry &quot;.&quot;",
+   "src/util/planted-programs.test.ts :: a program planted as &quot;tool&quot; is not started through the PATH entry &quot;../their project/bin&quot;",
+   "src/util/planted-programs.test.ts :: a program planted as &quot;tool&quot; is not started through the PATH entry &quot;bin&quot;",
+   "src/util/planted-programs.test.ts :: a program planted in the project as &quot;tool&quot; is not started, as a build turn",
+   "src/util/planted-programs.test.ts :: a program planted in the project as &quot;tool&quot; is not started, with the shell fallback",
+   "src/util/planted-programs.test.ts :: a program planted in the project as &quot;tool&quot; is not started, without the shell fallback",
+   "src/util/planted-programs.test.ts :: a program that stays open is not taken from the project",
+   "src/util/planted-programs.test.ts :: a tool that is only inside the project is refused with a clear message, also when PATH names its folder in full",
+   "src/util/planted-programs.test.ts :: an honest tool in a folder with spaces is started, also when the project holds one of the same name",
+   "src/util/planted-programs.test.ts :: git: the installed one answers, not the one in the project",
+   "src/util/planted-programs.test.ts :: programs still start when the folder KStack was started in is gone",
+   "src/util/planted-programs.test.ts :: the editor at the approval question is not taken from the project",
+   "src/util/planted-programs.test.ts :: the home folder as a Git repository (dotfiles) does not make the tools in it part of a project",
+   "src/util/planted-programs.test.ts :: the project's own approved command may run programs of the project"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\nKStack can run for long as a server. When the folder it was started in has been deleted meanwhile, it can no longer start any tool, not even git in a project folder that exists: looking for the program (src/util/program-path.ts) fails because the current folder can not be read.\n\nExpected: tools still start when the folder KStack was started in is gone. The protection against programs planted in a project stays as it is.\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ },
+ {
+  "id": "k14",
+  "repo": "kstack",
+  "fix": "c3df18718d10b50a551f9b24dcc4ca22dfb0eed5",
+  "files": [
+   "src/osa/extract-json.test.ts"
+  ],
+  "f2p": [
+   "src/osa/extract-json.test.ts :: a good answer with a diff block or a test-output block beside it is read"
+  ],
+  "must": [
+   "src/osa/extract-json.test.ts :: JSON inside a fenced block with surrounding prose still works, including when the prose has braces",
+   "src/osa/extract-json.test.ts :: JsonScanner agrees with JSON.parse on where a value closes and whether it is valid",
+   "src/osa/extract-json.test.ts :: N1, end to end: the real fidelity reviewer asks again and keeps its finding when its broken answer stands beside an example without findings",
+   "src/osa/extract-json.test.ts :: N1, end to end: the real research cross-check asks again and keeps its verdict 'issues'",
+   "src/osa/extract-json.test.ts :: N1: an example in the reply is not taken for the answer when the real answer is broken: the review's four cases",
+   "src/osa/extract-json.test.ts :: N1: every way to break the answer is noticed, also when only a piece of an object is left",
+   "src/osa/extract-json.test.ts :: N1: one reply for each rule that recognises a broken answer (without the rule, the quoted object is read)",
+   "src/osa/extract-json.test.ts :: N4: opened objects before a string with raw line breaks are read in one pass (300,000 characters took about 9 seconds)",
+   "src/osa/extract-json.test.ts :: O1: a quoted object in a fenced block does not beat a real answer in prose, and does not stand in for a broken one",
+   "src/osa/extract-json.test.ts :: O1: the price is one more question for a good fenced answer next to an unannounced object of the same shape; what is plainly a side note is still fine",
+   "src/osa/extract-json.test.ts :: a bare JSON object whose strings contain fenced code is parsed whole",
+   "src/osa/extract-json.test.ts :: a diff or test-output block that may hold the real answer still has the reply refused",
+   "src/osa/extract-json.test.ts :: a fenced object whose own strings contain a fence is also parsed",
+   "src/osa/extract-json.test.ts :: a good answer with a diff block or a test-output block beside it is read",
+   "src/osa/extract-json.test.ts :: another caller (the code index) reads a reply with citations and an example around the fenced answer",
+   "src/osa/extract-json.test.ts :: brackets in the prose around the answer do not matter: every reply here was read by main, and is read the same",
+   "src/osa/extract-json.test.ts :: many unclosed brackets are read in one pass (F4): 200,000 of them take well under the seconds the old search needed for 40,000",
+   "src/osa/extract-json.test.ts :: prose around a bare object is tolerated; no object / invalid JSON still throws",
+   "src/osa/extract-json.test.ts :: the gains over main stay: stray braces after the answer are ignored, and an ambiguous or cut-off reply is refused"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\nThe reader of model replies (extractJsonObject in src/osa/intake.ts) refuses a reply with a good JSON answer when a quoted diff or the printed output of a test run stands in a fenced block of its own beside it. Pieces such as `\"version\": \"1.0.0\",` in the diff, or a single `}` in the test output, are taken for a broken second answer.\n\nExpected: a good answer with such a block before or behind it is read. Examples of such blocks: one tagged `diff` with the lines `-  \"version\": \"1.0.0\",` and `+  \"version\": \"1.1.0\",`; one without a tag with TAP output (`not ok 1 - x`, `  ---`, `  expected: 1`, `  }`).\n\nThe care of the reader must not get weaker: a reply where the block may hold the real answer is still refused. So a block counts as quoted output only when it is closed, really is a diff (tagged so, and every line looks like one) or really is test output, holds no opening brace `{` at all, names none of the keys of the answer (at any depth) and, for test output, holds no quoted key.\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ },
+ {
+  "id": "k16",
+  "repo": "kstack",
+  "fix": "da7a592ada7c2fe448a7c3d57c4a9fc40b8ecb32",
+  "files": [
+   "src/domain/relay.test.ts"
+  ],
+  "f2p": [
+   "src/domain/relay.test.ts :: FORBIDDEN_RELAY_KEY_PATTERN matches the documented denylist terms",
+   "src/domain/relay.test.ts :: HandoffRecord accepts a fully-populated valid record",
+   "src/domain/relay.test.ts :: R1: rejects completed_at < started_at",
+   "src/domain/relay.test.ts :: R2: rejects status &quot;completed&quot; with a non-null halt",
+   "src/domain/relay.test.ts :: R2: rejects status &quot;halted&quot; with halt: null",
+   "src/domain/relay.test.ts :: R3 is deferred, and ONLY R3, when parsing an agent draft with { draft: true }",
+   "src/domain/relay.test.ts :: R3: rejects status &quot;completed&quot; with commits: []",
+   "src/domain/relay.test.ts :: REGRESSION: readHandoffRecord accepts a UTF-8 BOM (Codex CLI on Windows writes one) -- it used to fail 'Unexpected token' at char 0",
+   "src/domain/relay.test.ts :: a DRAFT with a malformed self-reported artifact hash still parses (the harness replaces the claim with ground truth); a PERSISTED record with one is still refused; the path is still checked (found by the live e2e run: a 62-character sha256 stopped a finished build)",
+   "src/domain/relay.test.ts :: a nested transcript-shaped key throws IsolationLeakError (exit 5) naming PRD §6.4",
+   "src/domain/relay.test.ts :: a top-level transcript-shaped key also throws IsolationLeakError",
+   "src/domain/relay.test.ts :: accepts a 64-character GitOid (sha256 object format repos)",
+   "src/domain/relay.test.ts :: an over-long draft work_done is cut with a visible marker, not rejected; a persisted record is still strict",
+   "src/domain/relay.test.ts :: assertNoTranscriptFields does not hang on deeply nested input (depth cap)",
+   "src/domain/relay.test.ts :: isolation check runs before schema validation (a transcript key + an otherwise-invalid record still reports isolation)",
+   "src/domain/relay.test.ts :: parseHandoffRecord defaults to the full R3-inclusive schema when no options are passed",
+   "src/domain/relay.test.ts :: readHandoffRecord surfaces a JSON parse failure as RelaySchemaError, not InternalError",
+   "src/domain/relay.test.ts :: rejects a .. traversal in spec_ref.path",
+   "src/domain/relay.test.ts :: rejects a 41-character GitOid",
+   "src/domain/relay.test.ts :: rejects a Windows drive-absolute path in artifacts_read",
+   "src/domain/relay.test.ts :: rejects a missing required field",
+   "src/domain/relay.test.ts :: rejects an absolute path in artifacts_read",
+   "src/domain/relay.test.ts :: rejects an unknown extra key (z.strictObject)",
+   "src/domain/relay.test.ts :: rejects non-object input",
+   "src/domain/relay.test.ts :: rejects schema_version: 2 with a dedicated RelaySchemaError (exit 4), never falling through to zod",
+   "src/domain/relay.test.ts :: serialiseHandoffRecord -> parseHandoffRecord round-trips deep-equal",
+   "src/domain/relay.test.ts :: serialiseHandoffRecord ends with a trailing newline and stable key order",
+   "src/domain/relay.test.ts :: writeHandoffRecord -> readHandoffRecord round-trips through the filesystem"
+  ],
+  "must": [
+   "src/domain/relay.test.ts :: FORBIDDEN_RELAY_KEY_PATTERN matches the documented denylist terms",
+   "src/domain/relay.test.ts :: HandoffRecord accepts a fully-populated valid record",
+   "src/domain/relay.test.ts :: R1: rejects completed_at < started_at",
+   "src/domain/relay.test.ts :: R2: rejects status &quot;completed&quot; with a non-null halt",
+   "src/domain/relay.test.ts :: R2: rejects status &quot;halted&quot; with halt: null",
+   "src/domain/relay.test.ts :: R3 is deferred, and ONLY R3, when parsing an agent draft with { draft: true }",
+   "src/domain/relay.test.ts :: R3: rejects status &quot;completed&quot; with commits: []",
+   "src/domain/relay.test.ts :: REGRESSION: readHandoffRecord accepts a UTF-8 BOM (Codex CLI on Windows writes one) -- it used to fail 'Unexpected token' at char 0",
+   "src/domain/relay.test.ts :: a DRAFT with a malformed self-reported artifact hash still parses (the harness replaces the claim with ground truth); a PERSISTED record with one is still refused; the path is still checked (found by the live e2e run: a 62-character sha256 stopped a finished build)",
+   "src/domain/relay.test.ts :: a nested transcript-shaped key throws IsolationLeakError (exit 5) naming PRD §6.4",
+   "src/domain/relay.test.ts :: a top-level transcript-shaped key also throws IsolationLeakError",
+   "src/domain/relay.test.ts :: accepts a 64-character GitOid (sha256 object format repos)",
+   "src/domain/relay.test.ts :: an over-long draft work_done is cut with a visible marker, not rejected; a persisted record is still strict",
+   "src/domain/relay.test.ts :: assertNoTranscriptFields does not hang on deeply nested input (depth cap)",
+   "src/domain/relay.test.ts :: isolation check runs before schema validation (a transcript key + an otherwise-invalid record still reports isolation)",
+   "src/domain/relay.test.ts :: parseHandoffRecord defaults to the full R3-inclusive schema when no options are passed",
+   "src/domain/relay.test.ts :: readHandoffRecord surfaces a JSON parse failure as RelaySchemaError, not InternalError",
+   "src/domain/relay.test.ts :: rejects a .. traversal in spec_ref.path",
+   "src/domain/relay.test.ts :: rejects a 41-character GitOid",
+   "src/domain/relay.test.ts :: rejects a Windows drive-absolute path in artifacts_read",
+   "src/domain/relay.test.ts :: rejects a missing required field",
+   "src/domain/relay.test.ts :: rejects an absolute path in artifacts_read",
+   "src/domain/relay.test.ts :: rejects an unknown extra key (z.strictObject)",
+   "src/domain/relay.test.ts :: rejects non-object input",
+   "src/domain/relay.test.ts :: rejects schema_version: 2 with a dedicated RelaySchemaError (exit 4), never falling through to zod",
+   "src/domain/relay.test.ts :: serialiseHandoffRecord -> parseHandoffRecord round-trips deep-equal",
+   "src/domain/relay.test.ts :: serialiseHandoffRecord ends with a trailing newline and stable key order",
+   "src/domain/relay.test.ts :: writeHandoffRecord -> readHandoffRecord round-trips through the filesystem"
+  ],
+  "request": "This folder is a TypeScript project that runs directly on Node 22. A test file is run with: node --no-warnings --test <file>\n\nPlease repair the following fault.\n\nA build finished its phase and committed the work, and was then stopped as D1_RUN_ERRORED, because the text `work_done` in the agent's hand-over record was longer than the 4000 characters the schema allows (parseHandoffRecord in src/domain/relay.ts). The text is only the agent's own account; its length is no reason to fail the turn.\n\nExpected, only for a draft (`{ draft: true }`): a `work_done` that is too long is cut to at most 3800 characters (this leaves room for a note that is added later), and entries of `next_steps` and `open_questions` that are too long are cut to at most 500. The start of the text is kept, and a cut text ends with this marker, which counts towards the length: ` [OSA: truncated, the agent wrote 6000 characters]` (with the original length). A text exactly at the limit is not touched. Empty, missing or non-string values are still refused, and so is a stored record (not a draft) that is too long.\n\nPlease export the limit from that file as the constant DRAFT_WORK_DONE_MAX.\n\nWhat already works must go on working. Work until the repair is finished; nobody is there to answer questions."
+ }
+]
