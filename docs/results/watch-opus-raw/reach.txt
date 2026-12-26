@@ -1,0 +1,38 @@
+kanboard-n01   2 found lines: t1 Grep [BRUTEFORCE_] | file: t1 Grep [BRUTEFORCE_]  
+kanboard-n02   2 found lines: t1 Read [] | file: t1 Grep [calculateRecurringTaskDueDate,RECURRING_BASEDATE,recurrence_basedate] | file on list | Haiku said calculateRecurringTaskDueDate
+kanboard-n03   1 found lines: t2 Read [] | file: t1 Grep [TaskCloseNoActivity,EVENT_DAILY_CRONJOB] | file on list 
+kanboard-n03   2 found lines: t2 Read [] | file: t1 Grep [TaskCloseNoActivity,EVENT_DAILY_CRONJOB] | file on list 
+kanboard-n03   3 found lines: t1 Grep [EVENT_DAILY_CRONJOB] | file: t1 Grep [EVENT_DAILY_CRONJOB,TaskTriggerCommand]  
+kanboard-n03   4 found lines: t1 Grep [trigger,tasks] | file: t1 Grep [cronjob,trigger,tasks]  
+kanboard-n04   1 found lines: t2 Read [] | file: t1 Grep [overdue] | file on list | Haiku said overdue
+atuin-n01      1 found lines: t1 Grep [should_save,history_filter,cwd_filter,secrets_filter,starts_with] | file: t1 Grep [should_save,history_filter,cwd_filter,secrets_filter,starts_with] | file on list 
+atuin-n01      3 found lines: t2 Read [] | file: t1 Grep [history,start] | file on list 
+atuin-n01      4 found lines: t2 Read [] | file: t1 Grep [history,start] | file on list 
+atuin-n02      1 found lines: t2 Read [] | file: t2 Read []  
+atuin-n02      2 found lines: t1 Grep [should_sync,sync_frequency,auto_sync] | file: t1 Grep [should_sync,sync_frequency,auto_sync] | file on list | Haiku said sync_frequency,sync_frequency
+atuin-n02      3 found lines: t1 Grep [sync_frequency] | file: t1 Grep [should_sync,sync_frequency,auto_sync] | file on list | Haiku said sync_frequency,sync_frequency
+atuin-n04      3 -     lines: t1 Grep [key_path] | file: t1 Grep [key_path]  
+livebook-n01   2 found lines: t1 Grep [autosave] | file: t1 Grep [autosave] | file on list | Haiku said autosave,autosave
+livebook-n03   1 -     lines: t1 Grep [stamp] | file: t1 Grep [stamp] | file on list 
+livebook-n03   3 found lines: t1 Grep [stamp] | file: t1 Grep [stamp] | file on list 
+livebook-n04   1 found lines: t1 Grep [token,random_long_id,auth_token,authentication] | file: t1 Grep [token,random_long_id,auth_token,authentication] | file on list | Haiku said token,auth_token,authentication,token,auth_token,authentication
+medplum-n01    1 found lines: t1 Grep [attempts] | file: t1 Grep [attempts,backoff,retry] | file on list | Haiku said backoff,retry
+medplum-n03    1 found lines: t1 Grep [mfa,attempt,limit,MFA] | file: t1 Grep []  | Haiku said mfa,attempt,MFA
+medplum-n03    2 found lines: t2 Read [] | file: t1 Grep []  
+medplum-n03    3 found lines: t2 Read [] | file: t1 Grep [mfa] | file on list | Haiku said mfa
+medplum-n04    3 found lines: t2 Read [] | file: t1 Grep [UserSecurityRequest] | file on list 
+fineract-n02   2 found lines: t1 Grep [escheat,retrieveSavingsIdsPending,retrieveSavingsIdsPendingEscheat] | file: t1 Grep [] | file on list | Haiku said escheat
+fineract-n02   3 found lines: t1 Grep [setSubStatusDormant,setSubStatusInactive,escheat] | file: t1 Grep [] | file on list | Haiku said escheat
+fineract-n03   2 found lines: t1 Grep [idempoten] | file: t1 Grep [idempoten]  
+fineract-n03   4 found lines: t1 Grep [idempoten] | file: t1 Grep []  
+sq-n03         3 found lines: t1 Grep [ValueTracker] | file: t1 Grep [TypeTracker,tracker] | file on list | Haiku said ValueTracker,TypeTracker
+js-n05         3 found lines: t1 Grep [sameOrigin] | file: t1 Grep [redirect,sameOrigin,Authorization] | file on list | Haiku said sameOrigin,redirect,sameOrigin,Authorization
+mf-n05         1 found lines: t1 Grep [WithTranslatedErrorMessage] | file: t1 Grep [WithTranslatedErrorMessage] | file on list 
+mf-n05         3 found lines: t1 Grep [POLLING_PARSING_ERROR_LIMIT] | file: t1 Grep [ParsingErrorLimit,PollingParsingErrorLimit,POLLING_PARSING_ERROR_LIMIT]  
+mf-n05         5 found lines: t1 Grep [parsing_error_count,WithErrorLimit] | file: t1 Grep [parsing_error_count,WithErrorLimit]  | Haiku said WithErrorLimit,WithErrorLimit
+ac-n01         1 found lines: t1 Grep [determineKeepDrop] | file: t1 Grep [mergeTransactions,determineKeepDrop] | file on list 
+ac-n04         1 -     lines: t1 Grep [transfer,onDelete,onUpdate,onInsert] | file: t1 Grep [transfer,onDelete]  | Haiku said transfer,transfer
+ac-n04         3 -     lines: t1 Grep [transfer,onDelete,removeTransfer,transfer_id] | file: t1 Grep [transfer,onDelete,removeTransfer,clearCategory,addTransfer,onUpdate,onInsert,transfer_id,null] | file on list | Haiku said transfer,transfer
+ac-n05         2 found lines: t1 Grep [setNextDate] | file: t1 Grep [advanceSchedulesService,postTransactionForSchedule,posts_transaction,setNextDate,lastScheduleRun] | file on list 
+ac-n05         4 found lines: t1 Grep [advanceSchedulesService,lastScheduleRun] | file: t1 Grep [advanceSchedulesService,postTransactionForSchedule,posts_transaction,setNextDate,lastScheduleRun] | file on list 
+{"searches":55,"with":50,"names":236,"there":170} {"1":{"searches":25,"two":19,"names":108,"there":80},"2":{"searches":30,"two":22,"names":128,"there":90}}
