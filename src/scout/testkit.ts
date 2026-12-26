@@ -17,7 +17,7 @@ export function desk(files: Files = { "a.js": "export const a = 1;\n" }, isGit =
     git(dir, "init", "-q", "-b", "main");
     commit(dir, files);
   } else put(dir, files);
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, XDG_STATE_HOME: join(home, "state"), CLAUDE_CONFIG_DIR: join(home, ".claude"), CLAUDE_PROJECT_DIR: undefined, CLAUDE_CODE_SUBAGENT_MODEL: undefined, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: undefined, HFY_DB: undefined, NODE_TEST_CONTEXT: undefined };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, XDG_STATE_HOME: join(home, "state"), XDG_CONFIG_HOME: join(home, ".config"), CLAUDE_CONFIG_DIR: join(home, ".claude"), CLAUDE_PROJECT_DIR: undefined, CLAUDE_CODE_SUBAGENT_MODEL: undefined, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: undefined, HFY_DB: undefined, NODE_TEST_CONTEXT: undefined };
   const hfy = (...args: string[]): Ran => spawnSync(NODE, ["--no-warnings", CLI, ...args], { cwd: dir, env, encoding: "utf8", maxBuffer: 1 << 26 });
   const later = (...args: string[]): Promise<Ran> =>
     new Promise((done) => {
@@ -34,6 +34,6 @@ export function desk(files: Files = { "a.js": "export const a = 1;\n" }, isGit =
     return { ...r, out: r.stdout === "" ? null : JSON.parse(r.stdout).hookSpecificOutput };
   };
   const bash = (command: string, agent?: string) => hook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, ...(agent === undefined ? {} : { agent_type: agent, agent_id: `id-${agent}` }) });
-  return { base, dir, home, env, hfy, later, hook, bash };
+  return { base, dir, home, env, hfy, later, hook, bash, put: (more: Files) => put(dir, more) };
 }
 export { HFY };

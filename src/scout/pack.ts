@@ -26,7 +26,7 @@ export function scoutFor(ix: HfyIndex): Scout | null {
   return {
     known(question, current) {
       const id = keyOf(question);
-      if (db.prepare("SELECT 1 FROM finding WHERE qid = ?").get(id) === undefined) return { text: "", note: "" };
+      if (db.prepare("SELECT 1 FROM finding WHERE qid = ? AND eids <> ''").get(id) === undefined) return { text: "", note: "" };
       if (!current) return { text: "", note: `layer: not checked. A finding ${id} exists; it is not served from an index that was not updated.\n` };
       const f = served(ix, db, id);
       if (f?.fresh === true) return { text: f.text, note: "" };

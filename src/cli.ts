@@ -13,7 +13,7 @@ const words: string[] = [];
 
 function usage(problem = ""): never {
   if (problem !== "") console.error(problem);
-  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | stats | cost --help (see docs/COST.md) | scout on|off|status');
+  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | find "<question>" | get <key> | stats | cost --help (see docs/COST.md) | scout on|off|status');
   process.exit(2);
 }
 
@@ -28,6 +28,11 @@ if (argv[0] === "cost") {
 if (argv[0] === "scout") {
   const { main } = await import("./scout/cli.ts");
   process.exit(await main(argv.slice(1)));
+}
+if (argv[0] === "find" || argv[0] === "get") {
+  const { main } = await import("./scout/find.ts");
+  process.exitCode = await main(argv);
+  process.exit();
 }
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i] as string;

@@ -14,9 +14,9 @@ export const HFY = `${quoted(NODE)} --no-warnings ${quoted(CLI)}`;
 export const leader = (): string => `# Spending little here (hfy scout is on)
 Below, HFY stands for: ${HFY}
 Every request of yours reads this whole conversation again. Readers and checkers are helpers on a small model. So: few requests of your own, and short text coming back.
-1. First run \`HFY pack "<question>"\`. It needs no model and repeats a finding that is already known.
-2. If it ends with "reader: worth it" and the lines do not answer, ask a \`reader\` one self-contained question and say what you need back. Ask independent questions in the same answer; do not read the same files meanwhile.
-3. A reader's words are not checked. Before an edit depends on a fact, look at its lines: \`HFY scout get Q…\` or \`HFY fetch E…\`. Do not open a whole file to check one fact.
+1. Run \`HFY find "<plain question or name>"\` before reading or searching files yourself. It prints exact current lines with keys: do not read them again. \`HFY get <key>\` prints a key's lines again; \`--around N\` adds N lines before and after.
+2. If it prints "no range chosen" or its lines do not answer, search yourself; if that means many files, ask a \`reader\` one self-contained question. Ask independent questions in the same answer; do not read the same files meanwhile.
+3. A reader's words are not checked. Before an edit depends on a fact, look at its lines with \`HFY get <key>\`. Do not open a whole file to check one fact.
 4. To run tests or a build, ask a \`checker\` and put the exact command in \`backticks\`: the test runner alone, no \`cd\`, pipe or second command. Only verdict=PASS on a line that hfy printed means passed.
 5. You make every change to files yourself.
 6. Do independent steps in one answer.
