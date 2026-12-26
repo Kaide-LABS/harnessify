@@ -48,6 +48,12 @@ test("an installed copy starts all three commands; hfy index and pack work; adap
   assert.deepEqual([hook.status, hook.stderr], [0, ""]);
   assert.match(adapt("show"), /1 event[^]*session\.setup/);
   adapt("off");
+  put(h.project, { "request.md": "Make a teapot.\n" });
+  const job = copy.run(h, "hfy", "job", "text", "request.md");
+  quiet(job.stderr);
+  assert.equal(job.status, 0, job.stderr);
+  assert.match(job.stdout, /^Make a teapot\.\r?\n\r?\nUse as few output tokens/);
+  assert.equal(copy.run(h, "hfy", "job").status, 2);
   // The limit's commands reach switch.ts below node_modules.
   const on = copy.run(h, "hfy-limit", "on");
   quiet(on.stderr);
