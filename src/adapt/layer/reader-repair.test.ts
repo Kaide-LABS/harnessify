@@ -61,7 +61,7 @@ test("blocker: a prompt that can not be tied to the chosen project for certain i
   const repository = (name: string): string => (mkdirSync(at(name)), git(at(name), "init", "-q"), at(name));
   put(d.project, { "plain/x": "", "real/x": "" });
   wish(d.session(), "words of the project");
-  there(d, at("plain"), "words of a plain subfolder");
+  there(d, at("plain"), "words of a small subfolder");
   // a repository inside, deleted afterwards
   there(d, repository("deleted"), "words of the deleted one");
   rmSync(at("deleted"), { recursive: true, force: true });
@@ -73,16 +73,16 @@ test("blocker: a prompt that can not be tied to the chosen project for certain i
   came.place = repository("first");
   wish(came, "words typed in the first");
   came.place = d.project;
-  wish(came, "words after coming from it");
+  wish(came, "words typed here after that");
   rmSync(at("first"), { recursive: true, force: true });
   symlinkSync(at("real"), at("link"), process.platform === "win32" ? "junction" : "dir");
   there(d, at("link"), "words of a link");
   git(d.project, "worktree", "add", "-q", at("tree"));
-  there(d, at("tree"), "words of a worktree");
+  there(d, at("tree"), "words of a second tree");
   there(d, repository("inner"), "words of the repository inside");
   const r = await only(f, d.project);
-  const tops = ["deleted", "moved", "a link", "a worktree", "the repository inside"].map((n) => `at the top before words of ${n.startsWith("a ") || n.startsWith("the ") ? n : `the ${n} one`}`);
-  assert.deepEqual(r.sent.sort(), ["words of the project", "words of a plain subfolder", "at the top before words of a plain subfolder", ...tops].sort());
+  const tops = ["deleted", "moved", "a link", "a second tree", "the repository inside"].map((n) => `at the top before words of ${n.startsWith("a ") || n.startsWith("the ") ? n : `the ${n} one`}`);
+  assert.deepEqual(r.sent.sort(), ["words of the project", "words of a small subfolder", "at the top before words of a small subfolder", ...tops].sort());
   assert.match(r.out, /5 prompts .*can not be tied to a project for certain/);
   assert.match(r.out, /1 {2}.*session began in a folder that is not certain/);
 });
@@ -98,36 +98,7 @@ test("blocker: the recorder keeps to the same rule", () => {
     wish(s, text);
   }
   d.ok("on", "history");
-  assert.ok(d.kept().includes("kept words"));
-  assert.ok(!d.kept().includes("PLANTED"));
-});
-
-test("blocker: a record of another source whose project folder is gone is not sent with the folder above", async () => {
-  const { d, f } = world();
-  wish(d.session(), "words of the project");
-  d.ok("on", "about");
-  const config = d.config();
-  const [id] = Object.keys(config.projects) as [string];
-  // as if it had been switched on in a folder inside, which is gone now; and a source that may leave
-  config.projects[id].path = join(d.project, "gone");
-  put(d.store, { "config.json": JSON.stringify(config) });
-  appendFileSync(join(d.store, id, "events.jsonl"), record(id, "words of a gone notebook", 0));
-  const r = await only(f, d.project);
-  assert.deepEqual(r.sent, ["words of the project"]);
-});
-
-const record = (project: string, text: string, redactions: number): string =>
-  `${JSON.stringify({ v: 1, id: `sig_${String(redactions).padStart(20, "0")}`, kind: "note.typed", at: new Date().toISOString(), expires_at: new Date(Date.now() + 86_400_000).toISOString(), subject: { project }, source: { adapter: "about" }, author: "person", consent: { may_leave: "same_route" }, body: {}, text, redactions })}\n`;
-
-test("another source: a text in which the filter replaced something is dropped, not sent masked", async () => {
-  const { d, f } = world();
-  wish(d.session(), "words of the project");
-  d.ok("on", "about");
-  const [id] = Object.keys(d.config().projects) as [string];
-  appendFileSync(join(d.store, id, "events.jsonl"), record(id, "the box opens with [[PASSWORD_1]] as usual", 1));
-  const r = await only(f, d.project);
-  assert.deepEqual(r.sent, ["words of the project"]);
-  assert.match(r.out, /1 {2}may hold a secret/);
+  assert.deepEqual(d.events().filter((r) => r.kind === "prompt.submitted").map((r) => r.text), ["kept words"]);
 });
 
 const turns = (...texts: string[]): Turn[] => texts.map((text, i) => ({ n: i + 1, at: `2026-01-01T00:00:${String(i % 60).padStart(2, "0")}.000Z`, session: i + 1, pos: 1, asked: false, failed: false, text, project: "p" }));
@@ -211,10 +182,10 @@ test("second pass: a request stays small however often a thing was said", () => 
 test("forget: what was forgotten is not sent again", async () => {
   const { d, f } = world();
   const s = d.session();
-  wish(s, "a sentence to be forgotten");
+  wish(s, "a sentence to be removed");
   wish(s, "a sentence that stays");
   d.ok("on", "history");
-  const gone = d.events().find((r) => r.text === "a sentence to be forgotten");
+  const gone = d.events().find((r) => r.text === "a sentence to be removed");
   d.ok("forget", gone?.id as string);
   await read(f, ALL);
   assert.deepEqual(payload(f), ["a sentence that stays"]);
@@ -222,14 +193,14 @@ test("forget: what was forgotten is not sent again", async () => {
   const before = f.calls().length;
   await read(f, ALL);
   assert.equal(f.calls().length, before, "after forget project");
-  wish(d.session(new Date(Date.now() + 1000)), "typed after the forgetting");
+  wish(d.session(new Date(Date.now() + 1000)), "words typed after the forgetting");
   await read(f, ALL);
-  assert.deepEqual(payload(f).slice(1), ["typed after the forgetting"]);
+  assert.deepEqual(payload(f).slice(1), ["words typed after the forgetting"]);
 });
 
 test("forget everything: nothing from before is sent", async () => {
   const { d, f } = world();
-  wish(d.session(), "a sentence to be forgotten");
+  wish(d.session(), "a sentence to be removed");
   d.ok("forget", "everything", "--yes");
   const out = await read(f, ALL);
   assert.equal(f.calls().length, 0, out);
@@ -273,25 +244,26 @@ test("the yes: not from below Claude Code, also without its mark", { skip: proce
   assert.match(out, /only after your own yes/);
 });
 
-test("the log: old lines go at any command; a forget of one thing keeps the numbers; what was offered is kept; only what was sent is counted", async () => {
+test("the log: old lines go at any command; a forget of one thing keeps the numbers; what was offered is not kept by itself; only what was sent is counted", async () => {
   const { d, f } = world();
   const adapt = join(d.home, "adapt");
   const old = `${JSON.stringify({ at: new Date(Date.now() - 40 * 86_400_000).toISOString(), text: "PLANTED old send" })}\n`;
   put(adapt, { "sends.jsonl": old });
   d.ok("status");
   assert.ok(!readFileSync(join(adapt, "sends.jsonl"), "utf8").includes("PLANTED"));
-  for (let i = 0; i < 90; i++) wish(d.session(), `invented request number ${i}`);
+  for (let i = 0; i < 90; i++) wish(d.session(), `another request number ${i}`);
   for (let i = 0; i < 3; i++) wish(d.session(), "prepare the release notes from the last tag, please");
-  f.plan({ fail: [1, 2], candidates: [{ do: "Always answer briefly.", lasting: "said", quotes: [{ n: 1, text: "invented request number 0", lang: "en" }] }] });
-  // stopped at the first question: the offers and the numbers are kept already
+  f.plan({ fail: [1, 2], candidates: [{ do: "Always answer briefly.", lasting: "said", quotes: [{ n: 1, text: "another request number 0", lang: "en" }] }] });
+  // stopped at the first question: the numbers are kept already, and no word is
   await assert.rejects(read(f, ["all", "all", "YES", "STOP"]), /by hand/);
-  assert.match(readFileSync(join(adapt, "offers.txt"), "utf8"), /your words[^\n]*\n +[\d-]{10}  prepare the release notes/);
+  assert.ok(!existsSync(join(adapt, "offers.txt")));
   assert.match(readFileSync(join(adapt, "measurement.txt"), "utf8"), /turns sent: 80\n/);
   d.ok("on", "history");
   d.ok("on", "hooks");
   appendFileSync(join(adapt, "sends.jsonl"), old);
   d.hook("SessionStart", d.session());
   assert.ok(!readFileSync(join(adapt, "sends.jsonl"), "utf8").includes("PLANTED"), "a session that starts trims too");
+  put(adapt, { "offers.txt": "# You chose to keep these words of yours.\n" });
   d.ok("forget", d.events()[0]?.id as string);
   assert.ok(existsSync(join(adapt, "measurement.txt")), "numbers only: they stay");
   assert.ok(!existsSync(join(adapt, "offers.txt")) && !existsSync(join(adapt, "sends.jsonl")), "words go");

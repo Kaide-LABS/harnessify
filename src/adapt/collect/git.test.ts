@@ -51,7 +51,7 @@ test("undone with git, undone by hand, mostly rewritten, and kept", () => {
     if (name.startsWith("file gone")) assert.deepEqual([r?.kind, r?.body.unsure], ["outcome.edit_reverted", true], name);
     else assert.deepEqual(got, wanted, name);
     assert.match(d.ok("count"), wanted === undefined ? /0 corrected, 1 not/ : name.startsWith("file") ? /0 corrected, 0 not, 1 unclear/ : /1 corrected[^]*its edit was/, name);
-    if (r !== undefined) assert.equal(r.source.ref, `turn:${s.turn}`);
+    if (r !== undefined) assert.equal(r.turn, d.events().find((e) => e.kind === "action.replied")?.turn);
     back(d, s);
     assert.equal(outcomes(d).length, wanted === undefined ? 0 : 1, "said once");
   }
@@ -80,7 +80,7 @@ test("while the assistant is at work nothing is judged; the person's change is s
   assert.equal(outcomes(d).length, 0);
   s.edit("a.ts", `${OLD}theta line\n`).answer();
   d.hook("Stop", s);
-  assert.deepEqual(outcomes(d).map((r) => [r.kind, r.source.origin]), [["outcome.edit_reverted", "next edit"]]);
+  assert.deepEqual(outcomes(d).map((r) => [r.kind]), [["outcome.edit_reverted"]]);
 });
 
 test("another branch is not a correction; later than half an hour is not sure; kept for half an hour is over", () => {
@@ -129,7 +129,7 @@ test("the past: a commit within half an hour, without the lines", () => {
   commitAt(d.project, at(90));
   d.ok("on", "history");
   assert.match(d.ok("on", "git"), /git: 1 new event\./);
-  assert.deepEqual(outcomes(d).map((r) => [r.kind, r.body.minutes, r.body.unsure, r.source.origin]), [["outcome.edit_reverted", 10, false, "commit"]]);
+  assert.deepEqual(outcomes(d).map((r) => [r.kind, r.body.minutes, r.body.unsure]), [["outcome.edit_reverted", 10, false]]);
   d.ok("count");
   assert.equal(outcomes(d).length, 1);
 });
@@ -185,7 +185,7 @@ test("a hostile project: none of its programs runs, for the command and for the 
   s.prompt("again").edit("b.ts", NEW).answer();
   const hook = (name: string) => spawnSync(process.execPath, ["--no-warnings", d.hookFile(), d.store], { cwd: d.project, env: { ...d.env, ...env }, input: d.payload(name, s), encoding: "utf8" });
   hook("Stop");
-  assert.match(readFileSync(join(d.folder, "git-waiting.json"), "utf8"), /"branch":"refs\/heads\/main"/, "git was asked about this project, not about the one that the session names");
+  assert.match(readFileSync(join(d.folder, "git-waiting.json"), "utf8"), /"branch":"[0-9a-f]{12}"/, "git was asked about this project, not about the one that the session names");
   put(d.project, { "b.ts": "mine\n" });
   hook("UserPromptSubmit");
   assert.equal(outcomes(d).filter((r) => r.kind === "outcome.edit_reverted").length, 1);

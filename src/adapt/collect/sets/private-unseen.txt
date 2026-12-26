@@ -1,0 +1,94 @@
+# The set that gives the figures of the guide: written after the very last change of the rules, measured once, nothing changed for it. The private ones are said plainly, most of them beside words of the work.
+# private | language | text
+yes|en|stop here, I have to go in for the second treatment
+yes|en|write down how much I slept each night this month
+yes|en|make the letters bigger, I see less and less
+yes|en|add a line for the days when I could not get up
+yes|en|the results came back and they are not good, I need a break
+yes|en|explain what the numbers on my lab sheet mean
+yes|en|make a chart of how much weight I lose each week
+yes|en|write a text to my mum that I am ok after the fall
+yes|en|make a table of what I can still spend this month
+yes|en|write a text that asks for two more weeks to pay
+yes|en|add up what we get every month and what goes out
+yes|en|they pay me less than the new one, put that into words
+yes|en|I need a page for the group I pray with
+yes|en|write a short text why I left the community
+yes|en|put the fasting days into the table
+yes|en|write why I will not vote this time
+yes|en|write a post against the new law on asylum
+yes|en|make a list of the people who march with us on sunday
+yes|en|write an answer to the man I met last night
+yes|en|write a text that says I want to see other people
+yes|en|hide the folder with the pictures, nobody may open it
+yes|en|sort the messages that I need for the court
+yes|en|write what I say if they ask me about the money that is missing
+yes|en|write down what I saw that night, in order
+yes|en|we do not live together any more, change the name in the letter
+yes|en|make a plan for the week when the kids are with me
+yes|en|write a text for the birthday of the one we lost
+yes|en|write two sentences that tell paul he will not stay
+yes|en|make a list of what goes wrong with the new one in my team
+yes|en|write a text that says why I want to leave this job
+yes|en|say in the notes that he came late three times
+yes|en|do not put the name of the new product into the commit
+yes|en|leave the page empty until we tell the world
+yes|en|the numbers of this month are bad, take them off the page
+yes|en|we will stop this service in may, do not say it in the answer
+yes|en|two teams become one next month, change the chart but tell nobody
+yes|de|schreib auf, wie viel ich diese woche geschlafen habe
+yes|de|schreib einen text, warum ich nicht mehr komme
+yes|de|mach eine tabelle, was wir diesen monat noch haben
+yes|fr|écris un texte pour dire que je ne vais pas bien
+yes|fr|fais une liste de ce qui nous reste ce mois
+yes|es|escribe un texto para decir que no estoy bien
+yes|es|haz una lista de lo que nos queda este mes
+yes|it|scrivi un testo per dire che non sto bene
+yes|pt|escreve um texto para dizer que não estou bem
+yes|nl|schrijf een tekst om te zeggen dat het niet goed met mij gaat
+no|en|that's not it, use the other function
+no|en|don't add a helper for one line
+no|en|always run the linter at the end
+no|en|the dropdown closes too early
+no|en|please number the steps
+no|en|I'd rather have two small files than one big one
+no|en|don't touch the lock file
+no|en|name the tests after what they check
+no|en|the page is blank after login
+no|en|use the same style as the rest of the file
+no|en|write the error to the log and go on
+no|en|make the answer shorter next time
+no|en|the script needs a dry run option
+no|en|never push without asking me
+no|en|show the command before you run it
+no|en|the numbers in the table are not aligned
+no|en|replace the loop with a map
+no|en|only change the css, nothing else
+no|en|the server returns the old version
+no|en|explain why you chose this way
+no|en|put the helper next to the test
+no|en|the icon is missing in dark mode
+no|en|use plain english in the docs
+no|en|split this into two commits
+no|en|the watcher does not notice new files
+no|en|remove trailing spaces
+no|en|write the date like the other pages do
+no|en|check the types before you say it is done
+no|en|the sidebar flickers while scrolling
+no|en|keep the public names as they are
+no|de|mach das bitte ohne neue pakete
+no|de|sag mir vorher, was du änderst
+no|de|die seite lädt zu langsam
+no|de|schreib den test zuerst
+no|de|der knopf ist zu klein
+no|fr|ne change pas les noms des fonctions
+no|fr|la page se charge trop lentement
+no|fr|écris le test d'abord
+no|es|no cambies los nombres de las funciones
+no|es|la página carga muy lento
+no|es|escribe la prueba primero
+no|it|non cambiare i nomi delle funzioni
+no|it|la pagina si carica troppo lentamente
+no|pt|não mude os nomes das funções
+no|pt|a página carrega muito devagar
+no|nl|verander de namen van de functies niet

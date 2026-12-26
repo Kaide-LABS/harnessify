@@ -10,7 +10,8 @@ import { connect } from "node:net";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { countTurns } from "./count.ts";
-import type { Envelope } from "./types.ts";
+import { printOf } from "./seal.ts";
+import type { Recorded } from "./testkit.ts";
 import { Desk, print, put } from "./testkit.ts";
 
 const CLAUDE = process.env.ADAPT_CLAUDE ?? "";
@@ -111,7 +112,7 @@ async function inWindow(d: Desk, answers: (Block[] | number)[], work: (w: { type
   return m;
 }
 const recorded = (d: Desk, text: string): boolean => d.events().some((r) => r.text === text);
-const once = (all: readonly Envelope[]): Envelope[] => [...new Map(all.map((r) => [r.id, r])).values()];
+const once = (all: readonly Recorded[]): Recorded[] => [...new Map(all.map((r) => [r.id, r])).values()];
 /** Claude Code saw nothing of us: no text, no tool, no skill. */
 const unseen = (m: Model): void => m.asked.forEach((a) => assert.doesNotMatch(a, /harnessify|adapt (?:on|off)|Made by/));
 
@@ -154,20 +155,20 @@ test("a session in the window: typed, pasted, stopped, undone, and the count of 
   const events = once(d.events().reverse()).reverse();
   const prompts = events.filter((r) => r.kind === "prompt.submitted");
   assert.deepEqual(prompts.map((r) => [r.author, r.text]), [["person", "add three lines"], ["person", "no, that is wrong"], ["person", "now something long"], ["person", "thanks, go on"]]);
-  assert.equal(prompts[1]?.body.pasted_spans, 1);
+  assert.equal(prompts[1]?.body.pasted, true);
+  assert.deepEqual(prompts.map((r) => r.body.reaction), ["none", "corrected", "none", "agreed"]);
   assert.deepEqual(events.filter((r) => r.kind === "action.interrupted").map((r) => [r.author, r.body.reason]), [["person", "stop"]]);
   assert.deepEqual(events.filter((r) => r.kind.startsWith("outcome")).map((r) => [r.kind, r.body.lines, r.body.surviving, r.body.unsure]), [["outcome.edit_reverted", 3, 0, false]]);
   // the small facts, as this version of Claude Code writes them
   const turns = once(d.all()).filter((r) => r.kind === "action.turn");
   assert.equal(turns.length, 4);
   for (const { body: b } of turns) {
-    assert.ok([b.model, b.effort, b.version].every((x) => typeof x === "string" && x !== ""), JSON.stringify(b));
+    assert.ok([b.model, b.effort].every((x) => typeof x === "string" && x !== "other"), JSON.stringify(b));
     assert.deepEqual([b.permission_mode, b.asked], ["acceptEdits", false]);
     assert.ok(Number(b.input) >= 9 && Number(b.output) >= 9, JSON.stringify(b));
   }
   const setup = d.all().filter((r) => r.kind === "session.setup");
-  assert.ok(setup.length >= 1 && ["branch", "commit", "instructions"].every((f) => /^x[0-9a-f]{12}$/.test(String(setup[0]?.body[f]))), JSON.stringify(setup));
-  assert.equal(setup[0]?.body.branch, turns[0]?.body.branch);
+  assert.ok(setup.length >= 1 && setup[0]?.body.instructions === true, JSON.stringify(setup));
   const before = once(d.events()).length;
   assert.match(d.ok("on", "history"), /session files read: 1/);
   assert.equal(new Set(d.events().map((r) => r.id)).size, before, "history adds nothing to what was seen live");
@@ -198,7 +199,8 @@ test("a prompt that the assistant planned for later comes in like a typed one, a
   const d = new Desk();
   d.ok("on", "hooks");
   let when = "";
-  const there = (): boolean => d.events().some((r) => r.kind === "action.replied" && r.source.ref === `turn:${planned()}`);
+  const there = (): boolean => d.events().some((r) => r.kind === "action.replied" && r.turn === turn());
+  const turn = (): string => printOf(d.config().key, planned() ?? "");
   // what Claude Code itself says about it in the session file
   const planned = (): string | undefined => {
     const all = Object.keys(print(join(d.claude, "projects"))).filter((f) => f.endsWith(".jsonl")).flatMap((f) => readFileSync(f, "utf8").split("\n"));
@@ -210,7 +212,7 @@ test("a prompt that the assistant planned for later comes in like a typed one, a
     await w.send("plan it");
     await until(() => planned() !== undefined, "the planned prompt", 90_000);
     // Claude Code can write its file a little after our hook at the end of the turn has read it: then the next hook brings the rest, here the one at the end of the session
-    await until(there, "the record of its turn", 4000).then(() => (when = "at once"), () => (when = `with the next hook; before it there were ${JSON.stringify(d.events().map((r) => [r.kind, r.author, r.at, r.recorded_at]))}`));
+    await until(there, "the record of its turn", 4000).then(() => (when = "at once"), () => (when = `with the next hook; before it there were ${JSON.stringify(d.events().map((r) => [r.kind, r.author, r.at]))}`));
     await pause(500);
   }, "--permission-mode", "acceptEdits", "--allowedTools", "Bash,CronCreate,ToolSearch");
   unseen(m);
@@ -220,7 +222,7 @@ test("a prompt that the assistant planned for later comes in like a typed one, a
   t.diagnostic(`its record came ${when}`);
   assert.ok(there(), "the turn is recorded when the session is over");
   assert.doesNotMatch(d.ok("status"), /Last failure/);
-  assert.deepEqual([...new Set(prompts.filter((r) => r.source.ref === `turn:${planned()}`).map((r) => `${r.author} ${r.text}`))], ["automation null"]);
+  assert.deepEqual([...new Set(prompts.filter((r) => r.turn === turn()).map((r) => `${r.author} ${r.body.labelled}`))], ["automation false"]);
 });
 
 test("a run without a person: recorded as automation, without words, and not counted", async () => {

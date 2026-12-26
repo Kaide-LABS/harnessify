@@ -1,27 +1,24 @@
 // Corrections per 100 assistant turns, from the records alone. A turn is one answer of the assistant to a prompt that the person typed. It counts at most once, however many signs there are.
 
-import { judge } from "./judge.ts";
 import type { Verdict } from "./judge.ts";
 import type { Envelope } from "./types.ts";
+import type { Typed } from "./transcript.ts";
 
 /** Each sign names the event it was read from. */
 export interface Sign { readonly event: string; readonly kind: string; readonly verdict: Verdict; readonly why: string }
 export interface Turn { readonly id: string; readonly session: string; readonly at: string; readonly verdict: Verdict; readonly signs: readonly Sign[]; /** The person said yes or no about it. */ readonly judged?: boolean }
-/** A prompt that follows an answer: what a person can label by hand. */
-export interface Case { readonly event: string; readonly text: string; readonly before: string | null; readonly verdict: Verdict; readonly why: string }
+/** A prompt that follows an answer: what a person can label by hand. Its words are in Claude Code's own file only. */
+export interface Case { readonly event: string; readonly verdict: Verdict; readonly why: string }
 export interface Counted { readonly turns: readonly Turn[]; readonly cases: readonly Case[]; /** Prompts without any answer, for example taken back at once. */ readonly unanswered: number; /** Turns that no person began. */ readonly others: number; /** Messages that came so often, word for word, that they are taken for scheduled ones. */ readonly repeated: number }
 
 /** A scheduled prompt that its session file does not mark as one can only be known by coming again. */
 export const REPEATS = 3;
 const LONG = 40;
-/** What is the same in every copy of a long prompt; null: short, or a command. One that was too long to keep is known by its lengths only. */
-const wording = (r: Envelope): string | null => {
-  if (r.kind !== "prompt.submitted" || r.author !== "person" || typeof r.body.command === "string") return null;
-  if (r.text !== null) return r.text.length < LONG ? null : r.text;
-  return r.body.text_left_out === "long" ? JSON.stringify([r.body.chars, r.body.pasted_chars, r.body.quoted_chars]) : null;
-};
+/** What is the same in every copy of a long prompt; null: short, or a command. One that was too long to have been typed is known by its lengths only. It is compared in memory and never kept. */
+export const wording = (t: Typed): string | null => (t.command !== null ? null : t.text !== null ? (t.text.length < LONG ? null : t.text) : t.left_out === "long" ? JSON.stringify([t.chars, t.pasted_chars, t.quoted_chars]) : null);
 
-const turnOf = (r: Envelope): string => /^turn:(.+)$/.exec(r.source.ref ?? "")?.[1] ?? "";
+const turnOf = (r: Envelope): string => r.turn ?? "";
+const VERDICTS: Readonly<Record<string, Verdict>> = { corrected: "yes", agreed: "no", none: "no" };
 interface Draft { id: string; session: string; at: string; opener: Envelope | null; replied: boolean; signs: Sign[]; judged: boolean }
 
 /** What the person said about a sign, by its event: is it a correction? */
@@ -32,17 +29,12 @@ export function countTurns(records: readonly Envelope[], said: Said = {}): Count
   const last = new Map<string, Envelope>();
   const sorted = [...records].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const get = (r: Envelope): Draft => {
-    const id = `${r.subject.session} ${turnOf(r)}`;
+    const id = `${r.session} ${turnOf(r)}`;
     let t = turns.get(id);
-    if (t === undefined) turns.set(id, (t = { id: turnOf(r), session: r.subject.session ?? "", at: r.at, opener: null, replied: false, signs: [], judged: false }));
+    if (t === undefined) turns.set(id, (t = { id: turnOf(r), session: r.session ?? "", at: r.at, opener: null, replied: false, signs: [], judged: false }));
     return t;
   };
   const ours = sorted.filter((r) => turnOf(r) !== "");
-  const times = new Map<string, number>();
-  for (const r of ours) {
-    const w = wording(r);
-    if (w !== null) times.set(w, (times.get(w) ?? 0) + 1);
-  }
   let repeated = 0;
   for (const r of ours) if (r.kind === "action.replied") get(r).replied = true;
   const questions = new Set(ours.filter((r) => r.kind === "action.turn" && r.body.asked === true).map(turnOf));
@@ -56,20 +48,20 @@ export function countTurns(records: readonly Envelope[], said: Said = {}): Count
       if (v !== "no") on.signs.push({ event: r.id, kind: r.kind, verdict: v, why: yours === undefined ? why : "you said so" });
     };
     if (r.kind === "prompt.submitted") {
-      const session = r.subject.session ?? "";
+      const session = r.session ?? "";
       const before = last.get(session);
       last.set(session, r);
       const during = r.body.while_working === true;
       if (!during && t.opener === null) t.opener = r;
       const about = during ? t : before === undefined ? undefined : turns.get(`${session} ${turnOf(before)}`);
-      const scheduled = said[r.id] === undefined && (times.get(wording(r) ?? "") ?? 0) >= REPEATS;
+      const scheduled = said[r.id] === undefined && r.body.repeated === true;
       if (scheduled) repeated++;
       if (scheduled || r.author !== "person" || about === undefined || !about.replied || about.opener?.author !== "person") continue;
-      const asked = before?.author === "person" ? before.text : null;
-      let j = judge(r.text, typeof r.body.command === "string" ? r.body.command : null, asked);
+      // judged when it was read, as its words are not here
+      let j: { verdict: Verdict; why: string } = { verdict: VERDICTS[String(r.body.reaction)] ?? "unclear", why: typeof r.body.why === "string" ? r.body.why : "not labelled" };
       if (j.why === "begins with no" && questions.has(about.id)) j = { verdict: "unclear", why: "begins with no, but Claude had ended with a question" };
       sign(j.verdict, j.why, about);
-      if (r.text !== null) cases.push({ event: r.id, text: r.text, before: asked, verdict: j.verdict, why: j.why });
+      if (r.body.command === null) cases.push({ event: r.id, verdict: j.verdict, why: j.why });
     } else if (r.kind === "action.interrupted" && r.author === "person") sign("yes", "you stopped it");
     else if (r.kind === "action.tool" && r.body.refused_by_person === true) sign("unclear", "you refused a step");
     else if (r.kind.startsWith("outcome.edit_")) sign(r.body.unsure === true ? "unclear" : "yes", r.kind === "outcome.edit_reverted" ? "its edit was undone" : "its edit was mostly rewritten");

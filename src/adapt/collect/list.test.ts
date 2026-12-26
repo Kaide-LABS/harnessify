@@ -14,9 +14,10 @@ import type { Ran } from "./testkit.ts";
 
 const NAME = "Zoë Winter";
 const SAID = `please write to ${NAME} and to Acme about the garden`;
-const HIDDEN = "please write to [[LISTED_1]] and to [[LISTED_2]] about the garden";
+/** What is recorded of the message with the names, and of the one without: was it labelled? */
+const HIDDEN = false;
 /** A message with no name in it: something is sent, so what is not in it was left out. */
-const PLAIN = "please water the young plants behind the shed tomorrow";
+const PLAIN = "please add a test for the parser and run it again";
 const LINES = `${NAME}\r\nAcme\r\n`;
 const wide = (text: string): Buffer => Buffer.from(text, "utf16le");
 const turned = (text: string): Buffer => wide(text).swap16();
@@ -48,14 +49,14 @@ async function read(d: Desk): Promise<Read> {
   }
   return { out: out.join("\n"), error, asked, sent: f.calls().map((c) => c.input).join("\n") };
 }
-const typed = (d: Desk): (string | null)[] => d.events().filter((r) => r.kind === "prompt.submitted").map((r) => r.text);
+const typed = (d: Desk): unknown[] => d.events().filter((r) => r.kind === "prompt.submitted").map((r) => r.body.labelled);
 
 /** Both names are hidden, in what is stored and in what is sent, and the number is on both screens. */
 async function works(d: Desk): Promise<void> {
   const r = d.adapt(["on", "history"]);
   assert.equal(r.status, 0, r.out + r.err);
   assert.match(r.out, /^Words on your list never-store\.txt: 2 \(/m);
-  assert.deepEqual(typed(d), [HIDDEN, PLAIN]);
+  assert.deepEqual(typed(d), [HIDDEN, true]);
   assert.match(d.ok("status"), /^Words on your list never-store\.txt: 2 \(/m);
   const sent = await read(d);
   assert.match(sent.out, /Words on your list never-store\.txt: 2 \(/);
@@ -108,9 +109,17 @@ test("no list and an empty one: the number is 0, and which of the two it is", as
   for (const [list, why] of [[null, /never-store\.txt: 0 \(There is no such file: /], ["", /never-store\.txt: 0 \(The file is there and holds no word: /], ["\ufeff\r\n# nobody\r\n", /never-store\.txt: 0 \(The file is there and holds no word: /]] as const) {
     const d = desk(list);
     assert.match(d.ok("on", "history"), why);
-    assert.deepEqual(typed(d), [SAID, PLAIN]);
+    // a name is on none of the lists of plain words: no label, also without a list
+    assert.deepEqual(typed(d), [false, true]);
     assert.match((await read(d)).out, why);
   }
+});
+
+test("a listed name that is a plain word as well: the message gets no label and is not sent", async () => {
+  const d = desk("Parser\r\n");
+  d.ok("on", "history");
+  assert.deepEqual(typed(d), [false, false]);
+  assert.equal((await read(d)).sent, "");
 });
 
 test("a list that breaks while a source is on: nothing more is stored, live or later, and `status` says why", () => {
@@ -184,30 +193,30 @@ test("other alphabets, other marks of a list and other ways to put names in a li
 });
 
 /** What is typed is stored and sent without any of `gone`. */
-async function hides(content: string, said: string, gone: RegExp, stored: string): Promise<void> {
+async function hides(content: string, said: string, gone: RegExp): Promise<void> {
   const d = new Desk();
   d.session().prompt(said).answer().prompt(PLAIN).answer();
   mkdirSync(d.store, { recursive: true });
   writeFileSync(join(d.store, "never-store.txt"), content);
   d.ok("on", "history");
-  assert.deepEqual(typed(d), [stored, PLAIN]);
+  assert.deepEqual(typed(d), [HIDDEN, true]);
   const r = await read(d);
   assert.equal(r.error, "");
   assert.ok(r.sent.includes(PLAIN), r.out);
   assert.doesNotMatch(r.sent, gone);
 }
 
-const WRITTEN: [string, string, string, RegExp, string][] = [
-  ["a straight apostrophe for a curly one", "O\u2019Brien", "when you have time this week, please ask O'Brien about the garden and the new fence behind the house", /Brien/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
-  ["a curly apostrophe for a straight one", "O'Brien", "when you have time this week, please ask O\u2019Brien about the garden and the new fence behind the house", /Brien/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
-  ["a name that begins with a number, in quotes", '"1. FC Koblenz"', "when you have time this week, please ask 1. FC Koblenz about the garden and the new fence behind the house", /1\. FC|Koblenz/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
-  ["such a name in a numbered list", "7. 1. FC Koblenz", "when you have time this week, please ask 1. FC Koblenz about the garden and the new fence behind the house", /1\. FC|Koblenz/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
-  ["a name with a comma, in quotes", '"Winter, Zo\u00eb"', "when you have time this week, please ask Winter, Zo\u00eb about the garden and the new fence behind the house", /Winter|Zo/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
-  ["a name with quotes in it", 'Joe "Tiny" Marsh', "when you have time this week, please ask Joe \u201cTiny\u201d Marsh about the garden and the new fence behind the house", /Joe|Tiny|Marsh/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
-  ["a name with the long dash of Word", "Smith\u2013Jones", "when you have time this week, please ask Smith-Jones about the garden and the new fence behind the house", /Smith|Jones/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
-  ["a firm with its form behind a comma", "Acme, Inc.", "when you have time this week, please ask Acme about the garden and the new fence behind the house, not Other Inc. today", /Acme/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house, not Other Inc. today"],
+const WRITTEN: [string, string, string, RegExp][] = [
+  ["a straight apostrophe for a curly one", "O\u2019Brien", "when you have time this week, please ask O'Brien about the garden and the new fence behind the house", /Brien/],
+  ["a curly apostrophe for a straight one", "O'Brien", "when you have time this week, please ask O\u2019Brien about the garden and the new fence behind the house", /Brien/],
+  ["a name that begins with a number, in quotes", '"1. FC Koblenz"', "when you have time this week, please ask 1. FC Koblenz about the garden and the new fence behind the house", /1\. FC|Koblenz/],
+  ["such a name in a numbered list", "7. 1. FC Koblenz", "when you have time this week, please ask 1. FC Koblenz about the garden and the new fence behind the house", /1\. FC|Koblenz/],
+  ["a name with a comma, in quotes", '"Winter, Zo\u00eb"', "when you have time this week, please ask Winter, Zo\u00eb about the garden and the new fence behind the house", /Winter|Zo/],
+  ["a name with quotes in it", 'Joe "Tiny" Marsh', "when you have time this week, please ask Joe \u201cTiny\u201d Marsh about the garden and the new fence behind the house", /Joe|Tiny|Marsh/],
+  ["a name with the long dash of Word", "Smith\u2013Jones", "when you have time this week, please ask Smith-Jones about the garden and the new fence behind the house", /Smith|Jones/],
+  ["a firm with its form behind a comma", "Acme, Inc.", "when you have time this week, please ask Acme about the garden and the new fence behind the house, not Other Inc. today", /Acme/],
 ];
-for (const [name, content, said, gone, stored] of WRITTEN) test(`${name}: hidden in what is stored and sent`, () => hides(`${content}\r\n`, said, gone, stored));
+for (const [name, content, said, gone] of WRITTEN) test(`${name}: hidden in what is stored and sent`, () => hides(`${content}\r\n`, said, gone));
 
 test("a short name stays a word of its own in a list with numbers, and a lone bullet hides nothing", () => {
   const { names, hide } = understood('1. Al\r\n"Ed",\r\n\u2022\r\n""\r\n# - Juniper\r\n');
@@ -333,7 +342,7 @@ for (const shell of ["powershell.exe", "pwsh"])
     const r = added.adapt(["on", "history"]);
     if (r.status === 0) assert.match(r.out, /never-store\.txt: 3 \(/);
     else assert.match(r.out, /could not be read: /);
-    assert.ok(typedOrNone(added).every((t) => t === HIDDEN || t === PLAIN));
+    assert.ok(typedOrNone(added).every((t, i) => t === (i === 1)));
     rmSync(dirname(added.store), { recursive: true, force: true });
   });
-const typedOrNone = (d: Desk): (string | null)[] => (existsSync(join(d.store, "config.json")) ? typed(d) : []);
+const typedOrNone = (d: Desk): unknown[] => (existsSync(join(d.store, "config.json")) ? typed(d) : []);

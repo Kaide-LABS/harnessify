@@ -117,7 +117,7 @@ function forget(d: Desk, folder: string): string {
   assert.equal(r.status, 0, r.stderr);
   return r.stdout;
 }
-const WORDS = "words of the forgotten project";
+const WORDS = "words of the removed project";
 const typedIn = (d: Desk, place: string, text: string): void => {
   const s = d.session();
   s.place = place;
@@ -134,11 +134,11 @@ test("fix later 1: forget in a worktree of a bare repository does not take the f
   const neighbour = join(holder, "neighbour");
   mkdirSync(neighbour);
   git(neighbour, "init", "-q");
-  typedIn(d, neighbour, "words of the neighbour");
+  typedIn(d, neighbour, "words of the other place");
   const out = forget(d, tree);
   assert.ok(out.includes(`${bare} or a folder`) && !out.includes(`${holder} or`) && !out.includes(`and ${holder} `), out);
   await read(f);
-  assert.deepEqual(payload(f), ["words of the neighbour"]);
+  assert.deepEqual(payload(f), ["words of the other place"]);
 });
 
 test("fix later 2: a project that was moved, forgotten there, and moved back is still not sent", async () => {
@@ -150,9 +150,9 @@ test("fix later 2: a project that was moved, forgotten there, and moved back is 
   renameSync(moved, d.project);
   await read(f);
   assert.equal(f.calls().length, 0);
-  wish(d.session(new Date(Date.now() + 1000)), "typed later");
+  wish(d.session(new Date(Date.now() + 1000)), "words typed later");
   await read(f);
-  assert.deepEqual(payload(f), ["typed later"]);
+  assert.deepEqual(payload(f), ["words typed later"]);
 });
 
 test("fix later 3: forget for a subfolder that is not there forgets the repository that would hold it", async () => {

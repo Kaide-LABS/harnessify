@@ -145,7 +145,7 @@ test("A/A: the same test does see a real difference, so its silence means someth
 test("hand labels: drawn once, kept after a stop, compared without showing what the rules think", () => {
   const d = new Desk();
   const s = d.session(new Date(Date.now() - 9e6));
-  for (let i = 0; i < 60; i++) s.prompt(`write part ${i} of the new book`).answer().prompt(i % 3 === 0 ? `no, part ${i} is wrong` : `thanks, go on with ${i}`).answer();
+  for (let i = 0; i < 60; i++) s.prompt(`write part ${i} of the new page`).answer().prompt(i % 3 === 0 ? `no, part ${i} is wrong` : `thanks, go on with ${i}`).answer();
   d.ok("on", "history");
   assert.match(d.ok("count", "--compare"), /Nothing is labelled yet/);
   const first = d.adapt(["count", "--label"], "y\nx\nn\nq\n").out;
@@ -154,10 +154,9 @@ test("hand labels: drawn once, kept after a stop, compared without showing what 
   const second = d.adapt(["count", "--label"], "").out;
   assert.match(second, /\n3 of 100\n/);
   // a person who sees it as the rules do, but for five
-  const cases = new Map(countTurns(d.events()).cases.map((c) => [c.text, c.verdict]));
+  const cases = new Map(countTurns(d.events()).cases.map((c) => [c.event, c.verdict]));
   const shown = JSON.parse(readText(`${d.folder}/labels.json`)) as { drawn: string[] };
-  const text = new Map(d.events().map((r) => [r.id, r.text as string]));
-  const says = shown.drawn.slice(2).map((e, i) => ((cases.get(text.get(e) as string) === "yes") !== i < 5 ? "y" : "n"));
+    const says = shown.drawn.slice(2).map((e, i) => ((cases.get(e) === "yes") !== i < 5 ? "y" : "n"));
   const last = d.adapt(["count", "--label"], `${says.join("\n")}\n`).out;
   assert.match(last, /Labelled: 100\. The rules agree with you in 9[345] of the 100 that both find clear \(9[345] of 100\)/);
   assert.match(last, /asks for 85 of 100 where both are clear: reached/);

@@ -1,53 +1,47 @@
 // Live: Claude Code calls us at the moments below, and we read what its file of this session has gained since. The input of the hook alone is not enough: it does not say who wrote a prompt.
 
-import { draft, EMITS, fresh, instructions, SETUP } from "../claude.ts";
-import { git } from "../gitrun.ts";
-import { printOf } from "../seal.ts";
+import { draft, EMITS, fresh, instructions } from "../claude.ts";
+import { numberOf, pick, STOPS } from "../form.ts";
 import type { Desk, Draft, HookEvent, Source } from "../types.ts";
 
-const all = function* (facts: ReturnType<typeof fresh>): Generator<Draft> {
+const all = function* (facts: ReturnType<typeof fresh>, names: readonly string[]): Generator<Draft> {
   for (const f of facts) {
-    const d = draft(f, "session file");
+    const d = draft(f, names);
     if (d !== null) yield d;
   }
 };
 
-/** What a prompt was sent under. Stored when it is not the same as at the prompt before. */
+/** Whether there are standing instructions, and whether they changed since the last message. Stored at the first message of a session and at a change. */
 function* setup(event: HookEvent, desk: Desk): Generator<Draft> {
-  type Last = [session: string, body: string, slow: boolean];
-  const last = desk.load<Last[]>("setup.json", []);
-  const before = last.find(([session]) => session === event.session_id);
-  let slow = before?.[2] === true;
-  let [commit, branch]: (string | undefined)[] = [];
-  try {
-    if (desk.git !== null && !slow) [commit, branch] = git(desk.git, desk.project, ["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"], "", 700)?.toString("utf8").trim().split("\n") ?? [];
-  } catch {
-    slow = true; // not asked again in this session
-  }
-  const print = (text: string | undefined): string | null => (text === undefined || text === "" ? null : printOf(desk.key, text));
-  const body = { branch: print(branch?.replace(/^refs\/heads\//, "")), commit: print(commit), instructions: instructions(desk) };
-  const now = JSON.stringify(body);
+  const last = desk.load<[session: string, state: string][]>("setup.json", []);
+  const session = numberOf(event.session_id);
+  const [files, bytes, changed] = instructions(desk);
+  // sizes and a time, no content: a file that was only saved again counts as changed
+  const now = `${bytes} ${changed}`;
+  const before = last.find(([s]) => s === session);
   if (before?.[1] === now) return;
-  desk.save("setup.json", [...last.filter((l) => l !== before), [event.session_id, now, slow]].slice(-20));
+  const newest = last.at(-1)?.[1];
+  desk.save("setup.json", [...last.filter((l) => l !== before), [session, now]].slice(-20));
   const at = new Date().toISOString();
-  yield { kind: "session.setup", at, session: event.session_id, key: `${event.session_id}:${at}:setup`, origin: event.hook_event_name, author: "host", body };
+  yield { kind: "session.setup", at, session, key: `${event.session_id}:${at}:setup`, author: "host", body: { instructions: files > 0, changed: newest !== undefined && newest !== now } };
 }
 
 export const source: Source = {
   manifest: {
-    name: "hooks", version: "0.1.0", host: "claude-code",
-    collects: "From now on, in this project: what you type to Claude Code (short prompts, through the filter, without what you paste or quote), when you stop it, that it answered, and the names of the tools and skills it uses with success or failure. To know who wrote a prompt it reads the new lines of the session's own file. Also small facts without words: model, effort, version, permission mode, tokens of each turn, whether Claude ended with a question, and fingerprints of the git branch, the commit and your standing instructions (CLAUDE.md), in place of their names and contents. Never what a tool returned, never a file.",
+    name: "hooks",
+    collects: "From now on, in this project: what your messages to Claude Code are about, as labels from fixed lists (such as fix, test, corrected Claude, python, short). Each message is read in memory; its words are not stored, and a message that seems private gets no label. Also when you stop Claude, that it answered, which of its own tools it used and whether that worked, that a skill was used, and small facts of each turn: kind of model, effort, permission mode, tokens (rounded), whether it ended with a question, whether your standing instructions (CLAUDE.md) changed. Never a word, a name of yours, a file, or what a tool returned.",
     used_for: "Counting how often you have to correct Claude, and later which standing instruction would save you that.",
-    emits: [...EMITS, SETUP],
+    emits: [...EMITS, "session.setup"],
   },
   hooks: ["SessionStart", "UserPromptSubmit", "Stop", "Interrupt", "SessionEnd"],
   *onHook(event: HookEvent, desk) {
-    const reason = /^[\w-]{1,40}$/.test(event.reason ?? "") ? (event.reason as string) : null;
     // The file of the session does not say why a turn was stopped, or that it was stopped by something else than the person.
-    if (event.hook_event_name === "Interrupt" && event.prompt_id !== undefined && desk.owns(event.cwd))
-      yield { kind: "action.interrupted", at: new Date().toISOString(), session: event.session_id, ref: `turn:${event.prompt_id}`, key: `${event.prompt_id}:interrupted`, origin: "Interrupt", author: event.source === "user" ? "person" : "host", body: { reason } };
-    yield* all(fresh(desk, event));
+    if (event.hook_event_name === "Interrupt" && event.prompt_id !== undefined && desk.owns(event.cwd)) {
+      const turn = numberOf(event.prompt_id);
+      yield { kind: "action.interrupted", at: new Date().toISOString(), session: numberOf(event.session_id), turn, key: `${turn}:interrupted`, author: event.source === "user" ? "person" : "host", body: { reason: pick(STOPS, event.reason) } };
+    }
+    yield* all(fresh(desk, event), desk.names);
     if (event.hook_event_name === "UserPromptSubmit" && desk.owns(event.cwd)) yield* setup(event, desk);
   },
-  read: (desk) => all(fresh(desk)),
+  read: (desk) => all(fresh(desk), desk.names),
 };

@@ -6,6 +6,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Envelope } from "./types.ts";
+import { idOf } from "./seal.ts";
+import { typed } from "./transcript.ts";
+
+/** A record, and for the tests alone the words behind it, looked up in the made-up session files: none of them is in our files. */
+export type Recorded = Envelope & { readonly text: string | null };
 
 const made: string[] = [];
 process.on("exit", () => made.forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })));
@@ -87,22 +92,50 @@ export class Desk {
     return join(this.store, this.id);
   }
   /** What is recorded, without the small facts that come with every turn. */
-  events(more: { cut?: boolean } = {}): Envelope[] {
+  events(more: { cut?: boolean } = {}): Recorded[] {
     return this.all(more).filter((r) => r.kind !== "action.turn" && r.kind !== "session.setup");
   }
   /** `cut`: a hook was killed, so half a line can be there; the program counts it as damaged and passes over it, and so does this. */
-  all({ cut = false }: { cut?: boolean } = {}): Envelope[] {
-    const f = join(this.folder, "events.jsonl");
+  all({ cut = false }: { cut?: boolean } = {}): Recorded[] {
+    const words = this.words();
+    const f = join(this.folder, "record.jsonl");
     const lines = existsSync(f) ? readFileSync(f, "utf8").split("\n").filter((l) => l !== "") : [];
     return lines.flatMap((l) => {
       try {
-        return [JSON.parse(l) as Envelope];
+        const r = JSON.parse(l) as Envelope;
+        return [{ ...r, text: r.kind === "prompt.submitted" && r.author === "person" ? (words.get(r.id) ?? null) : r.by === "about" ? String(r.body.choice) : null }];
       } catch (e) {
-        if (cut && l.startsWith('{"v":1,'.slice(0, l.length))) return [];
+        if (cut && l.startsWith('{"v":2,'.slice(0, l.length))) return [];
         throw e;
       }
     });
   }
+  /** What was typed in the session files, by the number that its record has. */
+  words(): Map<string, string | null> {
+    const out = new Map<string, string | null>();
+    const top = join(this.claude, "projects");
+    let key = "";
+    try {
+      key = this.config().key;
+      this.secret = key;
+    } catch {
+      key = this.secret; // the last one known
+    }
+    for (const f of existsSync(top) ? readdirSync(top, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".jsonl")) : [])
+      for (const l of readFileSync(join(top, f), "utf8").split("\n")) {
+        if (l.length > 1_000_000 || !/"type":"(?:user|attachment)"/.test(l)) continue;
+        try {
+          const e = JSON.parse(l);
+          const content = e.attachment?.prompt ?? e.message?.content;
+          const said = typeof content === "string" ? content : Array.isArray(content) ? content.map((c: { text?: string }) => c?.text ?? "").at(-1) ?? "" : "";
+          out.set(idOf(key, String(e.attachment?.source_uuid ?? e.uuid)), typed(said).text);
+        } catch {
+          // damaged on purpose
+        }
+      }
+    return out;
+  }
+  private secret = "";
   /** Everything we keep, as one text: for asking whether a word is in it anywhere. */
   kept(): string {
     return Object.keys(print(this.store)).map((f) => readFileSync(f, "utf8")).join("\n");

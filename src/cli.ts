@@ -5,6 +5,7 @@ import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
 import { existsSync } from "node:fs";
 import { stateHome } from "./scout/state.ts";
+import { stopEarlier } from "./adapt/collect/stop.ts";
 
 const SWITCHES = new Set(["json", "no-grep", "no-update"]); // --no-grep is accepted and ignored: there is no grep channel any more;
 const VALUES = new Set(["repo", "db", "budget", "pack"]);
@@ -18,6 +19,8 @@ function usage(problem = ""): never {
 }
 
 const argv = process.argv.slice(2);
+// An earlier recorder of `adapt` stores words, and an update alone does not end it. `adapt` says so itself.
+if (argv[0] !== "adapt") process.stderr.write(await stopEarlier());
 // The features have their own options and need no index; their code is loaded only for them.
 if (["features", "on", "off", "remove"].includes(argv[0] ?? "")) {
   const { main } = await import("./setup/main.ts");

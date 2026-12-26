@@ -19,7 +19,7 @@ const input = fs.readFileSync(0, "utf8"), n = read("calls.json", []).length;
 const home = process.env.ADAPT_HOME;
 const log = fs.existsSync(path.join(home, "sends.jsonl")) ? fs.readFileSync(path.join(home, "sends.jsonl"), "utf8").trim().split("\n") : [];
 const system = fs.readFileSync(argv[argv.indexOf("--system-prompt-file") + 1], "utf8");
-fs.writeFileSync(path.join(dir, "calls.json"), JSON.stringify([...read("calls.json", []), { argv, input, system, inFolder: fs.readdirSync(process.cwd()), nested: process.env.CLAUDECODE ?? null, mark: process.env.ADAPT_READER, logged: log.length > 0 && JSON.parse(log.at(-1)).text === input, sends: log.length }]));
+fs.writeFileSync(path.join(dir, "calls.json"), JSON.stringify([...read("calls.json", []), { argv, input, system, inFolder: fs.readdirSync(process.cwd()), nested: process.env.CLAUDECODE ?? null, mark: process.env.ADAPT_READER, logged: log.length > 0 && JSON.parse(log.at(-1)).chars === input.length + system.length && !log.join().includes("turns\\"), sends: log.length }]));
 if ((plan.fail ?? []).includes(n)) process.exit(1);
 const q = JSON.parse(input);
 let result;

@@ -158,7 +158,7 @@ test("a record that can not be read is not shown as empty", () => {
   const h = new Home();
   assert.equal(adapt(h, ["on", "about"]).status, 0);
   const id = Object.keys(JSON.parse(readFileSync(join(h.env.ADAPT_HOME as string, "collect", "config.json"), "utf8")).projects)[0] as string;
-  const events = join(h.env.ADAPT_HOME as string, "collect", id, "events.jsonl");
+  const events = join(h.env.ADAPT_HOME as string, "collect", id, "record.jsonl");
   rmSync(events, { force: true });
   mkdirSync(events);
   const r = adapt(h, ["status"]).out;

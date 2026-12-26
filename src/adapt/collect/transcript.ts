@@ -4,29 +4,30 @@
 // hook does not have these marks: a prompt that the assistant scheduled for later arrives there exactly like a typed one.
 
 import { closeSync, fstatSync, lstatSync, openSync, readSync } from "node:fs";
+import { EFFORTS, MODES, modelOf, numberOf, pick, toolOf } from "./form.ts";
 
 export interface Typed { readonly text: string | null; readonly chars: number; readonly pasted: number; readonly pasted_chars: number; readonly quoted_chars: number; readonly left_out: string | null; readonly command: string | null; /** The words as typed: only what the program adds is off them. */ readonly raw: string }
 export type Fact = { /** The folder the session was in at that moment. */ readonly cwd: string; readonly at: string; readonly session: string; /** Claude Code's number of the turn. */ readonly turn: string; /** The same in every copy of the entry. */ readonly key: string } & (
-  | { readonly type: "prompt"; readonly author: "person" | "automation"; readonly typed: Typed; /** Sent while the assistant was still at work. */ readonly during: boolean; /** How the entry looks: kind, source of the prompt, origin. */ readonly shape: string }
+  | { readonly type: "prompt"; readonly author: "person" | "automation"; readonly typed: Typed; /** Sent while the assistant was still at work. */ readonly during: boolean; /** How the entry looks: kind, source of the prompt, origin. */ readonly shape: string; /** What the person typed before it in this project (`here` in claude.ts looks it up again); null: nothing, or it is not known. */ readonly before?: string | null }
   | { readonly type: "replied" }
   /** An answer that did not come straight from Anthropic: its number looks different. */
   | { readonly type: "foreign" }
   | { readonly type: "interrupted" }
   /** The small facts of a turn that is over. */
   | ({ readonly type: "turn" } & Turn)
-  | { readonly type: "tool"; readonly tool: string; readonly ok: boolean; readonly refused: boolean; readonly skill: string | null }
+  | { readonly type: "tool"; /** From our list. */ readonly tool: string; readonly ok: boolean; readonly refused: boolean; readonly skill: boolean }
   | { readonly type: "edit"; readonly path: string; readonly added: readonly string[]; readonly removed: readonly string[]; /** The file before the edit, if it is known. */ readonly before: string | null }
   /** Files changed by a command of the assistant; null: it can not be told which. */
   | { readonly type: "changed"; readonly paths: readonly string[] | null }
 );
 
-export interface Turn { model: string | null; effort: string | null; version: string | null; permission_mode: string | null; /** A fingerprint of its name. */ branch: string | null; seconds: number | null; /** Tokens. */ input: number; output: number; cache_read: number; cache_write: number; /** The last words of the assistant were a question. */ asked: boolean }
+export interface Turn { /** These three from our lists. */ model: string | null; effort: string | null; permission_mode: string | null; seconds: number | null; /** Tokens. */ input: number; output: number; cache_read: number; cache_write: number; /** The last words of the assistant were a question. */ asked: boolean }
 const USAGE = [["input", "input_tokens"], ["output", "output_tokens"], ["cache_read", "cache_read_input_tokens"], ["cache_write", "cache_creation_input_tokens"]] as const;
 /** The turn that is going on. `used`: tokens by message, as each part of a message repeats those of the whole. */
 interface Going { at: string; end: string; cwd: string; session: string; turn: Turn; used: Record<string, number[]> }
 
-/** Where reading goes on the next time. */
-export interface Cursor { offset: number; /** In the middle of a line that is too long to read. */ skip?: boolean; going?: Going | null; turn: string; replied: string; /** The assistant is not at work. */ idle: boolean; tools: Record<string, { name: string; skill: string | null; command: boolean }> }
+/** Where reading goes on the next time. It is remembered in a file, so it holds numbers and labels only. */
+export interface Cursor { offset: number; /** Where the last message that was typed in this project stands, to read it again for comparing. */ last?: number | undefined; /** In the middle of a line that is too long to read. */ skip?: boolean; going?: Going | null; turn: string; replied: string; /** The assistant is not at work. */ idle: boolean; tools: Record<string, { name: string; skill: boolean; command: boolean }> }
 export const start = (offset = 0): Cursor => ({ offset, skip: false, going: null, turn: "", replied: "", idle: true, tools: {} });
 
 /** A line longer than this is not read. Prompts and edits are far shorter. */
@@ -45,9 +46,9 @@ export function changes(command: string): boolean {
 }
 
 type Entry = Record<string, any>;
-/** The model writes the name of a tool or a skill, so it can be any text. One is believed if the call went through, as only what exists can; or if it is one of Claude Code's own. */
-const OWN = new Set("Agent AskUserQuestion Bash BashOutput Edit EnterPlanMode EnterWorktree ExitPlanMode ExitWorktree Glob Grep KillShell LSP Monitor MultiEdit NotebookEdit NotebookRead PowerShell Read SendMessage Skill Task TaskCreate TaskGet TaskList TaskOutput TaskStop TaskUpdate TodoWrite ToolSearch WebFetch WebSearch Workflow Write".split(" "));
-const word = (n: unknown): string | null => (typeof n === "string" && /^[\w.:@/+[\]-]{1,100}$/.test(n) ? n : null);
+/** How an entry looks, for the count of what is not sent: only the words that are known. */
+const LOOKS = new Set(["typed", "sdk", "system", "human", "task-notification", "peer"]);
+const look = (n: unknown): string => (n === undefined || n === null ? "none" : LOOKS.has(n as string) ? (n as string) : "other");
 const NAMES = "system-reminder|ide_[a-z_]+|terminal(?= name=\")|browser(?= tabGroupId=\")|browser_instruction|uploaded_files|connected_office_files|task-notification|local-command-[a-z]+|bash-[a-z]+|command-message|user-prompt-submit-hook";
 const HOST = new RegExp(String.raw`<(${NAMES})\b[^>]*>[^]*?(?:<\/\1>|$)`, "g");
 
@@ -105,19 +106,17 @@ export function* close(c: Cursor, ms?: unknown): Generator<Fact> {
   g.turn.seconds = Math.round((typeof ms === "number" ? ms : Date.parse(g.end) - Date.parse(g.at)) / 1000);
   yield { ...g.turn, type: "turn", at: g.end, cwd: g.cwd, session: g.session, turn: c.turn, key: `${c.turn}:turn` };
 }
-function note(e: Entry, c: Cursor, print: (text: string) => string): void {
+function note(e: Entry, c: Cursor): void {
   const m = e.message ?? {};
-  const g: Going = (c.going ??= { at: e.timestamp, end: e.timestamp, cwd: "", session: "", used: {}, turn: { model: null, effort: null, version: null, permission_mode: null, branch: null, seconds: null, input: 0, output: 0, cache_read: 0, cache_write: 0, asked: false } });
+  const g: Going = (c.going ??= { at: e.timestamp, end: e.timestamp, cwd: "", session: "", used: {}, turn: { model: null, effort: null, permission_mode: null, seconds: null, input: 0, output: 0, cache_read: 0, cache_write: 0, asked: false } });
   const t = g.turn;
-  Object.assign(g, { end: e.timestamp, cwd: String(e.cwd ?? ""), session: String(e.sessionId ?? "") });
-  t.version = word(e.version) ?? t.version;
-  t.permission_mode = word(e.permissionMode) ?? t.permission_mode;
-  if (typeof e.gitBranch === "string" && e.gitBranch !== "") t.branch = print(e.gitBranch);
+  Object.assign(g, { end: e.timestamp, cwd: String(e.cwd ?? ""), session: numberOf(e.sessionId) });
+  t.permission_mode = pick(MODES, e.permissionMode) ?? t.permission_mode;
   if (e.type !== "assistant") return;
-  t.model = word(m.model) ?? t.model;
-  t.effort = word(e.effort) ?? t.effort;
+  t.model = modelOf(m.model) ?? t.model;
+  t.effort = pick(EFFORTS, e.effort) ?? t.effort;
   for (const b of Array.isArray(m.content) ? m.content : []) t.asked = b?.type === "text" ? ASKS.test(String(b.text)) : b?.type === "tool_use" ? false : t.asked;
-  if (typeof m.id === "string") g.used[m.id] = USAGE.map(([, name]) => (Number.isFinite(m.usage?.[name]) ? m.usage[name] : 0));
+  if (typeof m.id === "string") g.used[numberOf(m.id)] = USAGE.map(([, name]) => (Number.isFinite(m.usage?.[name]) ? m.usage[name] : 0));
   // parts of one message stand near each other: older ones can be added up
   const [first, ...more] = Object.keys(g.used);
   if (first !== undefined && more.length > 8) {
@@ -144,22 +143,23 @@ export function byPerson(e: Entry, queued: Entry | null): boolean {
   return e.promptSource === "sdk" || app.startsWith("sdk") ? TYPING_APPS.has(app) : true;
 }
 
-function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator<Fact> {
-  if (e.isSidechain === true || typeof e.timestamp !== "string") return;
+function* entry(from: Entry, c: Cursor): Generator<Fact> {
+  if (from.isSidechain === true || typeof from.timestamp !== "string" || Number.isNaN(Date.parse(from.timestamp))) return;
+  const e: Entry = { ...from, timestamp: new Date(from.timestamp).toISOString() };
   if (e.type === "system") return void (e.subtype === "turn_duration" && (yield* close(c, e.durationMs)));
-  const base = { cwd: String(e.cwd ?? ""), at: e.timestamp, session: String(e.sessionId ?? ""), key: String(e.uuid ?? "") };
+  const base = { cwd: String(e.cwd ?? ""), at: e.timestamp, session: numberOf(e.sessionId), key: String(e.uuid ?? "") };
   if (e.type === "attachment") {
     const a = e.attachment ?? {};
     if (a.type !== "queued_command" || a.commandMode !== "prompt") return;
     const text = textOf(a.prompt);
     const person = byPerson(e, a);
-    if (text !== null) yield { ...base, key: String(a.source_uuid ?? e.uuid), turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typedOf(text, a.prompt), during: true, shape: `queued/${word(a.origin?.kind) ?? "none"}` };
+    if (text !== null) yield { ...base, key: String(a.source_uuid ?? e.uuid), turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typedOf(text, a.prompt), during: true, shape: `queued/${look(a.origin?.kind)}` };
     return;
   }
   if (e.type === "assistant") {
     if (e.isApiErrorMessage === true || c.turn === "") return;
     c.idle = e.message?.stop_reason === "end_turn";
-    note(e, c, print);
+    note(e, c);
     const m = e.message ?? {};
     if (typeof m.id === "string" && m.model !== "<synthetic>" && !/^msg_[A-Za-z0-9]+$/.test(m.id)) yield { ...base, key: "", turn: c.turn, type: "foreign" };
     if (c.replied !== c.turn) {
@@ -167,14 +167,14 @@ function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator
       yield { ...base, key: `${c.turn}:replied`, turn: c.turn, type: "replied" };
     }
     for (const b of Array.isArray(e.message?.content) ? e.message.content : [])
-      if (b?.type === "tool_use" && typeof b.id === "string") c.tools[b.id] = { name: word(b.name) ?? "unknown", skill: b.name === "Skill" ? word(b.input?.skill) : null, command: typeof b.input?.command === "string" && changes(b.input.command) };
+      if (b?.type === "tool_use" && typeof b.id === "string") c.tools[numberOf(b.id)] = { name: toolOf(b.name), skill: b.name === "Skill", command: typeof b.input?.command === "string" && changes(b.input.command) };
     return;
   }
   if (e.type !== "user" || e.isCompactSummary === true) return;
   const content = e.message?.content;
-  if (typeof e.promptId === "string" && e.promptId !== c.turn) {
+  if (typeof e.promptId === "string" && numberOf(e.promptId) !== c.turn) {
     yield* close(c);
-    c.turn = e.promptId;
+    c.turn = numberOf(e.promptId);
   }
   if (Array.isArray(content) && content.some((b) => b?.type === "tool_result")) {
     for (const b of content) if (b?.type === "tool_result") yield* result(e, b, c, base);
@@ -190,18 +190,18 @@ function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator
   const person = byPerson(e, null);
   // what the program adds beside a prompt: the text of a skill, the output of a command
   if (!person && (e.turnCompanion === true || (e.origin === undefined && e.promptSource === undefined))) return;
-  note(e, c, print);
-  yield { ...base, turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typedOf(text, content), during: false, shape: `user/${word(e.promptSource) ?? "none"}/${word(e.origin?.kind) ?? "none"}` };
+  note(e, c);
+  yield { ...base, turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typedOf(text, content), during: false, shape: `user/${look(e.promptSource)}/${look(e.origin?.kind)}` };
 }
 
 function* result(e: Entry, b: Entry, c: Cursor, base: { cwd: string; at: string; session: string; key: string }): Generator<Fact> {
-  const call = c.tools[b.tool_use_id];
-  delete c.tools[b.tool_use_id];
-  const name = call?.name ?? "unknown";
+  const id = numberOf(b.tool_use_id);
+  const call = c.tools[id];
+  delete c.tools[id];
+  const name = call?.name ?? "other";
   const r = e.toolUseResult;
   const refused = e.toolDenialKind === "user-rejected" || r === "User rejected tool use";
-  const real = b.is_error !== true || refused;
-  yield { ...base, key: `${b.tool_use_id}:tool`, turn: c.turn, type: "tool", tool: real || OWN.has(name) ? name : "unknown", ok: b.is_error !== true, refused, skill: real ? (call?.skill ?? null) : null };
+  yield { ...base, key: `${b.tool_use_id}:tool`, turn: c.turn, type: "tool", tool: name, ok: b.is_error !== true, refused, skill: call?.skill === true };
   if (b.is_error === true && !call?.command) return;
   if (["Write", "Edit", "MultiEdit"].includes(name) && typeof r?.filePath === "string") {
     const patch = (Array.isArray(r.structuredPatch) ? r.structuredPatch : []).flatMap((h: Entry) => (Array.isArray(h?.lines) ? h.lines : [])).filter((l: unknown) => typeof l === "string") as string[];
@@ -215,8 +215,8 @@ function* result(e: Entry, b: Entry, c: Cursor, base: { cwd: string; at: string;
 }
 
 export interface Skipped { damaged: number; long: number; /** There is more, but the time was up. */ more?: boolean }
-/** `go`: may we read on? It is asked after every line, so each call gets on by one line at least. `print`: makes a fingerprint of a name. */
-export interface Reader { go(): boolean; print(text: string): string; /** Takes each entry instead: then no facts are made. */ raw?(entry: Record<string, any>): void }
+/** `go`: may we read on? It is asked after every line, so each call gets on by one line at least. */
+export interface Reader { go(): boolean; /** Takes each entry instead: then no facts are made. */ raw?(entry: Record<string, any>): void }
 /** The facts after the cursor, which moves on. A last line without an end is still being written: it is left for the next time. */
 export function* facts(file: string, c: Cursor, skipped: Skipped, by: Reader): Generator<Fact> {
   if (lstatSync(file, { throwIfNoEntry: false })?.isFile() !== true) return; // a pipe would hold us for ever
@@ -270,10 +270,41 @@ function* one(line: Buffer, c: Cursor, skipped: Skipped, by: Reader): Generator<
   let found: Fact[];
   try {
     const e = JSON.parse(line.toString("utf8")) as Entry;
-    found = e === null || typeof e !== "object" ? [] : by.raw === undefined ? [...entry(e, c, by.print)] : (by.raw(e), []);
+    found = e === null || typeof e !== "object" ? [] : by.raw === undefined ? [...entry(e, c)] : (by.raw(e), []);
   } catch {
     skipped.damaged++;
     return;
   }
   yield* found;
+}
+
+/** One entry again, from its place in the file; null: it is not there any more. Nobody keeps what it says. */
+export function entryAt(file: string, at: number): Entry | null {
+  try {
+    if (lstatSync(file).isFile() !== true) return null;
+    const fd = openSync(file, "r");
+    try {
+      const parts: Buffer[] = [];
+      for (let size = 0; size <= LONGEST_LINE; ) {
+        const chunk = Buffer.allocUnsafe(1 << 16);
+        const n = readSync(fd, chunk, 0, chunk.length, at + size);
+        const end = chunk.subarray(0, n).indexOf(10);
+        if (end !== -1) return JSON.parse(Buffer.concat([...parts, chunk.subarray(0, end)]).toString("utf8")) as Entry;
+        if (n === 0) return null;
+        parts.push(chunk.subarray(0, n));
+        size += n;
+      }
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    // not the beginning of an entry, or no file
+  }
+  return null;
+}
+/** What the person typed in that entry. */
+export function wordsAt(file: string, at: number): string | null {
+  const e = entryAt(file, at);
+  const found = e === null || typeof e !== "object" ? undefined : [...entry(e, start())].find((f) => f.type === "prompt" && f.author === "person");
+  return found?.type === "prompt" ? found.typed.text : null;
 }

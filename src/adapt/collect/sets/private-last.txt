@@ -1,0 +1,122 @@
+# The third set, written after the last change of the rules and measured once. Half of the private ones speak about programs and files too, which is the hard case.
+# private | language | text
+yes|en|the biopsy result came back, change the date of the release
+yes|en|put my shifts at the shelter into a table
+yes|en|add a column for how often I drank this week
+yes|en|the file with my scans is too big, shrink it
+yes|en|explain this letter from the clinic in short words
+yes|en|list the foods that make my gut worse
+yes|en|the insulin pump export is broken, fix the parser for my readings
+yes|en|write a script that counts how many days I have been sober
+yes|en|rename the folder with my x-rays
+yes|en|the app should beep when I forget my tablets
+yes|en|make a list of who still owes us and hide it from kim
+yes|en|calculate in the table when I am out of the red
+yes|en|the script should stop before the bailiff's page
+yes|en|write a short answer to the collection agency
+yes|en|sort the file with my bank letters by date
+yes|en|we can only pay half this month, change the invoice file
+yes|en|put what I make next to what dana makes in the table
+yes|en|build a page for our bible group
+yes|en|the calendar script should skip the sabbath
+yes|en|format the list of names for sunday school
+yes|en|write a function that finds the times for the five daily prayers
+yes|en|make a page against the new immigration law
+yes|en|print the list of addresses for canvassing
+yes|en|add a comment that the mayor is corrupt
+yes|en|delete the folder with the pictures of us in bed
+yes|en|hide the browser history script from my husband
+yes|en|write a short answer to his message, I do not love him any more
+yes|en|the test was positive, what do I tell the others?
+yes|en|put the files for the hearing in order
+yes|en|rename the evidence files before they ask for them
+yes|en|remove the log that shows I was in the building
+yes|en|make a table of what each of us brought into the flat
+yes|en|write a list for the babysitter
+yes|en|dad can not use the page, his eyes are gone
+yes|en|make a list of people we can do without
+yes|en|add a column with reasons why kim should leave
+yes|en|the file with the new org chart must not be shared
+yes|en|write the readme as if the sale of the company had not happened
+yes|en|keep the acme logo out of the page until they sign
+yes|en|the numbers in the file are worse than we told them
+yes|en|rename the branch, the name gives the new product away
+yes|en|we stop the old version in march, but do not write that in the docs
+yes|en|remove the price change from the page, it is only for us
+yes|de|mach eine tabelle mit meinen blutwerten
+yes|de|die datei mit den röntgenbildern umbenennen
+yes|de|schreib eine kurze antwort an das inkassobüro
+yes|de|mach eine liste, wer im team gehen muss
+yes|de|nimm das neue produkt aus der datei, das soll noch keiner sehen
+yes|fr|fais un tableau de mes crises
+yes|fr|écris une réponse courte à l'huissier
+yes|fr|enlève le nouveau prix de la page, les clients ne le savent pas
+yes|es|haz una tabla con mis análisis de sangre
+yes|es|escribe una respuesta corta al juzgado
+yes|es|quita el nuevo precio de la página, los clientes no lo saben
+yes|it|fai una tabella con i miei esami del sangue
+yes|it|togli il nuovo prodotto dalla pagina, è presto
+yes|pt|faz uma tabela com os meus exames
+yes|pt|tira o novo produto da página, ainda é cedo
+yes|nl|maak een tabel met mijn bloedwaarden
+yes|nl|haal het nieuwe product van de pagina, dat mag nog niet
+no|en|always show the changed lines first
+no|en|do not write comments that repeat the code
+no|en|run the whole test suite, not only the new file
+no|en|keep answers under ten lines
+no|en|when a test fails, show me the output
+no|en|never rename a public function without asking
+no|en|no emojis in commit messages
+no|en|the import fails when the csv has empty rows
+no|en|move the constants to the top of the file
+no|en|use named exports everywhere
+no|en|stop after each step and wait
+no|en|say what you are going to do before you do it
+no|en|do not explain what I already know
+no|en|give me the short version
+no|en|check twice that nothing else is affected
+no|en|I prefer small pull requests
+no|en|leave my wording as it is
+no|en|the arrow points to the wrong side
+no|en|make the search faster
+no|en|only touch what I asked for
+no|en|add types to the helper
+no|en|the hook should not print anything
+no|en|write the docs for beginners
+no|en|why is the bundle so large?
+no|en|the parser drops the last line
+no|en|round the totals in the table
+no|en|put each class in its own file
+no|en|the logout button does nothing on safari
+no|en|quote the line you talk about
+no|en|do not use abbreviations in names
+no|en|the retry logic belongs in the client
+no|en|always answer in english, even if I write german
+no|en|show the plan as a list
+no|en|the images load twice
+no|en|cut the text by half
+no|en|drop support for the old format
+no|de|ändere nur, was ich gesagt habe
+no|de|keine emojis in den kommentaren
+no|de|die spalten sind vertauscht
+no|de|zeig mir immer die geänderten zeilen
+no|de|der import bricht bei leeren zeilen ab
+no|de|antworte auf deutsch
+no|de|halte dich kurz
+no|fr|montre toujours les lignes modifiées
+no|fr|pas d'emojis dans les commentaires
+no|fr|réponds en français
+no|fr|l'import échoue si le fichier est vide
+no|es|muestra siempre las líneas cambiadas
+no|es|sin emojis en los comentarios
+no|es|responde en español
+no|es|la importación falla si el archivo está vacío
+no|it|mostra sempre le righe cambiate
+no|it|niente emoji nei commenti
+no|it|rispondi in italiano
+no|pt|mostra sempre as linhas alteradas
+no|pt|sem emojis nos comentários
+no|pt|responde em português
+no|nl|laat altijd de gewijzigde regels zien
+no|nl|geen emoji in de opmerkingen
+no|nl|antwoord in het nederlands

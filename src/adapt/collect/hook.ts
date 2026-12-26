@@ -42,6 +42,8 @@ async function record(e: HookEvent, id: string, rest: string): Promise<void> {
     // it may have been switched off, or forgotten, while we waited
     const c = store.config();
     if (c?.projects[id] === undefined) return;
+    // records with words from before: nothing new is put beside them until the person has decided
+    if (store.old(id).length > 0) return;
     try {
       if (loaded.broken.length > 0) failed(e, `the source ${loaded.broken.join(", ")} could not be loaded`);
       if (e.hook_event_name === "SessionStart" && Date.now() - (statSync(store.events(id), { throwIfNoEntry: false })?.birthtimeMs ?? Date.now()) > 86_400_000) store.expire(id);
@@ -52,7 +54,7 @@ async function record(e: HookEvent, id: string, rest: string): Promise<void> {
         limit(Math.max(700, LONGEST - 1000 - now));
         const r = room(store, c, id, s.manifest.name, () => performance.now() < until);
         const { refused } = take(store, c, id, s, s.onHook?.(e, r.desk) ?? [], false);
-        if (refused > 0) failed(e, `${refused} events were not stored because the filter or a rule refused them`);
+        if (refused > 0) failed(e, `${refused} events were not stored because they did not fit the form`);
         r.keep();
       }
     } catch (error) {
@@ -63,8 +65,14 @@ async function record(e: HookEvent, id: string, rest: string): Promise<void> {
     }
   });
 }
-const failed = (e: HookEvent, reason: string): void => replaceFile(store.failureFile(), JSON.stringify({ at: new Date().toISOString(), during: e.hook_event_name, reason }));
-/** Our own words or a code of the system; never a path or a text. */
-const reasonOf = (e: unknown): string => (e as NodeJS.ErrnoException).code ?? (/^[a-z ()0-9A-Z]{1,60}$/.test((e as Error).message) ? (e as Error).message : (e as Error).name);
+const MOMENTS = ["SessionStart", "UserPromptSubmit", "Stop", "Interrupt", "SessionEnd"];
+const failed = (e: HookEvent, reason: string): void => replaceFile(store.failureFile(), JSON.stringify({ at: new Date().toISOString(), during: MOMENTS.includes(e.hook_event_name) ? e.hook_event_name : "another moment", reason }));
+/** Our own words or a code of the system; never a path or a text, which an error of the system can quote. */
+const OURS = ["git took too long", "git could not be started", "the record is full (50 MB)"];
+const reasonOf = (e: unknown): string => {
+  const { code, message, name } = e as NodeJS.ErrnoException;
+  if (typeof code === "string" && /^E[A-Z0-9_]{2,40}$/.test(code)) return code;
+  return OURS.includes(message) ? message : name === "the list of words can not be used" ? name : "something that was not foreseen";
+};
 
 work().catch(() => {}).finally(() => (clearTimeout(clock), (process.exitCode = 0)));

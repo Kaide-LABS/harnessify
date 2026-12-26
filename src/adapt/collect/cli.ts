@@ -10,12 +10,15 @@ import { clear, held, look, off, told } from "../layer/holds.ts";
 import type { Held } from "../layer/holds.ts";
 import { beforeForgetting, forgetLedger, listOfChanges, Refused, staying } from "../layer/ledger.ts";
 import { onlyMine } from "./access.ts";
-import { messagesAgain } from "./claude.ts";
-import { allSources, mend, notTheirs, Off, room, stillOn, take } from "./core.ts";
+import { repeats, wordsOf } from "./again.ts";
+import { allSources, notTheirs, Off, room, stillOn, take } from "./core.ts";
 import { countTurns, FEWEST, random, rateOf, REPEATS, shuffle, splitAA } from "./count.ts";
 import type { Case, Said, Sign, Turn } from "./count.ts";
+import { memo } from "./form.ts";
 import { limit } from "./gitrun.ts";
 import { claudeHome, connections, mayPlug, outdated, plug, plugged, pluginFolder, unplug } from "./plugin.ts";
+import { notice } from "./old.ts";
+import { rebuild } from "./rebuild.ts";
 import { idOf } from "./seal.ts";
 import { full, homeOf, LARGEST, ListProblem, newId, replaceFile, same, Store, trim, WHERE } from "./store.ts";
 import type { Config, Project } from "./store.ts";
@@ -27,20 +30,21 @@ import { forgetLayer, forgetLooks, layerHome, readerStatus, run as layer } from 
 import { sizes } from "../layer/size.ts";
 
 const USAGE = `adapt records how you work with Claude Code, on this computer only, and counts how often you correct it.
-It changes nothing about how Claude Code behaves. Only "adapt read" sends what you typed, and only after your own yes;
+It keeps labels from fixed lists, never your words. It changes nothing about how Claude Code behaves. Only "adapt read" sends what you typed, and only after your own yes;
 "adapt check-skills" may look up names of packages on the internet, and only if you installed its second checker.
 
   adapt on                 the sources there are, and what each one collects
   adapt on SOURCE          switch one source on, for this project
   adapt off [SOURCE]       switch it off again; without a name, all of them for this project
   adapt status             what is on, and whether it works
-  adapt show [WORD]        what is recorded, in plain words; WORD: a source, or the number of one event
+  adapt rebuild            make labels of the records of an earlier version and remove the words in them; asks first
+  adapt show [WORD]        what was understood, in plain words; WORD: a source, or the number of one event
   adapt count              corrections per 100 answers of Claude
         count --list       each counted correction, with its event
         count --aa         the check that the count finds no difference where there is none
         count --settle     asks you about each unclear one; your answers count from then on
         count --label      label 100 of your prompts by hand;  count --compare  compares
-  adapt ask                three questions about you (source: about)
+  adapt ask                three questions about you, with answers to choose from (source: about)
   adapt forget EVENT       one event; or: forget project, forget everything
   adapt start              what a request costs before your first word, and what could go (start --help)
   adapt undo [CHANGE]      put back what adapt start or adapt servers changed
@@ -62,6 +66,9 @@ It changes nothing about how Claude Code behaves. Only "adapt read" sends what y
 class Problem extends Error {}
 
 const argv = process.argv.slice(2);
+// first, whatever is asked for: words that an earlier version left. On the other stream, so that a list to share stays as it is
+// (`forget` says it at its end, when it is known what is still there)
+if (argv[0] !== "rebuild" && argv[0] !== "forget") process.stderr.write(notice());
 // the commands of the adapt layer have their own words and options
 if (argv[0] === "start" || argv[0] === "undo") process.exit(await (await import("../layer/mirror-cli.ts")).main(argv));
 if (argv[0] === "servers" || argv[0] === "check-servers") process.exit(await (await import("../layer/servers.ts")).main(argv));
@@ -161,6 +168,7 @@ const readable = (id: string): ReturnType<Store["read"]> | null => (look(store.d
 function mustRead(id: string, path: string): void {
   if (readable(id) === null) throw new Problem(`The record for ${path} can not be read: ${store.events(id)}`);
   if (unnamed(id, path)) throw new Problem(`${UNNAMED(path)} Then a source can be switched on again.`);
+  if (existsSync(store.dir(id)) && store.old(id).length > 0) throw new Problem(`The records of ${path} are from an earlier version. First decide about them: \`adapt rebuild\` or \`adapt forget project\`.`);
 }
 /** Is there another folder of records for this project? So it is when our settings were lost: a second folder beside it would hide it, so none is begun, and nothing is said about one alone. */
 const unnamed = (id: string, path: string): boolean => Object.entries(known(anySettings().c).projects).some(([other, p]) => other !== id && same(p.path) === same(path));
@@ -197,21 +205,6 @@ function pull(id: string): void {
   const done = store.alone(id, 5000, () => {
     const c = settings();
     store.expire(id);
-    // either of the two that record messages may set its records right: only what was recorded already is touched
-    const by = ["history", "hooks"].find((name) => c.projects[id]?.on[name] !== undefined);
-    if (by !== undefined)
-      try {
-        const grant = c.projects[id]?.on[by]?.grant;
-        const go = (): boolean => {
-          store.still(id);
-          if (!stillOn(store, id, by, grant)) throw new Off("switched off in the meantime");
-          return true;
-        };
-        const n = mend(store, c, id, sources, () => messagesAgain(room(store, c, id, by, go).desk));
-        if (n > 0) say(`${one(n, "message")} recorded as not typed by you ${n === 1 ? "is" : "are"} yours by the rule of today, and now recorded so.`);
-      } catch (e) {
-        say(`Older records could not be set right (${reason(e)}). They are unchanged.`);
-      }
     for (const s of sources) {
       const name = s.manifest.name;
       const grant = c.projects[id]?.on[name]?.grant;
@@ -230,12 +223,25 @@ function pull(id: string): void {
         const { stored, refused } = take(store, c, id, s, s.read(r.desk), true);
         r.keep();
         if (stored > 0) say(`${name}: ${one(stored, "new event")}.`);
-        if (refused > 0) say(`${name}: ${one(refused, "event")} not stored, because the filter or a rule refused them.`);
+        if (refused > 0) say(`${name}: ${one(refused, "event")} not stored, because they did not fit the form.`);
       } catch (e) {
         say(`${name}: could not be read (${reason(e)}). What was recorded before is unchanged.`);
       }
       for (const n of r.notes) say(`${name}: ${n}.`);
     }
+    const by = ["history", "hooks"].find((name) => c.projects[id]?.on[name] !== undefined);
+    if (by !== undefined)
+      try {
+        const grant = c.projects[id]?.on[by]?.grant;
+        const go = (): boolean => {
+          store.still(id);
+          if (!stillOn(store, id, by, grant)) throw new Off("switched off in the meantime");
+          return true;
+        };
+        repeats(store, id, room(store, c, id, by, go).desk);
+      } catch (e) {
+        say(`Messages that came again and again could not be looked for (${reason(e)}).`);
+      }
     return true;
   });
   if (done === null) say("New events were not read just now, because a session is writing. What follows is what was there before.");
@@ -246,7 +252,8 @@ function write(id: string, work: () => void): void {
   if (done === "gone") throw new Problem("This project was forgotten in the meantime. Nothing was written.");
   if (done === null) throw new Problem("A session is writing just now. Run the command again in ten seconds.");
 }
-const reason = (e: unknown): string => (e as NodeJS.ErrnoException).code ?? (e as Error).message;
+/** An error of the system about a file can quote what stands in it: that is not said. */
+const reason = (e: unknown): string => (e as NodeJS.ErrnoException).code ?? (e instanceof SyntaxError ? "a file of ours is damaged" : (e as Error).message);
 
 function switchOn(name: string): void {
   const s = named(name);
@@ -264,7 +271,7 @@ function switchOn(name: string): void {
     const old = store.config();
     const free = old === null || !Object.values(old.projects).some((p) => Object.keys(p.on).length > 0);
     if (!free && old.claude !== claudeHome()) throw new Problem(`Sources are on for the Claude Code folder ${old.claude}, but this command would use ${claudeHome()}. Switch those off first.`);
-    const c: Config = { v: 1, person: old?.person ?? newId("p"), key: old?.key ?? newId("p") + newId("p") + newId("p"), projects: old?.projects ?? {}, git: findGit(path) ?? old?.git ?? null, claude: claudeHome() };
+    const c: Config = { v: 2, person: old?.person ?? newId("p"), key: old?.key ?? newId("p") + newId("p") + newId("p"), projects: old?.projects ?? {}, git: findGit(path) ?? old?.git ?? null, claude: claudeHome() };
     const known = Object.entries(c.projects).find(([, p]) => p.path === path);
     id = known?.[0] ?? newId("proj");
     mustRead(id, path); // before anything is written
@@ -295,7 +302,7 @@ function dropMemory(id: string, names: readonly string[] | null): void {
   if (!existsSync(store.dir(id))) return;
   if (look(store.dir(id)) === "blind") return say(`This can not be looked at, so what a source remembers there stays: ${store.dir(id)}`);
   const done = store.alone(id, 5000, () => {
-    for (const f of existsSync(store.dir(id)) ? readdirSync(store.dir(id)) : []) if (/^[a-z][a-z0-9-]*-.*\.(?:json|tmp)$/.test(f) && (names === null || names.some((n) => f.startsWith(`${n}-`)))) rmSync(join(store.dir(id), f), { force: true });
+    for (const f of existsSync(store.dir(id)) ? readdirSync(store.dir(id)) : []) if (f !== "about-answers.json" && /^[a-z][a-z0-9-]*-.*\.(?:json|tmp)$/.test(f) && (names === null || names.some((n) => f.startsWith(`${n}-`)))) rmSync(join(store.dir(id), f), { force: true });
     return true;
   });
   if (done === null) say("Names of files that Claude edited may still be there, because a session is writing. Run the command again in ten seconds.");
@@ -377,12 +384,14 @@ function status(): void {
     if (look(p.path) === "blind") say("  this folder can not be looked at");
     if (look(p.path) === "gone") say(`  this folder is not there any more. If it was renamed: \`adapt off --project "${p.path}"\`, or \`forget project\` with the same; then switch on at the new place`);
     if (read === null) say("  the record can not be read");
+    const old = orNull(() => store.old(id)) ?? [];
+    if (old.length > 0) say(`  RECORDS OF AN EARLIER VERSION, WITH YOUR WORDS: ${Math.ceil(old.reduce((a, f) => a + (statSync(f, { throwIfNoEntry: false })?.size ?? 0), 0) / 1000).toLocaleString("en")} KB. Nothing new is recorded here until you decide (\`adapt rebuild\`)`);
     if (unnamed(id, p.path)) say(`  ${UNNAMED(p.path)}`);
-    else if (read !== null) say(`  ${one(records.length, "event")}, ${Math.ceil(size / 1000).toLocaleString("en")} KB${records.length === 0 ? "" : `, the newest recorded ${day(records.reduce((a, r) => (r.recorded_at > a ? r.recorded_at : a), ""))} (UTC)`}`);
+    else if (read !== null && (records.length > 0 || old.length === 0)) say(`  ${one(records.length, "event")}, ${Math.ceil(size / 1000).toLocaleString("en")} KB${records.length === 0 ? "" : `, the newest of ${day(records.reduce((a, r) => (r.at > a ? r.at : a), ""))} (UTC)`}`);
     if (unknown > 0) say(`  ${one(unknown, "line")} of another version, kept but not read`);
     if (damaged > 0) say(`  ${one(damaged, "damaged line")}, not read`);
     if (size > LARGEST) say("  THE RECORD IS FULL (50 MB): nothing more is added until you forget something");
-    if (read !== null && on.includes("hooks") && !records.some((r) => r.source.adapter === "hooks")) say("  no session has been recorded live yet; if you have worked here since, it does not work (tried with Claude Code 2.1.328 and 2.1.358; 2.1.250 is too old)");
+    if (read !== null && on.includes("hooks") && old.length === 0 && !records.some((r) => r.by === "hooks")) say("  no session has been recorded live yet; if you have worked here since, it does not work (tried with Claude Code 2.1.328 and 2.1.358; 2.1.250 is too old)");
   }
   const events = wanted(c);
   if (events.length > 0 && !plugged(c.claude)) say(`The connection to Claude Code is missing from ${pluginFolder(c.claude)}. Switch a source on again to repair it.`);
@@ -402,24 +411,45 @@ function status(): void {
 const plainWords = (r: Envelope): string => {
   const b = r.body;
   switch (r.kind) {
-    case "prompt.submitted":
-      if (r.author !== "person") return "a prompt that you did not type (its words are not kept)";
-      return `you${b.while_working === true ? ", while Claude was working" : ""}: ${b.command === null ? "" : `${b.command} `}${r.text === null ? (b.command === null ? `[${b.text_left_out === "long" ? `${b.chars} characters, too long to keep` : "no words kept"}]` : "") : JSON.stringify(r.text)}${b.pasted_spans === 0 ? "" : ` [${one(Number(b.pasted_chars), "character")} pasted, not kept]`}`;
+    case "prompt.submitted": {
+      if (r.author !== "person") return "a message that you did not type";
+      const how = b.while_working === true ? ", while Claude was working" : "";
+      if (b.labelled !== true) return `a message of yours${how}: not labelled`;
+      const names = Array.isArray(b.names) ? b.names : [];
+      const parts = [
+        ({ corrected: "you corrected Claude", agreed: "you agreed", unclear: "perhaps a correction" } as Record<string, string>)[String(b.reaction)] ?? "",
+        b.task === null ? "" : `the task: ${b.task}`,
+        b.stage === null ? "" : `the stage: ${b.stage}`,
+        names.length === 0 ? "" : `about ${names.join(", ")}`,
+        b.command === null ? "" : b.command !== "other" ? `with ${b.command}` : "with a command of your own",
+        b.size === null ? "" : `${b.size}`,
+        b.pasted === true ? "with something pasted" : "",
+        b.quoted === true ? "with something quoted" : "",
+        b.repeated === true ? "came again and again" : "",
+      ].filter((p) => p !== "");
+      return `a message of yours${how}: ${parts.join("; ")}`;
+    }
     case "action.replied":
       return "Claude answered";
     case "action.interrupted":
       return r.author === "person" ? "you stopped Claude" : "something else than you stopped Claude";
     case "action.tool":
-      return `Claude used ${b.tool}${b.skill === null ? "" : ` (${b.skill})`}${b.refused_by_person === true ? ", you refused it" : b.ok === true ? "" : ", it failed"}`;
+      return `Claude used ${b.tool === "other" ? "a tool that is not on our list" : b.tool === "connected server" ? "a tool of a connected server" : b.tool}${b.skill === true ? " (a skill)" : ""}${b.refused_by_person === true ? ", you refused it" : b.ok === true ? "" : ", it failed"}`;
     case "outcome.edit_reverted":
     case "outcome.edit_rewritten":
       return `an edit by Claude was ${r.kind === "outcome.edit_reverted" ? "undone" : "mostly rewritten"} after ${one(Number(b.minutes), "minute")}: ${b.surviving} of ${one(Number(b.lines), "line")} left${b.unsure === true ? " (not sure that it was you)" : ""}`;
     case "action.turn":
-      return `a turn: ${b.output} tokens written, with ${b.model}${b.asked === true ? "; it ended with a question" : ""}`;
+      return `a turn: about ${b.output} tokens written, with ${b.model ?? "a model that is not known"}${b.asked === true ? "; it ended with a question" : ""}`;
     case "session.setup":
-      return `the setting: fingerprints of branch, commit and instructions`;
+      return `the setting: ${b.instructions === true ? "there are" : "no"} standing instructions${b.changed === true ? ", and they changed" : ""}`;
+    case "identity.role":
+      return `you are: ${b.choice}`;
+    case "identity.work":
+      return `you do: ${b.choice}`;
+    case "statement.wish":
+      return `your wish: ${b.choice}`;
     default:
-      return `${r.kind}, written by ${r.author}: ${r.text === null ? JSON.stringify(b) : JSON.stringify(r.text)}`;
+      return `${r.kind}, written by ${r.author}: ${JSON.stringify(b)}`;
   }
 };
 
@@ -432,7 +462,7 @@ function show(word: string | undefined): void {
     return say(`${plainWords(r)}\n\nAll that is stored of it:\n${JSON.stringify(r, null, 1)}`);
   }
   if (word !== undefined) named(word);
-  const some = records.filter((r) => word === undefined || r.source.adapter === word).sort((a, b) => (a.at < b.at ? -1 : 1));
+  const some = records.filter((r) => word === undefined || r.by === word).sort((a, b) => (a.at < b.at ? -1 : 1));
   const last = Number(flags.get("--last") ?? 30);
   if (!Number.isInteger(last) || last < 1) throw new Problem("--last needs a whole number above 0.");
   say(`Recorded for ${p.path}${word === undefined ? "" : ` by ${word}`}: ${one(some.length, "event")}${some.length > last ? `, here the last ${last} (--last N for more)` : ""}. Times are UTC.`);
@@ -506,7 +536,8 @@ function labels(id: string): Labels {
 }
 const UNREAD = (id: string): string => `Your labels can not be read: ${labelFile(id)}. Without that file they begin anew.`;
 const keepLabel = (id: string, event: string, answer: string, drawn: string[]): void =>
-  write(id, () => replaceFile(labelFile(id), JSON.stringify({ drawn, labels: { ...labels(id).labels, [event]: /y/i.test(answer) ? "yes" : /n/i.test(answer) ? "no" : "unclear" } })));
+  write(id, () => replaceFile(labelFile(id), labelText({ drawn, labels: { ...labels(id).labels, [event]: /y/i.test(answer) ? "yes" : /n/i.test(answer) ? "no" : "unclear" } })));
+const labelText = ({ drawn, labels: all }: Labels): string => `{"drawn":${memo(drawn)},"labels":${memo(all)}}`;
 
 const input = createInterface({ input: process.stdin });
 const typedLines = input[Symbol.asyncIterator]();
@@ -526,6 +557,9 @@ async function yesOrNo(): Promise<string | null> {
 }
 const KEYS = "y = yes, n = no, u = I can not tell, q = stop here (what you did is kept).";
 
+/** The words of these messages, read again from Claude Code's own files at this moment. */
+const again = (id: string, events: readonly string[]): ReturnType<typeof wordsOf> => wordsOf(room(store, settings(), id, "history").desk, new Set(events));
+const shown = (w: { text: string | null; before: string | null } | undefined): string | null => (w === undefined || w.text === null ? null : `before: ${w.before === null ? "(not kept)" : JSON.stringify(w.before)}\n  now:    ${JSON.stringify(w.text)}`);
 /** Every sign that the rules can not decide, the newest first. The answers are used by the count. */
 async function settle(): Promise<void> {
   const [id] = reading();
@@ -534,22 +568,27 @@ async function settle(): Promise<void> {
   const said: Said = labels(id).labels;
   const { turns, cases } = countTurns(records, said);
   const open = turns.filter((t) => t.verdict === "unclear" && t.signs.some((s) => said[s.event] === undefined)).reverse();
-  if (open.length > 0) say(`${one(open.length, "answer")} of Claude ${open.length === 1 ? "is" : "are"} unclear. Was it corrected: did you ask for the same again, reject it or redirect it?\n${KEYS}`);
   const events = new Map(records.map((r) => [r.id, r]));
-  const texts = new Map(cases.map((c) => [c.event, c]));
-  const show = (s: Sign): string => {
-    const c = texts.get(s.event);
-    const r = events.get(s.event) as Envelope;
-    return c === undefined ? `${day(r.at)} (UTC): ${plainWords(r)}` : `before: ${c.before === null ? "(not kept)" : JSON.stringify(c.before)}\n  now:    ${JSON.stringify(c.text)}`;
-  };
-  work: for (const [i, t] of open.entries())
-    for (const s of t.signs.filter((s) => said[s.event] === undefined)) {
-      say(`\n${i + 1} of ${open.length}\n  ${show(s)}`);
+  const asked = new Set(cases.map((c) => c.event));
+  const signs = open.map((t) => t.signs.filter((s) => said[s.event] === undefined));
+  const texts = again(id, signs.flat().map((s) => s.event).filter((e) => asked.has(e)));
+  if (open.length > 0) say(`${one(open.length, "answer")} of Claude ${open.length === 1 ? "is" : "are"} unclear. Was it corrected: did you ask for the same again, reject it or redirect it?\nYour messages are read from Claude Code's own files for this, and not kept.\n${KEYS}`);
+  let gone = 0;
+  const show = (s: Sign): string | null => (asked.has(s.event) ? shown(texts.get(s.event)) : `${day((events.get(s.event) as Envelope).at)} (UTC): ${plainWords(events.get(s.event) as Envelope)}`);
+  work: for (const [i] of open.entries())
+    for (const s of signs[i] as Sign[]) {
+      const what = show(s);
+      if (what === null) {
+        gone++;
+        continue;
+      }
+      say(`\n${i + 1} of ${open.length}\n  ${what}`);
       const a = await yesOrNo();
       if (a === null) break work;
       keepLabel(id, s.event, a, labels(id).drawn);
       if (/y/i.test(a)) break; // once is enough
     }
+  if (gone > 0) say(`\nNot asked: ${one(gone, "message")}, because Claude Code no longer has ${gone === 1 ? "it" : "them"}, or ${gone === 1 ? "it was" : "they were"} too long to have been typed. ${gone === 1 ? "It stays" : "They stay"} unclear.`);
   say();
   count();
 }
@@ -559,20 +598,27 @@ async function label(): Promise<void> {
   pull(id);
   const { cases } = countTurns(store.read(id).records);
   const all = labels(id);
-  const there = new Map(cases.map((c) => [c.event, c]));
+  const there = new Set(cases.map((c: Case) => c.event));
   all.drawn = all.drawn.filter((e) => there.has(e));
   if (all.drawn.length < 100) all.drawn.push(...shuffle(cases.map((c) => c.event).filter((e) => !all.drawn.includes(e)), random(Number(flags.get("--seed") ?? 1))).slice(0, 100 - all.drawn.length));
   if (all.drawn.length === 0) return say(`There is no prompt yet for ${p.path} that follows an answer.`);
   if (all.drawn.length < 100) say(`Only ${one(all.drawn.length, "prompt")} can be drawn so far; the test in the design wants 100.`);
   say("Did this prompt correct what Claude had just done: ask for the same again, reject it or redirect it?\n" + `${KEYS} What the program thinks is not shown.`);
+  const texts = again(id, all.drawn.filter((e) => all.labels[e] === undefined));
+  let gone = 0;
   for (const [i, e] of all.drawn.entries()) {
     if (all.labels[e] !== undefined) continue;
-    const c = there.get(e) as Case;
-    say(`\n${i + 1} of ${all.drawn.length}\n  before: ${c.before === null ? "(not kept)" : JSON.stringify(c.before)}\n  now:    ${JSON.stringify(c.text)}`);
+    const what = shown(texts.get(e));
+    if (what === null) {
+      gone++;
+      continue;
+    }
+    say(`\n${i + 1} of ${all.drawn.length}\n  ${what}`);
     const a = await yesOrNo();
     if (a === null) break;
     keepLabel(id, e, a, all.drawn);
   }
+  if (gone > 0) say(`\nNot shown: ${one(gone, "message")}, because Claude Code no longer has ${gone === 1 ? "it" : "them"}, or ${gone === 1 ? "it was" : "they were"} too long to have been typed.`);
   compare(id, cases);
 }
 
@@ -599,27 +645,34 @@ function compare(id: string, cases: readonly Case[]): void {
 
 async function ask(): Promise<void> {
   named("about");
-  const { answers, fileOf, QUESTIONS, write: put } = await import("./sources/about.ts");
+  const { answers, chosen, QUESTIONS, write: put } = await import("./sources/about.ts");
   const c = settings();
   const [id, p] = mine(c);
   mustRead(id, p.path);
   if (p.on.about === undefined) throw new Problem(`First switch the source on for ${p.path}: adapt on about`);
-  const { desk } = room(store, c, id, "about");
-  const all = answers(desk);
-  if (process.stdin.isTTY || flags.has("--yes")) {
-    say("Three questions. An empty line leaves an answer as it is. Please leave out health, faith, politics and the like, and other people's names.");
-    for (const q of QUESTIONS) {
-      say(`\n${q.ask}`);
-      for (const old of all[q.kind] ?? []) say(`  now: ${old}`);
-      const given: string[] = [];
-      for (let a = await question("> "); a !== null && a !== ""; a = q.kind === "statement.wish" ? await question("> ") : null) given.push(a);
-      const clean = given.map((g) => desk.clean(g)).filter((g) => g !== null);
-      if (clean.length < given.length) say("The filter can not vouch for that, so it was not kept.");
-      if (clean.length > 0) all[q.kind] = q.kind === "statement.wish" ? [...new Set([...(all[q.kind] ?? []), ...clean])] : clean;
+  if (process.stdin.isTTY !== true && !flags.has("--yes")) throw new Problem("Run it yourself in a terminal: it asks three questions.");
+  const r = room(store, c, id, "about");
+  const all = answers(r.desk);
+  say("Three questions, with answers to choose from. Only what you choose is stored, nothing that you type. An empty line leaves an answer as it is; 0 takes it out.");
+  let changed = false;
+  for (const q of QUESTIONS) {
+    say(`\n${q.ask}`);
+    q.list.forEach((l, i) => say(`${String(i + 1).padStart(4)}  ${l}`));
+    if (chosen(all, q.kind).length > 0) say(`  now: ${chosen(all, q.kind).join(", ")}`);
+    for (;;) {
+      const a = await question("> ");
+      if (a === null || a === "") break;
+      const numbers = a.split(/[\s,]+/).filter((n) => n !== "").map(Number);
+      if (!numbers.every((n) => Number.isInteger(n) && n >= 0 && n <= q.list.length) || (!q.many && numbers.length > 1)) {
+        say(`Only ${q.many ? "numbers" : "one number"} from 1 to ${q.list.length}, please. What you typed was not kept.`);
+        continue;
+      }
+      all[q.kind] = [...new Set(numbers.filter((n) => n > 0).map((n) => q.list[n - 1] as string))];
+      changed = true;
+      break;
     }
-    write(id, () => put(desk, all));
-  } else if (!existsSync(fileOf(desk))) write(id, () => put(desk, all));
-  say(`\nYour answers lie in ${fileOf(desk)}. You can edit them there.`);
+  }
+  if (changed) write(id, () => (put(r.desk, { ...all, at: Date.now() }), r.keep()));
   pull(id);
 }
 
@@ -661,13 +714,16 @@ function forgetEvent(c: Config | null, id: string, what: string): number {
   const all = orNull(() => labels(id));
   if (all !== null && (all.drawn.includes(what) || all.labels[what] !== undefined)) {
     delete all.labels[what];
-    replaceFile(labelFile(id), JSON.stringify({ drawn: all.drawn.filter((e) => e !== what), labels: all.labels }));
+    replaceFile(labelFile(id), labelText({ drawn: all.drawn.filter((e) => e !== what), labels: all.labels }));
   }
-  if (c?.projects[id] !== undefined) for (const s of sources) s.forget?.(room(store, c, id, s.manifest.name).desk, (key) => idOf(c.key, key) === what);
-  // the source itself can not do it if it is broken, or without our settings: then its files go as a whole if the words are in them
-  const text = event?.text ?? "";
-  for (const f of text === "" ? [] : readdirSync(store.dir(id)).filter((f) => f.startsWith(`${event?.source.adapter}-`)))
-    if ((c === null || broken.includes(event?.source.adapter ?? "")) && readFileSync(join(store.dir(id), f), "utf8").includes(text)) rmSync(join(store.dir(id), f), { force: true });
+  if (c?.projects[id] !== undefined)
+    for (const s of sources) {
+      const r = room(store, c, id, s.manifest.name);
+      s.forget?.(r.desk, (key) => idOf(c.key, key) === what);
+      r.keep();
+    }
+  // the source itself can not do it if it is broken, or without our settings: then what it remembers of the person's answers goes as a whole
+  if ((c === null || broken.includes("about")) && event?.by === "about") rmSync(join(store.dir(id), "about-answers.json"), { force: true });
   return n;
 }
 /** The other commands of this repository. Their files are no part of `adapt`, and it does not look at them. */
@@ -785,6 +841,13 @@ async function main(): Promise<void> {
   if (command === "forget") return forget(word).then(() => forgetLayer(process.env, false));
   const desk = () => ({ say, question, env: process.env, keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && !fromHost() });
   if (command === "read" || command === "sends") return layer(command, word, flags, desk());
+  if (command === "rebuild") {
+    if (!desk().keyboard) throw new Problem("`adapt rebuild` removes words from Adapt's files, and only after your own yes. Run it yourself in a terminal (on Windows: PowerShell or Windows Terminal), not through a pipe and not inside Claude Code.");
+    if (!(await rebuild(store, { say, question, keyboard: true }))) process.exitCode = 1;
+    const c = anySettings().c;
+    if (c !== null && wanted(c).length > 0 && orNull(() => outdated(c.claude, store.home, wanted(c))) !== false) say("Claude Code still has the earlier copy of this program: `adapt on hooks` renews it.");
+    return;
+  }
   if (command === "sizes") return sizes(word, desk());
   throw new Problem(`Unknown command "${command.slice(0, 40)}". adapt --help shows what there is.`);
 }
@@ -797,4 +860,5 @@ try {
   process.stderr.write(`${e instanceof Problem || e instanceof Refused || e instanceof ListProblem ? e.message : `It did not work: ${reason(e)}.`}\n`);
   process.exitCode = 1;
 }
+if (argv[0] === "forget") process.stderr.write(notice());
 input.close();

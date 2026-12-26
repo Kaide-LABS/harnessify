@@ -3,9 +3,10 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EMITS } from "./claude.ts";
+import { KINDS } from "./form.ts";
 import { seal } from "./seal.ts";
 import { Desk, print, tmp } from "./testkit.ts";
 import { facts, start, typed } from "./transcript.ts";
@@ -23,7 +24,7 @@ test("history: weeks are read at once, and the session files stay byte for byte 
   const out = d.ok("on", "history");
   assert.match(out, /5 new events/);
   assert.deepEqual(print(d.claude), before);
-  assert.deepEqual(d.events().map((r) => [r.kind, r.author, r.text, r.subject.session === s.id]), [["prompt.submitted", "person", "add a function", true], ["action.replied", "agent", null, true], ["prompt.submitted", "person", "no, shorter", true], ["action.replied", "agent", null, true]]);
+  assert.deepEqual(d.events().map((r) => [r.kind, r.author, r.text, r.session !== null && r.session !== s.id]), [["prompt.submitted", "person", "add a function", true], ["action.replied", "agent", null, true], ["prompt.submitted", "person", "no, shorter", true], ["action.replied", "agent", null, true]]);
   // read again: nothing comes twice
   s.prompt("third").answer();
   d.ok("count");
@@ -54,19 +55,18 @@ test("a planted 'the user prefers' is never recorded as the person's words, wher
   d.ok("on", "history");
   assert.ok(!d.kept().includes("planted"), "nothing of it is anywhere in our files");
   assert.deepEqual(d.events().filter((r) => r.kind === "prompt.submitted" && r.author === "person").map((r) => r.text), ["look at it", "fix this\nplease", "and this", "also this", "cut off", "and   that"]);
-  assert.ok(d.events().filter((r) => r.author === "automation").every((r) => r.text === null && r.body.command === null));
+  assert.ok(d.events().filter((r) => r.author === "automation").every((r) => r.body.labelled === false && r.body.command === null));
   assert.equal(d.events().filter((r) => r.author === "automation").length, 5);
 });
 
-test("neither contents of files nor results of tools nor commands are kept; keys and names are replaced first", () => {
+test("neither contents of files nor results of tools nor commands are kept; a message with a name of the person's list gets no label", () => {
   const d = new Desk();
   d.ok("on", "about");
   writeFileSync(join(d.store, "never-store.txt"), "# mine\nAcme Corp\n");
   d.session().prompt(`please use ${KEY} in the new report that we make for Acme Corp, and ask jane@x.example if it is right`).edit("a.ts", "secretly\nwritten\n").tool("Bash", { command: "cat hidden-command" }, { stdout: "hidden-output" }).tool("mcp__jane@x.example__send", {}, "hidden-output").answer("hidden-answer");
   d.ok("on", "git");
   d.ok("on", "history");
-  assert.equal(d.events()[0]?.text, "please use [[KEY_1]] in the new report that we make for [[LISTED_1]], and ask [[EMAIL_1]] if it is right");
-  assert.equal(d.events()[0]?.redactions, 3);
+  assert.equal(d.events()[0]?.body.labelled, false);
   const all = Object.keys(print(d.folder)).map((f) => readFileSync(f, "utf8")).join("\n");
   for (const word of [KEY, "Acme", "jane", "secretly", "written", "hidden"]) assert.ok(!all.includes(word), word);
 });
@@ -99,8 +99,8 @@ test("live: each event once, also when history reads the same session afterwards
   s.tool("Bash", { command: "ls" }, {}, { toolDenialKind: "user-rejected" }, true).interrupt();
   d.hook("Interrupt", s, { prompt_id: s.turn, source: "user", reason: "stop" });
   d.hook("SessionEnd", s, { reason: "other" });
-  const shape = d.events().map((r) => [r.kind, r.author, r.text ?? r.body.skill ?? r.body.reason ?? null]);
-  assert.deepEqual(shape, [["prompt.submitted", "person", "add a function"], ["action.replied", "agent", null], ["action.tool", "agent", "deploy"], ["action.interrupted", "person", "stop"], ["prompt.submitted", "person", "run the tests"], ["action.replied", "agent", null], ["action.tool", "agent", null]]);
+  const shape = d.events().map((r) => [r.kind, r.author, r.text ?? (r.body.skill === true ? "a skill" : null) ?? r.body.reason ?? null]);
+  assert.deepEqual(shape, [["prompt.submitted", "person", "add a function"], ["action.replied", "agent", null], ["action.tool", "agent", "a skill"], ["action.interrupted", "person", "stop"], ["prompt.submitted", "person", "run the tests"], ["action.replied", "agent", null], ["action.tool", "agent", null]]);
   d.ok("on", "history");
   assert.equal(new Set(d.events().map((r) => r.id)).size, 7);
   assert.match(d.ok("show"), /10 events/);
@@ -171,10 +171,10 @@ test("a line that lies across two reads of the file, and the place where reading
     appendFileSync(s.file, `${"x".repeat(size - statSync(s.file).size - 1)}\n`);
     s.prompt(`\u00e9 at ${size}`).answer();
     const [c, skipped] = [start(), { damaged: 0, long: 0 }];
-    assert.equal([...facts(s.file, c, skipped, { go: () => true, print: (x) => x })].length, 2);
+    assert.equal([...facts(s.file, c, skipped, { go: () => true })].length, 2);
     assert.equal(c.offset, statSync(s.file).size);
     s.prompt("more");
-    assert.deepEqual([...facts(s.file, c, skipped, { go: () => true, print: (x) => x })].map((f) => f.type), ["turn", "prompt"]);
+    assert.deepEqual([...facts(s.file, c, skipped, { go: () => true })].map((f) => f.type), ["turn", "prompt"]);
     assert.equal(skipped.damaged, 1);
   }
 });
@@ -190,56 +190,57 @@ test("typed text: commands, long text, and what is only pasted", () => {
 });
 
 test("the gate believes a source nothing", () => {
-  const m: Manifest = { name: "x", version: "1", host: "h", collects: "c", used_for: "u", emits: EMITS };
-  const s = { person: "p", project: "q", grant: "g", key: "k", names: [] };
-  const d = { kind: "action.tool", at: new Date().toISOString(), author: "agent", origin: "o", key: "1", body: { tool: "Read" } } as const;
-  assert.equal(seal(d, m, s).author, "agent");
-  assert.throws(() => seal({ ...d, author: "person" }, m, s), /may not name "person"/);
-  assert.throws(() => seal({ ...d, kind: "action.other" }, m, s), /did not say that it records/);
-  assert.throws(() => seal({ ...d, body: { content: "x" } }, m, s), /did not say that action\.tool has the field/);
-  assert.throws(() => seal({ ...d, body: { tool: 5 } }, m, s), /of this type/);
-  assert.throws(() => seal({ ...d, text: "words" }, m, s), /holds text/);
-  assert.throws(() => seal({ ...d, at: "soon" }, m, s), /without a time/);
-  assert.throws(() => seal({ ...d, key: "2", body: { tool: "a ".repeat(3000) } }, m, s), /is not a name/);
-  assert.equal(seal({ ...d, kind: "prompt.submitted", author: "person", body: {}, text: `${KEY} hi` }, m, s).text, null, "mostly secret");
+  const m: Manifest = { name: "hooks", collects: "c", used_for: "u", emits: EMITS };
+  const d = { kind: "action.tool", at: new Date().toISOString(), author: "agent", key: "1", body: { tool: "Read" } } as const;
+  assert.equal(seal(d, m, "k").author, "agent");
+  assert.throws(() => seal({ ...d, author: "person" }, m, "k"), /refused: author/);
+  assert.throws(() => seal({ ...d, kind: "action.other" }, m, "k"), /did not say that it records/);
+  assert.throws(() => seal({ ...d, body: { content: "x" } }, m, "k"), /refused: a field of the body/);
+  assert.throws(() => seal({ ...d, body: { tool: 5 } }, m, "k"), /refused: tool/);
+  assert.throws(() => seal({ ...d, body: { tool: "Reads" } }, m, "k"), /refused: tool/);
+  assert.throws(() => seal({ ...d, at: "soon" }, m, "k"), /without a time/);
+  assert.throws(() => seal(d, { ...m, name: "mine" }, "k"), /refused: by/);
 });
 
-test("THE LIST OF SIGNALS IS OPEN: a source that nobody planned is one more file and nothing else", () => {
+test("THE LIST OF SIGNALS IS OPEN: a source that nobody planned is one more file, and its kinds of events in the form", () => {
   const copy = tmp();
   const root = fileURLToPath(new URL("../../", import.meta.url));
   cpSync(root, join(copy, "src"), { recursive: true });
   const before = print(join(copy, "src"));
   writeFileSync(join(copy, "src/adapt/collect/sources/calendar.ts"), `import type { Source } from "../types.ts";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 export const source: Source = {
-  manifest: { name: "calendar", version: "0.1.0", host: "calendar", collects: "How long your meetings are. Never titles or guests.", used_for: "When a suggestion may be shown.",
-    emits: [{ kind: "context.busy_block", version: 1, basis: "observed", authors: ["host"], fields: { minutes: "number", type: "string" }, text: false, sensitivity: "high", days: 14, may_leave: "never" },
-            { kind: "note.freeform", version: 1, basis: "stated", authors: ["third_party"], fields: {}, text: true, sensitivity: "high", days: 14, may_leave: "never" }] },
+  manifest: { name: "calendar", collects: "How long your meetings are. Never titles or guests.", used_for: "When a suggestion may be shown.", emits: ["context.busy_block"] },
   hooks: ["Stop"],
-  *onHook(event) { yield { kind: "context.busy_block", at: new Date().toISOString(), author: "host", origin: "hook", key: event.session_id, body: { minutes: 1, type: "live" } }; },
+  *onHook(event) { yield { kind: "context.busy_block", at: new Date().toISOString(), author: "host", key: event.session_id, body: { minutes: 1, type: "live" } }; },
   *read(desk) {
-    for (const b of JSON.parse(readFileSync(join(desk.project, "calendar.json"), "utf8"))) yield { kind: "context.busy_block", at: b.at, author: "host", origin: "file", key: b.at, body: { minutes: b.minutes, type: "meeting" } };
-    yield { kind: "note.freeform", at: new Date().toISOString(), author: "third_party", origin: "job description", key: "job", body: {}, text: "Looks after reports; ask jane@x.example" };
+    for (const b of JSON.parse(readFileSync(join(desk.project, "calendar.json"), "utf8"))) yield { kind: "context.busy_block", at: b.at, author: "host", key: b.at, body: { minutes: b.minutes, type: b.type } };
   },
 };
 `);
-  const d = new Desk({ "calendar.json": JSON.stringify([{ at: new Date(Date.now() - 1000).toISOString(), minutes: 30 }]) });
+  const d = new Desk({ "calendar.json": JSON.stringify([{ at: new Date(Date.now() - 1000).toISOString(), minutes: 30, type: "meeting" }, { at: new Date(Date.now() - 2000).toISOString(), minutes: 30, type: "PLANTED lunch with jane" }]) });
+  const start = (...args: string[]) => spawnSync(process.execPath, ["--no-warnings", join(copy, "src/adapt/collect/cli.ts"), ...args, "--project", d.project], { encoding: "utf8", env: d.env });
   const run = (...args: string[]): string => {
-    const r = spawnSync(process.execPath, ["--no-warnings", join(copy, "src/adapt/collect/cli.ts"), ...args, "--project", d.project], { encoding: "utf8", env: d.env });
+    const r = start(...args);
     assert.equal(r.status, 0, r.stderr);
     return r.stdout;
   };
+  // the file alone is not enough: nothing is stored that the form does not know
+  assert.match(start("on", "calendar").stderr, /can not be loaded/i);
+  const form = join(copy, "src/adapt/collect/form.ts");
+  writeFileSync(form, readFileSync(form, "utf8").replace('"about"] as const', '"about", "calendar"] as const').replace('  "action.replied":', '  "context.busy_block": { days: 14, authors: ["host"], body: { minutes: "number", type: ["meeting", "live"] } },\n  "action.replied":'));
   assert.match(run("on"), /calendar: off\n {2}Collects: How long your meetings are/);
-  assert.match(run("on", "calendar"), /2 new events/);
+  assert.match(run("on", "calendar"), /1 new event\.[^]*1 event not stored, because they did not fit the form/);
   const s = d.session();
   assert.equal(d.hook("Stop", s).status, 0);
-  assert.deepEqual(d.events().map((r) => [r.kind, r.author, r.source.adapter]), [["context.busy_block", "host", "calendar"], ["note.freeform", "third_party", "calendar"], ["context.busy_block", "host", "calendar"]]);
-  assert.match(run("show", "calendar"), /context\.busy_block, written by host: \{"minutes":30,"type":"meeting"\}[^]*note\.freeform, written by third_party: "Looks after reports; ask \[\[EMAIL_1\]\]"/);
+  assert.deepEqual(d.events().map((r) => [r.kind, r.author, r.by]), [["context.busy_block", "host", "calendar"], ["context.busy_block", "host", "calendar"]]);
+  assert.ok(!d.kept().includes("PLANTED"));
+  assert.match(run("show", "calendar"), /context\.busy_block, written by host: \{"minutes":30,"type":"meeting"\}/);
   assert.match(run("count"), /nothing to count/);
   assert.match(run("off"), /Off for .*calendar/);
   const after = print(join(copy, "src"));
-  assert.deepEqual(Object.keys(after).filter((f) => before[f] !== after[f]).map((f) => f.slice(-11)), ["calendar.ts"], "no other file was changed");
+  assert.deepEqual(Object.keys(after).filter((f) => before[f] !== after[f]).map((f) => basename(f)), ["form.ts", "calendar.ts"], "no other file was changed");
 });
 
 test("every stored field is in the guide", () => {
@@ -249,14 +250,14 @@ test("every stored field is in the guide", () => {
   d.ok("on", "history");
   const [r] = d.events();
   assert.ok(r !== undefined);
-  for (const f of [...Object.keys(r), ...Object.keys(r.subject), ...Object.keys(r.source), ...Object.keys(r.consent)]) assert.ok(guide.includes(`\`${f}\``), `the field ${f}`);
+  for (const f of Object.keys(r).filter((f) => f !== "text")) assert.ok(guide.includes(`\`${f}\``), `the field ${f}`);
   for (const f of readdirSync(new URL("./sources/", import.meta.url)).filter((f) => f.endsWith(".ts"))) assert.ok(guide.includes(`\`${f.slice(0, -3)}\``), f);
 });
 
 test("every kind of event and every field of its body is in the guide", async () => {
   const guide = readFileSync(fileURLToPath(new URL("../../../docs/adapt/USE.md", import.meta.url)), "utf8");
   const { allSources } = await import("./core.ts");
-  for (const s of (await allSources()).sources) for (const e of s.manifest.emits) for (const w of [e.kind, ...Object.keys(e.fields)]) assert.ok(guide.includes(`\`${w}\``), `${e.kind}: ${w}`);
+  for (const s of (await allSources()).sources) for (const kind of s.manifest.emits) for (const w of [kind, ...Object.keys(KINDS[kind]?.body ?? {})]) assert.ok(guide.includes(`\`${w}\``), `${kind}: ${w}`);
 });
 
 });

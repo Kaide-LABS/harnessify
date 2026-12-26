@@ -1,0 +1,52 @@
+# Written after the rules, as people type rather than as rules read; measured once, nothing changed for it.
+# task | stage | names | reaction | text
+fix|make|-|none|getting a weird undefined when I click on the second tab, can you sort that out
+build|make|-|none|would be cool to have a little counter in the corner
+explain|plan|-|none|not sure I understand the last bit, what is it for?
+test|check|-|none|did you actually run it?
+git|finish|-|none|ok wrap it up, one commit, then push
+change|make|-|corrected|hm no, the other way round
+review|check|-|none|have a look at my draft, does it make sense?
+document|make|-|none|the readme is out of date, bring it up to speed
+plan|plan|-|none|I'm thinking of rewriting the whole thing. thoughts?
+setup|make|docker|none|get this running in docker please
+release|finish|-|none|time to go live
+data|make|csv|none|here is a csv, tell me which month was the strongest
+design|make|-|none|looks a bit crowded, more air between the cards
+search|plan|-|none|I know there is a helper for dates somewhere, where?
+write|make|-|none|need two sentences for the invitation, friendly tone
+-|-|-|agreed|love it
+-|-|-|corrected|nope, still the same
+-|-|-|corrected|why did you change the other file?
+-|-|-|none|same for the rest
+-|-|-|agreed|works, thanks!
+fix|make|python|none|python says no module named requests
+build|make|react|none|a react component that shows the weather, nothing fancy
+explain|plan|sql|none|I never get joins in sql, explain them like I'm five
+test|check|playwright|none|can playwright click through the whole order once?
+git|finish|git|none|which branch am I on in git?
+change|make|-|none|too much repetition in here, pull it into one function
+review|check|-|none|anything I missed?
+document|make|-|none|put a comment above the weird part
+plan|plan|-|none|what order would you do this in?
+setup|make|node|none|my machine has an old node version, help me upgrade it
+release|finish|github|none|cut a release on github
+data|make|excel|none|the excel has two sheets, combine them by id
+design|make|css|none|css question: how do I keep the footer at the bottom?
+search|plan|-|none|any idea where this number comes from?
+write|make|-|none|that paragraph is clumsy, say it better
+-|-|-|corrected|please don't touch the config, I told you
+-|-|-|none|the second one
+-|-|-|none|both
+-|-|-|agreed|yes, exactly like this
+-|-|-|corrected|this is worse than before
+fix|make|typescript|none|typescript complains about a missing type in the helper
+build|make|-|none|let the user drag the cards around
+explain|plan|-|none|walk me through the file
+change|make|-|none|get rid of the global variable
+review|check|-|none|second opinion please: is this query fine?
+plan|plan|-|none|don't build it yet, just tell me what you would need
+data|make|pandas|none|pandas: mean of every column, skip the empty ones
+design|make|-|none|could the table look less like the nineties
+write|make|-|none|title and three tags for this video
+-|-|-|none|wait a second

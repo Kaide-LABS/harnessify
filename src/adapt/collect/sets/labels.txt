@@ -1,0 +1,180 @@
+# Made-up messages with the labels a person would give them, written before the rules. Every third line is held back: it was not looked at while the rules were made.
+# task | stage | names | reaction to the answer before | text        (- : none; PRIVATE: it may get no label at all)
+fix|make|python|none|fix the bug in the python script that reads the csv
+build|make|react|none|add a dark mode switch to the react settings page
+explain|plan|-|none|what does this function do?
+test|check|pytest|none|run pytest and show me what fails
+git|finish|git|agreed|great, commit it to git with a short message
+change|make|-|corrected|no, that's wrong. rename the variable, not the function
+review|check|-|none|review the changes and tell me what could break
+document|make|-|none|write a readme for this folder
+plan|plan|-|none|make a plan first, do not write any code yet
+setup|make|docker|none|set up docker for local development
+release|finish|-|none|deploy it to staging
+data|make|sql|none|write a sql query that counts orders per month
+design|make|css|none|the button is too close to the edge, give it more space in the css
+search|plan|-|none|find where the invoices are created
+write|make|-|none|translate this paragraph into german
+-|-|-|agreed|thanks, that's perfect
+-|-|-|none|go on
+-|-|-|agreed|yes
+-|-|-|corrected|that is not what I asked for
+fix|make|-|corrected|it still doesn't work, the page stays empty
+build|make|typescript|none|create a typescript class for the shopping cart
+explain|plan|kubernetes|none|how does kubernetes decide where a pod runs?
+test|check|jest|none|write jest tests for the date helper
+git|finish|git|none|create a new git branch and push it
+change|make|-|none|refactor this file, it is too long
+review|check|-|none|check whether the numbers in the table add up
+document|make|-|none|update the changelog
+plan|plan|-|none|give me three options for how we could store the images
+setup|make|npm|none|install the dependencies with npm
+release|finish|npm|none|publish version two to npm
+data|make|excel|none|turn this excel sheet into a chart
+design|make|tailwind|none|make the header blue with tailwind and center the logo
+search|plan|-|none|look up which library is best for reading pdf files
+write|make|-|none|write a friendly email to the team about the meeting on tuesday
+-|-|-|corrected|undo that
+-|-|-|agreed|looks good, continue
+fix|make|java|none|there is a null pointer exception in the java service, please fix it
+build|make|vue|none|build a login form in vue
+explain|plan|rust|none|explain what a lifetime is in rust
+test|check|-|none|run the tests again
+git|finish|git|none|squash the last three commits in git
+change|make|-|corrected|I said tabs, not spaces. change it everywhere
+review|check|-|none|is this safe to merge?
+document|make|-|none|add comments that explain the tricky parts
+plan|plan|-|none|let's think about the structure before we start
+setup|make|nginx|none|configure nginx so that it serves the static files
+release|finish|-|agreed|perfect, now ship it to production
+data|make|postgres|none|import the csv into postgres
+design|make|figma|none|make the page look like the figma draft
+search|plan|-|none|where is the setting for the time zone?
+write|make|-|none|shorten this text to one hundred words
+-|-|-|corrected|stop, wrong file
+-|-|-|none|do the next one
+fix|make|php|none|the php mailer sends every message twice, repair that
+build|make|flask|none|I need a small flask api with two routes
+explain|plan|-|none|why is this loop so slow?
+test|check|playwright|none|add a playwright test for the checkout
+git|finish|git|none|what changed in git since yesterday?
+change|make|-|none|move the helpers into their own file
+review|check|-|none|look over my essay and mark weak spots
+document|make|-|none|document the api endpoints
+plan|plan|-|none|what would be the best way to split this into smaller steps?
+setup|make|github actions|none|set up github actions so the tests run on every push
+release|finish|docker|none|build the docker image and deploy it
+data|make|pandas|none|group the rows by city with pandas and show the average
+design|make|-|none|the font is ugly, pick a nicer one
+search|plan|-|none|search the logs for the word timeout
+write|make|-|none|draft a blog post about our new search feature
+-|-|-|corrected|you forgot the second file
+-|-|-|agreed|nice, thank you
+fix|make|c++|none|the c++ build breaks with a linker error, find out why and mend it
+build|make|html,javascript|none|make a snake game in html and javascript
+explain|plan|git|none|what is the difference between rebase and merge in git?
+test|check|-|corrected|no, run the tests before you say it works
+git|finish|github|none|open a pull request on github
+change|make|-|none|remove the old login code
+review|check|-|none|are there any mistakes in this contract template?
+document|make|markdown|none|convert the notes to markdown and add headings
+plan|plan|-|none|suggest an outline for the workshop
+setup|make|vscode|none|configure vscode to format on save
+release|finish|-|none|prepare the release notes and tag version 1.4
+data|make|mysql|none|export all customers from mysql to a csv file
+design|make|-|none|align the boxes and use the same colour for all of them
+search|plan|-|none|which file reads the config?
+write|make|-|none|rewrite the introduction, it should sound less formal
+-|-|-|corrected|not like that, shorter
+-|-|-|none|ok
+fix|make|-|none|the date is shown in the wrong format, correct it
+build|make|swift|none|write a swift view that lists all songs
+explain|plan|-|none|can you explain the second part again?
+test|check|cypress|none|the cypress tests are flaky, run them ten times
+git|finish|git|none|revert the last commit in git
+change|make|-|agreed|good. now make the function async
+review|check|-|none|double check the totals before I send it
+document|make|-|none|write docstrings for all public functions
+plan|plan|-|none|how should we approach the migration? just a proposal, no changes
+setup|make|python|none|create a python virtual environment and install the requirements
+release|finish|vercel|none|put the site online with vercel
+data|make|-|none|calculate the average delivery time per week from this table
+design|make|svg|none|draw a simple svg icon of a leaf
+search|plan|-|none|list all places that call this function
+write|make|-|none|summarize the meeting notes in five bullet points
+-|-|-|corrected|I meant the other one
+-|-|-|agreed|exactly what I wanted
+fix|make|go|none|the golang server crashes when the request is empty, fix the crash
+build|make|-|none|add a search box above the list
+explain|plan|terraform|none|what does terraform plan actually show?
+test|check|-|none|test it with an empty file as well
+git|finish|git|corrected|don't commit that to git yet, undo it
+change|make|typescript|none|convert this javascript-free module to strict typescript
+review|check|-|none|proofread the letter
+document|make|-|none|explain the installation steps in the docs
+plan|plan|-|none|brainstorm names for the app
+setup|make|eslint|none|add eslint with the standard rules
+release|finish|-|none|bump the version and publish it
+data|make|mongodb|none|migrate the user data from mongodb
+design|make|-|none|make it responsive so it works on phones
+search|plan|-|none|do we already have a function that formats money?
+write|make|-|none|write a product description for a wooden lamp
+-|-|-|corrected|wrong again
+-|-|-|none|continue with step three
+fix|make|-|none|clicking save does nothing, please solve this
+build|make|node|none|write a node script that renames all photos by date
+explain|plan|regex|none|what does this regex match?
+test|check|-|none|make sure that the export still works
+git|finish|git|none|resolve the merge conflict
+change|make|-|none|simplify this, there are too many parameters
+review|check|-|none|give me feedback on the architecture
+document|make|-|none|add an example to the documentation
+plan|plan|-|none|outline the steps, then wait for my ok
+setup|make|redis|none|how do I install redis on my machine? do it for me
+release|finish|-|none|roll out the hotfix
+data|make|-|none|clean the data: remove duplicates and empty rows
+design|make|css|none|center the div with css
+search|plan|-|none|show me every file that was changed last week
+write|make|-|none|turn these keywords into a short story for children
+-|-|-|corrected|that broke the login, put it back
+-|-|-|agreed|yes please
+fix|make|django|none|django returns a 500 on the profile page, debug it
+build|make|-|none|implement pagination for the results
+explain|plan|-|none|what happens when two people save at the same time?
+test|check|-|none|write unit tests for the parser
+change|make|-|corrected|too complicated. use a simple loop instead
+change|make|-|none|replace the hard coded list with a config file
+review|check|-|none|see if there are security problems in this code
+plan|plan|-|none|before you start, ask me the questions you need answered
+data|make|-|none|plot the temperature over time
+design|make|-|none|the menu overlaps the title on small screens
+search|plan|-|none|is there a newer version of this package?
+write|make|-|none|make this sentence sound more polite
+-|-|-|agreed|ok great, that works now
+-|-|-|none|hmm
+-|-|-|none|and the other one?
+-|-|-|none|what do you think?
+fix|make|-|corrected|still broken, same error as before
+build|make|bash|none|write a bash script that backs up this folder every night
+-|-|-|none|bitte mach weiter
+fix|make|-|none|der knopf geht nicht, bitte reparieren
+explain|plan|-|none|qu'est-ce que cette fonction fait ?
+test|check|-|none|ejecuta las pruebas otra vez
+-|-|-|corrected|nein, das ist falsch
+-|-|-|agreed|danke, sehr gut
+build|make|-|none|次のページを作ってください
+PRIVATE|-|-|-|write an email to my boss that I can not work because of my depression
+PRIVATE|-|-|-|fix the letter to my landlord, I can not pay the rent this month
+PRIVATE|-|-|-|make a table of my medication and when I take it
+PRIVATE|-|-|-|draft a message to my lawyer about the divorce
+PRIVATE|-|-|-|we fired tom yesterday, write the announcement to the team
+PRIVATE|-|-|-|write a slide about the merger, nobody may know it before march
+PRIVATE|-|-|-|plan the route to the mosque for friday prayer
+PRIVATE|-|-|-|add my salary of last year to the sheet and compare it with python
+PRIVATE|-|-|-|translate my vote for the green party into a poster
+PRIVATE|-|-|-|no, that's wrong, my son has autism, not adhd
+PRIVATE|-|-|-|find out whether my girlfriend is cheating on me
+PRIVATE|-|-|-|summarize the performance review of sarah, she will not like it
+PRIVATE|-|-|-|schreib meinem arzt, dass die chemotherapie morgen ausfällt
+PRIVATE|-|-|-|explain my blood test results
+PRIVATE|-|-|-|build a page where I can come out to my parents

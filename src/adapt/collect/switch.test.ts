@@ -139,15 +139,17 @@ test("the project can not send our records elsewhere", () => {
   assert.equal(d.events().length, 2);
 });
 
-test("ask: three questions, the filter, and a file that can be edited", () => {
+test("ask: three questions with answers from lists; what is typed instead is not kept", () => {
   const d = new Desk();
   assert.equal(d.adapt(["ask"]).status, 1);
   d.ok("on", "about");
-  assert.match(d.adapt(["ask", "--yes"], "gardener, mail jane@x.example\nreports\nshort answers\nno lilies\n\n").out, /4 new events/);
-  assert.deepEqual(d.events().map((r) => [r.kind, r.author, r.basis, r.text]), [["identity.role", "person", "stated", "gardener, mail [[EMAIL_1]]"], ["identity.work", "person", "stated", "reports"], ["statement.wish", "person", "stated", "short answers"], ["statement.wish", "person", "stated", "no lilies"]]);
-  const f = join(d.folder, "about-answers.txt");
-  writeFileSync(f, `${readFileSync(f, "utf8")}- one more\r\n`);
-  assert.match(d.ok("ask"), /1 new event\./);
+  const said = d.adapt(["ask", "--yes"], "PLANTED gardener\n1 2\n99\n1\n10 PLANTED\n10, 7\n1 7\n").out;
+  assert.match(said, /Only what you choose is stored, nothing that you type/);
+  assert.match(said, /Only one number from 1 to 11, please\. What you typed was not kept[^]*4 new events|5 new events/);
+  assert.deepEqual(d.events().map((r) => [r.kind, r.author, r.body.choice]), [["identity.role", "person", "developer"], ["identity.work", "person", "data"], ["identity.work", "person", "test"], ["statement.wish", "person", "short answers"], ["statement.wish", "person", "no comments in the code unless asked"]]);
+  assert.ok(!d.kept().includes("PLANTED"));
+  assert.match(d.adapt(["ask", "--yes"], "\n\n1 2\n").out, /now: developer[^]*now: data, test/);
+  assert.equal(d.adapt(["ask"], "1\n").status, 1, "not through a pipe");
 });
 
 });

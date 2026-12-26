@@ -2,7 +2,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as current from "./filter.ts";
@@ -61,10 +61,10 @@ test("the passwords of the review, through the real path", () => {
   const s = d.session();
   for (const p of cases) s.prompt(`${p} and tell me afterwards whether the build of the whole project works again`).answer();
   d.ok("on", "history");
-  const got = d.events().filter((r) => r.kind === "prompt.submitted").map((r) => r.text as string);
-  assert.equal(got.length, cases.length);
-  got.forEach((t) => assert.match(t, /\[\[[A-Z]+_1\]\] and tell|\[\[[A-Z]+_1\]\] for it and tell/, t));
-  for (const part of ["2024", "7781", "Zz9", "Otter", "x9q", "Qq7", "abcdefghij"]) assert.ok(!got.join("\n").includes(part), `${part}: ${got.join(" | ")}`);
+  assert.equal(d.events().filter((r) => r.kind === "prompt.submitted").length, cases.length);
+  const got = readFileSync(join(d.folder, "record.jsonl"), "utf8");
+  for (const part of ["2024", "7781", "Zz9", "Otter", "x9q", "Qq7", "abcdefghij"]) assert.ok(!got.replace(/"(?:id|session|turn|at|expires_at)":"[^"]+"/g, "").includes(part), part);
+  for (const p of cases) assert.match(filter(p, NAMES).text, /\[\[[A-Z]+_1\]\]/, p);
 });
 
 test("6,000 made-up secrets: where a label is, no three signs of the secret are", () => {
