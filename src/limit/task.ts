@@ -53,15 +53,18 @@ export function at(repo: string, id?: string, closing = false): At | null {
 }
 const facts = (s: Settings) => ({ counted: s.counted_paths, uncounted: s.uncounted_paths, generated: s.generated_paths });
 const add = (t: Task, ...notes: readonly string[]): void => void (t.notes = [...new Set([...t.notes, ...notes])]);
-/** The units of a line of this project, from its files as they are now. Where they cannot be read, the plain rate holds and nothing else changes. */
-function rateAt(place: Place, s: Settings): number {
+/** The units of a line of this project, from its files as they are now; null where they cannot be read. */
+function rateAt(place: Place, s: Settings): number | null {
   try {
     const files = projectFiles(place);
-    return files === null ? PLAIN.rate : rateOf(files.paths, files.read, facts(s)).rate;
+    return files === null ? null : rateOf(files.paths, files.read, facts(s)).rate;
   } catch {
-    return PLAIN.rate;
+    return null;
   }
 }
+/** The rates that earlier tasks of the same session of Claude Code took. None of them may be passed: what was written since must not raise the line. */
+const ratesBefore = (tasks: readonly Task[], id: string): number[] =>
+  tasks.filter((t) => t.task !== id && t.task.startsWith(id.slice(0, id.lastIndexOf(".") + 1)) && t.baseline !== null && t.settings.mode === "limit" && !t.notes.includes("rate-unmeasured")).map((t) => t.rate);
 /** A size as it was asked for: in lines, or in units. */
 export type Asked = number | { readonly lines: number };
 const unitsOf = (size: Asked, t: Task): number => (typeof size === "number" ? size : size.lines * t.rate);
@@ -112,8 +115,10 @@ export function start(a: At, estimate?: { units: Asked; kind: Kind }, agent: str
   const id = a.id as string;
   const token = randomUUID();
   const answer = (t: Task, message: string, notes = t.notes) => ({ v: 1, task: id, enabled: true, mode: t.settings.mode, notes, message });
+  let earlier: number[] = [];
   const t = locked(dir, (box) => {
     const { tasks } = allTasks(box);
+    if (agent === "claude-code") earlier = ratesBefore(tasks, id);
     permit(keyFor(tasks, a.settings), tasks.some((t) => !t.closed && t.agent !== null));
     for (const old of tasks) {
       if (old.pending !== null) finish(box, old);
@@ -151,13 +156,17 @@ export function start(a: At, estimate?: { units: Asked; kind: Kind }, agent: str
   } catch (e) {
     reason = (e as Error).message.split("\n")[0] as string;
   }
-  const rate = t.settings.mode === "limit" && baseline !== null ? rateAt(place, t.settings) : PLAIN.rate;
+  const measuring = t.settings.mode === "limit" && baseline !== null;
+  const measured = measuring ? rateAt(place, t.settings) : null;
+  const unmeasuredRate = measuring && measured === null && earlier.length === 0;
+  const rate = !measuring ? PLAIN.rate : unmeasuredRate ? PLAIN.rate : Math.min(measured ?? Infinity, ...earlier);
   return locked(dir, (box) => {
     const mine = loadTask(box, id);
     if (mine?.starting !== token) throw new Error(`another command started task ${id} in the meantime`);
     mine.starting = null;
     mine.baseline = baseline;
     mine.rate = rate;
+    if (unmeasuredRate) add(mine, "rate-unmeasured");
     mine.settings = scaled(mine.settings, rate);
     if (baseline === null) {
       dropCopies(box, id);
@@ -229,7 +238,7 @@ export function write(a: At, file: string, next: (now: string) => string | null)
   return counted(a, (box, t, c) => {
     if (c === null || c.measure.counted === null) return allow;
     t.counted = c.measure.counted - c.fetched;
-    const answer = budget.admit(t, c.adds, path);
+    const answer = budget.admit(t, c.adds);
     t.most = t.counted + (answer.decision === "refuse" ? 0 : Math.max(0, c.adds));
     saveTask(box, t);
     return answer;

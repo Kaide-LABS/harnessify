@@ -139,13 +139,13 @@ export function newTask(task: string, settings: Settings, starting: string | nul
     raises: [] as { units: number; reason: string }[],
     plan_refused: false,
     refusals: 0,
+    /** Of those, the refused writes that were small. */
+    small_refusals: 0,
     refused_units: 0,
-    /** Writes that went ahead with the request to cut. They use up refusals. */
+    /** Writes that went ahead with the request to cut. */
     cuts: 0,
     /** A write within the margin was spoken of. */
     remarked: false,
-    /** What was refused: the path and the size the task would have had. */
-    refused: [] as { path: string; total: number }[],
     /** Units of writes that went ahead after the last refusal. */
     units_after_cap: 0,
     send_backs_used: 0,
@@ -308,9 +308,10 @@ export function loadTask(box: Box, id: string): Task | null {
   const t = unseal(text) as unknown as Task | null;
   if (t === null) throw setAside(box, id);
   if (t.task !== id) throw new Error(`${id} and ${t.task} are the same name on this machine`);
-  // A task that an earlier version began has none of these.
-  const older: Partial<Task> = { rate: UNITS_PER_LINE, cuts: 0, remarked: false, refused: [] };
-  return { ...older, ...t };
+  // A task that an earlier version began has none of these. Its settings knew no step above the line, and keep none.
+  const older: Partial<Task> = { rate: UNITS_PER_LINE, cuts: 0, small_refusals: 0, remarked: false };
+  const before: Partial<Settings> = { margin: 0, cut_up_to: 0 };
+  return { ...older, ...t, settings: { ...before, ...t.settings } as Settings };
 }
 
 /** Every task with a sound record. `bad` holds one error for each that has none. */
