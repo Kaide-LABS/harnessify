@@ -6,7 +6,19 @@ import { takeLook } from "./look.ts";
 import { setup, renderDetails, renderShort } from "./output.ts";
 import { recordPath } from "./record.ts";
 import { show } from "./text.ts";
+import { lookPack } from "./layer/pack/index.ts";
+import { HOSTS, type Host } from "./layer/pack/kinds.ts";
+import * as pack from "./layer/pack/screen.ts";
 
+const PACK_USAGE = `adapt pack look FOLDER    what is in a pack that somebody else made for AI assistants: a folder, or a GitHub repository you have downloaded
+
+  --details            everything about each part
+  --json               the same for programs
+  --for NAME           your AI tool: ${Object.keys(HOSTS).join(", ")} (default: claude-code)
+
+It only reads. It starts nothing, installs nothing, writes nothing, and uses no network and no AI model.
+It knows the usual starters of ${Object.values(HOSTS).map((h) => h.name).join(", ")}. No such list is complete, so finding nothing is no proof.
+`;
 const USAGE = `adapt check-skills [FOLDER]    look at what Claude Code loads here, as far as these checks know the places, or only at one folder or file
 
   --details            everything about each piece, with the marks of the findings
@@ -18,17 +30,18 @@ const USAGE = `adapt check-skills [FOLDER]    look at what Claude Code loads her
   --setup              how to install the optional second checker
 
 It only reads, and writes only its own record. It switches nothing on or off, installs nothing, removes nothing and starts nothing that it finds.
-`;
+
+${PACK_USAGE}`;
 
 /** The words the person typed to get here: somebody who followed the Windows steps has no program called `adapt`. */
-function howStarted(): string {
+function howStarted(command = "check-skills"): string {
   const file = process.argv[1] ?? "";
   const name = basename(file);
   // Installed on Windows, npm's own `adapt.cmd` starts the launcher by its path below node_modules.
-  if (/^adapt(?:\.cmd)?$/.test(name) || (name === "adapt.mjs" && file.split(/[\\/]/).includes("node_modules"))) return "adapt check-skills";
+  if (/^adapt(?:\.cmd)?$/.test(name) || (name === "adapt.mjs" && file.split(/[\\/]/).includes("node_modules"))) return `adapt ${command}`;
   const near = relative(process.cwd(), file);
   const at = near.startsWith("..") ? file : near;
-  return `node --no-warnings ${/\s/.test(at) ? `"${show(at, 500)}"` : show(at, 500)} check-skills`;
+  return `node --no-warnings ${/\s/.test(at) ? `"${show(at, 500)}"` : show(at, 500)} ${command}`;
 }
 
 function usage(problem: string): never {
@@ -36,9 +49,35 @@ function usage(problem: string): never {
   process.exit(2);
 }
 
+async function packLook(argv: readonly string[]): Promise<number> {
+  const stop = (problem: string): never => (process.stderr.write(`${problem}\n\n${PACK_USAGE}`), process.exit(2));
+  const switches = new Set<string>();
+  const names: string[] = [];
+  let host = "claude-code";
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i] as string;
+    if (["--details", "--json", "--help"].includes(a)) switches.add(a);
+    else if (a === "--for") host = argv[++i] ?? "";
+    else if (a.startsWith("-")) stop(`Unknown option: ${show(a, 100)}`);
+    else names.push(a);
+  }
+  if (switches.has("--help")) return process.stdout.write(PACK_USAGE), 0;
+  if (!Object.hasOwn(HOSTS, host)) stop("--for needs one of the names below.");
+  if (names.length !== 1) stop("Name one folder.");
+  const at = names[0] as string;
+  if (/^(?:https?:|git@)/i.test(at)) stop("This command fetches nothing. Download the pack first, then name its folder.");
+  const given = givenPiece(at, false);
+  if (typeof given === "string") return stop(show(given));
+  if (given.shape !== "folder") stop("Name a folder.");
+  const look = await lookPack({ root: given.path, host: host as Host, check: switches.has("--details") });
+  process.stdout.write(switches.has("--json") ? `${JSON.stringify(look, null, 1)}\n` : switches.has("--details") ? pack.renderDetails(look) : pack.renderShort(look, howStarted(`pack look ${/^[\w./\\:-]+$/.test(at) ? at : JSON.stringify(show(at, 500))}`)));
+  return 0;
+}
+
 async function main(argv: readonly string[]): Promise<number> {
   if (argv[0] === "--help" || argv[0] === "-h" || argv.length === 0) return process.stdout.write(USAGE), argv.length === 0 ? 2 : 0;
-  if (argv[0] !== "check-skills") usage("The only command so far is: adapt check-skills");
+  if (argv[0] === "pack" && argv[1] === "look") return packLook(argv.slice(2));
+  if (argv[0] !== "check-skills") usage("The commands so far are: adapt check-skills, adapt pack look");
   const switches = new Set<string>();
   const values = new Map<string, string[]>();
   const names: string[] = [];

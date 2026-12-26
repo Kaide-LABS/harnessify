@@ -22,7 +22,7 @@ import type { Ask, Config } from "./back.ts";
 import { DEFAULTS, find as whereOn } from "./install.ts";
 import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, keyOf, normal, pieces, pointer, size, store, touch } from "./layer.ts";
 import type { Finding, Piece, Pointer, Thresholds } from "./layer.ts";
-import { kindOf, outgoing, redact } from "./redact.ts";
+import { kindOf, outgoing, typed } from "./redact.ts";
 import { note } from "./log.ts";
 import { layer, project } from "./state.ts";
 import type { Project } from "./state.ts";
@@ -90,7 +90,8 @@ Give at most 8 names of functions, classes, types, settings or constants whose c
 ${DATA}`;
 const ASK_PICKS = `You choose the lines that answer a question about a code base. You get the question and numbered pieces of code, each line with its line number.
 Answer with only this JSON: {"picks": [{"piece": 3, "from": 10, "to": 24, "anchor": "name"}], "none": false}
-- Pick what a developer must read to answer the question fully: the place that decides or does it, and every further place the question asks about. Usually 1 to 4 picks, never more than ${MOST_RANGES}, the most important first.
+- Pick what a developer must read to answer the question fully: the place that decides or does it, and every further place the question asks about. A question about one place gets one pick; one about several steps, callers or sides gets a pick for each, up to ${MOST_RANGES}. The most important first.
+- Before you answer, go through all pieces once more for a part of the question that has no pick yet.
 - Leave out what is only related. A pick that is not needed costs as much as one that is missing.
 - A pick lies inside one piece: the whole function if it is short, otherwise the lines that matter with a few around them. At most ${MOST_LINES} lines.
 - "anchor" is a name copied exactly from inside the picked lines.
@@ -207,7 +208,7 @@ function holdsName(ix: HfyIndex, question: string): boolean {
 export async function find(t: Tools, asked: string, budget: number, current = true): Promise<Result> {
   const { ix, db } = t;
   const id = keyOf(asked);
-  const question = redact(asked.replace(/\s+/g, " ").trim()); // from here on without secrets: this is what is kept and sent
+  const question = typed(asked.replace(/\s+/g, " ").trim()); // from here on without secrets: this is what is kept and sent
   const nothing = { key: "", reason: "", ranges: [], cut: [], stale: 0, notes: [], notFound: [], nearest: [], files: ix.totalFiles() };
 
   /** What today's search finds, cut to the budget. */

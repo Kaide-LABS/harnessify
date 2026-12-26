@@ -38,9 +38,33 @@ const WORDS = String.raw`passw(?:or)?d|passphrase|pwd|(?<![a-z0-9])pass(?=["'\])
 const SECRET_WORD = new RegExp(WORDS, "i");
 /** The line ends where the value would begin. */
 const VALUE_NEXT = new RegExp(String.raw`(?:${WORDS})[\w"'\])]{0,40}\s*(?::=|=>|[=:(])[\s([{]*\\?\s*$`, "i");
-const QUOTED = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/g;
+/**
+ * Replaces every quoted text of a line, in one pass however long the line is. No limit on the length: behind a text that is passed over, its closing sign would be read as
+ * an opening one, and a password behind it would stay. A sign that has no end on this line has none further on either, so it is looked for only once.
+ */
+function quoted(line: string, to: (q: string, at: number) => string): string {
+  const endless = new Set<string>();
+  let out = "";
+  let from = 0;
+  for (let i = 0; i < line.length; i++) {
+    const sign = line[i] as string;
+    if ((sign !== '"' && sign !== "'" && sign !== "`") || endless.has(sign)) continue;
+    let end = i + 1;
+    while (end < line.length && line[end] !== sign) end += line[end] === "\\" ? 2 : 1;
+    if (end >= line.length) {
+      endless.add(sign);
+      continue;
+    }
+    out += line.slice(from, i) + to(line.slice(i, end + 1), i);
+    from = end + 1;
+    i = end;
+  }
+  return out + line.slice(from);
+}
 const ELEMENT = />[^<>]{4,}<\//g;
 
+/** One argument of a call, with its comma. */
+const ARGUMENT = String.raw`\s{0,9}(?:"[^"]{0,300}"|'[^']{0,300}'|[^"',()]{1,200}(?:\(\))?)\s{0,9},`;
 /** Secrets that no name with ":" or "=" stands before: arguments of well-known programs, headers, a line of a .netrc or a Dockerfile, and names in capitals that end in _KEY. */
 const FORMS: readonly [RegExp, string][] = [
   [/(\s(?:-u|--user|--proxy-user)[\s=]["']?[^\s:"'$/]{1,80}:)[^\s"'$]+/g, "$1[removed]"],
@@ -52,7 +76,27 @@ const FORMS: readonly [RegExp, string][] = [
   [/\b(authorization["']?\s{0,9}[:=]\s{0,9}["']?(?:token|bearer|basic|apikey)\s+)(?![$%{<[])[^\s"'`]+/gi, "$1[removed]"],
   [/((?:\b[A-Z][A-Z0-9_]{0,60}_KEY|_auth)=)(?![$\s[({<]|(?:None|null|true|false)\b|[a-z_]+\.)[^\s"'`,;)]+/g, "$1[removed]"],
   [/(\b[A-Z][A-Z0-9_]{0,60}_KEY["'\]]{0,2}\s{0,9}[:=]\s{0,9}["'])(?=[^\s"']{0,99}\d)[^\s"']{8,}/g, "$1[removed]"],
+  [/(\b(?:docker|podman|nerdctl|buildah|skopeo|oras|helm\s+registry)\s+login\b[^|;&]{0,200}?\s-p[\s=]?["']?)(?![\s$"'-])[^\s"'`]+/g, "$1[removed]"],
+  [/(\bidentified\s+(?:with\s+\S{1,60}\s+)?by\s+(?:password\s+)?(["']))(?:(?!\2).)+/gi, "$1[removed]"],
+  // the third argument of a connection, the second of a sign-in; only in quotes, a variable stays
+  [new RegExp(String.raw`(\b(?:getConnection|mysqli(?:_connect)?|PDO)\s{0,9}\(${ARGUMENT}${ARGUMENT}\s{0,9})(?:"[^"]+"|'[^']+')`, "g"), '$1"[removed]"'],
+  [new RegExp(String.raw`((?:\bauth["']?\s{0,9}[:=]\s{0,9}[(\[]|(?<![a-z])(?:http|set|new)?(?:basic|digest)_?auth\s{0,9}\()${ARGUMENT}\s{0,9})(?:"[^"]+"|'[^']+')`, "gi"), '$1"[removed]"'],
+  [/(\bbasic[_-]?auth["']?\s{0,9}(?:=>|[:=])\s{0,9}(["'`]))([^\s:"'`]{1,80}:)(?!\/\/)(?:(?!\2).)+/gi, "$1$3[removed]"],
+  [/(\bbasic[_-]?auth\s{0,9}[:=]\s{0,9}[^\s:"'`]{1,80}:)(?![:\s]|\/\/)[^\s"'`,;]+/gi, "$1[removed]"],
 ];
+/** `"Key": "..."` in settings, if it looks like a made-up word: 8 signs, a digit and a letter. Not a label such as app.k8s.io/name, and not `<add key="...">`, where it is a name. */
+const PLAIN_KEY = /((?:^\s*["']?key["']?\s{0,9}[:=]|(?<=[\s{,])["']?key["']?\s{0,9}:)\s{0,9}["']?)(?![$%{<[]|(?:[a-z0-9-]{1,60}\.){1,6}[a-z]{1,20}\/)(?=[^\s"',;}]{0,99}\d)(?=[^\s"',;}]{0,99}[a-z])[^\s"',;}]{8,}/gi;
+/** `"--db-password",` as an argument by itself: its value may follow as `default="..."` on one of the next lines. */
+const FLAG = new RegExp(String.raw`["']--?(?=[\w-]{0,60}(?:${WORDS}))[\w-]{1,80}["']`, "i");
+const DEFAULT = /^(\s*["']?default["']?\s{0,9}[:=]\s{0,9})(?:"(?:[^"\\]|\\.)+"|'(?:[^'\\]|\\.)+')/;
+function ofFlag(lines: readonly string[], at: number): boolean {
+  for (let i = at - 1; i >= Math.max(0, at - 6); i--) {
+    const l = (lines[i] as string).slice(0, 300);
+    if (FLAG.test(l)) return true;
+    if (/^\s*[)}\]]|\)[;,]?\s*$/.test(l)) return false; // another call
+  }
+  return false;
+}
 
 export type Kind = "settings" | "code" | "text";
 /** Code files name their variables; in settings a name stands before a value. Everything else (Markdown, shell scripts, a question) is text: it may hold either. */
@@ -102,7 +146,7 @@ function settings(): (line: string) => string {
     if (/^[&!][^\s"']*$/.test(value)) return [line, true]; // an anchor or a tag, the value is below
     if (HARMLESS.test(value)) return [line, false];
     if (/^["'`]/.test(value)) {
-      const out = value.replace(QUOTED, (q, i: number) => (/^\s*[:=]/.test(value.slice(i + q.length, i + q.length + 9)) ? q : `${q[0]}[removed]${q[0]}`));
+      const out = quoted(value, (q, i) => (/^\s*[:=]/.test(value.slice(i + q.length, i + q.length + 9)) ? q : `${q[0]}[removed]${q[0]}`));
       if (out !== value) return [line.slice(0, start) + out, false];
       return [`${line.slice(0, start)}[removed]`, true]; // a quote that ends on a later line
     }
@@ -153,10 +197,11 @@ export function outgoing(lines: readonly string[], start = 1, end = lines.length
   }
   const plain = redactor(inKey);
   return lines.slice(start - 1, end).map((raw, i) => {
-    const line = inSettings?.(raw) ?? raw;
+    let line = inSettings?.(raw)?.replace(PLAIN_KEY, "$1[removed]") ?? raw;
+    if (DEFAULT.test(line) && ofFlag(lines, start - 1 + i)) line = line.replace(DEFAULT, '$1"[removed]"');
     const before = lines[start - 2 + i];
     const word = before !== undefined && VALUE_NEXT.test(before.slice(-200)) ? 0 : line.search(SECRET_WORD);
-    const cut = line.replace(QUOTED, (q, at: number) => {
+    const cut = quoted(line, (q, at) => {
       const isKey = /^\s*(?::(?!=)|=>|\]\s*=)/.test(line.slice(at + q.length, at + q.length + 20)); // "password": the name, not the value
       const speaks = word >= 0 && at + q.length > word && q.length > 5 && !isKey;
       return speaks || /^.[A-Za-z0-9+/=_-]{32,}.$/.test(q) ? `${q[0]}[removed]${q[0]}` : q;
@@ -165,3 +210,14 @@ export function outgoing(lines: readonly string[], start = 1, end = lines.length
     return unquoted(FORMS.reduce((text, [pattern, to]) => text.replace(pattern, to), known), kind);
   });
 }
+
+/** A value behind the name of a secret in a sentence: the text in quotes, or one word. */
+const TYPED = new RegExp(String.raw`((?:${SETTING.source})[\w.-]{0,40}["'\`)\]]{0,3}\s{0,9}(?::=|=>|={1,3}|:(?!:))\s{0,9})("[^"]+"|'[^']+'|\`[^\`]+\`|[^\s"'\`]\S*)`, "gi");
+/** Plainly code and no password: a type, a member of the object itself, a call without arguments. */
+const TYPE = /^(?:string|str|number|int|bool(?:ean)?|bytes?|any|undefined|nil|null|none|true|false)[?,;.)]*$|^(?:self|this|\$this)(?:\.|->)[a-z_]|^[a-z_.]+\(\)/i;
+/**
+ * The question that a person typed, as it is searched for, kept and sent. A password in it need not end the line and may be short: `why does password: Winter2024! fail`.
+ * One word goes and not all the rest, as it would in settings: the rest is the question.
+ */
+export const typed = (question: string): string =>
+  redact(question.replace(TYPED, (all, name: string, value: string) => (TYPE.test(value) || value.startsWith("[removed") || (/==\s*$/.test(name) && /^[a-z_.]+\??$/i.test(value)) ? all : `${name}[removed]`)));
