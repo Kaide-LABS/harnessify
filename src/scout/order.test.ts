@@ -310,7 +310,7 @@ const lease: Ask = (p, ms) => {
 test("--words: the first call is left out, the words lead to the code, and they are named as given", () => {
   const d = desk(project(far));
   const asked = join(d.base, "asked.txt");
-  program(d, `require("fs").appendFileSync(${JSON.stringify(asked)}, prompt.includes('{"picks": [{"piece": 3') ? "picks\\n" : "names\\n");${GOOD.replace("session3\\.js", "lease\\.js").replace('"session"', '"ticket"')}`);
+  program(d, `require("fs").appendFileSync(${JSON.stringify(asked)}, prompt.includes('"picks": [{"piece": 3') ? "picks\\n" : "names\\n");${GOOD.replace("session3\\.js", "lease\\.js").replace('"session"', '"ticket"')}`);
   assert.equal(d.hfy("scout", "on", "--yes").status, 0);
   const calls = (): string => readFileSyncOr(asked);
   const { stdout } = d.hfy("find", WIDE, "--words", "deadline, prolongLease,blorp");

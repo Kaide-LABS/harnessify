@@ -18,7 +18,7 @@ test("on search, scout on, a question, status, log, off, remove: installed, with
   git(h.project, "init", "-q");
   for (let i = 0; i < 12; i++) put(h.project, { [`src/area ${i}/session${i}.js`]: `// session handling, part ${i}\nexport function renewSession${i}(session) {\n  // renewed before it runs out\n  return session.ttl - ${i};\n}\n` });
   const scout = join(h.dir, "a scout.cjs");
-  put(h.dir, { "a scout.cjs": `let p = ""; process.stdin.on("data", (b) => (p += b)).on("end", () => { if (!p.includes('{"picks": [{"piece": 3')) return console.log('{"names": []}'); const m = /^piece (\\d+): .*\\n(\\d+)\\|/m.exec(p); console.log(JSON.stringify({ picks: [{ piece: Number(m[1]), from: Number(m[2]), to: Number(m[2]) + 1, anchor: "session" }], none: false })); });` });
+  put(h.dir, { "a scout.cjs": `let p = ""; process.stdin.on("data", (b) => (p += b)).on("end", () => { if (!p.includes('"picks": [{"piece": 3')) return console.log('{"names": []}'); const m = /^piece (\\d+): .*\\n(\\d+)\\|/m.exec(p); console.log(JSON.stringify({ picks: [{ piece: Number(m[1]), from: Number(m[2]), to: Number(m[2]) + 1, anchor: "session" }], none: false })); });` });
   put(h.env.XDG_CONFIG_HOME as string, { "hfy/config.json": JSON.stringify({ scout: { kind: "command", command: [process.execPath, scout], price: { input: 1, output: 1 } } }) });
   const copy = install(h);
   const hfy = (...args: string[]): string => good(copy.run(h, "hfy", ...args));

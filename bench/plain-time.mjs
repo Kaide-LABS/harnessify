@@ -20,7 +20,7 @@ const scout = join(base, "scout.cjs");
 const START_MS = 1000;
 writeFileSync(scout, `let n = 0; const turns = process.argv.includes("--input-format");
 const answer = (p) => { const say = (t) => console.log(JSON.stringify({ type: "result", result: t, total_cost_usd: 0, duration_api_ms: 0, usage: { output_tokens: 1 } }));
-  if (!p.includes('{"picks": [{"piece": 3')) return say('{"names": ["update"], "words": ["changed", "stale", "refresh"]}');
+  if (!p.includes('"picks": [{"piece": 3')) return say('{"names": ["update"], "words": ["changed", "stale", "refresh"]}');
   const picks = [...p.matchAll(/^piece (\\d+): .*\\n(\\d+)\\| (.*)/gm)].flatMap((m) => { const a = /[A-Za-z_]{3,}/.exec(m[3]); return a ? [{ piece: +m[1], from: +m[2], to: +m[2], anchor: a[0] }] : []; }).slice(0, 5);
   say(JSON.stringify({ picks, none: picks.length === 0 })); };
 setTimeout(() => { let all = ""; process.stdin.on("data", (b) => { all += b; let i; while (turns && (i = all.indexOf("\\n")) >= 0) { const l = all.slice(0, i); all = all.slice(i + 1); answer(JSON.parse(l).message.content); } }).on("end", () => { if (!turns) answer(all); }); }, ${START_MS});`);
