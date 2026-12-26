@@ -2,15 +2,17 @@
 
 `hfy find "<question or name>"` prints the exact current lines that answer a question, each range with a key. `hfy get <key>` prints them again, or says `STALE` and prints none.
 
-Plain code answers when it can: the same question asked before, a name, "what calls X", or so little code that all of it can be shown. Only for the rest is a cheap model (the scout) asked, and only if you switched it on.
+Plain code answers when it can: the same question asked before, a name, "what calls X", or so little code that all of it can be shown. If the question holds a name of the code and asks for more ("what happens in `renewSession` when ..."), only what has this name is shown, and the answer says that other places were left out; ask again with `--words` for those. Only for the rest is a cheap model (the scout) asked, and only if you switched it on.
 
-The scout is asked twice. First it gets the question and the names in the files that the word search found. It chooses names, and it guesses up to 10 words that a programmer would have used: you ask which of two joined entries *stays*, the code says *merge* and *keep*. Plain code searches all of them. Then the scout gets the pieces of code that were found and chooses the lines. The guessed words have 10 places of their own at the end of that list, so a wrong guess pushes nothing out. They are only searched as text, never run and never printed.
+The scout is asked twice. First it gets the question and the names in the files that the word search found. It chooses names, and it guesses up to 10 words that a programmer would have used: you ask which of two joined entries *stays*, the code says *merge* and *keep*. Plain code searches all of them. Then the scout gets the pieces of code that were found, the best first, and chooses the lines. The order comes from five views whose ranks are added: the question's words, the guessed words, the chosen names, all of them together with the best place in the same file, and all of them with no word counting for more than its middle place is worth. So a wrong guess moves places down but can not replace the question. Guesses are only searched as text, never run; the last line of the answer names those that stand in the code.
+
+If you know words that the code uses, give them: `--words a,b,c`, at most 10 of at most 60 signs. They take the place of the scout's first answer, which is then not asked for. If none of them stands in the code, everything goes on as without them. With the scout off they are searched too, and there they help most.
 
 Both questions go to one start of Claude Code, which begins while plain code still searches, and thinking is switched off for it: `thinking: disabled` in its requests, by variables that only this one program gets. Your own `MAX_THINKING_TOKENS` and the like stay as they are and do not count for it. If your version can not take several questions, or a provider refuses requests without thinking, hfy asks as before: one start for each question, or with thinking. A command of your own in `config.json` is started as you wrote it, once for each question.
 
 ```
 hfy scout on                    # shows what it does and what is sent where, then asks; per project
-hfy find "how is a session renewed before it runs out" [--budget 500..8000] [--no-scout] [--no-update] [--json] [--verbose]
+hfy find "how is a session renewed before it runs out" [--words a,b,c] [--budget 500..8000] [--no-scout] [--no-update] [--json] [--verbose]
 hfy get E1234abcd --around 40   # also Q… for a whole answer, or path:10-40
 hfy scout status                # where code goes, and today's cost
 hfy scout off
@@ -20,9 +22,17 @@ Inside Claude Code the same search is a tool: `hfy on search` ([START_SEARCH.md]
 
 `path=` in the first line says how it was answered: 1 known answer, 2 a name, 3 little code, 4 the scout is off, 5 the scout was asked.
 
+## The last line
+
+```
+searched 666 files for: hfy, notice, older, release, made, index, rebuild, without, nudge; guessed: HfyIndex, migrate, schemaOk, createTables, SCHEMA_VERSION, outdated, generation, meta. The cheap model read 82 pieces of 36 files; in none of them: rebuild, nudge. The lines are current; other places may exist.
+```
+
+It says what was done and no more. *In none of them* names the words of the question that stand in nothing the cheap model read. That may be a part without an answer, or the code calls it something else; and an answer can lack a place though all words were met. If no model was asked, the line names the words that stand in no file, and after a look-up by name those that were not searched. If the lines answer you, there is no need to search again to make sure. If a part is missing, ask again with `--words`, or search for that part. hfy can miss places: before you change every use of a name, search for the name too.
+
 ## What is sent, and what is not
 
-The question, names, and pieces of files that git does not ignore. At most 50 pieces with 70,000 characters go out for one question; before there were guessed words it was 40 with 56,000. Outside a git repository (a ZIP from GitHub) **no ignore list counts, a `.gitignore` neither**: only files whose names look like secrets are left out. `git init` in that folder makes the ignore list count. `hfy scout on` says which of the two holds.
+The question, names, and pieces of files that git does not ignore. At most 100 pieces with 70,000 bytes of code go out for one question. Until the order was changed it was 50 pieces with 70,000 characters: the same amount, in smaller pieces. Outside a git repository (a ZIP from GitHub) **no ignore list counts, a `.gitignore` neither**: only files whose names look like secrets are left out. `git init` in that folder makes the ignore list count. `hfy scout on` says which of the two holds.
 
 Secrets are taken out first: known kinds of keys, key blocks, passwords in addresses, and what stands behind names such as `password`, `token` or `api_key`. In settings files (YAML, INI, TOML, JSON, XML, properties) rather too much goes than too little; in source code variables and types stay, so that the place can be found. A password typed into the question goes too, if a name and `:` or `=` stand before it: the text in quotes, or one word.
 
@@ -39,19 +49,19 @@ If a secret in the code must not reach the provider, do not switch the scout on 
 
 ## If it is slow
 
-`hfy find "..." --verbose` ends with one line, and `--json` holds the same under `time`:
+`hfy find "..." --verbose` has one more line before the last, and `--json` holds the same under `time`:
 
 ```
 time: 3.4 s in all; plain code 0.4 s; scout 3.0 s, calls: 2: 1.6 s (model 1.1 s, start and end 0.5 s, 90 tokens written, 0 of them thinking); 1.4 s (...)
 ```
 
-Inside Claude Code the answer of the search tool ends with the same line whenever the cheap model was asked.
+Inside Claude Code the answer of the search tool has the same line whenever the cheap model was asked.
 
 *plain code* is hfy's own work, *model* the time until the provider had answered, and *start and end* what the scout's program itself takes, as far as hfy had to wait for it. The part in brackets is there only if the scout is Claude Code. Three calls mean that one answer could not be used.
 
 ## If something is broken
 
-`hfy find --no-scout` reads no settings and asks nobody. A wrong `config.json`: correct it or delete it. A damaged index: delete the file that is named; it is built anew. A damaged record of `on`: run `hfy scout on` again.
+`hfy find --no-scout` reads no settings and asks nobody. A wrong `config.json`: correct it or delete it. A damaged index: delete the file that is named; it is built anew. An index that another version of hfy made is built anew by itself; the first question after an update takes as long as the very first one. A damaged record of `on`: run `hfy scout on` again.
 
 ## Another model or provider
 

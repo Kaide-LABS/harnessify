@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@v4
@@ -22,8 +22,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: git worktree add ../before 9e0dc9fc96ebda53582f8a36bd0df7264fe6e991
+      - run: git worktree add ../before b90e68383dab83aff54e4bb8894756f8a21270d6
       - run: node bench/plain-time.mjs ../before . 7
       - run: node bench/plain-time.mjs . . 7
       - run: node bench/plain-time.mjs ../before . 7
       - run: node bench/plain-time.mjs . . 7
+      # a large project, 7,840 files that are indexed: only read, nothing of it is run
+      - run: |
+          git init -q ../large
+          git -C ../large config core.longpaths true
+          git -C ../large fetch -q --depth 1 https://github.com/apache/fineract c643dab306fe29798951591ce825fd5e5272923e
+          git -C ../large checkout -q FETCH_HEAD
+      - run: node bench/plain-time.mjs ../before ../large 5
+      - run: node bench/plain-time.mjs . ../large 5

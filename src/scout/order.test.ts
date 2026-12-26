@@ -223,7 +223,7 @@ test("a question that holds a name gets what has this name and is told that the 
   const { r, text } = await b.go(NAMED, honest());
   assert.deepEqual([r.path, r.named, r.ranges.map((x) => [x.path, x.from, x.to]), b.calls.length], [2, ["renewSession3"], [["src/area3/session3.js", 1, 6]], 0]);
   assert.match(text, /^the question names renewSession3: only what has this name is shown, other places were left out\. For them ask again with --words a,b,c: /m);
-  assert.match(text, /\nlooked up by name in \d+ files: renewSession3\. .*other places may exist\.\n$/);
+  assert.match(text, /\nlooked up by name in \d+ files: renewSession3\. Not searched for: session, limit, near, runs\. .*other places may exist\.\n$/);
   const { find } = await import("./find.ts");
   const more = await find({ ...b, ask: honest() }, NAMED, 2500, true, undefined, ["ttl"]);
   assert.deepEqual([more.path, more.scout, more.named], [5, "used", []]);
@@ -255,12 +255,12 @@ test("the last line is true: the words, the guesses that stand in the code, what
   const q = "how is a session renewed when teleporting gribbles";
   const { text } = await b.go(q, honest(1));
   const list = seen(b.calls[1] as string);
-  assert.equal(last(text), `searched 18 files for: session, renewed, teleporting, gribbles; guessed: renewSession3, ttl. The cheap model read ${list.length} pieces of ${new Set(list.map((p) => p.path)).size} files. In no line above: teleporting, gribbles. The lines are current; other places may exist.`);
+  assert.equal(last(text), `searched 18 files for: session, renewed, teleporting, gribbles; guessed: renewSession3, ttl. The cheap model read ${list.length} pieces of ${new Set(list.map((p) => p.path)).size} files; in none of them: teleporting, gribbles. The lines are current; other places may exist.`);
   assert.equal(last((await b.go(q, honest(1))).text), last(text), "the kept answer says the same");
   const off = last((await b.go(`${q} soon`)).text);
-  assert.match(off, /^searched 18 files for: session, renewed, teleporting, gribbles, soon\. Word hits only, no file was read through\. In no line above: teleporting, gribbles, soon\. /);
+  assert.match(off, /^searched 18 files for: session, renewed, teleporting, gribbles, soon\. Word hits only, no file was read through; in no file: teleporting, gribbles, soon\. /);
   const none = last((await b.go(`${q} once`, (p, ms) => (isPicks(p) ? answer({ picks: [], none: true }) : honest()(p, ms)))).text);
-  assert.match(none, /^searched 18 files for: .* The cheap model read \d+ pieces of \d+ files\.$/);
+  assert.match(none, /^searched 18 files for: .* The cheap model read \d+ pieces of \d+ files; in none of them: teleporting, gribbles, once\.$/);
   for (const t of [text, off, none]) assert.doesNotMatch(t, /nothing else|does not exist|no other/);
 });
 
