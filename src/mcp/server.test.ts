@@ -380,7 +380,7 @@ function wide(body: string, more: object = {}): Home & { calls: string } {
   put(h.env.XDG_CONFIG_HOME as string, { "hfy/config.json": JSON.stringify({ scout: { kind: "command", command: [process.execPath, join(h.dir, "a scout.cjs")], price: { input: 1, output: 1 }, ...more } }) });
   return { ...h, calls };
 }
-const GOOD = `if (!prompt.includes('{"picks": [{"piece": 3')) return console.log('{"names": []}');
+const GOOD = `if (!prompt.includes('"picks": [{"piece": 3')) return console.log('{"names": []}');
 const m = /^piece (\\d+): .*\\n(\\d+)\\|/m.exec(prompt); console.log(JSON.stringify({ picks: [{ piece: Number(m[1]), from: Number(m[2]), to: Number(m[2]) + 1, anchor: "session" }], none: false }));`;
 const gone = async (pid: number): Promise<boolean> => {
   for (let i = 0; i < 50; i++) {

@@ -22,7 +22,7 @@ import { nameKey, tokenize } from "../tokenize.ts";
 import { destination, Failed, most, settings } from "./back.ts";
 import type { Answer, Ask, Config } from "./back.ts";
 import { DEFAULTS, find as whereOn } from "./install.ts";
-import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, keyOf, normal, pathsOf, pieces, pointer, size, store, touch } from "./layer.ts";
+import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, grouped, keyOf, normal, pathsOf, pieces, pointer, size, store, touch } from "./layer.ts";
 import type { Finding, Piece, Pointer, Thresholds } from "./layer.ts";
 import { kindOf, outgoing, typed } from "./redact.ts";
 import { note } from "./log.ts";
@@ -120,15 +120,18 @@ In "names" give at most 8 names of functions, classes, types, settings or consta
 In "words" give ${MOST_WORDS} more words, the best first: the question uses everyday words, the code uses those of programmers, and its best files may be missing from the list. Guess single words or parts of names (such as "retry", "expire", "max_size") that most likely stand in the code that answers the question, one for each thing the question asks about before a second one for any. Leave out words that the question itself uses.
 Answer at once: write the JSON directly, without thinking it through first.
 ${DATA}`;
-const ASK_PICKS = `You choose the lines that answer a question about a code base. You get the question and numbered pieces of code, each line with its line number.
-Answer with only this JSON: {"picks": [{"piece": 3, "from": 10, "to": 24, "anchor": "name"}], "none": false}
-- Pick what a developer must read to answer the question fully: the place that decides or does it, and every further place the question asks about. A question about one place gets one pick; one about several steps, callers or sides gets a pick for each, up to ${MOST_RANGES}. The most important first.
-- Before you answer, go through all pieces once more for a part of the question that has no pick yet.
-- Leave out what is only related. A pick that is not needed costs as much as one that is missing.
-- A pick lies inside one piece: the whole function if it is short, otherwise the lines that matter with a few around them. At most ${MOST_LINES} lines.
+const ASK_PICKS = `You choose the lines that answer a question about a code base. You get the question and numbered pieces of code, each line with its line number; the pieces of one file stand together.
+First split the question into its parts: each thing that the asker wants to know, in a few words. Most questions have 1 to 3. Then give for each part the lines that settle it.
+Answer with only this JSON: {"parts": [{"part": "how long it waits", "picks": [{"piece": 3, "from": 10, "to": 24, "anchor": "name"}]}], "none": false}
+- For a part pick the place that decides or does it. Mostly that is one or two picks: a second or third if the part has several steps, or for the line that sets the number or default that the first one uses.
+- Look through all pieces, also the last ones, before you settle a part. If several places do something alike, take the one that the question is about, not all of them.
+- Leave out what is only related: code that passes something on, describes, shows or tests it. A pick that is not needed costs as much as one that is missing. At most ${MOST_RANGES} picks in all.
+- A pick lies inside one piece and can be understood by itself: the whole function if it has up to 40 lines, otherwise the whole block that does it. Never a single line out of a function. At most ${MOST_LINES} lines.
 - "anchor" is a name copied exactly from inside the picked lines.
-- If no piece answers the question: {"picks": [], "none": true}
+- If no piece answers the question: {"parts": [], "none": true}
 ${DATA}`;
+const SAME = "(same file)";
+const PICKS_SHAPE = '{"parts": [{"part": "...", "picks": [{"piece": 1, "from": 1, "to": 2, "anchor": "name"}]}], "none": false}';
 
 const clean = (s: string): string => outgoing([plain(s)])[0] as string;
 
@@ -159,8 +162,9 @@ function namesPrompt(ix: HfyIndex, question: string, s: SearchResult): string {
 }
 
 function picksPrompt(question: string, list: readonly Piece[]): string {
-  const shownAs = list.map((p, i) => `piece ${i + 1}: ${clean(p.path)}\n${guardLines(outgoing(p.file.lines, p.start, p.end, kindOf(p.path))).lines.map((l, j) => `${p.start + j}| ${l}`).join("\n")}`);
-  return `${ASK_PICKS}\n${DIVIDE}\nquestion: ${clean(question)}\n\n${shownAs.join("\n\n")}\n`;
+  const shownAs = list.map((p, i) => `piece ${i + 1}: ${list[i - 1]?.path === p.path ? SAME : clean(p.path)}\n${guardLines(outgoing(p.file.lines, p.start, p.end, kindOf(p.path))).lines.map((l, j) => `${p.start + j}| ${l}`).join("\n")}`);
+  // once more at the end: after so much code the question is far away. No line of the code can look like the divider, each has its number in front
+  return `${ASK_PICKS}\n${DIVIDE}\nquestion: ${clean(question)}\n\n${shownAs.join("\n\n")}\n\n${DIVIDE}\nEnd of the data. Now answer this question with only the JSON described above, part by part: ${clean(question)}\n`;
 }
 
 /** The one JSON object in an answer; what stands around it is ignored. */
@@ -178,7 +182,18 @@ function parsed(text: string): Record<string, unknown> | null {
 /** The guessed words are an extra: if they are missing or unusable, the names count as they are and nothing is asked again. */
 const readNames = (v: Record<string, unknown>): { names: string[]; said: string[] } | null =>
   Array.isArray(v.names) && v.names.every((n) => typeof n === "string") ? { names: v.names.slice(0, 8), said: Array.isArray(v.words) ? v.words.slice(0, MOST_WORDS).filter((w) => typeof w === "string" && w.length <= WORD_CHARS) : [] } : null;
-const readPicks = (v: Record<string, unknown>): unknown[] | null => (Array.isArray(v.picks) && v.picks.every((x) => typeof x === "object" && x !== null) ? v.picks.slice(0, MOST_RANGES) : v.none === true && v.picks === undefined ? [] : null);
+const objects = (v: unknown): v is object[] => Array.isArray(v) && v.every((x) => typeof x === "object" && x !== null);
+/** The picks of all parts of the question: the first of each part, then the second of each, so that no part takes the room of another. A plain list of picks will do as well. */
+function readPicks(v: Record<string, unknown>): unknown[] | null {
+  const parts = v.parts === undefined && v.picks !== undefined ? [{ picks: v.picks }] : v.parts;
+  if (parts === undefined) return v.none === true ? [] : null;
+  if (!objects(parts)) return null;
+  const all = parts.map((p) => { const { picks = [] } = p as { picks?: unknown }; return picks; });
+  if (!all.every(objects)) return null;
+  const out: unknown[] = [];
+  for (let i = 0; out.length < MOST_RANGES && all.some((p) => i < p.length); i++) for (const p of all) if (i < p.length) out.push(p[i]);
+  return out.slice(0, MOST_RANGES);
+}
 
 /** The scout for one question: at most one repeated call in all, and an end to the time. Throws with a reason in hfy's own words. */
 function scout(ask: Ask, seconds: number, until = Infinity) {
@@ -218,18 +233,27 @@ function inCode(ix: HfyIndex, said: readonly string[]): string[] {
   return [...new Set(parts.flatMap((w) => (occurs(ix, w) ? [w] : w.replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1_$2").split("_").filter((x) => x.length > 1 && occurs(ix, x)))))];
 }
 
-/** SPEC 5.4: a pick is taken only if every part of it is true of the piece it names. Overlapping picks become one; the order of the scout is kept. */
+/** A pick of so few lines gets some lines more on both sides: the cheap model often points at the middle of what has to be read. */
+const SHORT_PICK = 20;
+const MORE_LINES = 3;
+
+/** SPEC 5.4: a pick is taken only if every part of it is true of the file whose piece it names. A short one gets the lines around it; overlapping ones become one; the order of the scout is kept. */
 export function checked(picks: readonly unknown[], list: readonly Piece[]): { piece: Piece; from: number; to: number }[] {
   const out: { piece: Piece; from: number; to: number }[] = [];
   for (const { piece: n, from, to: last, anchor } of picks as { piece: unknown; from: unknown; to: unknown; anchor: unknown }[]) {
-    const p = Number.isInteger(n) ? list[(n as number) - 1] : undefined;
-    if (p === undefined || !Number.isInteger(from) || !Number.isInteger(last)) continue;
+    const named = Number.isInteger(n) ? list[(n as number) - 1] : undefined;
+    if (named === undefined || !Number.isInteger(from) || !Number.isInteger(last)) continue;
+    // the pieces of a file stand together, and a function is often cut in two by a blank line: a pick may run from one piece of the named file into another, but both its ends have to be lines that were shown
+    const holds = (line: number): Piece | undefined => [named, ...list].find((x) => x.path === named.path && x.start <= line && line <= x.end);
+    const p = holds(from as number);
+    if (p === undefined || holds(last as number) === undefined) continue;
     let a = from as number;
     let b = Math.min(last as number, a + MOST_LINES - 1);
-    if (a < p.start || (last as number) > p.end || b < a) continue;
-    // the anchor shows that the scout means the lines it numbers; any name of any language will do, a bracket will not
+    if (b < a) continue;
+    // the anchor shows that the scout means the piece it numbers; any name of any language will do, a bracket will not. It may stand above the lines: a function's name does if its middle was picked
     const mark = typeof anchor === "string" ? anchor.replace(/\(\)$/, "") : "";
-    if (mark.length < 3 || !/[\p{L}\p{N}]{2}/u.test(mark) || !p.file.lines.slice(a - 1, b).some((l) => l.includes(mark))) continue;
+    if (mark.length < 3 || !/[\p{L}\p{N}]{2}/u.test(mark) || !p.file.lines.slice(p.start - 1, b).some((l) => l.includes(mark))) continue;
+    if (b - a < SHORT_PICK) [a, b] = [Math.max(1, a - MORE_LINES), Math.min(p.file.lines.length, b + MORE_LINES)];
     let at = out.length;
     for (;;) {
       const i = out.findIndex((o) => o.piece.path === p.path && o.from <= b && a <= o.to);
@@ -322,7 +346,7 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
   };
   const readBy = (list: readonly Piece[]): Partial<Searched> => {
     const there = new Set(list.flatMap((p) => [...tokenize(p.path), ...tokenize(p.file.lines.slice(p.start - 1, p.end).join("\n"))]));
-    return { words: within(mine, askedTerms(question)), pieces: list.length, files: new Set(list.map((p) => p.path)).size, missing: without((x) => there.has(x)) };
+    return { words: within(mine, askedTerms(question)), pieces: grouped(list).length, files: new Set(list.map((p) => p.path)).size, missing: without((x) => there.has(x)) };
   };
   const nothing = { named: [], key: "", reason: "", ranges: [], cut: [], stale: 0, notes: [], notFound: [], nearest: [], files: ix.totalFiles() };
 
@@ -388,9 +412,10 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
     const guesses = inCode(ix, named.said);
     const list = pieces(ix, question, names, guesses);
     if (list.length === 0) throw new Error("the candidates are too long to send");
-    const picks = await call(picksPrompt(question, list), '{"picks": [{"piece": 1, "from": 1, "to": 2, "anchor": "name"}], "none": false}', readPicks);
+    const read = grouped(list);
+    const picks = await call(picksPrompt(question, read), PICKS_SHAPE, readPicks);
     t.talk?.last();
-    const rows = checked(picks, list).map((c): Pointer => pointer(ix, c.piece.path, c.piece.file, c.from, c.to));
+    const rows = checked(picks, read).map((c): Pointer => pointer(ix, c.piece.path, c.piece.file, c.from, c.to));
     if (picks.length > 0 && rows.length === 0) throw new Error("no valid range");
     const parts = allowing(ix, rows.map((row) => row.path), () => rows.map((row) => ({ eid: row.eid, now: serveEvidence(ix, row.eid, row) })));
     if (rows.length > 0 && parts.every((p) => p.now.lines === null)) throw new Error("the files changed meanwhile");

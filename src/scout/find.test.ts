@@ -75,9 +75,9 @@ test("a pick is cut at 120 lines, its name must stand in what is left, and picks
   const piece = { path: "a", start: 1, end: 400, file: { lines, sha: "" } };
   const ranges = (...picks: [number, number, string][]) => checked(picks.map(([from, to, anchor]) => ({ piece: 1, from, to, anchor })), [piece]).map((c) => [c.from, c.to]);
   assert.deepEqual(ranges([1, 300, "line100"], [1, 300, "line200"]), [[1, 120]]);
-  assert.deepEqual(ranges([50, 60, "line55"], [10, 20, "line12"], [1, 5, "line3"], [5, 10, "line7"], [20, 50, "line30"]), [[1, 60]]);
+  assert.deepEqual(ranges([50, 60, "line55"], [10, 20, "line12"], [1, 5, "line3"], [5, 10, "line7"], [20, 50, "line30"]), [[1, 63]], "the short ones among them got three lines more on both sides");
   assert.deepEqual(ranges([1, 100, "line55"], [101, 200, "line120"]), [[1, 100], [101, 200]], "side by side they stay two: each may fit the budget");
-  assert.deepEqual(ranges([50, 60, "line55"], [10, 20, "line12"]), [[50, 60], [10, 20]]);
+  assert.deepEqual(ranges([50, 60, "line55"], [10, 20, "line12"]), [[47, 63], [7, 23]]);
 });
 
 test("names of other languages and scripts are taken as they are written there", async () => {
