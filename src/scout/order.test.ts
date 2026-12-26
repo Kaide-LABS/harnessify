@@ -290,6 +290,24 @@ test("the last line is true: the words, the guesses that stand in the code, what
   for (const t of [text, off, none]) assert.doesNotMatch(t, /nothing else|does not exist|no other/);
 });
 
+test("a question with more words than are searched: the last line says how many were, and names no other", async () => {
+  const words = Array.from({ length: 30 }, (_, i) => `plum${String.fromCharCode(97 + (i % 26))}${i < 26 ? "" : "x"}q`);
+  // the first six stand in every file, so they are the least rare
+  const b = bench(project(Object.fromEntries(words.slice(6).map((w, i) => [`src/plum${i}.js`, `export const ${w} = "${words.slice(0, 6).join(" ")}";\n`]))));
+  const ask = `${words.join(" ")} teleporting`;
+  const { r } = await b.go(ask);
+  assert.deepEqual([r.searched.of, r.searched.words.length], [31, 25]); // the 24 rarest, and one that was looked for and stands nowhere
+  assert.deepEqual(r.searched.words.filter((w) => words.slice(0, 6).includes(w)), []);
+  assert.match(closing(r), /^searched 42 files for 25 of the question's 31 different words: plumgq, .*; in no indexed file: teleporting\. /);
+  assert.equal(b.ix.db.prepare("SELECT 1 FROM fts WHERE fts MATCH 'plumaq' LIMIT 1").get() !== undefined, true);
+  // the cheap model's pieces are ordered by up to 64: then all were searched
+  assert.match(last((await b.go(ask, honest(1))).text), /^searched 42 files for: plumaq, /);
+  // given words share the same room
+  const given = await (await import("./find.ts")).find({ ...b, ask: null }, ask, 2500, true, undefined, ["renewed", "plumaq"]);
+  assert.deepEqual(given.searched.guessed.includes("plumaq"), false);
+  assert.doesNotMatch(last((await b.go(words.slice(0, 20).join(" "))).text), /different words/);
+});
+
 test("the last line stays short and speaks only for hfy, whatever is asked and guessed", async () => {
   const names = Array.from({ length: 10 }, (_, i) => `aVeryLongNameThatSomebodyHasGivenToAFunction${i}`);
   const b = bench(project({ "src/long.js": names.map((n) => `export function ${n}() {}\n`).join("") }));

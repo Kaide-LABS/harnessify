@@ -267,5 +267,5 @@ test("use is counted from 30 days of session files, a copy once; the numbers for
   assert.equal(h.read(), null);
   const numbers = (await h.go(["servers", "--numbers"], [], false)).out;
   assert.doesNotMatch(numbers, /local-one|user-one|desk-one|from_outside|Fern|my project|home of/);
-  assert.match(numbers, /servers: 5; off here: 0; account: 5; tool: 0/);
+  assert.match(numbers, /servers: 5; off here: 0; account: 5; tool: 0\nconnected: 3; not known whether on: 1; started by the desktop app only: 1\n/);
 });

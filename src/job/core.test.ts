@@ -37,3 +37,8 @@ test("the result is found in one object and in the list of a verbose run", () =>
   assert.equal(resultOf(JSON.stringify([{ type: "system" }, made()])).result, "All done.");
   for (const bad of ["", "null", "[]", '{"type":"res', "Error: x"]) assert.equal(resultOf(bad), null);
 });
+
+test("less than half a cent is not shown as nothing, and nothing is", () => {
+  const money = (total_cost_usd: number): string => / ([^.]*\.\d+ dollars) at list price\.$/.exec(lineOf(count(made({ total_cost_usd }), "", [])))![1]!;
+  assert.deepEqual([0, 0.000216, 0.00499, 0.005, 0.0149, 1.2].map(money), ["0.00 dollars", "less than 0.01 dollars", "less than 0.01 dollars", "0.01 dollars", "0.01 dollars", "1.20 dollars"]);
+});

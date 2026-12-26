@@ -18,6 +18,9 @@ export function requestOf(bytes: Uint8Array): string | null {
     return null;
   }
 }
+/** The command of Claude Code that a request begins with, or null. It would run in place of the request, some without asking the model at all, and end as done well (tried with 2.1.358).
+ * What is no command there arrives as text, but which names are one depends on the version, the skills and the plug-ins: so every `/name` counts, and a path does not. */
+export const commandIn = (request: string): string | null => /^\/[^\s/*][^\s/]*(?=\s|$)/u.exec(request.trimStart())?.[0] ?? null;
 export const withText = (request: string): string => `${request.trimEnd()}\n\n${TEXT}`;
 
 /** null: not known. It is never written as 0. */
@@ -73,6 +76,6 @@ export function count(result: any, record: string | null, helpers: string[]): Co
 const say = (n: Known<number>, what: string): string => (n === null ? `${what}: not known` : `${n.toLocaleString("en-US")} ${what}`);
 export function lineOf(c: Count): string {
   const thinking = c.thinking === null ? "thinking: not known" : `thinking ${c.thinking.toLocaleString("en-US")}`;
-  const money = c.dollars === null ? "Dollars at list price: not known." : `${c.dollars.toFixed(2)} dollars at list price.`;
+  const money = c.dollars === null ? "Dollars at list price: not known." : `${c.dollars > 0 && c.dollars < 0.005 ? "less than 0.01" : c.dollars.toFixed(2)} dollars at list price.`;
   return `hfy-job: ${say(c.output, "output tokens")} (${thinking}), ${say(c.cache_write, "written to the cache")}, ${say(c.requests, c.requests === 1 ? "request" : "requests")}, effort ${c.effort ?? "not known"}. ${money}`;
 }

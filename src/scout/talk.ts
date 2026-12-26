@@ -120,7 +120,7 @@ class Line {
           this.usd = sum ?? this.usd;
           const api = price(r.duration_api_ms);
           const out = price(r.usage?.output_tokens);
-          const model = api === null || out === null ? {} : { model: { ms: Math.max(0, api - this.apiMs), out, thinking: price(r.usage?.output_tokens_details?.thinking_tokens) ?? 0 } };
+          const model = api === null || out === null ? {} : { model: { ms: Math.max(0, api - this.apiMs), out, thinking: price(r.usage?.output_tokens_details?.thinking_tokens) } };
           this.apiMs = api ?? this.apiMs;
           done(() => resolve({ text: r.result, usd, ...model }));
         },

@@ -89,6 +89,8 @@ export interface SearchResult {
   /** One entry for each name whose definition the question asks for. */
   readonly definitions: readonly Definitions[];
   readonly terms: readonly string[];
+  /** The parts of words that the search went by: of a long question only the rarest `MAX_TERMS`. */
+  readonly used: readonly string[];
   readonly files: LiveFiles;
   readonly ms: number;
 }
@@ -367,6 +369,7 @@ function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult 
     definitions: defined,
     direct: direct.length,
     terms: use.map((t) => t.term),
+    used: present.map((t) => t.term),
     ms: performance.now() - t0,
   };
 }
