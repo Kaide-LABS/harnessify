@@ -72,6 +72,12 @@ Counted from the 36 scored sessions on branch `test/writing-limit` (Sonnet 5.6, 
 
 How to read the table of savings: each row stands alone, the rows overlap, and it assumes that nothing else gets worse. A quarter less thinking saves about 7 %; a quarter less thinking and a quarter less code and tests together about 18 %.
 
+## How low can it go with the same result?
+
+[trials/floor_and_power.py](trials/floor_and_power.py) compares the final code with the hand-made shortest solutions of the test. In arm S the model wrote 6,900 tokens of product code to keep 6,400: **almost nothing was written twice.** The reference solutions need 5,000. In three jobs the model's code is as short as the reference already.
+
+So with the plain sentence there is little left in the code. A best case that keeps the tests: code as short as the reference, half the thinking, half the talk. That is about 12,000 tokens in place of 17,600, a third less, and about **25 % of the cost. More than that is not in these jobs** unless parts or tests are left out. The largest piece that can shrink is thinking.
+
 ## How it was counted
 
 - **Exact:** dollars, output, cache writes and reads (from the records); requests and characters of code, commands and talk (from the transcripts). A request is one distinct message; the harness's `turns` counts something else and is higher.

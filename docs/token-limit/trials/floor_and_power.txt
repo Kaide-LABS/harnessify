@@ -1,0 +1,23 @@
+## 1. The final code against the shortest known solution (tokens, arm S, mean of two)
+
+| job | reference solution | final product code | final tests |
+|---|---:|---:|---:|
+| rooms | 4,000 | 4,233 | 2,590 |
+| split | 4,483 | 4,416 | 2,316 |
+| cron | 3,631 | 5,957 | 2,572 |
+| dbcli | 6,511 | 8,667 | 2,382 |
+| sheet | 7,600 | 8,130 | 2,024 |
+| complete | 3,767 | 7,070 | 2,990 |
+| mean | 4,998 | 6,412 | 2,479 |
+
+## 2. Power
+
+Spread of the logarithm of the cost between two sessions of one job and arm: 0.14. Spread of the effect of the old limit from job to job: 0.18 (this holds some of the first).
+
+Chance that 8 jobs with 2 repeats show the saving (one-sided t test over jobs, 5 %):
+
+| effect differs from job to job by | 5 % saved | 10 % | 15 % | 20 % | 25 % |
+|---|---:|---:|---:|---:|---:|
+| 0.05 | 22 % | 57 % | 88 % | 99 % | 100 % |
+| 0.10 | 19 % | 47 % | 77 % | 96 % | 100 % |
+| 0.17 | 15 % | 35 % | 60 % | 83 % | 96 % |
