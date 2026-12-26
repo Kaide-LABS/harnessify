@@ -465,6 +465,25 @@ process.stdin.on("data", (b) => { all += b; let i; while ((i = all.indexOf("\\n"
   for (const pid of pids) assert.ok(await gone(pid), `${pid}`);
 });
 
+test("that the index is being built is said to the person on the command line, and nothing of it to an AI", TIME, async () => {
+  const long = { NODE_OPTIONS: "--import data:text/javascript,const%20now=performance.now.bind(performance);performance.now=()=>now()*1000" };
+  const h = wide("");
+  h.env.NODE_OPTIONS = long.NODE_OPTIONS;
+  assert.match(launch(h, "hfy", "find", WIDE).stderr, /^hfy: building the index of this project/);
+  delete h.env.NODE_OPTIONS;
+  let errors = "";
+  const child = spawn(process.execPath, [join(ROOT, "bin/hfy.mjs"), "mcp"], { cwd: h.project, env: { ...h.env, ...long }, timeout: 100_000 });
+  child.stderr.on("data", (b) => (errors += b));
+  let out = "";
+  const answered = new Promise<void>((done) => child.stdout.on("data", (b) => (out += b).includes("\n") && done()));
+  child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "find", arguments: { question: WIDE } } })}\n`);
+  await answered;
+  child.stdin.end();
+  await new Promise((done) => child.on("close", done));
+  assert.match(out, /searched \d+ files/);
+  assert.doesNotMatch(out + errors, /building the index|renewing the index|looking through/);
+});
+
 test("the scout is asked only after the person switched it on; without it plain code answers and says so in one line", TIME, async () => {
   const h = wide(GOOD);
   const s = start(h);

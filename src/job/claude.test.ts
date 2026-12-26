@@ -98,7 +98,7 @@ test("R1 and R2: the text ends the first message, and nothing else of the reques
   assert.equal(JSON.stringify(a.system), JSON.stringify(b.system));
   assert.equal(JSON.stringify(a.tools), JSON.stringify(b.tools));
   assert.deepEqual(a.output_config, b.output_config);
-  assert.match(job.stdout, /^done\nhfy-job: 50 output tokens \(thinking 20\), 200 written to the cache, 1 request, effort low\. \d\.\d\d dollars at list price\.\n$/);
+  assert.match(job.stdout, /^done\nhfy-job: 50 output tokens \(thinking 20\), 200 written to the cache, 1 request, effort low\. (?:less than 0\.01|\d\.\d\d) dollars at list price\.\n$/);
 });
 
 test("R3 and R6: a helper is counted, and the history holds no request, path or name", options, async () => {
@@ -250,4 +250,32 @@ test("jobs at the same time each add one whole line", { skip: process.platform =
   writeFileSync(join(d.bin, "claude"), "#!/bin/sh\ncat >/dev/null\n", { mode: 0o755 });
   await Promise.all(Array.from({ length: 6 }, () => run({ ...d, history: "" }, [], ["run", "request.md"])));
   assert.equal(readFileSync(d.history, "utf8").trimEnd().split("\n").filter((l) => JSON.parse(l).v === 1).length, 6);
+});
+
+test("a request that begins with a command of Claude Code is refused before anything starts; a path or a word in front is a request", { skip: process.platform === "win32" }, async () => {
+  const d = desk();
+  rmSync(join(d.bin, "claude"), { force: true });
+  writeFileSync(join(d.bin, "claude"), `#!/bin/sh\ncat >/dev/null\necho x >> ../started\necho '${JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "" })}'\n`, { mode: 0o755 });
+  for (const text of ["/clear", "/clear\n", "\ufeff/clear now", "\n\n  /clear\r\nand more", "/fern-skill water it", "/plugin:fern x"]) {
+    writeFileSync(join(d.dir, "request.md"), text);
+    for (const command of ["run", "text"]) {
+      const r = await run(d, [], [command, "request.md"]);
+      assert.deepEqual([r.status, r.stdout, r.history.length], [2, "", 0], JSON.stringify(text));
+      assert.match(r.stderr, /^hfy-job: request\.md begins with "\/[\w:-]+", which Claude Code can run as a command of its own .* Nothing was started\. Put a word in front/);
+    }
+  }
+  assert.ok(!existsSync(join(d.base, "started")));
+  for (const text of ["/etc/hosts is wrong", "/* a comment */", "Run /clear", "/ x"]) {
+    writeFileSync(join(d.dir, "request.md"), text);
+    assert.equal((await run(d, [], ["run", "request.md"])).status, 0, text);
+  }
+});
+test("what is refused does run as a command in Claude Code, which calls it done well without asking the model; what is let through arrives as text", options, async () => {
+  const d = desk();
+  const as = async (text: string) => {
+    const r = await run(d, [], [], { plain: `${text}\n\nviolet teapot` });
+    return { ok: JSON.parse(r.stdout).is_error === false, sent: r.asked.length === 0 ? null : (r.asked[0] as any).messages[0].content.findLast((c: any) => c.type === "text").text };
+  };
+  assert.deepEqual(await as("/clear"), { ok: true, sent: null });
+  for (const text of ["/etc/hosts is wrong", "/* a comment */", "Run /clear"]) assert.deepEqual(await as(text), { ok: true, sent: `${text}\n\nviolet teapot` });
 });

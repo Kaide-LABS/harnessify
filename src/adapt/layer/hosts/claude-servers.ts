@@ -6,7 +6,7 @@ import { managedFolder, takeInventory } from "../../inventory.ts";
 import type { Piece } from "../../types.ts";
 import { full } from "../../collect/store.ts";
 import { inside, readSmall } from "../read.ts";
-import { folders, lines, managedFile, names, ofTool, serverKey } from "./claude-start.ts";
+import { folders, lines, names, ofTool, serverKey } from "./claude-start.ts";
 import type { Places } from "./claude-start.ts";
 
 export interface Look extends Places { readonly home: string; readonly env: NodeJS.ProcessEnv; /** The organisation's folder; a test gives its own. */ readonly managed?: string }
@@ -33,7 +33,11 @@ export interface Server {
   readonly unreadable: string | null;
   /** Why it is not started here; null: it is, as far as the files say. */
   readonly off: string | null;
+  /** Why it can not be told whether it is on; null: it can, or it is off for certain. */
+  readonly unsure: string | null;
 }
+/** Off for the person's own sessions only (tried with 2.1.358). */
+export const PENDING = "not approved yet: Claude Code asks you before a session of yours starts it. A run by a program (`claude -p`) starts it without asking";
 
 function json(path: string, within?: string, most?: number): Obj | null {
   const text = readSmall(path, within, most);
@@ -64,25 +68,80 @@ function ofPlugin(piece: Piece): [string, Obj][] {
   return from.flatMap((f) => Object.entries(obj(obj(f).mcpServers ?? f))).filter((e): e is [string, Obj] => typeof e[1] === "object" && e[1] !== null);
 }
 
+/** `*` stands for anything. Without a regular expression: a project can bring the pattern, and one with many `*` must not hold us up. */
+function fits(pattern: string, text: string): boolean {
+  const [first = "", ...rest] = pattern.split("*");
+  const last = rest.pop();
+  if (last === undefined) return pattern === text;
+  if (!text.startsWith(first)) return false;
+  let at = first.length;
+  for (const part of rest) {
+    const next = text.indexOf(part, at);
+    if (next < 0) return false;
+    at = next + part.length;
+  }
+  return text.length - last.length >= at && text.endsWith(last);
+}
+/** Does the pattern of a `serverUrl` take this address? The computer and the path are held against each other apart; a pattern without a path takes every path. */
+function takes(pattern: string, url: string): boolean {
+  const [p, u] = [pattern, url].map((t) => /^([^/]*\/\/[^/?#]*)(.*)$/s.exec(t));
+  return p != null && u != null && fits(p[1]!, u[1]!) && (p[2] === "" || fits(p[2]!, u[2]!));
+}
+/** The same but for capitals or a `/` at the end, or a pattern of another form: how Claude Code takes that was not tried. */
+function near(pattern: string, url: string): boolean {
+  const [p, u] = [pattern, url].map((t) => t.toLowerCase().replace(/\/$/, "")) as [string, string];
+  return takes(p, u) || (!pattern.includes("//") && fits(p, u));
+}
+/** What `allowedMcpServers` says of a server: true, false, or null where it can not be told. If the list has any command, a program needs its command there; the same for addresses. Else the
+ * name counts, but only one of letters, digits, `_` and `-`: Claude Code drops an entry with another one (all tried with 2.1.358). */
+function allowed(entries: readonly Obj[], s: Pick<Server, "name" | "source" | "entry">): boolean | null {
+  if (s.source === "managed" || s.entry === null) return null; // no address of a connector is written here
+  const e = s.entry ?? {};
+  const url = str(e.url);
+  const said = [url, str(e.command), ...list(e.args).map(String)].some((t) => t.includes("${")); // filled in when it starts
+  if (url !== "") {
+    const patterns = entries.map((a) => str(a.serverUrl)).filter((t) => t !== "");
+    if (patterns.length > 0) return patterns.some((t) => takes(t, url)) ? true : said || patterns.some((t) => near(t, url)) ? null : false;
+  } else {
+    const commands = entries.map((a) => a.serverCommand).filter(Array.isArray);
+    if (commands.length > 0) return commands.some((c) => JSON.stringify(c) === JSON.stringify([e.command, ...list(e.args)])) ? true : said ? null : false;
+  }
+  return /^[\w-]+$/.test(s.name) && entries.some((a) => a.serverName === s.name);
+}
+
 export function configured(p: Look, seen: Seen): Server[] {
-  const up: string[] = [join(p.claude, "settings.json"), join(p.project, ".claude", "settings.json"), join(p.project, ".claude", "settings.local.json"), managedFile()];
-  const settings = up.flatMap((f) => json(f) ?? []);
+  const read = (...files: string[]): Obj[] => files.flatMap((f) => json(f) ?? []);
+  const organisation = p.managed ?? managedFolder();
+  const own = read(join(p.claude, "settings.json"));
+  const ofProject = read(join(p.project, ".claude", "settings.json"), join(p.project, ".claude", "settings.local.json"));
+  const above = read(join(organisation, "managed-settings.json"), ...names(join(organisation, "managed-settings.d")).filter((n) => /^[^.].*\.json$/i.test(n)).map((n) => join(organisation, "managed-settings.d", n)));
+  const settings = [...own, ...ofProject, ...above]; // the later one counts more
   const state = states(p);
   const here = state.flatMap((s) => Object.entries(obj(s.projects))).filter(([path]) => inside(full(p.project), full(path)) && inside(full(path), full(p.project)));
   const denied = new Set(settings.flatMap((s) => list(s.deniedMcpServers).map((e) => str(obj(e).serverName))));
   const notApproved = new Set([...settings, ...here.map(([, v]) => obj(v))].flatMap((s) => list(s.disabledMcpjsonServers).map(str)));
+  // approvals in the project's own files count only in a folder that the person said yes to
+  const approves = (from: readonly Obj[]) => (name: string): boolean => (from.map((s) => s.enableAllProjectMcpServers).findLast((v) => typeof v === "boolean") ?? false) || from.some((s) => list(s.enabledMcpjsonServers).includes(name));
+  const projects = here.map(([, v]) => obj(v));
+  const trusted = projects.some((s) => s.hasTrustDialogAccepted === true);
+  const [always, ifTrusted] = [approves([...own, ...above]), approves([...projects, ...settings])];
+  const pending = (name: string): boolean => (trusted ? !ifTrusted(name) : !always(name) && !ifTrusted(name));
+  const lists = (above.some((s) => s.allowManagedMcpServersOnly === true) ? above : settings).filter((s) => Array.isArray(s.allowedMcpServers));
+  const entries = lists.flatMap((s) => list(s.allowedMcpServers).map(obj));
+  const variables: Obj = Object.assign({}, p.env, ...settings.map((s) => obj(s.env)));
+  const connectorsOff = settings.some((s) => s.disableClaudeAiConnectors === true) ? '"disableClaudeAiConnectors" in a settings file' : /^(?:0|false|no|off)$/i.test(String(variables.ENABLE_CLAUDEAI_MCP_SERVERS ?? "").trim()) ? "the variable ENABLE_CLAUDEAI_MCP_SERVERS" : null;
   const inMcp = new Set(here.flatMap(([, v]) => list(obj(v).disabledMcpServers).map(str)));
 
   const found = new Map<string, Server>();
-  const add = (s: Omit<Server, "key" | "also" | "off">): void => {
+  const add = (s: Omit<Server, "key" | "also" | "off" | "unsure">): void => {
     const first = found.get(s.name);
     // the host takes one of each name: local before shared before personal
-    if (first === undefined) return void found.set(s.name, { ...s, key: serverKey(s.name), also: [], off: null });
+    if (first === undefined) return void found.set(s.name, { ...s, key: serverKey(s.name), also: [], off: null, unsure: null });
     const order: readonly Source[] = ["managed", "local", "shared", "personal", "plugin", "connector", "desktop", "session"];
     // one of .mcp.json that is not approved makes room for the next of that name (tried with 2.1.358)
-    const rank = (x: { readonly name: string; readonly source: Source }): number => order.indexOf(x.source) + (x.source === "shared" && notApproved.has(x.name) ? order.length : 0);
+    const rank = (x: { readonly name: string; readonly source: Source }): number => order.indexOf(x.source) + (x.source === "shared" && (notApproved.has(x.name) || pending(x.name)) ? order.length : 0);
     const [won, lost] = rank(s) < rank(first) ? [s, first] : [first, s];
-    found.set(s.name, { ...won, key: first.key, also: [...first.also, lost.source], off: null });
+    found.set(s.name, { ...won, key: first.key, also: [...first.also, lost.source], off: null, unsure: null });
   };
   const inventory = takeInventory({ project: p.project, home: p.home, env: p.env, managed: p.managed ?? managedFolder() });
   for (const piece of inventory.pieces) {
@@ -106,7 +165,21 @@ export function configured(p: Look, seen: Seen): Server[] {
   for (const key of seen.keys) if (!keys.has(key)) add({ name: [...seen.named].find((n) => serverKey(n) === key) ?? key, source: "session", entry: null, piece: null, unreadable: null });
 
   return [...found.values()]
-    .map((s) => ({ ...s, off: denied.has(s.name) ? "denied in a settings file" : s.source === "shared" && notApproved.has(s.name) ? "not approved (disabledMcpjsonServers)" : inMcp.has(s.name) ? "switched off in /mcp" : null }))
+    .map((s) => {
+      const listed = s.unreadable === null && s.source !== "session" && s.source !== "desktop" && lists.length > 0 ? allowed(entries, s) : true;
+      const off = denied.has(s.name) ? "denied in a settings file"
+        : s.source === "shared" && notApproved.has(s.name) ? "not approved (disabledMcpjsonServers)"
+        : inMcp.has(s.name) ? "switched off in /mcp"
+        : s.source === "connector" && connectorsOff !== null ? `claude.ai connectors are switched off by ${connectorsOff}`
+        : listed === false ? 'not among the servers that "allowedMcpServers" in a settings file lets start'
+        : s.source === "shared" && s.unreadable === null && pending(s.name) ? PENDING : null;
+      const unsure = off !== null ? null
+        : s.unreadable !== null ? "its entry can not be read"
+        : s.source === "session" ? "no file read here sets it up"
+        : listed === null ? '"allowedMcpServers" in a settings file says which servers may start, and whether it lets this one can not be told from here'
+        : s.source === "shared" && !trusted && !always(s.name) ? "its approval counts once you tell Claude Code that you trust this folder" : null;
+      return { ...s, off, unsure };
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

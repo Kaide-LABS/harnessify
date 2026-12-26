@@ -28,8 +28,8 @@ export interface Answer {
   readonly text: string;
   /** What the call cost, if the provider says so. */
   readonly usd: number | null;
-  /** What Claude Code says of the call: milliseconds until the model had answered, tokens written, and how many of them were thinking. */
-  readonly model?: { readonly ms: number; readonly out: number; readonly thinking: number };
+  /** What Claude Code says of the call: milliseconds until the model had answered, tokens written, and how many of them were thinking; null if the version does not say that. */
+  readonly model?: { readonly ms: number; readonly out: number; readonly thinking: number | null };
 }
 export type Ask = (prompt: string, ms: number) => Promise<Answer>;
 
@@ -135,8 +135,8 @@ export function back(c: Config, project: string, quick = true): Ask {
 }
 export const price = (usd: unknown): number | null => (typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null);
 const model = (r: any): Pick<Answer, "model"> => {
-  const [ms, out, thinking] = [r.duration_api_ms, r.usage?.output_tokens, r.usage?.output_tokens_details?.thinking_tokens ?? 0].map(price);
-  return typeof ms === "number" && typeof out === "number" ? { model: { ms, out, thinking: thinking ?? 0 } } : {};
+  const [ms, out, thinking] = [r.duration_api_ms, r.usage?.output_tokens, r.usage?.output_tokens_details?.thinking_tokens].map(price);
+  return typeof ms === "number" && typeof out === "number" ? { model: { ms, out, thinking: thinking ?? null } } : {};
 };
 /** A failed call of the scout's program. `usd`: what the program says it cost, null if it says nothing. `status`: what the provider answered, if the program says it. */
 export class Failed extends Error {

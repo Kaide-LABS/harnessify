@@ -2,7 +2,7 @@
 // (call B); it has no tools, and plain code holds every pick against the piece it was given. What is printed comes from the disk. Of the scout's text nothing is
 // followed, and nothing is printed or kept but single words of its guesses that stand in the code: the last line of an answer says what was searched.
 
-import { existsSync, statSync } from "node:fs";
+import { existsSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
@@ -26,6 +26,7 @@ import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, keyOf, normal, pa
 import type { Finding, Piece, Pointer, Thresholds } from "./layer.ts";
 import { kindOf, outgoing, typed } from "./redact.ts";
 import { note } from "./log.ts";
+import { askedTerms } from "./order.ts";
 import { layer, project } from "./state.ts";
 import type { Project } from "./state.ts";
 import { talk } from "./talk.ts";
@@ -79,8 +80,10 @@ export interface Result {
 export interface Searched {
   /** Looked up by name, and nothing else was searched. */
   readonly names: readonly string[];
-  /** The words of the question; and those that the scout or the one who asked (`given`) added, of which only what stands in the code was searched. */
+  /** The words of the question that were searched, and how many different ones it has: of a very long question only the rarest are searched. */
   readonly words: readonly string[];
+  readonly of: number;
+  /** Those that the scout or the one who asked (`given`) added, of which only what stands in the code was searched. */
   readonly guessed: readonly string[];
   readonly given: boolean;
   /** What the scout read: so many pieces of so many files. Zero if nobody read anything. */
@@ -310,14 +313,16 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
   const mine = [...new Set(queryTerms(question).inOrder)];
   /** Words of the question for which `there` knows none of their forms. */
   const without = (there: (term: string) => boolean): string[] => mine.filter((w) => tokenize(w).length > 0 && !tokenize(w).some(there));
+  /** Those of these words that a search by `used` went by. A word that stands nowhere was looked for too. */
+  const within = (list: readonly string[], used: readonly string[]): string[] => list.filter((w) => tokenize(w).some((x) => used.includes(x)) || !tokenize(w).some((x) => ix.df(x, 1) > 0));
   /** Puts to an answer what was searched for it. */
   const told = (r: Omit<Result, "searched">, by: Partial<Searched> = {}): Result => {
     const extra = [...new Set(by.guessed ?? [])].filter((w) => !mine.includes(w.toLowerCase()));
-    return { ...r, notes: [...useless, ...r.notes], searched: { names: [], words: mine, given: false, pieces: 0, files: 0, missing: by.missing ?? without((x) => ix.df(x, 1) > 0), ...by, guessed: extra } };
+    return { ...r, notes: [...useless, ...r.notes], searched: { names: [], words: mine, of: mine.length, given: false, pieces: 0, files: 0, missing: by.missing ?? without((x) => ix.df(x, 1) > 0), ...by, guessed: extra } };
   };
   const readBy = (list: readonly Piece[]): Partial<Searched> => {
     const there = new Set(list.flatMap((p) => [...tokenize(p.path), ...tokenize(p.file.lines.slice(p.start - 1, p.end).join("\n"))]));
-    return { pieces: list.length, files: new Set(list.map((p) => p.path)).size, missing: without((x) => there.has(x)) };
+    return { words: within(mine, askedTerms(question)), pieces: list.length, files: new Set(list.map((p) => p.path)).size, missing: without((x) => there.has(x)) };
   };
   const nothing = { named: [], key: "", reason: "", ranges: [], cut: [], stale: 0, notes: [], notFound: [], nearest: [], files: ix.totalFiles() };
 
@@ -325,7 +330,7 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
   const candidates = (path: Result["path"], state: Result["scout"], reason: string, s?: SearchResult, named: readonly string[] = []): Result => {
     const pack = buildPack(ix, question, { budget, ...(s === undefined ? {} : { search: s }) });
     const looked = pack.search.intent === "behaviour" ? [] : [...pack.search.callers.map((c) => c.name), ...pack.search.definitions.map((d) => d.name)];
-    return told({ ...nothing, named, path, scout: state, reason, notes: [...pack.notes, ...(pack.tooLong.length > 0 ? [`too long for the budget, not shown: ${pack.tooLong.join(", ")}`] : [])], notFound: pack.items.length === 0 ? pack.notFound : [], ranges: pack.items.map((i) => ({ key: i.id, path: i.path, from: i.start, to: i.end, moved: "", lines: i.lines })) }, looked.length > 0 ? { names: [...new Set(looked)], missing: beside(question, looked) } : { guessed: own, given: own.length > 0 });
+    return told({ ...nothing, named, path, scout: state, reason, notes: [...pack.notes, ...(pack.tooLong.length > 0 ? [`too long for the budget, not shown: ${pack.tooLong.join(", ")}`] : [])], notFound: pack.items.length === 0 ? pack.notFound : [], ranges: pack.items.map((i) => ({ key: i.id, path: i.path, from: i.start, to: i.end, moved: "", lines: i.lines })) }, looked.length > 0 ? { names: [...new Set(looked)], missing: beside(question, looked) } : { words: within(mine, pack.search.used), guessed: within(own, pack.search.used), given: own.length > 0 });
   };
   /** Stored or just chosen ranges, read from the disk now. The first ones have the first right to the budget; they are printed by place. */
   const chosen = (path: 1 | 5, parts: readonly { eid: string; now: FetchResult }[], s: SearchResult, by: Partial<Searched>): Result => {
@@ -426,7 +431,7 @@ export function timed(ask: Ask, start = 0): { ask: Ask; time(): Time } {
 }
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 export function timeLine(t: Time): string {
-  const each = t.calls.map((c) => `${seconds(c.ms)}${c.model === undefined ? "" : ` (model ${seconds(c.model.ms)}, start and end ${seconds(Math.max(0, c.ms - c.model.ms))}, ${c.model.out} tokens written, ${c.model.thinking} of them thinking)`}`);
+  const each = t.calls.map((c) => `${seconds(c.ms)}${c.model === undefined ? "" : ` (model ${seconds(c.model.ms)}, start and end ${seconds(Math.max(0, c.ms - c.model.ms))}, ${c.model.out} tokens written${c.model.thinking === null ? "" : `, ${c.model.thinking} of them thinking`})`}`);
   return `time: ${seconds(t.all)} in all; plain code ${seconds(t.plain)}; scout ${seconds(t.scout)}, calls: ${t.calls.length}${each.length === 0 ? "" : `: ${each.join("; ")}`}\n`;
 }
 
@@ -445,12 +450,12 @@ function listed(all: readonly string[], room: number): string {
  * shown is not said: that is so for most words of nearly every question, whether the answer is whole or not.
  */
 export function closing(r: Result): string {
-  const { names, words: asked, guessed, given, pieces: read, files, missing } = r.searched;
+  const { names, words: asked, of, guessed, given, pieces: read, files, missing } = r.searched;
   const none = missing.length === 0 ? "" : listed(missing, 60);
   const out = names.length > 0
     ? [`looked up by name in ${r.files} files: ${listed(names, 120)}.`, ...(none === "" ? [] : [`Not searched for: ${none}.`])]
     : [
-        `searched ${r.files} files for: ${asked.length === 0 ? "(no word to search)" : listed(asked, 80)}${guessed.length === 0 ? "" : `; ${given ? "given" : "guessed"}: ${listed(guessed, 120)}`}.`,
+        `searched ${r.files} files for${asked.length < of ? ` ${asked.length} of the question's ${of} different words` : ""}: ${asked.length === 0 ? "(no word to search)" : listed(asked, 80)}${guessed.length === 0 ? "" : `; ${given ? "given" : "guessed"}: ${listed(guessed, 120)}`}.`,
         read === 0 ? `Word hits only, no file was read through${none === "" ? "" : `; in no indexed file: ${none}`}.` : `The cheap model read ${read} pieces of ${files} files${none === "" ? "" : `; in none of them: ${none}`}.`,
       ];
   if (r.ranges.length > 0) out.push("The lines are current; other places may exist.");
@@ -551,8 +556,8 @@ function capped(db: DatabaseSync, c: Config, ask: Ask, paid: { usd: number }, be
 export const spent = (db: DatabaseSync): number => (db.prepare("SELECT usd FROM spent WHERE day = ?").get(new Date().toISOString().slice(0, 10)) as { usd: number } | undefined)?.usd ?? 0;
 
 /** The index of a project. One that the repository itself brings along is not opened: hfy makes its own in the state folder. */
-export function openIndex(p: Project, listing?: Listing): HfyIndex {
-  return new HfyIndex(p.root, indexFile(p, listing));
+export function openIndex(p: Project, listing?: Listing, slow?: (why: string) => void): HfyIndex {
+  return new HfyIndex(p.root, indexFile(p, listing), slow === undefined ? {} : { slow });
 }
 function indexFile(p: Project, listing?: Listing): string {
   const brought = !process.env.HFY_DB && (listing === undefined || trackedHfy(listing)) && askGit(p.root, ["ls-files", "--", ".hfy"]).out.trim() !== "";
@@ -581,6 +586,15 @@ export function tools(p: Project, ix: HfyIndex, db: DatabaseSync | null, nobody 
   const paid = { usd: 0 };
   const open = talk(c, p.root, (ask, before) => capped(db, c, ask, paid, before));
   return { ix, db, ask: open.ask, why: "", limits, timeout: c.timeout, paid, talk: open };
+}
+
+/** Says on the command line why the answer takes long. Written at once: what follows holds the program for seconds, and an output that waits its turn would come after it. */
+function slowly(why: string): void {
+  try {
+    writeSync(2, `hfy: ${why}\n`);
+  } catch {
+    // nobody reads it
+  }
 }
 
 const USAGE = 'usage: hfy find "<question or name>" [--budget 500..8000] [--words a,b,c] [--no-scout] [--no-update] [--json] [--verbose] | hfy get <E...|Q...|path:10-40> [--around 0..200]   (both take --repo DIR; -- before a question that starts with -)';
@@ -614,7 +628,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     const current = o["no-update"] !== true;
     const listing = argv[0] === "find" && current ? listOf(p.root) : undefined;
     try {
-      ix = openIndex(p, listing);
+      ix = openIndex(p, listing, argv[0] === "find" ? slowly : undefined);
     } catch (e) {
       return say(indexError(p, e), 3);
     }

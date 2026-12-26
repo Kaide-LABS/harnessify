@@ -18,6 +18,11 @@ class Desk extends Home {
     put(this.claude, { ".claude.json": JSON.stringify(more) });
     return this;
   }
+  /** Trust, approvals and the like that Claude Code keeps of this project, and the person's own settings. */
+  kept(more: Entry, own: Entry = {}, servers: Entry = {}): this {
+    put(this.claude, { "settings.json": JSON.stringify(own) });
+    return this.state({ projects: { [this.project]: { hasTrustDialogAccepted: true, ...more } }, mcpServers: servers, claudeAiMcpEverConnected: ["claude.ai Moss Mail"] });
+  }
   async go(argv: string[], answers: (string | (() => string))[] = [], keyboard = true): Promise<string> {
     let out = "";
     let i = 0;
@@ -85,7 +90,7 @@ test("true words: a server seen in sessions only is not counted as connected, on
   h.session({ after: [listed("mcp__fern__read_it", "mcp__gone__read_it")] });
   const out = await h.go(["servers"], [], false);
   assert.match(out, /^2 servers are connected here; you used 0 /, out);
-  assert.match(out, /1 more was seen in sessions only: set up in no file read here now/);
+  assert.match(out, /Not counted there: 1 of which it is not known, 1 seen in sessions only, of which it is not known either\./);
   assert.match(await h.take(".mcp.json"), /its entry can not be read, so it is not known what it is\.\nNothing was changed\./);
   assert.equal(h.read(), null);
   await h.take("fern");
@@ -211,4 +216,95 @@ test("the installed package has both commands", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /fern {2}\(your own setup, all projects\)/);
   assert.equal(r.stderr, "");
+});
+
+/** The names under each heading of the screen, without the ones of a group that is not there. */
+function groups(out: string): Record<string, string[]> {
+  const found: Record<string, string[]> = {};
+  let now = "";
+  for (const line of out.split("\n")) {
+    now = /^(CONNECTED|NOT KNOWN|SEEN IN SESSIONS|STARTED BY|OFF) /.exec(line)?.[1] ?? now;
+    const name = /^ +\d+  (.+?)   \[/.exec(line)?.[1];
+    if (name !== undefined) (found[now] ??= []).push(name);
+  }
+  return found;
+}
+
+test("a server of .mcp.json counts as connected only once it is approved, and what can not be told is said so (as tried in Claude Code: servers.claude.test.ts)", async () => {
+  const h = new Desk().state({}, { one: stdio(), two: stdio() });
+  const of = async (): Promise<Record<string, string[]>> => groups(await h.go(["servers"], [], false));
+  h.kept({});
+  const out = await h.go(["servers"], [], false);
+  assert.match(out, /^1 server is connected here[^]*\nNot counted there: 2 off\./);
+  assert.match(block(out, "one"), /OFF here: not approved yet: Claude Code asks you before a session of yours starts it\. A run by a program \(`claude -p`\) starts it without asking/);
+  assert.deepEqual(groups(out), { CONNECTED: ["claude.ai Moss Mail"], OFF: ["one", "two"] });
+  h.kept({ enabledMcpjsonServers: ["one"] });
+  assert.deepEqual(await of(), { CONNECTED: ["claude.ai Moss Mail", "one"], OFF: ["two"] });
+  h.kept({}, { enableAllProjectMcpServers: true });
+  assert.deepEqual(await of(), { CONNECTED: ["claude.ai Moss Mail", "one", "two"] });
+  h.kept({}, { enableAllProjectMcpServers: "true" });
+  assert.deepEqual((await of()).OFF, ["one", "two"]);
+  h.kept({}, { enableAllProjectMcpServers: true });
+  h.write('{"enableAllProjectMcpServers": false}'); // the project's own file counts more
+  assert.deepEqual((await of()).OFF, ["one", "two"]);
+  // in a folder that is not trusted yet only the person's own settings approve
+  h.write('{"enabledMcpjsonServers": ["one"]}');
+  h.kept({ hasTrustDialogAccepted: false }, { enabledMcpjsonServers: ["two"] });
+  const shy = await h.go(["servers"], [], false);
+  assert.deepEqual(groups(shy), { CONNECTED: ["claude.ai Moss Mail", "two"], "NOT KNOWN": ["one"] });
+  assert.match(block(shy, "one"), /NOT KNOWN: its approval counts once you tell Claude Code that you trust this folder/);
+  // one that waits for a yes can be kept out for good: a run by a program would start it
+  h.kept({});
+  h.write("{}");
+  await h.take("one");
+  assert.deepEqual(JSON.parse(h.read()!), { disabledMcpjsonServers: ["one"] });
+});
+
+test("claude.ai connectors that are switched off, by a settings file or a variable, are not connected", async () => {
+  const connector = async (own: Entry, env: NodeJS.ProcessEnv = {}): Promise<string> => {
+    const h = new Desk().kept({}, own);
+    Object.assign(h.env, env);
+    return block(await h.go(["servers"], [], false), "claude.ai Moss Mail");
+  };
+  assert.match(await connector({ disableClaudeAiConnectors: true }), /OFF here: claude\.ai connectors are switched off by "disableClaudeAiConnectors" in a settings file/);
+  assert.match(await connector({}, { ENABLE_CLAUDEAI_MCP_SERVERS: "false" }), /OFF here: .* by the variable ENABLE_CLAUDEAI_MCP_SERVERS/);
+  assert.match(await connector({ env: { ENABLE_CLAUDEAI_MCP_SERVERS: "0" } }), /OFF here/);
+  for (const on of [{}, { disableClaudeAiConnectors: false }, { disableClaudeAiConnectors: "true" }]) assert.doesNotMatch(await connector(on), /OFF here|NOT KNOWN/);
+});
+
+test("servers outside allowedMcpServers are off: by name, by command, by address; what the list does not tell is not known", async () => {
+  const servers = { fern: stdio("a"), "fern two": stdio("b"), far: { type: "http", url: "https://fern.invalid/mcp/x" }, late: { type: "http", url: "https://${PLACE}/mcp" } };
+  const of = async (allowedMcpServers: unknown): Promise<Record<string, string[]>> => groups(await new Desk().kept({}, { allowedMcpServers }, servers).go(["servers"], [], false));
+  const mail = "claude.ai Moss Mail"; // its address is not on this computer
+  assert.deepEqual(await of([]), { "NOT KNOWN": [mail], OFF: ["far", "fern", "fern two", "late"] });
+  assert.deepEqual(await of([{ serverName: "fern" }, { serverName: "fern two" }, { serverName: "late" }]), { CONNECTED: ["fern", "late"], "NOT KNOWN": [mail], OFF: ["far", "fern two"] });
+  assert.deepEqual(await of([{ serverCommand: ["node", "fern.js", "b"] }, { serverName: "fern" }, { serverName: "far" }]), { CONNECTED: ["far", "fern two"], "NOT KNOWN": [mail], OFF: ["fern", "late"] });
+  for (const [url, group] of [["https://fern.invalid/*", "CONNECTED"], ["https://fern.invalid", "CONNECTED"], ["https://*.invalid/mcp/*", "CONNECTED"], ["https://fern.invalid/MCP/*", "NOT KNOWN"], ["https://fern.invalid/other", "OFF"], ["https://*/other/*", "OFF"], ["https://fern.inval.d/*", "OFF"], ["*", "NOT KNOWN"], [`https://fern.invalid/${"*a".repeat(3000)}`, "OFF"]] as const) {
+    const all = await of([{ serverUrl: url }, { serverName: "far" }]);
+    assert.ok(all[group]?.includes("far"), `${url} ${JSON.stringify(all)}`);
+    assert.ok(all["NOT KNOWN"]?.includes("late"), url);
+  }
+  assert.deepEqual((await of("fern")).OFF, undefined); // no list: Claude Code drops it
+  // the lists of several files count together, but for an organisation that wants only its own
+  const h = new Desk().kept({}, { allowedMcpServers: [{ serverName: "fern" }] }, servers);
+  h.write(JSON.stringify({ allowedMcpServers: [{ serverName: "far" }] }));
+  assert.deepEqual(groups(await h.go(["servers"], [], false)).CONNECTED, ["far", "fern"]);
+  put(h.root, { "managed/managed-settings.json": JSON.stringify({ allowManagedMcpServersOnly: true, allowedMcpServers: [{ serverName: "far" }] }) });
+  const out = await h.go(["servers"], [], false);
+  assert.deepEqual(groups(out).CONNECTED, ["far"]);
+  assert.match(block(out, "fern"), /OFF here: not among the servers that "allowedMcpServers" in a settings file lets start/);
+});
+
+test("a server that only sessions had stands apart, with what that means and when it was last seen", async () => {
+  const h = new Desk().state({ mcpServers: { fern: stdio() } });
+  h.session({ age: 3, after: [listed("mcp__fern__read_it", "mcp__gone__read_it")] });
+  h.session({ age: 2, after: [listed("mcp__fern__read_it", "mcp__brought__read_it")] });
+  const out = await h.go(["servers"], [], false);
+  assert.match(out, /^1 server is connected here[^]*\nNot counted there: 2 seen in sessions only, of which it is not known either\./);
+  assert.deepEqual(groups(out), { CONNECTED: ["fern"], "SEEN IN SESSIONS": ["brought", "gone"] });
+  assert.match(out, /SEEN IN SESSIONS ONLY, and not known whether they are on now\. An earlier session here had them, but no file that Adapt reads sets them up now\.[^\n]*To see what is on, type \/mcp in Claude Code\./);
+  const day = (age: number): string => new Date(Date.now() - age * 86_400_000).toISOString().slice(0, 10);
+  assert.ok(block(out, "gone").includes(`last seen: in a session of ${day(3)}; the newest on record did not have it`), out);
+  assert.ok(block(out, "brought").includes(`last seen: in a session of ${day(2)}, the newest on record`), out);
+  assert.match(await h.go(["check-servers"], [], false), /gone  \(seen in sessions only; not known whether it is on: no file read here sets it up\)/);
 });

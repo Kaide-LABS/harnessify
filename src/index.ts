@@ -57,6 +57,8 @@ export interface SymbolRow {
 
 /** How long a process waits for another one that is writing. A full build of a 6M-line repo takes about 20 s. */
 export const BUSY_TIMEOUT_MS = 60_000;
+/** After so long an update says why it takes long. */
+const SLOW_MS = 1000;
 /** So many changed files take a second or more to read in. */
 export const MUCH = 200;
 
@@ -74,6 +76,10 @@ export class HfyIndex {
   readonly reader: RepoReader;
   /** Files with secret-looking names are neither indexed nor served, also if git tracks them. Only the MCP server sets it. */
   readonly strict: boolean;
+  /** Told once, in one line, why an update takes longer than a second. Only the command line sets it. */
+  private slow: ((why: string) => void) | null;
+  /** This process found an index of another version of hfy and emptied it. */
+  private anew = false;
   private chunkCount = -1;
   private chunkCountAt = -1;
   private reading = false;
@@ -81,8 +87,9 @@ export class HfyIndex {
   /** What the last update of this process found in the folder, whether or not it is indexed. Null before that. */
   listed: readonly string[] | null = null;
 
-  constructor(repoDir: string, dbPath: string = defaultDbPath(repoDir), options: { readonly strict?: boolean } = {}) {
+  constructor(repoDir: string, dbPath: string = defaultDbPath(repoDir), options: { readonly strict?: boolean; readonly slow?: (why: string) => void } = {}) {
     this.repoDir = repoDir;
+    this.slow = options.slow ?? null;
     this.strict = options.strict ?? false;
     dbPath = checkedIndexPath(repoDir, dbPath); // before anything is made or opened
     this.dbPath = dbPath;
@@ -130,7 +137,7 @@ export class HfyIndex {
 
   /** Runs `f` in one write transaction. IMMEDIATE takes the write lock up front, so waiting for another writer is covered by the busy timeout. */
   write<T>(f: () => T): T {
-    this.db.exec("BEGIN IMMEDIATE");
+    this.begin();
     try {
       const r = f();
       this.db.exec("COMMIT");
@@ -143,6 +150,22 @@ export class HfyIndex {
       }
       throw e;
     }
+  }
+
+  private begin(): void {
+    if (this.slow !== null) {
+      this.db.exec(`PRAGMA busy_timeout=${SLOW_MS}`);
+      try {
+        return this.db.exec("BEGIN IMMEDIATE");
+      } catch (e) {
+        if (!/locked|busy/i.test((e as Error).message)) throw e;
+        this.slow("waiting: another hfy is building or renewing the index of this project now.");
+        this.slow = null;
+      } finally {
+        this.db.exec(`PRAGMA busy_timeout=${BUSY_TIMEOUT_MS}`);
+      }
+    }
+    this.db.exec("BEGIN IMMEDIATE");
   }
 
   /**
@@ -177,6 +200,7 @@ export class HfyIndex {
     // counted on from the old index: whoever compared its files with that one must see that it is gone
     let generation = 0;
     if (has !== undefined) {
+      this.anew = true;
       generation = Number((this.db.prepare("SELECT v FROM meta WHERE k='generation'").get() as { v: string } | undefined)?.v ?? 0) + 1;
       this.db.exec("DROP TABLE IF EXISTS fts_v; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS words; DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS meta; DROP TABLE IF EXISTS packs; DROP TABLE IF EXISTS evidence;");
     }
@@ -245,6 +269,11 @@ export class HfyIndex {
     const t0 = performance.now();
     type Known = { id: number; path: string; size: number; mtime: number; ctime: number; sha: string };
     const generation = this.generation();
+    const say = (why: string): void => {
+      if (this.slow === null || performance.now() - t0 < SLOW_MS) return;
+      this.slow(why);
+      this.slow = null;
+    };
     const known = new Map<string, Known>();
     for (const r of this.db.prepare("SELECT id, path, size, mtime, ctime, sha FROM files").all() as Known[]) known.set(r.path, r);
 
@@ -259,7 +288,13 @@ export class HfyIndex {
     let unchanged = 0;
     let bytesRead = 0;
     const touch: { id: number; size: number; mtime: number; ctime: number }[] = [];
+    const why = (): string =>
+      this.anew ? "building the index of this project anew: the one that is there was made by another version of hfy. Only this question takes so long."
+      : known.size === 0 ? "building the index of this project, which has none yet. Only the first question takes so long."
+      : todo.length > 0 ? "renewing the index: files of this project are new or have changed since the last question."
+      : `looking through ${listed.length.toLocaleString("en-US")} files for changes since the last question.`;
     for (const path of listed) {
+      say(why());
       let st;
       try {
         st = lstatSync(`${this.repoDir}/${path}`);
@@ -336,6 +371,7 @@ export class HfyIndex {
         delFile.run(g.id);
       }
       for (const t of todo) {
+        say(why());
         if (t.prevId !== null) {
           delFts.run(t.prevId);
           delChunks.run(t.prevId);

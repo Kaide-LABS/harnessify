@@ -9,7 +9,7 @@ import { canonical } from "../inventory.ts";
 import { hideKeyInPath, maskSecrets, visible } from "../text.ts";
 import { detectInjection } from "../../untrusted.ts";
 import { claudeHome, managedFile } from "./hosts/claude-start.ts";
-import { configured, elsewhere, FROM, seenIn } from "./hosts/claude-servers.ts";
+import { configured, elsewhere, FROM, PENDING, seenIn } from "./hosts/claude-servers.ts";
 import type { Look, Seen, Server } from "./hosts/claude-servers.ts";
 import { adaptHome, apply, ledger, planServer, Refused, remember, spoken as named, undo } from "./ledger.ts";
 import { look } from "./mirror.ts";
@@ -110,7 +110,20 @@ export interface Row {
   readonly tokens: number | null;
   /** Calls in 30 days; null: no session on record. */
   readonly calls: number | null;
+  readonly group: Group;
+  /** When a session here last had it; null: none on record did. */
+  readonly last: number | null;
 }
+type Group = "on" | "unsure" | "session" | "desktop" | "off";
+/** The groups on the screen, in this order. */
+const GROUPS: Record<Group, string> = {
+  on: "CONNECTED HERE: a session of yours in this project starts these.",
+  unsure: "NOT KNOWN whether these are on. The reason stands behind each.",
+  session: "SEEN IN SESSIONS ONLY, and not known whether they are on now. An earlier session here had them, but no file that Adapt reads sets them up now. Either the app or an option at the start of that session brought them, and can bring them again, or their set-up was removed since. To see what is on, type /mcp in Claude Code.",
+  desktop: "STARTED BY THE DESKTOP APP, and not by Claude Code in a terminal.",
+  off: "OFF HERE: a session of yours in this project does not start these now.",
+};
+const groupOf = (s: Server): Group => (s.off !== null ? "off" : s.source === "session" ? "session" : s.source === "desktop" ? "desktop" : s.unsure !== null ? "unsure" : "on");
 export interface Picture { readonly rows: readonly Row[]; readonly mirror: Mirror; readonly seen: Seen; /** Sessions of the last 30 days. */ readonly recent: number }
 
 const entryHash = (s: Server, salt: string): string => createHash("sha256").update(`${salt}${canonical(s.entry ?? s.name)}`).digest("hex");
@@ -122,12 +135,14 @@ export function picture(p: Look, env: NodeJS.ProcessEnv, now = Date.now()): Pict
   for (const key of new Map(recent.flatMap((s) => s.calls.map((c) => [c.id, c.key]))).values()) calls.set(key, (calls.get(key) ?? 0) + 1);
   const { said } = ledger(adaptHome(env));
   const servers = configured(p, seen);
+  const order = Object.keys(GROUPS);
   const rows = servers.map((server): Row => {
     const chars = mirror.servers[server.key];
     // the person's word holds only for the entry it was said of
     const tool = said.some((w) => w.say === "tool" && w.server === server.name && w.entry === entryHash(server, w.salt));
-    return { server, tool, shares: servers.some((s) => s !== server && s.key === server.key), tokens: chars === undefined ? null : Math.round(chars / mirror.perToken), calls: recent.length === 0 ? null : (calls.get(server.key) ?? 0) };
-  });
+    const had = seen.sessions.filter((s) => s.keys.has(server.key)).map((s) => s.last);
+    return { server, tool, group: groupOf(server), last: had.length === 0 ? null : Math.max(...had), shares: servers.some((s) => s !== server && s.key === server.key), tokens: chars === undefined ? null : Math.round(chars / mirror.perToken), calls: recent.length === 0 ? null : (calls.get(server.key) ?? 0) };
+  }).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   // the sessions are counted as `adapt start` counts them; where there are only runs by a program, those
   return { rows, mirror, seen, recent: mirror.recent || recent.length };
 }
@@ -136,7 +151,7 @@ const cost = (r: Row): string => (r.server.off !== null ? `nothing: off here${r.
 const used = (r: Row, recent: number): string => (r.calls === null ? "not measured" : r.calls === 0 ? `not called in ${some(recent, "session")} of 30 days` : `called ${some(r.calls, "time")} in 30 days`);
 /** Why Adapt can not take it away, with what to do instead; null: it can. */
 export function cannot(s: Server): string | null {
-  if (s.off !== null) return `already off here: ${s.off}`;
+  if (s.off !== null && s.off !== PENDING) return `already off here: ${s.off}`;
   if (s.entry === null && s.unreadable !== null) return "its entry can not be read, so it is not known what it is";
   if (s.source === "desktop") return "the desktop app starts it: switch it off in the settings of the desktop app";
   if (s.source === "managed") return "your organisation set it up";
@@ -150,23 +165,25 @@ const total = (m: Mirror): string => `${m.parts.mcp === undefined ? "not seen" :
 const WHY = (tokens: number): string => `This saves about ${n(tokens)} tokens a request. The better reason: a program that is not started and an account that is not open can do nothing wrong.`;
 
 function screen(v: Picture, say: Io["say"]): void {
-  // what the desktop app starts is not loaded by Claude Code in a terminal
-  const on = v.rows.filter((r) => r.server.off === null && r.server.source !== "desktop" && r.server.source !== "session" && !(r.server.entry === null && r.server.unreadable !== null));
-  const past = v.rows.filter((r) => r.server.source === "session").length;
+  const group = (g: Group): Row[] => v.rows.filter((r) => r.group === g);
+  const on = group("on");
+  const [off, unsure, past] = [group("off").length, group("unsure").length, group("session").length];
   // two servers whose tools carry one name have one figure
   const idle = [...new Map(on.filter((r) => r.calls === 0).map((r) => [r.server.key, r])).values()];
   if (v.recent === 0) say(`${some(on.length, "server")} ${on.length === 1 ? "is" : "are"} connected here. No session of this project is on record, so use and cost are not measured.`);
   else say(`${some(on.length, "server")} ${on.length === 1 ? "is" : "are"} connected here; you used ${on.filter((r) => (r.calls ?? 0) > 0).length} here in 30 days (${some(v.recent, "session")}). The others add about ${n(Math.round(idle.reduce((t, r) => t + (v.mirror.servers[r.server.key] ?? 0), 0) / v.mirror.perToken))} tokens to each request.`);
-  if (past > 0) say(`${n(past)} more ${past === 1 ? "was" : "were"} seen in sessions only: set up in no file read here now, so perhaps gone since.`);
+  if (off + unsure + past > 0) say(`Not counted there: ${[...(off > 0 ? [`${n(off)} off`] : []), ...(unsure > 0 ? [`${n(unsure)} of which it is not known`] : []), ...(past > 0 ? [`${n(past)} seen in sessions only, of which it is not known either`] : [])].join(", ")}.`);
   say(`Of the newest session, as \`adapt start\` says it:  ${total(v.mirror)}`);
   if (v.recent < 20) say(`With fewer than 20 sessions in 30 days, "not called" says little.`);
   v.rows.forEach((r, i) => {
     const s = r.server;
+    if (r.group !== v.rows[i - 1]?.group) say(`\n${GROUPS[r.group]}`);
     say();
-    say(`${String(i + 1).padStart(3)}  ${named(s.name)}   [${r.tool ? "tool server, by your word" : "account"}]${s.off === null ? "" : `   OFF here: ${s.off}`}`);
+    say(`${String(i + 1).padStart(3)}  ${named(s.name)}   [${r.tool ? "tool server, by your word" : "account"}]${s.off === null ? "" : `   OFF here: ${s.off}`}${r.group === "unsure" ? `   NOT KNOWN: ${s.unsure}` : ""}`);
     say(`       from: ${FROM[s.source]}${s.also.length === 0 ? "" : ` (the same name also in: ${s.also.map((a) => FROM[a]).join(", ")})`}`);
     say(`       starts here: ${starts(s)}`);
     say(`       in every session: ${cost(r)};  ${used(r, v.recent)}`);
+    if (r.group === "session" && r.last !== null) say(`       last seen: in a session of ${new Date(r.last).toISOString().slice(0, 10)}${r.last === Math.max(...v.seen.sessions.map((x) => x.last)) ? ", the newest on record" : "; the newest on record did not have it"}`);
     if (r.shares) say("       another server in this list has tools under the same name: cost and calls can be of either");
     if (!r.tool) say(`       ${signs(s).length === 0 ? "no sign seen, which proves nothing" : `signs: ${signs(s).join(", ")}`}`);
     if (s.entry?.alwaysLoad === true) say(`       its tools load upfront ("alwaysLoad": true in its entry): that costs far more. Change it by hand if nothing needs it.`);
@@ -186,7 +203,7 @@ function reminders(p: Look, v: Picture, { env, say, keyboard }: Io): void {
   const home = adaptHome(env);
   const { changes, said } = ledger(home);
   for (const c of changes) if (c.ended === null && c.server !== undefined && c.project === p.project && twice(c.server.name, Date.parse(c.accepted_at))) say(`\n${named(c.server.name)} is switched off here since ${c.accepted_at.slice(0, 10)}. \`adapt undo ${c.id}\` brings it back.`);
-  const here = new Set(v.rows.filter((r) => r.server.off === null).map((r) => r.server.name));
+  const here = new Set(v.rows.filter((r) => r.server.off === null || r.server.off === PENDING).map((r) => r.server.name));
   for (const [name, entry] of elsewhere(p)) {
     const as = { name, entry } as unknown as Server;
     const tool = said.some((w) => w.say === "tool" && w.server === name && w.entry === entryHash(as, w.salt));
@@ -255,11 +272,12 @@ function numbers(v: Picture, say: Io["say"]): void {
   const of = (test: (r: Row) => boolean): number => v.rows.filter(test).length;
   say("adapt server numbers 1 (no names in here)");
   say(`servers: ${v.rows.length}; off here: ${of((r) => r.server.off !== null)}; account: ${of((r) => !r.tool)}; tool: ${of((r) => r.tool)}`);
+  say(`connected: ${of((r) => r.group === "on")}; not known whether on: ${of((r) => r.group === "unsure" || r.group === "session")}; started by the desktop app only: ${of((r) => r.group === "desktop")}`);
   for (const [source, label] of Object.entries(FROM)) if (of((r) => r.server.source === source) > 0) say(`  from ${label}: ${of((r) => r.server.source === source)}`);
-  say(`sessions in 30 days: ${v.recent}; servers called in them: ${of((r) => (r.calls ?? 0) > 0)}; on and not called: ${of((r) => r.server.off === null && r.calls === 0)}`);
+  say(`sessions in 30 days: ${v.recent}; servers called in them: ${of((r) => (r.calls ?? 0) > 0)}; connected and not called: ${of((r) => r.group === "on" && r.calls === 0)}`);
   say(`Of the newest session, as \`adapt start\` says it:  ${total(v.mirror)}`);
   say("by server, largest first (tokens in every session / calls in 30 days):");
-  for (const r of [...v.rows].sort((a, b) => (b.tokens ?? -1) - (a.tokens ?? -1))) say(`  ${r.tokens === null ? "not measured" : n(r.tokens)} / ${r.calls ?? "not measured"}${r.server.off === null ? "" : "  (off here now)"}`);
+  for (const r of [...v.rows].sort((a, b) => (b.tokens ?? -1) - (a.tokens ?? -1))) say(`  ${r.tokens === null ? "not measured" : n(r.tokens)} / ${r.calls ?? "not measured"}${r.group === "off" ? "  (off here now)" : r.group === "unsure" || r.group === "session" ? "  (not known whether on)" : ""}`);
   say(`characters per token used: ${v.mirror.perToken.toFixed(2)} (${v.mirror.assumed ? "assumed" : "measured"})`);
 }
 
@@ -319,7 +337,7 @@ function checked(v: Picture, name: string | undefined, say: Io["say"]): number {
   if (rows.length === 0) say("There are 0 servers here.");
   for (const { server: s } of rows) {
     const c = check(s, v.seen);
-    say(`\n${named(s.name)}  (${FROM[s.source]}${s.off === null ? "" : `; off here: ${s.off}`})`);
+    say(`\n${named(s.name)}  (${FROM[s.source]}${s.off === null ? "" : `; off here: ${s.off}`}${s.unsure === null ? "" : `; not known whether it is on: ${s.unsure}`})`);
     say(`  ${state(c)}`);
     for (const f of c.findings) say(`  found: ${f}`);
     for (const f of c.incomplete) say(`  not checked: ${f}`);

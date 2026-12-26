@@ -80,3 +80,35 @@ test("R41 in Claude Code: a server of .mcp.json, of this project and of the pers
     m.close();
   }
 });
+
+test("which servers `adapt servers` calls connected are those that `claude mcp list` connects to, with approvals and lists of allowed servers", { skip: CLAUDE === "" ? "needs ADAPT_CLAUDE" : false, timeout: 150_000 }, async () => {
+  const keep = Object.entries(process.env).filter(([k]) => /^(path|pathext|systemroot|windir|comspec|temp|tmp|programfiles.*|programdata|os|number_of_processors)$/i.test(k));
+  const shut = "http://127.0.0.1:9";
+  const compare = async (own: object, local: object): Promise<string[]> => {
+    const h = new Home();
+    put(h.root, { "made up.js": SERVER });
+    const made = (name: string) => ({ command: process.execPath, args: [join(h.root, "made up.js"), join(h.root, "starts.txt"), name] });
+    const filled = JSON.parse(JSON.stringify(own).replace('"COMMAND"', () => JSON.stringify([made("mine").command, ...made("mine").args])));
+    put(h.project, { ".mcp.json": JSON.stringify({ mcpServers: { one: made("one"), two: made("two") } }) });
+    put(h.claude, { "settings.json": JSON.stringify(filled), ".claude.json": JSON.stringify({ hasCompletedOnboarding: true, projects: { [h.project.replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } }, mcpServers: { mine: made("mine"), "mine.too": made("mine.too") } }) });
+    h.write(JSON.stringify(local));
+    const env = { ...Object.fromEntries(keep), HOME: h.root, USERPROFILE: h.root, APPDATA: join(h.root, "roaming"), LOCALAPPDATA: join(h.root, "local"), CLAUDE_CONFIG_DIR: h.claude, ANTHROPIC_API_KEY: "none", ANTHROPIC_BASE_URL: shut, HTTPS_PROXY: shut, HTTP_PROXY: shut, DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
+    let list = "";
+    await new Promise((ok) => spawn(CLAUDE, ["mcp", "list"], { cwd: h.project, env, stdio: ["ignore", "pipe", "ignore"] }).on("close", ok).stdout!.on("data", (b) => (list += b)));
+    const theirs = list.split("\n").filter((l) => /Connected/.test(l)).map((l) => l.split(": ")[0]!).sort();
+    let out = "";
+    await run(["servers", "--project", h.project], { env: h.env, keyboard: false, say: (t = "") => void (out += `${t}\n`), ask: async () => null }, { home: h.root, managed: join(h.root, "managed") });
+    const ours = [...(/CONNECTED HERE[^]*?(?=\n(?:NOT KNOWN|OFF HERE|claude\.ai connectors))/.exec(out)?.[0] ?? "").matchAll(/^ +\d+  (.+?)   \[/gm)].map((m) => m[1]!).sort();
+    assert.deepEqual(ours, theirs, `${JSON.stringify([own, local])}\n${list}\n${out}`);
+    return theirs;
+  };
+  const all = await Promise.all([
+    compare({}, {}),
+    compare({}, { enabledMcpjsonServers: ["one"] }),
+    compare({ enableAllProjectMcpServers: true }, { disabledMcpjsonServers: ["two"] }),
+    compare({ allowedMcpServers: [{ serverName: "mine" }, { serverName: "mine.too" }] }, { allowedMcpServers: [{ serverName: "one" }], enableAllProjectMcpServers: true }),
+    compare({ allowedMcpServers: [{ serverCommand: "COMMAND" }, { serverName: "one" }] }, { enableAllProjectMcpServers: true }),
+    compare({ allowedMcpServers: [] }, { enableAllProjectMcpServers: true }),
+  ]);
+  assert.deepEqual(all, [["mine", "mine.too"], ["mine", "mine.too", "one"], ["mine", "mine.too", "one"], ["mine", "one"], ["mine"], []]);
+});

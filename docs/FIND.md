@@ -28,7 +28,7 @@ Inside Claude Code the same search is a tool: `hfy on search` ([START_SEARCH.md]
 searched 666 files for: hfy, notice, older, release, made, index, rebuild, without, nudge; guessed: HfyIndex, migrate, schemaOk, createTables, SCHEMA_VERSION, outdated, generation, meta. The cheap model read 82 pieces of 36 files; in none of them: rebuild, nudge. The lines are current; other places may exist.
 ```
 
-It says what was done and no more. *In none of them* names the words of the question that stand in nothing the cheap model read. That may be a part without an answer, or the code calls it something else; and an answer can lack a place though all words were met. If no model was asked, the line names the words that stand in no file, and after a look-up by name those that were not searched. If the lines answer you, there is no need to search again to make sure. If a part is missing, ask again with `--words`, or search for that part. hfy can miss places: before you change every use of a name, search for the name too.
+It says what was done and no more. *In none of them* names the words of the question that stand in nothing the cheap model read. That may be a part without an answer, or the code calls it something else; and an answer can lack a place though all words were met. If no model was asked, the line names the words that stand in no file, and after a look-up by name those that were not searched. If the lines answer you, there is no need to search again to make sure. If a part is missing, ask again with `--words`, or search for that part. Of a question with more than 24 different words plain code searches the 24 rarest (the list for the cheap model goes by up to 64); then the line says `for 25 of the question's 31 different words` and names only those. A word that stands nowhere counts as searched. hfy can miss places: before you change every use of a name, search for the name too.
 
 ## What is sent, and what is not
 
@@ -57,7 +57,9 @@ time: 3.4 s in all; plain code 0.4 s; scout 3.0 s, calls: 2: 1.6 s (model 1.1 s,
 
 Inside Claude Code the answer of the search tool has the same line whenever the cheap model was asked.
 
-*plain code* is hfy's own work, *model* the time until the provider had answered, and *start and end* what the scout's program itself takes, as far as hfy had to wait for it. The part in brackets is there only if the scout is Claude Code. Three calls mean that one answer could not be used.
+*plain code* is hfy's own work, *model* the time until the provider had answered, and *start and end* what the scout's program itself takes, as far as hfy had to wait for it. The part in brackets is there only if the scout is Claude Code. Three calls mean that one answer could not be used. If your version of Claude Code does not say how much of the text was thinking, the line says nothing of it (`null` in `--json`). A 0 is what Claude Code itself says; it also says 0 if the service told it nothing.
+
+If building or renewing the index takes longer than about a second, `hfy find` says so in one line on stderr, with the reason: there is no index yet, another version of hfy made it, files have changed, or another hfy is writing it. The answer on stdout and `--json` stay as they are, and the search tool inside Claude Code says nothing of it.
 
 ## If something is broken
 

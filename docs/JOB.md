@@ -29,7 +29,7 @@ hfy-job: 14,200 output tokens (thinking 5,100), 21,300 written to the cache, 6 r
 - **Output tokens** is all that Claude wrote, helpers included. Thinking is a part of it.
 - **Written to the cache** is what Claude read or wrote for the first time. It is often the larger part of the price.
 - **Requests** are the answers in the records of Claude Code, those of helpers included. One that broke off is not among them, though its tokens are counted.
-- **Dollars at list price** is what the job would cost without a subscription.
+- **Dollars at list price** is what the job would cost without a subscription. Below half a cent it says `less than 0.01`.
 - **Not known** means that Claude Code did not say it. It never means 0. (If the service does not report thinking, Claude Code itself says 0, and so does this line.)
 
 If the job fails, is stopped by a cap of yours or breaks off, the command ends with an error code, still prints the line, and leaves the files as they are. At Ctrl-C it waits until Claude Code has ended and prints what was used until then. After a closed terminal the figures can be "not known". If this command itself is ended by force (`kill -9`, or the Task Manager), nothing is counted, and Claude Code can go on with the job by itself.
@@ -48,7 +48,7 @@ One line for each job in `~/.local/state/hfy-job/history.jsonl`: the date, the m
 
 - With `--resume` or `--continue` the figures are those of the whole session so far, not only of the new request.
 - On Windows the command needs Claude Code as `claude.exe` on the path. The `claude.cmd` that npm makes can not be started this way.
-- A request that begins with a command of Claude Code, such as `/clear`, is run as that command.
+- A request that begins with a word such as `/clear` is refused before Claude Code is started: it could run as a command in place of your request, and count as done well. That holds for every `/word`, also a skill of yours, because which of them are commands differs from one computer to the next. A path such as `/etc/hosts` is no such word. To send it as text, put a word in front.
 - In a request of more than about 64 KB, Claude Code can damage single letters that are not plain English ones. It does the same without this command.
 - `hfy remove --data` deletes the history too.
 
