@@ -98,6 +98,16 @@ test("the record can not be written: silence, one note, and rest for the session
   assert.equal(readdirSync(d.store).filter((f) => f.startsWith("rest-")).length, 0);
 });
 
+test("a session number that is words does not become the name of a file", () => {
+  const d = new Desk();
+  d.ok("on", "hooks");
+  mkdirSync(join(d.folder, "record.jsonl"), { recursive: true });
+  d.hook("SessionStart", d.session(new Date()).prompt("x").answer(), { session_id: "PLANTED-words" });
+  const rest = readdirSync(d.store).filter((f) => f.startsWith("rest-"));
+  assert.equal(rest.length, 1);
+  assert.match(rest[0] as string, /^rest-[0-9a-f]{32}$/);
+});
+
 test("a disk that is really full", { skip: windows || !root ? "needs root on Linux" : false }, () => {
   const d = new Desk();
   const small = tmp();
