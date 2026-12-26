@@ -7,25 +7,31 @@ import { join } from "node:path";
 /** The request goes through standard input: a long one does not fit on every command line, and an option such as `--allowedTools` would swallow it. */
 export function start(request: string, options: string[]): Promise<{ status: number; printed: string }> {
   return new Promise((done) => {
-    const p = spawn("claude", ["-p", "--output-format", "json", ...options], { stdio: ["pipe", "pipe", "inherit"] });
+    const env = { ...process.env };
+    process.env.NoDefaultCurrentDirectoryInExePath = "1"; // else Windows would take a claude.exe that lies in the project
+    const p = spawn("claude", ["-p", "--output-format", "json", ...options], { env, stdio: ["pipe", "pipe", "inherit"] });
     const printed: Buffer[] = [];
     p.stdout.on("data", (b) => printed.push(b));
     p.stdin.on("error", () => {}); // it ended before it read the request
     p.stdin.end(request);
-    // At the terminal Ctrl-C reaches Claude Code too. We wait for it, so that the job is still counted.
-    process.on("SIGINT", () => {});
-    process.on("SIGTERM", () => p.kill());
+    // We always wait for Claude Code, so that the job is still counted. After a SIGINT it says what it used; after a SIGTERM it does not.
+    // On Windows it hears Ctrl-C and the closed window itself, and `kill` would end it at once and leave what it started.
+    const late: NodeJS.Timeout[] = [];
+    const end = (signal: NodeJS.Signals, ms: number): void => void (process.platform !== "win32" && late.push(setTimeout(() => p.kill(signal), ms)));
+    process.on("SIGINT", () => end("SIGINT", 1000)); // at the terminal Ctrl-C has reached it already
+    process.on("SIGBREAK", () => {});
+    for (const s of ["SIGTERM", "SIGHUP"] as const) process.on(s, () => (end("SIGINT", 0), end("SIGTERM", 5000)));
     p.on("error", (e) => {
       console.error(`hfy-job: claude could not be started (${(e as NodeJS.ErrnoException).code})`);
       done({ status: 127, printed: "" });
     });
-    p.on("close", (code) => done({ status: code ?? 1, printed: Buffer.concat(printed).toString("utf8") }));
+    p.on("close", (code) => (late.forEach(clearTimeout), done({ status: code ?? 1, printed: Buffer.concat(printed).toString("utf8") })));
   });
 }
 
-const list = (dir: string): string[] => {
+const list = (dir: string, recursive = false): string[] => {
   try {
-    return readdirSync(dir);
+    return readdirSync(dir, { recursive, encoding: "utf8" });
   } catch {
     return [];
   }
@@ -45,7 +51,7 @@ export function records(session: unknown): { record: string | null; helpers: str
     const record = read(join(projects, project, `${session}.jsonl`));
     if (record === null) continue;
     const dir = join(projects, project, session, "subagents");
-    return { record, helpers: list(dir).filter((f) => f.endsWith(".jsonl")).flatMap((f) => read(join(dir, f)) ?? []) };
+    return { record, helpers: list(dir, true).filter((f) => f.endsWith(".jsonl")).flatMap((f) => read(join(dir, f)) ?? []) };
   }
   return { record: null, helpers: [] };
 }

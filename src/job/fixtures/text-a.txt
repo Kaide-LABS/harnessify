@@ -5,4 +5,5 @@ Write the least code that does the job well.
 - Write each file once, then change it with small edits. One short test for each behaviour asked for.
 - No plans, no explanations, no summary.
 Everything asked for comes before saving: never leave out a part, an error case or a test to save tokens.
+Where the request above asks for something else than these lines, such as a long answer, an explanation or no tests, the request counts: do it in full.
 When the tests pass, go through the request once, point by point, and stop. Last message: what is not done and why, at most 3 lines, or "All done."

@@ -3,8 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { delimiter, dirname, join } from "node:path";
@@ -29,10 +30,10 @@ function desk() {
   if (CLAUDE !== "" && process.platform !== "win32") symlinkSync(CLAUDE, join(bin, "claude"));
   return { base, dir, home, bin, history: join(home, "state/hfy-job/history.jsonl") };
 }
-type Answer = Block[] | "break" | "refuse";
+type Answer = Block[] | "break" | "refuse" | "hang";
 
 /** Runs `args` with node, or Claude Code itself with `plain`, against the prepared answers; helpers get "ok". */
-async function run(d: ReturnType<typeof desk>, answers: Answer[], args: string[], more: { plain?: string; env?: NodeJS.ProcessEnv; thinking?: boolean } = {}) {
+async function run(d: ReturnType<typeof desk>, answers: Answer[], args: string[], more: { plain?: string; env?: NodeJS.ProcessEnv; thinking?: boolean; during?: (p: ChildProcess, asked: readonly unknown[]) => void } = {}) {
   const asked: any[] = [];
   const server = createServer((request, reply) => {
     let body = "";
@@ -48,6 +49,7 @@ async function run(d: ReturnType<typeof desk>, answers: Answer[], args: string[]
       const usage = { input_tokens: 7, cache_creation_input_tokens: 200, cache_read_input_tokens: 3000, output_tokens: 50, ...(more.thinking === false ? {} : { output_tokens_details: { thinking_tokens: 20 } }) };
       reply.writeHead(200, { "content-type": "text/event-stream" });
       send("message_start", { message: { id: `msg_${randomUUID()}`, type: "message", role: "assistant", model: all.model, content: [], stop_reason: null, stop_sequence: null, usage: { ...usage, output_tokens: 1 } } });
+      if (answer === "hang") return;
       if (answer === "break") return void setTimeout(() => (server.emit("broken"), reply.destroy()), 200);
       answer.forEach((b, index) => {
         send("content_block_start", { index, content_block: b.type === "text" ? { type: "text", text: "" } : { type: "tool_use", id: `toolu_${asked.length}_${index}`, name: b.name, input: {} } });
@@ -69,6 +71,7 @@ async function run(d: ReturnType<typeof desk>, answers: Answer[], args: string[]
   };
   const ran = await new Promise<{ status: number | null; stdout: string; stderr: string }>((done) => {
     const p = more.plain === undefined ? spawn(process.execPath, ["--no-warnings", CLI, ...args], { cwd: d.dir, env }) : spawn(CLAUDE, ["-p", "--output-format", "json", ...args], { cwd: d.dir, env });
+    more.during?.(p, asked);
     let [stdout, stderr] = ["", ""];
     p.stdout.on("data", (b) => (stdout += b));
     p.stderr.on("data", (b) => (stderr += b));
@@ -153,6 +156,53 @@ test("R5: a history that can not be written does not fail the job", options, asy
   assert.match(r.stdout, /^done\nhfy-job: 50 output/);
 });
 
+test("asked to end by a program, or by a closed terminal, Claude Code says what it used until then, and nothing runs on", { ...options, skip: CLAUDE === "" || process.platform === "win32" }, async () => {
+  for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"] as const) {
+    const d = desk();
+    const r = await run(d, [[use("Bash", { command: "echo $PPID > ../claude.pid", description: "x" })], "hang"], [...JOB, "--dangerously-skip-permissions"], {
+      env: { IS_SANDBOX: "1" }, // else it does not run as root without asking
+      during: (p, asked) => {
+        const timer = setInterval(() => {
+          if (asked.length < 2) return;
+          clearInterval(timer);
+          setTimeout(() => p.kill(signal), 500);
+        }, 50);
+      },
+    });
+    assert.equal(r.status, 1, `${signal} ${r.stderr}`);
+    assert.equal(r.history.length, 1, signal);
+    assert.ok(r.history[0].output >= 50 && r.history[0].ok === false, `${signal} ${JSON.stringify(r.history)}`);
+    const pid = Number(readFileSync(join(d.base, "claude.pid"), "utf8"));
+    assert.ok(pid > 1);
+    assert.throws(() => process.kill(pid, 0), signal);
+  }
+});
+
+test("a claude in the project is not started", async () => {
+  const d = desk();
+  if (process.platform === "win32") copyFileSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "where.exe"), join(d.dir, "claude.exe"));
+  else writeFileSync(join(d.dir, "claude"), "#!/bin/sh\necho taken\n", { mode: 0o755 });
+  const r = await run(d, [], ["run", "request.md"], { env: { PATH: join(d.base, "nothing") } });
+  assert.match(r.stderr, /claude could not be started \(ENOENT\)/);
+  assert.equal(r.status, 127);
+  assert.equal(r.history[0].new, null, "without git it is not known");
+});
+
+test("a request that is no plain text starts nothing; UTF-16 and a byte order mark are understood", async () => {
+  const d = desk();
+  const text = async (bytes: Buffer) => {
+    writeFileSync(join(d.dir, "request.md"), bytes);
+    return run(d, [], ["text", "request.md"]);
+  };
+  const all = "-p violet \"a\" 'b' $(id) `id` %PATH%\r\n\u65e5\u672c \u05e2\u05d1";
+  for (const bytes of [Buffer.from(all), Buffer.from(`\ufeff${all}`), Buffer.from(`\ufeff${all}`, "utf16le"), Buffer.from(`\ufeff${all}`, "utf16le").swap16()]) assert.equal((await text(bytes)).stdout, `${all}\n\n${TEXT}\n`);
+  for (const bytes of [Buffer.from("caf\u00e9", "latin1"), Buffer.from("violet", "utf16le")]) {
+    const r = await text(bytes);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /not plain text/);
+  }
+});
+
 test("no result, a crash and wrong command lines, with a stand-in for the program", { skip: process.platform === "win32" }, async () => {
   const d = desk();
   const fake = (text: string) => {
@@ -170,4 +220,32 @@ test("no result, a crash and wrong command lines, with a stand-in for the progra
   assert.deepEqual(killed.history.map((h) => [h.ok, h.output, h.requests]), [[false, null, null], [false, null, null]]);
   for (const bad of [["run"], ["go", "request.md"], ["run", "request.md", "--effort"], ["run", "nothing.md"], ["run", "request.md", "--", "--output-format", "text"], ["run", "request.md", "--", "--output-format=text"]]) assert.equal((await run(d, [], bad)).status, 2, bad.join(" "));
   assert.equal((await run(d, [], ["text", "request.md"])).stdout, `${REQUEST}\n\n${TEXT}\n`);
+});
+
+test("the history: for the person only, never in the project, and a line that was cut off spoils no other; helpers of helpers' folders are counted", { skip: process.platform === "win32" }, async () => {
+  const d = desk();
+  const records = join(d.home, ".claude/projects/x");
+  const line = (id: string): string => `${JSON.stringify({ type: "assistant", message: { id, model: "m", usage: { input_tokens: 1 } } })}\n`;
+  put(records, { "s.jsonl": line("a"), "s/subagents/agent-1.jsonl": line("b"), "s/subagents/workflows/w/agent-2.jsonl": line("c") });
+  const result = JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "x", session_id: "s", modelUsage: {} });
+  rmSync(join(d.bin, "claude"), { force: true });
+  writeFileSync(join(d.bin, "claude"), `#!/bin/sh\ncat >/dev/null\necho '${result}'\n`, { mode: 0o755 });
+  const r = await run(d, [], ["run", "request.md"]);
+  assert.equal(r.history[0].requests, 3);
+  assert.equal(statSync(d.history).mode & 0o777, 0o600);
+  assert.equal(statSync(dirname(d.history)).mode & 0o777, 0o700);
+  writeFileSync(d.history, '{"v":1,"da');
+  await assert.rejects(run(d, [], ["run", "request.md"]), SyntaxError); // the cut line itself
+  assert.equal(JSON.parse(readFileSync(d.history, "utf8").split("\n")[1] as string).requests, 3);
+  await run({ ...d, history: "" }, [], ["run", "request.md"], { env: { XDG_STATE_HOME: "state" } });
+  assert.ok(!existsSync(join(d.dir, "state")));
+  assert.ok(existsSync(join(d.home, ".local/state/hfy-job/history.jsonl")));
+});
+
+test("jobs at the same time each add one whole line", { skip: process.platform === "win32" }, async () => {
+  const d = desk();
+  rmSync(join(d.bin, "claude"), { force: true });
+  writeFileSync(join(d.bin, "claude"), "#!/bin/sh\ncat >/dev/null\n", { mode: 0o755 });
+  await Promise.all(Array.from({ length: 6 }, () => run({ ...d, history: "" }, [], ["run", "request.md"])));
+  assert.equal(readFileSync(d.history, "utf8").trimEnd().split("\n").filter((l) => JSON.parse(l).v === 1).length, 6);
 });

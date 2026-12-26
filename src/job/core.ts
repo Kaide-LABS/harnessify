@@ -6,7 +6,18 @@ Write the least code that does the job well.
 - Write each file once, then change it with small edits. One short test for each behaviour asked for.
 - No plans, no explanations, no summary.
 Everything asked for comes before saving: never leave out a part, an error case or a test to save tokens.
+Where the request above asks for something else than these lines, such as a long answer, an explanation or no tests, the request counts: do it in full.
 When the tests pass, go through the request once, point by point, and stop. Last message: what is not done and why, at most 3 lines, or "All done."`;
+/** The request as text, without its byte order mark; null if it is not UTF-8 or, as Windows PowerShell writes it, UTF-16. Such a job would be paid for and read as nonsense. */
+export function requestOf(bytes: Uint8Array): string | null {
+  const [a, b] = bytes;
+  try {
+    const text = new TextDecoder(a === 0xff && b === 0xfe ? "utf-16le" : a === 0xfe && b === 0xff ? "utf-16be" : "utf-8", { fatal: true }).decode(bytes);
+    return text.includes("\0") ? null : text;
+  } catch {
+    return null;
+  }
+}
 export const withText = (request: string): string => `${request.trimEnd()}\n\n${TEXT}`;
 
 /** null: not known. It is never written as 0. */

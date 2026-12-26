@@ -74,9 +74,9 @@ adapt forget everything      # removes all that adapt keeps
 
 Without installing: `node --no-warnings src/adapt/main.ts` in place of `adapt`, in the folder of this repository. `npm link` there makes the command.
 
-## One job, counted: `src/job`
+## One job, counted: `hfy job`
 
-`node src/job/cli.ts run REQUEST_FILE` gives Claude Code one job with a short text that asks for few tokens, and says at the end what the job really used. Nothing is installed, and it has not been shown that the text saves anything. See `docs/JOB.md`.
+`hfy job run REQUEST_FILE` gives Claude Code one job with a short text that asks for few tokens, and says at the end what the job really used. It has not been shown that the text saves anything. See [JOB.md](docs/JOB.md).
 
 ## Cheap helpers that look and run: `hfy scout`
 
