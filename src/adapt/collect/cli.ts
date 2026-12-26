@@ -582,7 +582,7 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
   const path = noted.join(" and ");
   const layerDir = layerHome(process.env);
   const lost = damaged(layerDir) ? " The note of what was forgotten before is damaged, so from now on nothing typed before now is sent, in any project." : "";
-  const absent = noted.every((p) => !isThere(p)) && recorded === null ? " That folder is not there. If you meant another one, its words can still be sent." : "";
+  const absent = !isThere(meant()) && recorded === null ? " That folder is not there. If you meant another one, its words can still be sent." : "";
   await sure(`${recorded === null ? "" : `All records of ${path} will be removed, and its sources switched off. `}\`adapt read\` will send nothing typed until now in ${path} or a folder below it. The log of what was sent and the offers, of all projects, go.${lost}${absent}`);
   for (const p of noted) markForgotten(layerDir, p);
   forgetLayer(process.env, false); // first: these hold words, and what follows can fail

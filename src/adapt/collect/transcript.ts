@@ -5,7 +5,7 @@
 
 import { closeSync, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 
-export interface Typed { readonly text: string | null; readonly chars: number; readonly pasted: number; readonly pasted_chars: number; readonly quoted_chars: number; readonly left_out: string | null; readonly command: string | null }
+export interface Typed { readonly text: string | null; readonly chars: number; readonly pasted: number; readonly pasted_chars: number; readonly quoted_chars: number; readonly left_out: string | null; readonly command: string | null; /** The words as typed: only what the program adds is off them. */ readonly raw: string }
 export type Fact = { /** The folder the session was in at that moment. */ readonly cwd: string; readonly at: string; readonly session: string; /** Claude Code's number of the turn. */ readonly turn: string; /** The same in every copy of the entry. */ readonly key: string } & (
   | { readonly type: "prompt"; readonly author: "person" | "automation"; readonly typed: Typed; /** Sent while the assistant was still at work. */ readonly during: boolean; /** How the entry looks: kind, source of the prompt, origin. */ readonly shape: string }
   | { readonly type: "replied" }
@@ -43,6 +43,16 @@ const OWN = new Set("Agent AskUserQuestion Bash BashOutput Edit EnterPlanMode En
 const word = (n: unknown): string | null => (typeof n === "string" && /^[\w.:@/+[\]-]{1,100}$/.test(n) ? n : null);
 const HOST = /<(system-reminder|ide_[a-z_]+|task-notification|local-command-[a-z]+|bash-[a-z]+|command-message|user-prompt-submit-hook)\b[^>]*>[^]*?(?:<\/\1>|$)/g;
 
+// What the program itself is known to add to a typed prompt: these blocks, closed, on lines of their own before or after the person's words. Nothing else may be taken off `raw`.
+const ADDED = String.raw`<(system-reminder|ide_[a-z_]+|user-prompt-submit-hook)\b[^<>]*>(?:(?!<\/?\1\b)[^])*<\/\1>`;
+const BEFORE = new RegExp(String.raw`^[ \t\n]*${ADDED}[ \t]*(?=\n|$)`);
+const AFTER = new RegExp(String.raw`(?<=^|\n)[ \t]*${ADDED}[ \t\n]*$`);
+function unadded(input: string): string {
+  let text = input.replace(/\r\n/g, "\n");
+  for (const block of [BEFORE, AFTER]) while (block.test(text)) text = text.replace(block, "");
+  return text.replace(/^[ \t\n]+|[ \t\n]+$/g, "");
+}
+
 /** What the person typed, without what was pasted, quoted or added by the program. */
 export function typed(input: string): Typed {
   let pasted = 0;
@@ -54,10 +64,14 @@ export function typed(input: string): Typed {
   const all = text.length;
   text = text.replace(/```[^]*?(?:```|$)/g, " ").replace(/^[ \t]*>.*$/gm, "").replace(/\[Image #\d+\]|\[Pasted text #\d+[^\]]*\]/g, " ").replace(/\s*\n\s*/g, "\n").trim();
   const long = text.length > TYPED.chars || text.split("\n").length > TYPED.lines;
-  return { text: long || text === "" ? null : text, chars: text.length, pasted, pasted_chars, quoted_chars: Math.max(0, all - text.length), left_out: long ? "long" : null, command };
+  return { text: long || text === "" ? null : text, chars: text.length, pasted, pasted_chars, quoted_chars: Math.max(0, all - text.length), left_out: long ? "long" : null, command, raw: unadded(input) };
 }
 
 const textOf = (content: unknown): string | null => (typeof content === "string" ? content : Array.isArray(content) && content.every((c) => ["text", "image", "document"].includes(c?.type)) ? content.map((c) => (typeof c.text === "string" ? c.text : "")).join("\n") : null);
+function typedOf(text: string, content: unknown): Typed {
+  const t = typed(text);
+  return Array.isArray(content) && content.some((c) => c?.type === "image" || c?.type === "document") ? { ...t, raw: `${t.raw}\n[image or document]` } : t;
+}
 const ASKS = /[?\uff1f\u061f]["'\u201d\u2019\u00bb)\]*_`\s]*$/;
 const lines = (t: unknown): string[] => (typeof t === "string" ? t.split(/\r?\n/) : []);
 
@@ -100,7 +114,7 @@ function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator
     if (a.type !== "queued_command" || a.commandMode !== "prompt") return;
     const text = textOf(a.prompt);
     const person = a.origin?.kind === "human" && a.isMeta !== true;
-    if (text !== null) yield { ...base, key: String(a.source_uuid ?? e.uuid), turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typed(text), during: true, shape: `queued/${word(a.origin?.kind) ?? "none"}` };
+    if (text !== null) yield { ...base, key: String(a.source_uuid ?? e.uuid), turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typedOf(text, a.prompt), during: true, shape: `queued/${word(a.origin?.kind) ?? "none"}` };
     return;
   }
   if (e.type === "assistant") {
@@ -138,7 +152,7 @@ function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator
   // what the program adds beside a prompt: the text of a skill, the output of a command
   if (!person && (e.turnCompanion === true || (e.origin === undefined && e.promptSource === undefined))) return;
   note(e, c, print);
-  yield { ...base, turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typed(text), during: false, shape: `user/${word(e.promptSource) ?? "none"}/${word(e.origin?.kind) ?? "none"}` };
+  yield { ...base, turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typedOf(text, content), during: false, shape: `user/${word(e.promptSource) ?? "none"}/${word(e.origin?.kind) ?? "none"}` };
 }
 
 function* result(e: Entry, b: Entry, c: Cursor, base: { cwd: string; at: string; session: string; key: string }): Generator<Fact> {

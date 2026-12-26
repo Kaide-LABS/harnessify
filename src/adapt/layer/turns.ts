@@ -22,6 +22,8 @@ export interface Prompt {
   readonly person: boolean;
   /** Null: too long to have been typed, or no words. */
   readonly text: string | null;
+  /** The words as typed, to hold `text` against (`admit`). */
+  readonly raw: string;
   readonly pasted: boolean;
   readonly command: boolean;
   readonly asked: boolean;
@@ -87,7 +89,7 @@ export function history(claudeHome: string, projectOf: (folder: string) => strin
         else if (f.type === "prompt" && !seen.has(f.key)) {
           seen.add(f.key);
           const t = f.typed;
-          found.push({ key: f.key, at: f.at, session: f.session, project: projectOf(f.cwd) ?? "", began: began ?? "", shape: f.shape, person: f.author === "person", text: t.text, pasted: t.pasted > 0, command: t.command !== null, asked, failed, direct: null });
+          found.push({ key: f.key, at: f.at, session: f.session, project: projectOf(f.cwd) ?? "", began: began ?? "", shape: f.shape, person: f.author === "person", text: t.text, raw: t.raw, pasted: t.pasted > 0, command: t.command !== null, asked, failed, direct: null });
           [asked, failed] = [false, false];
         }
       }
@@ -116,7 +118,7 @@ export async function extra(store: Store, projectOf: (folder: string) => string 
       if (s === undefined || r.kind === "prompt.submitted" || r.text === null || r.author !== "person" || r.consent.may_leave !== "same_route" || !(Date.parse(r.at) >= now - DAYS * 86_400_000) || !(Date.parse(r.expires_at) > now) || forgot("", p.path, r.at)) continue;
       out.collects[s.manifest.name] = s.manifest.collects;
       const root = projectOf(p.path) ?? "";
-      out.prompts.push({ at: r.at, session: r.subject.session ?? r.id, project: root, began: root, shape: "record", person: true, text: r.text, pasted: false, command: false, asked: false, failed: false, direct: true, source: s.manifest.name, masked: r.redactions > 0 });
+      out.prompts.push({ at: r.at, session: r.subject.session ?? r.id, project: root, began: root, shape: "record", person: true, text: r.text, raw: r.text.trim(), pasted: false, command: false, asked: false, failed: false, direct: true, source: s.manifest.name, masked: r.redactions > 0 });
     }
   }
   return out;
@@ -132,6 +134,19 @@ export interface Admitted {
   readonly left: Record<string, number>;
   /** Prompts that you typed and that belong to no project for certain: none of them is sent, whatever was chosen. */
   readonly untied: number;
+}
+/** Blank space around a line end is not counted as words. */
+const squash = (s: string): string => s.replace(/[ \t]*\n[ \t\n]*/g, "\n");
+/** Why words are not as typed. `filtered`: `raw` after the filter, which takes hidden characters away without a mark. */
+function lost(raw: string, filtered: string): string {
+  if (raw.includes("```")) return "holds a code block";
+  if (/^[ \t]*>/m.test(raw)) return "holds quoted lines";
+  if (/\[Image #\d+\]|\[image or document\]/.test(raw)) return "holds an image";
+  if (/\[Pasted text #\d+/.test(raw)) return "holds pasted text";
+  if (/^\/|<command-name>/.test(raw)) return "begins with a path or a slash word";
+  if (/<\/?[a-z][\w-]*[^<>]*>/i.test(raw)) return "holds text that looks like a tag";
+  if (filtered !== raw.normalize("NFC")) return "holds hidden or control characters";
+  return "was cut or changed on the way";
 }
 /** `since`: only sessions under the account in use, so only prompts from that moment on. */
 export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, since: string, names: readonly string[]): Admitted {
@@ -158,11 +173,11 @@ export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, s
     else if (p.direct === false) out("session answered by another route than Anthropic");
     else if (p.direct === null) out("no answer in the session, so the route is not shown");
     else if (p.pasted) out("holds pasted text");
-    else if (p.text === null || p.text.length > 1000) out("too long, or no words");
+    else if (p.raw === "" || p.raw.length > 1000 || squash(p.raw).split("\n").length > 6) out("too long, or no words");
     else {
       let clean: string | null = null;
       try {
-        const f = filter(p.text, names);
+        const f = filter(p.raw, names);
         if (f.count === 0 && p.masked !== true) clean = f.text;
       } catch {
         // then it is not sent
@@ -171,9 +186,14 @@ export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, s
         out("may hold a secret or a personal detail");
         continue;
       }
-      const t: Turn = { n: 0, at: p.at, session, pos, asked: p.asked, failed: p.failed, text: clean, project: p.project, ...(p.source === undefined ? {} : { source: p.source }) };
-      if (!p.command && clean.length >= 40) repeatable.push(t);
-      if (clean.length > 400 || clean.split("\n").length > 3) out("over 400 characters or 3 lines");
+      // The one gate to what is sent and offered: what the steps before made of the message is the message as typed, or it is left out. Every turn is made here, and every offer is a turn's text.
+      if (squash(p.text ?? "") !== squash(p.raw) || clean !== p.raw.normalize("NFC")) {
+        out(lost(p.raw, clean));
+        continue;
+      }
+      const t: Turn = { n: 0, at: p.at, session, pos, asked: p.asked, failed: p.failed, text: p.raw, project: p.project, ...(p.source === undefined ? {} : { source: p.source }) };
+      if (!p.command && t.text.length >= 40) repeatable.push(t);
+      if (t.text.length > 400 || squash(t.text).split("\n").length > 3) out("over 400 characters or 3 lines");
       else turns.push(t);
     }
   }

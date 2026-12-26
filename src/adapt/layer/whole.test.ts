@@ -62,9 +62,8 @@ const CUT: readonly (readonly [text: string, why: string])[] = [
 test("blocker: a message from which anything of the person's was taken out is not sent, not offered, and counted with its reason", async () => {
   for (const [text, why] of CUT) {
     const { d, f } = world();
-    wish(d.session(), PLAIN);
+    wish(d.session(), PLAIN).queued(text).answer();
     wish(d.session(), text);
-    d.session().queued(text).answer();
     f.plan({ candidates: [{ do: "Always do it.", lasting: "said", quotes: [{ find: "lways", say: "lways" }] }] });
     const out = await read(f);
     assert.deepEqual(payload(f), [PLAIN], text);
@@ -109,7 +108,7 @@ test("what is sent and offered is what was typed, with its paragraphs and indent
   f.plan({ candidates: [{ do: "Keep the order.", lasting: "said", quotes: [{ find: "tests first", say: "tests first" }] }] });
   const out = await read(f);
   assert.deepEqual(payload(f), [typed]);
-  assert.match(out, /as you typed them[^\n]*\n +[\d-]{10} {2}always keep this order: tests first, then code\n/);
+  assert.match(out, /as you typed them[^\n]*\n +[\d-]{10} {2}always keep this order: +tests first, then code\n/);
 });
 
 /** `adapt forget project` for a folder; gives what it said. */

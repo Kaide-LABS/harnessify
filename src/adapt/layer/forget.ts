@@ -2,7 +2,8 @@
 // whether or not the recorder ever had a record of it.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { full, same } from "../collect/store.ts";
 import { projects } from "./turns.ts";
 
@@ -14,19 +15,30 @@ function main(folder: string): string | null {
     if (st !== undefined) {
       if (!st.isFile() || st.size >= 5000) return null;
       const dir = /^gitdir: (.*[\\/]worktrees[\\/][^\\/]+?)[\\/]?\s*$/m.exec(readFileSync(git, "utf8"))?.[1];
-      return dir === undefined ? null : full(resolve(here, dir, "..", "..", ".."));
+      if (dir === undefined) return null;
+      // a bare repository is its own folder; what holds it is not part of it
+      const common = resolve(here, dir, "..", "..");
+      return full(basename(common) === ".git" ? dirname(common) : common);
     }
     if (dirname(here) === here) return null;
   }
 }
 
-/** The folders to note for a project of which the recorder has nothing: the one `read` would tie a prompt typed here to, and the repository behind a worktree. */
-export function foldersOf(folder: string, known: readonly string[]): string[] {
-  const repository = main(folder);
-  return [...new Set([projects(known)(folder) ?? folder, ...(repository === null ? [] : [repository])])];
+const under = (folder: string, path: string): boolean => same(path + sep).startsWith(same(folder.endsWith(sep) ? folder : folder + sep));
+/** The repository that would hold a folder that is not there; null: none, or only one that holds the home folder too. */
+function holder(folder: string, known: readonly string[]): string | null {
+  if (existsSync(folder)) return null;
+  let here = dirname(folder);
+  while (!existsSync(here) && dirname(here) !== here) here = dirname(here);
+  const top = projects(known)(here);
+  return top !== null && existsSync(join(top, ".git")) && !under(top, full(homedir())) ? top : null;
 }
 
-const under = (folder: string, path: string): boolean => same(path + sep).startsWith(same(folder.endsWith(sep) ? folder : folder + sep));
+/** The folders to note for a project of which the recorder has nothing: the one `read` would tie a prompt typed here to, the repository behind a worktree, and the one around a folder that is gone. */
+export function foldersOf(folder: string, known: readonly string[]): string[] {
+  return [...new Set([projects(known)(folder) ?? folder, main(folder), holder(folder, known)].filter((p) => p !== null))];
+}
+
 /** Records that stay after this `forget`, and that may hold words of the project: of folders inside it, and of folders that are gone and may be its old name. */
 export function staying(noted: readonly string[], recorded: readonly string[]): string {
   const left = [...new Set(recorded)].filter((p) => noted.some((n) => under(n, p)) || !existsSync(p));

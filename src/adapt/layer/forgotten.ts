@@ -2,7 +2,7 @@
 // record already keeps (collect/store.ts), and for a whole project or everything only the moment, here. No word of the person is in either.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { idOf } from "../collect/seal.ts";
 import { full, replaceFile, same, Store } from "../collect/store.ts";
@@ -10,6 +10,12 @@ import { full, replaceFile, same, Store } from "../collect/store.ts";
 export const FORGOTTEN = "forgotten.json";
 interface Marks { all?: string; projects?: Record<string, string> }
 const print = (path: string): string => createHash("sha256").update(same(path)).digest("hex");
+
+/** What a folder keeps when it is renamed or moved on its disk; null: it is not there. */
+function itself(path: string): string | null {
+  const st = statSync(path, { bigint: true, throwIfNoEntry: false });
+  return st?.isDirectory() === true && st.ino !== 0n ? `folder ${st.dev}:${st.ino}` : null;
+}
 
 const moments = (v: unknown): boolean => v === undefined || typeof v === "string";
 const object = (v: unknown): v is object => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -34,7 +40,8 @@ export const damaged = (layer: string): boolean => marks(layer) === null;
 export function markForgotten(layer: string, path: string | null, now = new Date()): void {
   const at = now.toISOString();
   const m = path === null ? null : marks(layer);
-  const next: Marks = path === null ? { all: at } : { ...(m ?? { all: at }), projects: { ...m?.projects, [print(path)]: at } };
+  const folder = path === null ? null : itself(path);
+  const next: Marks = path === null ? { all: at } : { ...(m ?? { all: at }), projects: { ...m?.projects, [print(path)]: at, ...(folder === null ? {} : { [print(folder)]: at }) } };
   replaceFile(join(layer, FORGOTTEN), JSON.stringify(next));
 }
 
@@ -57,8 +64,9 @@ export function forgotten(store: Store, layer: string): (key: string, path: stri
     if (key !== "" && ids.size > 0 && ids.has(idOf(secret, key))) return true;
     // also a folder below a project that was forgotten
     for (let here = full(path); m.projects !== undefined; here = dirname(here)) {
-      const since = m.projects[print(here)];
-      if (since !== undefined && at <= since) return true;
+      const folder = itself(here);
+      // under this name, or as this folder under another name
+      if ([here, folder].some((n) => n !== null && at <= (m.projects?.[print(n)] ?? ""))) return true;
       if (dirname(here) === here) break;
     }
     return false;
