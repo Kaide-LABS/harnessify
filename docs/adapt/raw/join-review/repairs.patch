@@ -1,0 +1,86 @@
+--- a/src/adapt/collect/cli.ts
++++ b/src/adapt/collect/cli.ts
+@@ -22,7 +22,7 @@
+ import { foldersOf } from "../layer/forget.ts";
+ import { damaged, markForgotten } from "../layer/forgotten.ts";
+ import { fromHost } from "../layer/hosts/claude.ts";
+-import { forgetLayer, layerHome, readerStatus, run as layer } from "../layer/screens.ts";
++import { forgetLayer, forgetLooks, layerHome, readerStatus, run as layer } from "../layer/screens.ts";
+ import { sizes } from "../layer/size.ts";
+ 
+ const USAGE = `adapt records how you work with Claude Code, on this computer only, and counts how often you correct it.
+@@ -248,6 +248,8 @@
+   say(`For: ${s.manifest.used_for}`);
+   if (s.hooks !== undefined) say(`Sessions of Claude Code that start from now on are seen. One that is already open is seen too if \`hooks\` or \`git\` was on for any project when it began. What it needs lies in ${pluginFolder(claudeHome())}.`);
+   say(`Off again: adapt off ${name}`);
++  const listed = store.names().length;
++  say(`Words on your list never-store.txt: ${listed} (${store.listFile})`);
+   pull(id);
+ }
+ 
+@@ -649,6 +651,7 @@
+   const first = recorded === null ? "" : `All records of ${recorded} will be removed, and its sources switched off.${heldIn(recorded).changes.length === 0 ? "" : " Not what ledger.jsonl holds: that is named afterwards."} `;
+   await sure(`${first}\`adapt read\` will send nothing typed until now in ${path} or a folder below it. The log of what was sent and the offers, of all projects, go.${lost}${absent}`);
+   for (const p of noted) markForgotten(layerDir, p);
++  forgetLooks(process.env, noted);
+   forgetLayer(process.env, false); // first: these hold words, and what follows can fail
+   if (ids.length > 0 && (c === null || ids.some((id) => Object.keys(c.projects[id]?.on ?? {}).length > 0))) switchOff(undefined);
+   // the records first: if somebody holds them, the next try has to find the project again
+--- a/src/adapt/collect/store.ts
++++ b/src/adapt/collect/store.ts
+@@ -140,7 +140,15 @@
+   }
+   /** The list has to be readable if it exists: without it the filter can not keep its word. */
+   names(): string[] {
+-    return existsSync(this.listFile) ? readFileSync(this.listFile, "utf8").split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#")) : [];
++    // Windows hides the ending of a file, so a new text file that is named never-store.txt can be never-store.txt.txt
++    const twin = `${this.listFile}.txt`;
++    if (existsSync(twin)) throw new Error(`your list of words has the wrong name: rename ${twin} to never-store.txt`);
++    if (!existsSync(this.listFile)) return [];
++    const raw = readFileSync(this.listFile);
++    // PowerShell's ">" and Notepad's "Unicode" write two bytes a letter
++    const text = raw[0] === 0xff && raw[1] === 0xfe ? raw.toString("utf16le") : raw.toString("utf8");
++    if (/[\0\ufffd]/.test(text)) throw new Error("your list of words can not be read: save never-store.txt as UTF-8");
++    return text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
+   }
+ 
+   /** One at a time. Gives null when it is not our turn in time. */
+--- a/src/adapt/layer/screens.ts
++++ b/src/adapt/layer/screens.ts
+@@ -9,6 +9,7 @@
+ import { forgotten, stamp } from "./forgotten.ts";
+ import { find, route } from "./hosts/claude.ts";
+ import { Refused } from "./ledger.ts";
++import { readRecord } from "../record.ts";
+ import { batches, CAP, firstPass, MODEL, PER_CALL, priceOf, send, sends, spent, systemOf, TOTAL, worst } from "./reader.ts";
+ import type { Price } from "./reader.ts";
+ import { admit, DAYS, extra, history, projects as projectsBy } from "./turns.ts";
+@@ -34,7 +35,18 @@
+   const home = layerHome(env);
+   // also the half-made copies that a killed program left
+   const halves = existsSync(home) ? readdirSync(home).filter((f) => f.endsWith(".tmp") && WORDS.some((w) => f.startsWith(`${w}.`))) : [];
+-  for (const f of [...halves, ...(everything ? [...WORDS, "lastread.json", "measurement.txt", "prices.json"] : WORDS)]) rmSync(join(home, f), { force: true });
++  for (const f of [...halves, ...(everything ? [...WORDS, "lastread.json", "measurement.txt", "prices.json", "check-skills.json", "check-skills.json.damaged"] : WORDS)]) rmSync(join(home, f), { force: true });
++}
++/** For `forget project`: what `check-skills` noted about these folders. A note that can not be read goes as a whole. */
++export function forgetLooks(env: NodeJS.ProcessEnv, folders: readonly string[]): void {
++  const file = join(layerHome(env), "check-skills.json");
++  rmSync(`${file}.damaged`, { force: true });
++  if (!existsSync(file)) return;
++  const { record, problem } = readRecord(file);
++  if (problem !== undefined) return rmSync(file, { force: true });
++  const gone = (root: string): boolean => folders.some((f) => same(full(root) + sep).startsWith(same(full(f) + sep)));
++  const keep = <T>(all: Readonly<Record<string, T>>, is: (key: string, value: T) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k, v]) => !is(k, v)));
++  replaceFile(file, JSON.stringify({ ...record, looks: keep(record.looks, gone), pieces: keep(record.pieces, (_, e) => gone(e.root)) }));
+ }
+ const count = (all: Readonly<Record<string, number>>): number => Object.values(all).reduce((a, b) => a + b, 0);
+ const listed = (all: Readonly<Record<string, number>>): string => Object.entries(all).map(([k, v]) => `${k} ${v}`).join(", ");
+@@ -173,7 +185,7 @@
+   replaceFile(join(home, "lastread.json"), JSON.stringify({ at: new Date().toISOString(), all, sent: turns.length, left, untied }));
+   say(`\nPrompts in these projects: ${all}. To be sent: ${turns.length}. Left out: ${count(left)}.`);
+   for (const [why, n] of Object.entries(left)) say(`  ${String(n).padStart(6)}  ${why}`);
+-  say("The filter knows common shapes of secrets only; others can get through.");
++  say(`The filter knows common shapes of secrets only; others can get through. Words on your list never-store.txt: ${store.names().length}.`);
+   if (turns.length === 0) return say("There is nothing to send.");
+   if (turns.length < 40) say("That is little to go on.");
+   const price = priceOf(home);
