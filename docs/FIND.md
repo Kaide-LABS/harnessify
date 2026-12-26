@@ -6,6 +6,8 @@ Plain code answers when it can: the same question asked before, a name, "what ca
 
 The scout is asked twice. First it gets the question and the names in the files that the word search found. It chooses names, and it guesses up to 10 words that a programmer would have used: you ask which of two joined entries *stays*, the code says *merge* and *keep*. Plain code searches all of them. Then the scout gets the pieces of code that were found and chooses the lines. The guessed words have 10 places of their own at the end of that list, so a wrong guess pushes nothing out. They are only searched as text, never run and never printed.
 
+Both questions go to one start of Claude Code, which begins while plain code still searches, and thinking is switched off for it: `thinking: disabled` in its requests, by variables that only this one program gets. Your own `MAX_THINKING_TOKENS` and the like stay as they are and do not count for it. If your version can not take several questions, or a provider refuses requests without thinking, hfy asks as before: one start for each question, or with thinking. A command of your own in `config.json` is started as you wrote it, once for each question.
+
 ```
 hfy scout on                    # shows what it does and what is sent where, then asks; per project
 hfy find "how is a session renewed before it runs out" [--budget 500..8000] [--no-scout] [--no-update] [--json] [--verbose]
@@ -40,10 +42,12 @@ If a secret in the code must not reach the provider, do not switch the scout on 
 `hfy find "..." --verbose` ends with one line, and `--json` holds the same under `time`:
 
 ```
-time: 7.4 s in all; plain code 0.4 s; scout 7.0 s, calls: 2: 2.6 s (model 2.5 s, start and end 0.1 s, 190 tokens written, 130 of them thinking); 4.4 s (...)
+time: 3.4 s in all; plain code 0.4 s; scout 3.0 s, calls: 2: 1.6 s (model 1.1 s, start and end 0.5 s, 90 tokens written, 0 of them thinking); 1.4 s (...)
 ```
 
-*plain code* is hfy's own work, *model* the time until the provider had answered, and *start and end* what the scout's program itself takes. The part in brackets is there only if the scout is Claude Code. Three calls mean that one answer could not be used.
+Inside Claude Code the answer of the search tool ends with the same line whenever the cheap model was asked.
+
+*plain code* is hfy's own work, *model* the time until the provider had answered, and *start and end* what the scout's program itself takes, as far as hfy had to wait for it. The part in brackets is there only if the scout is Claude Code. Three calls mean that one answer could not be used.
 
 ## If something is broken
 

@@ -8,7 +8,7 @@ import { parentPort } from "node:worker_threads";
 import { sha256, short } from "../hash.ts";
 import { HfyIndex } from "../index.ts";
 import { stopAll } from "../scout/back.ts";
-import { BUDGET, find, get, render, tools } from "../scout/find.ts";
+import { BUDGET, findNow, get, render, timeLine, timed, tools } from "../scout/find.ts";
 import type { Tools } from "../scout/find.ts";
 import { find as whereOn } from "../scout/install.ts";
 import { note } from "../scout/log.ts";
@@ -19,6 +19,25 @@ import { indexFolder } from "../setup/saved.ts";
 export interface Call { readonly n: number; readonly repo: string | undefined; readonly name: string; readonly args: { readonly question: string; readonly ref: string; readonly around?: number }; /** When the server stops waiting. */ readonly until: number }
 /** `ready`: the index is up to date, only the search is left. */
 export type Said = { readonly n: number; readonly ready: true } | { readonly n: number; readonly text: string; readonly isError: boolean } | "stopped";
+
+/** What says where a repository begins and ends: its .git and the settings in it, and that no other one has come to stand nearer. */
+function marks(from: string, root: string): string {
+  const look = (path: string): string => {
+    const s = statSync(path, { bigint: true, throwIfNoEntry: false });
+    return s === undefined ? "-" : `${s.dev}:${s.ino}:${s.isFile() ? `${s.size}:${s.mtimeNs}` : ""}`;
+  };
+  const out = [look(join(root, ".git")), look(join(root, ".git", "config"))];
+  for (let d = from; d !== root && dirname(d) !== d; d = dirname(d)) out.push(look(join(d, ".git")));
+  return out.join();
+}
+/** The project of the last call: git is asked again only if one of its marks has changed. */
+let last: { from: string; marks: string; p: Project } | null = null;
+function projectOf(from: string): Project {
+  if (last !== null && last.from === from && last.marks === marks(from, last.p.root)) return last.p;
+  const p = project(from);
+  last = p.exclude === null ? null : { from, marks: marks(from, p.root), p }; // where there is no repository, one can be made at any time
+  return p;
+}
 
 /** The folder that was asked for and the project it lies in. Chosen anew at each call. */
 function chosen(repo: string | undefined): { asked: string; p: Project } {
@@ -31,7 +50,7 @@ function chosen(repo: string | undefined): { asked: string; p: Project } {
     throw new Error(`There is no folder ${JSON.stringify(asked)}.`);
   }
   if (tooWide(real)) throw new Error(`${real} is ${dirname(real) === real ? "the root of a disk" : "your home folder"}, which is not searched; name the folder of one project with --repo.`);
-  const p = project(real);
+  const p = projectOf(real);
   // a home folder that is itself a repository: then only the folder that was asked for
   return { asked: real, p: tooWide(p.root) ? { root: real, dir: join(stateHome(), sha256(real).slice(0, 16)), exclude: null } : p };
 }
@@ -58,8 +77,10 @@ function scoutOf(p: Project, ix: HfyIndex, db: DatabaseSync | null): Tools {
 
 async function answer(c: Call): Promise<{ text: string; isError: boolean }> {
   const from = Date.now();
+  const start = performance.now();
   let ix: HfyIndex | null = null;
   let db: DatabaseSync | null = null;
+  let t: Tools | null = null;
   let accepted = false; // a folder that is refused leaves nothing on the disk
   const log = (path: 0 | 1 | 2 | 3 | 4 | 5, text = "", usd = 0): void => {
     if (accepted && c.name === "find") note({ path: Date.now() > c.until ? 0 : path, ms: Date.now() - from, tokens: Math.ceil(text.length / 4), usd });
@@ -78,11 +99,11 @@ async function answer(c: Call): Promise<{ text: string; isError: boolean }> {
       const g = get(ix, db, c.args.ref.trim(), c.args.around ?? 0);
       return g.code === 1 ? { text: "This key is not known here. Take one that find gave, or path:10-40.", isError: true } : { text: g.text, isError: false };
     }
-    ix.update();
-    parentPort?.postMessage({ n: c.n, ready: true } satisfies Said);
-    const t = { ...scoutOf(p, ix, db), until: c.until - 3000 };
-    const r = await find(t, c.args.question, BUDGET.usual);
-    const text = render({ ...r, notes: [...(p.root === asked ? [] : [`paths begin at ${p.root}`]), ...r.notes] }, "get with a key");
+    t = { ...scoutOf(p, ix, db), until: c.until - 3000 };
+    const watch = timed(t.ask ?? (() => Promise.reject(new Error("nobody to ask"))), start);
+    const r = await findNow(t.ask === null ? t : { ...t, ask: watch.ask }, c.args.question, BUDGET.usual, undefined, () => parentPort?.postMessage({ n: c.n, ready: true } satisfies Said));
+    const time = watch.time(); // told only if the cheap model was asked: plain code is quick
+    const text = `${render({ ...r, notes: [...(p.root === asked ? [] : [`paths begin at ${p.root}`]), ...r.notes] }, "get with a key")}${time.calls.length === 0 ? "" : timeLine(time)}`;
     log(r.path, text, t.paid?.usd);
     return { text, isError: false };
   } catch (e) {
@@ -93,6 +114,7 @@ async function answer(c: Call): Promise<{ text: string; isError: boolean }> {
     const said = why.replace(/ Nothing was opened or written\. .*$/s, "").replace(/\s*[\r\n]+\s*/g, " ");
     return { text: /[.?!]$/.test(said) ? said : `${said}.`, isError: true };
   } finally {
+    void t?.talk?.close(); // the answer does not wait for it; `stopAll` ends it if the server ends first
     db?.close();
     ix?.close();
   }

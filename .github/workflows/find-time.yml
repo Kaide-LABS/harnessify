@@ -1,0 +1,29 @@
+name: time of the plain search
+# Where the plain part of `hfy find` spends its time, the version before the change beside the present one on the same machine. No model, no sign-in.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - bench/plain-time.mjs
+      - bin/hook.mjs
+      - .github/workflows/find-time.yml
+jobs:
+  time:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: git worktree add ../before 9e0dc9fc96ebda53582f8a36bd0df7264fe6e991
+      - run: node bench/plain-time.mjs ../before . 7
+      - run: node bench/plain-time.mjs . . 7
+      - run: node bench/plain-time.mjs ../before . 7
+      - run: node bench/plain-time.mjs . . 7

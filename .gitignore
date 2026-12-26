@@ -1,3 +1,4 @@
 node_modules/
 .hfy/
 bench-out/
+.cache/

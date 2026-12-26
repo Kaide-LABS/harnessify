@@ -5,11 +5,11 @@
 
 import { guardLines } from "./guard.ts";
 import { lineHash, occurrences, sha256, short, splitLines } from "./hash.ts";
-import { gitVerdict, looksSecret } from "./files.ts";
+import { gitVerdict, looksSecret, surelyListed } from "./files.ts";
 import type { HfyIndex } from "./index.ts";
 import { decode } from "./safe-read.ts";
-import { realpathSync } from "node:fs";
-import { relative, sep } from "node:path";
+import { lstatSync, realpathSync } from "node:fs";
+import { basename, dirname, join, relative, sep } from "node:path";
 
 export type FetchStatus = "OK" | "MOVED" | "STALE" | "RAW";
 
@@ -31,13 +31,30 @@ export interface FetchResult {
 const IGNORED = "git ignores this file (it may hold secrets), so it is neither indexed nor served";
 const SECRET = "the name of this file looks like a secret, so it is neither indexed nor served";
 
-/** Does the name asked for, or the name of the file behind it, look like a secret? No byte is read. */
-export function secretPath(repoDir: string, path: string): boolean {
+/** Does the name asked for, or the name of the file behind it, look like a secret? No byte is read. `folders`: where folders really are, kept by the caller for one pass over many files. */
+export function secretPath(repoDir: string, path: string, folders?: Map<string, string>): boolean {
   if (looksSecret(path) || (process.platform === "win32" && path.includes(":"))) return true; // on Windows ".env::$DATA" is ".env" too
   try {
-    return looksSecret(relative(realpathSync.native(repoDir), realpathSync.native(`${repoDir}/${path}`))); // native: also a short name of Windows becomes the real one
+    const native = (p: string): string => realpathSync.native(p); // native: also a short name of Windows becomes the real one
+    const folder = (p: string): string => folders?.get(p) ?? (folders?.set(p, native(p)), folders?.get(p) ?? native(p));
+    const file = `${repoDir}/${path}`;
+    // a plain file with its own name lies in its folder; only a link or a short name has to be looked up itself
+    const plain = folders !== undefined && !path.includes("~") && !lstatSync(file).isSymbolicLink();
+    return looksSecret(relative(folder(repoDir), plain ? join(folder(dirname(file)), basename(file)) : native(file)));
   } catch {
     return false; // no such file: there is nothing to serve
+  }
+}
+
+const allowed = new WeakMap<HfyIndex, ReadonlySet<string>>();
+/** Runs `f`, which reads these files. Git is asked once whether it ignores one of them, now, and not once for each. */
+export function allowing<T>(ix: HfyIndex, paths: readonly string[], f: () => T): T {
+  const real = [...new Set(paths)].flatMap((p) => ix.reader.realPath(p)?.split(sep).join("/") ?? []);
+  if (real.length > 1) allowed.set(ix, surelyListed(ix.repoDir, [...new Set(real)]));
+  try {
+    return f();
+  } finally {
+    allowed.delete(ix);
   }
 }
 
@@ -46,7 +63,8 @@ function readFile(ix: HfyIndex, path: string): { lines: string[]; sha: string; w
   if (ix.strict && secretPath(ix.repoDir, path)) return SECRET;
   const real = ix.reader.realPath(path);
   if (real === null) return null;
-  const { ignored, warning } = gitVerdict(ix.repoDir, real.split(sep).join("/"));
+  const name = real.split(sep).join("/");
+  const { ignored, warning } = allowed.get(ix)?.has(name) === true ? { ignored: false, warning: "" } : gitVerdict(ix.repoDir, name);
   if (ignored) return warning === "" ? IGNORED : `this file looks like it holds secrets, and ${warning}`;
   const buf = ix.reader.read(path);
   return buf === null ? null : { lines: splitLines(decode(buf)), sha: sha256(buf), warning };

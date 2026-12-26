@@ -10,6 +10,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync
 import { basename, dirname, join } from "node:path";
 import { bare, chunkFile, keyOf } from "./chunker.ts";
 import { MAX_FILE_BYTES, isIndexable, listFiles, looksSecret } from "./files.ts";
+import type { Listing } from "./files.ts";
 import { secretPath } from "./fetch.ts";
 import { sha256 } from "./hash.ts";
 import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
@@ -56,6 +57,8 @@ export interface SymbolRow {
 
 /** How long a process waits for another one that is writing. A full build of a 6M-line repo takes about 20 s. */
 export const BUSY_TIMEOUT_MS = 60_000;
+/** So many changed files take a second or more to read in. */
+export const MUCH = 200;
 
 export function defaultDbPath(repoDir: string): string {
   return process.env.HFY_DB ?? join(repoDir, ".hfy", "index.db");
@@ -96,7 +99,20 @@ export class HfyIndex {
     }
     this.db = new DatabaseSync(dbPath);
     this.db.exec(`PRAGMA busy_timeout=${BUSY_TIMEOUT_MS};`); // first: every later statement may meet another process that is writing
-    this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-65536;");
+    // SQLite does not wait, whatever busy_timeout says, while another process is switching a new file to WAL; so that is tried again
+    for (const end = Date.now() + BUSY_TIMEOUT_MS; ; ) {
+      try {
+        this.db.exec("PRAGMA journal_mode=WAL;");
+        break;
+      } catch (e) {
+        if (!/database is locked|busy/i.test((e as Error).message) || Date.now() > end) {
+          this.db.close();
+          throw e;
+        }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 + Math.floor(Math.random() * 20));
+      }
+    }
+    this.db.exec("PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-65536;");
     this.migrate();
   }
 
@@ -134,7 +150,7 @@ export class HfyIndex {
     this.db.exec("BEGIN");
     this.reading = true;
     try {
-      return f();
+      return this.reader.once(f);
     } finally {
       this.reading = false;
       this.db.exec("COMMIT");
@@ -196,21 +212,23 @@ export class HfyIndex {
   /**
    * Brings the index up to date with the working tree. Scan: list files, stat each, hash only those whose size or mtime moved. Work: for each file whose
    * HASH changed, delete its rows and insert the new ones. Deleted files lose their rows. A file whose content hash equals a vanished file's is counted
-   * as a rename (its rows are still rewritten under the new path, because the path is part of the indexed text).
+   * as a rename (its rows are still rewritten under the new path, because the path is part of the indexed text). `listing`: what git listed a moment ago.
+   * `much` is called before many files are read in, which can take long and hears no signal.
    */
-  update(): UpdateStats {
-    for (;;) {
-      const r = this.tryUpdate();
+  update(listing?: Listing, much: () => void = () => {}): UpdateStats {
+    for (let now = listing; ; now = undefined) {
+      const r = this.tryUpdate(now, much);
       if (r !== null) return r;
     }
   }
 
-  private generation(): number {
+  /** Another number after every change of what is indexed. */
+  generation(): number {
     return Number((this.db.prepare("SELECT v FROM meta WHERE k='generation'").get() as { v: string }).v);
   }
 
   /** One scan and write. Null if another process changed the index between the two: the scan was compared with rows that are gone, so scan again. */
-  private tryUpdate(): UpdateStats | null {
+  private tryUpdate(listing: Listing | undefined, much: () => void): UpdateStats | null {
     const t0 = performance.now();
     type Known = { id: number; path: string; size: number; mtime: number; ctime: number; sha: string };
     const generation = this.generation();
@@ -218,9 +236,10 @@ export class HfyIndex {
     for (const r of this.db.prepare("SELECT id, path, size, mtime, ctime, sha FROM files").all() as Known[]) known.set(r.path, r);
 
     this.reader.reset();
-    const { files, warning, unheeded } = listFiles(this.repoDir);
+    const { files, warning, unheeded } = listFiles(this.repoDir, listing);
     this._listing = { warning, unheeded };
-    const listed = files.filter((p) => isIndexable(p) && !(this.strict && secretPath(this.repoDir, p)));
+    const folders = new Map<string, string>();
+    const listed = files.filter((p) => isIndexable(p) && !(this.strict && secretPath(this.repoDir, p, folders)));
     type Todo = { path: string; size: number; mtime: number; ctime: number; sha: string; text: string; prevId: number | null };
     const todo: Todo[] = [];
     const seen = new Set<string>();
@@ -268,6 +287,7 @@ export class HfyIndex {
     const unfinished = db.prepare("SELECT 1 FROM meta WHERE k = 'wipe'").get() !== undefined; // a process died in the middle of it
     const wipe = unfinished || words.some(looksSecret) || gone.some((g) => existsSync(`${this.repoDir}/${g.path}`));
     const scanMs = performance.now() - t0;
+    if (todo.length >= MUCH) much();
 
     const t1 = performance.now();
     const delFts = db.prepare("DELETE FROM fts WHERE rowid IN (SELECT id FROM chunks WHERE file_id = ?)");
