@@ -1,0 +1,166 @@
+
+all 40: 40 questions, 103 places
+  found      stored 47.25 (44.66, 49.51, 47.57)   fast 54.37
+  count      stored 48.67 (46.00, 51.00, 49.00)   fast 56.00
+  file       stored 76.67 (77.50, 75.00, 77.50)   fast 87.50
+  precision  stored 48.31 (48.13, 48.95, 47.83)   fast 35.92
+  listed     stored 33.33 (32.04, 34.95, 33.01)   fast 39.81
+  chosen     stored 95.06 (90.91, 97.22, 97.06)   fast 92.68
+  cent       stored 0.44 (0.47, 0.42, 0.43)   fast 0.44
+  centAsked  stored 0.57 (0.61, 0.54, 0.55)   fast 0.59
+  all        stored 6.07 (5.75, 6.31, 6.16)   fast 2.65
+  asked      stored 6.49 (6.10, 6.64, 6.74)   fast 2.76
+  slowest    stored 10.36 (10.84, 9.42, 10.82)   fast 4.49
+  names      stored 1.64 (1.70, 1.62, 1.61)   fast 1.32
+  picks      stored 4.47 (3.98, 4.62, 4.81)   fast 1.21
+  start1     stored -   fast 0.34
+  start2     stored -   fast 0.03
+  thinking   stored -   fast 0.00
+  out1       stored -   fast 149.50
+  out2       stored -   fast 212.00
+
+34 without livebook: 34 questions, 86 places
+  found      stored 56.59 (53.49, 59.30, 56.98)   fast 54.65
+  count      stored 48.67 (46.00, 51.00, 49.00)   fast 47.00
+  file       stored 90.20 (91.18, 88.24, 91.18)   fast 85.29
+  precision  stored 49.56 (49.35, 50.54, 48.79)   fast 35.67
+  listed     stored 39.92 (38.37, 41.86, 39.53)   fast 37.21
+  chosen     stored 95.06 (90.91, 97.22, 97.06)   fast 96.88
+  cent       stored 0.44 (0.47, 0.42, 0.43)   fast 0.45
+  centAsked  stored 0.60 (0.64, 0.58, 0.58)   fast 0.61
+  all        stored 6.18 (5.83, 6.39, 6.31)   fast 2.61
+  asked      stored 6.62 (6.11, 6.75, 6.99)   fast 2.72
+  slowest    stored 10.36 (10.84, 9.42, 10.82)   fast 4.49
+  names      stored 1.69 (1.72, 1.71, 1.65)   fast 1.30
+  picks      stored 4.58 (4.22, 4.62, 4.90)   fast 1.14
+  start1     stored -   fast 0.34
+  start2     stored -   fast 0.03
+  thinking   stored -   fast 0.00
+  out1       stored -   fast 142.00
+  out2       stored -   fast 198.00
+
+fineract: 7 questions, 16 places
+  found      stored 75.00 (62.50, 87.50, 75.00)   fast 56.25
+  count      stored 12.00 (10.00, 14.00, 12.00)   fast 9.00
+  file       stored 100.00 (100.00, 100.00, 100.00)   fast 85.71
+  precision  stored 58.31 (52.41, 62.04, 60.47)   fast 39.22
+  listed     stored 56.25 (43.75, 68.75, 56.25)   fast 37.50
+  chosen     stored 100.00 (100.00, 100.00, 100.00)   fast 100.00
+  cent       stored 0.46 (0.50, 0.45, 0.45)   fast 0.48
+  centAsked  stored 0.65 (0.70, 0.62, 0.63)   fast 0.67
+  all        stored 6.46 (5.88, 6.42, 7.07)   fast 2.72
+  asked      stored 6.60 (5.91, 6.75, 7.13)   fast 2.76
+  slowest    stored 8.15 (7.02, 9.28, 8.16)   fast 3.20
+  names      stored 1.75 (1.77, 1.75, 1.73)   fast 1.30
+  picks      stored 4.50 (3.93, 4.54, 5.04)   fast 1.05
+  start1     stored -   fast 0.17
+  start2     stored -   fast 0.05
+  thinking   stored -   fast 0.00
+  out1       stored -   fast 179.00
+  out2       stored -   fast 156.00
+
+medplum: 7 questions, 21 places
+  found      stored 50.79 (52.38, 52.38, 47.62)   fast 52.38
+  count      stored 10.67 (11.00, 11.00, 10.00)   fast 11.00
+  file       stored 90.48 (100.00, 85.71, 85.71)   fast 85.71
+  precision  stored 50.01 (56.23, 47.55, 46.26)   fast 36.46
+  listed     stored 36.51 (38.10, 38.10, 33.33)   fast 38.10
+  chosen     stored 100.00 (100.00, 100.00, 100.00)   fast 100.00
+  cent       stored 0.43 (0.46, 0.41, 0.42)   fast 0.44
+  centAsked  stored 0.60 (0.65, 0.57, 0.59)   fast 0.61
+  all        stored 6.30 (6.26, 5.90, 6.74)   fast 2.21
+  asked      stored 7.43 (8.32, 6.97, 6.99)   fast 2.63
+  slowest    stored 9.37 (9.03, 9.42, 9.64)   fast 4.49
+  names      stored 1.72 (1.83, 1.59, 1.74)   fast 1.20
+  picks      stored 4.87 (4.57, 5.22, 4.81)   fast 1.17
+  start1     stored -   fast 0.30
+  start2     stored -   fast 0.03
+  thinking   stored -   fast 0.00
+  out1       stored -   fast 137.00
+  out2       stored -   fast 219.00
+
+atuin: 7 questions, 18 places
+  found      stored 48.15 (44.44, 50.00, 50.00)   fast 44.44
+  count      stored 8.67 (8.00, 9.00, 9.00)   fast 8.00
+  file       stored 71.43 (71.43, 71.43, 71.43)   fast 57.14
+  precision  stored 32.93 (33.00, 32.32, 33.48)   fast 17.68
+  listed     stored 25.93 (22.22, 27.78, 27.78)   fast 22.22
+  chosen     stored 100.00 (100.00, 100.00, 100.00)   fast 100.00
+  cent       stored 0.39 (0.42, 0.37, 0.38)   fast 0.40
+  centAsked  stored 0.55 (0.59, 0.52, 0.54)   fast 0.56
+  all        stored 6.01 (6.10, 6.36, 5.57)   fast 2.60
+  asked      stored 6.53 (6.64, 6.64, 6.30)   fast 2.62
+  slowest    stored 8.89 (10.84, 7.91, 7.91)   fast 2.90
+  names      stored 1.58 (1.64, 1.57, 1.54)   fast 1.25
+  picks      stored 4.70 (4.97, 4.62, 4.51)   fast 1.14
+  start1     stored -   fast 0.34
+  start2     stored -   fast 0.02
+  thinking   stored -   fast 0.00
+  out1       stored -   fast 130.00
+  out2       stored -   fast 217.00
+
+ntfy: 7 questions, 15 places
+  found      stored 64.44 (66.67, 60.00, 66.67)   fast 66.67
+  count      stored 9.67 (10.00, 9.00, 10.00)   fast 10.00
+  file       stored 95.24 (100.00, 85.71, 100.00)   fast 100.00
+  precision  stored 51.37 (50.13, 50.78, 53.21)   fast 46.39
+  listed     stored 44.44 (46.67, 40.00, 46.67)   fast 46.67
+  chosen     stored 84.92 (85.71, 83.33, 85.71)   fast 85.71
+  cent       stored 0.42 (0.46, 0.41, 0.40)   fast 0.43
+  centAsked  stored 0.59 (0.64, 0.57, 0.57)   fast 0.60
+  all        stored 5.95 (5.43, 6.58, 5.85)   fast 2.67
+  asked      stored 6.15 (5.71, 6.88, 5.85)   fast 2.76
+  slowest    stored 7.94 (7.87, 7.89, 8.05)   fast 3.14
+  names      stored 1.75 (1.79, 1.84, 1.61)   fast 1.35
+  picks      stored 4.15 (3.70, 4.62, 4.13)   fast 1.23
+  start1     stored -   fast 0.36
+  start2     stored -   fast 0.02
+  thinking   stored -   fast 0.00
+  out1       stored -   fast 139.00
+  out2       stored -   fast 202.00
+
+kanboard: 6 questions, 16 places
+  found      stored 47.92 (43.75, 50.00, 50.00)   fast 56.25
+  count      stored 7.67 (7.00, 8.00, 8.00)   fast 9.00
+  file       stored 94.44 (83.33, 100.00, 100.00)   fast 100.00
+  precision  stored 62.13 (66.28, 64.23, 55.87)   fast 43.04
+  listed     stored 39.58 (43.75, 37.50, 37.50)   fast 43.75
+  chosen     stored 90.48 (71.43, 100.00, 100.00)   fast 100.00
+  cent       stored 0.51 (0.53, 0.49, 0.50)   fast 0.49
+  centAsked  stored 0.61 (0.63, 0.59, 0.60)   fast 0.59
+  all        stored 5.97 (5.29, 5.99, 6.61)   fast 2.67
+  asked      stored 6.27 (5.61, 6.49, 6.70)   fast 2.76
+  slowest    stored 9.06 (7.65, 8.73, 10.82)   fast 3.02
+  names      stored 1.63 (1.61, 1.62, 1.68)   fast 1.35
+  picks      stored 4.55 (3.74, 4.82, 5.08)   fast 1.22
+  start1     stored -   fast 0.35
+  start2     stored -   fast 0.03
+  thinking   stored -   fast 0.00
+  out1       stored -   fast 151.00
+  out2       stored -   fast 172.00
+
+livebook: 6 questions, 17 places
+  found      stored 0.00 (0.00, 0.00, 0.00)   fast 52.94
+  count      stored 0.00 (0.00, 0.00, 0.00)   fast 9.00
+  file       stored 0.00 (0.00, 0.00, 0.00)   fast 100.00
+  precision  stored 0.00 (0.00, 0.00, 0.00)   fast 38.16
+  listed     stored 0.00 (0.00, 0.00, 0.00)   fast 52.94
+  chosen     stored 0.00 (0.00, 0.00, 0.00)   fast 77.78
+  cent       stored 0.43 (0.47, 0.41, 0.41)   fast 0.42
+  centAsked  stored 0.43 (0.47, 0.41, 0.41)   fast 0.51
+  all        stored 5.48 (5.21, 5.83, 5.39)   fast 2.95
+  asked      stored 5.48 (5.21, 5.83, 5.39)   fast 2.98
+  slowest    stored 8.53 (8.91, 8.37, 8.32)   fast 3.17
+  names      stored 1.57 (1.66, 1.51, 1.55)   fast 1.46
+  picks      stored 3.85 (3.52, 4.25, 3.77)   fast 1.36
+  start1     stored -   fast 0.37
+  start2     stored -   fast 0.03
+  thinking   stored -   fast 0.00
+  out1       stored -   fast 162.00
+  out2       stored -   fast 281.00
+
+all 40: difference 7.12 points; 95% of draws -1.08 to 16.13; a stored round against the other two: -3.88, 3.40, 0.49
+  questions with more places 10, with fewer 5
+
+34 without livebook: difference -1.94 points; 95% of draws -8.42 to 3.51; a stored round against the other two: -4.65, 4.07, 0.58
+  questions with more places 4, with fewer 5

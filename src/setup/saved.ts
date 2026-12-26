@@ -3,6 +3,7 @@
 import { lstatSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { recordPath } from "../adapt/record.ts";
+import { jobFolder } from "../job/history.ts";
 import { settingsFile, stateHome } from "../limit/state.ts";
 import { logFolder, stateHome as scoutHome } from "../scout/state.ts";
 
@@ -28,6 +29,7 @@ const RECORDS: Rule = {
 };
 const STATE: Rule = { file: /^(?:errors\.log|hfy-limit-told-[\w-]*)$/, folders: [[/^[0-9a-f]{16}$/, RECORDS]] };
 const INDEX: Rule = { folders: [[/^index$/, { file: /^[0-9a-f]{16}\.db(?:-wal|-shm|-journal)?$/ }]] };
+const JOBS: Rule = { file: /^history\.jsonl$/ };
 const LOG: Rule = { file: /^(?:\d{4}-\d\d-\d\d\.jsonl|off)$/ };
 /** What src/scout keeps for each repository. */
 const SCOUT: Rule = {
@@ -82,6 +84,7 @@ export function saved(): readonly Saved[] {
     at("the settings of the writing limit and their copies", dirname(settingsFile()), SETTINGS),
     at("the records of the writing limit", stateHome(), STATE),
     at("the log of the search (numbers only)", logFolder(), LOG), // before the folder it lies in
+    at("the history of `hfy job` (figures only)", jobFolder(), JOBS),
     at("the search index", dirname(indexFolder()), INDEX),
     at("what the scout keeps: questions, pointers into your projects, outputs of checks", scoutHome(), SCOUT),
     { what: "the record of adapt check-skills", at: record.folders[0] ?? record.files[0] ?? dirname(recordPath()), ...record },

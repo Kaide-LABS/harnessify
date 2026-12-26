@@ -32,9 +32,16 @@ export function tooWide(dir: string): boolean {
   return x !== undefined && y !== undefined && x.dev === y.dev && x.ino === y.ino;
 }
 
+const ASKED = [["--show-toplevel"], ["--git-common-dir"], ["--git-path", "info/exclude"]];
 export function project(folder: string): Project {
   const here = realpathSync.native(folder);
+  // all in one start of git; one by one if a name holds a line break or something is wrong
+  const all = askGit(here, ["rev-parse", ...ASKED.flat()]);
+  const lines = all.out.replace(/\r?\n$/, "").split(/\r?\n/);
+  const known = new Map(all.status === 0 && lines.length === ASKED.length ? ASKED.map((a, i) => [a.join(), lines[i] as string]) : []);
   const git = (...args: string[]): string | null => {
+    const had = known.get(args.join());
+    if (had !== undefined) return had;
     const r = askGit(here, ["rev-parse", ...args]);
     return r.status === 0 ? r.out.replace(/\r?\n$/, "") : null;
   };

@@ -26,20 +26,25 @@ export function isIndexable(path: string): boolean {
 }
 
 /**
- * What git lists: tracked files, and untracked ones that it does not ignore. With `path`, only that file. `paths` is null if git fails or if its list can not be right.
+ * What git lists: tracked files, and untracked ones that it does not ignore. With `only`, only those files. `paths` is null if git fails or if its list can not be right.
  * `sure` is false also if git warns while it lists: it does so, and still ends well, when it can not read a file with ignore rules, and then lists what those rules hide.
  */
-function gitLists(repoDir: string, path?: string): { paths: string[] | null; sure: boolean } {
-  const only = path === undefined ? [] : ["--", `:(literal)${path}`];
-  const { status, out, warned } = askGit(repoDir, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", ...only]);
+function gitLists(repoDir: string, ...only: string[]): { paths: string[] | null; sure: boolean } {
+  const { status, out, warned } = askGit(repoDir, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", ...(only.length === 0 ? [] : ["--", ...only.map((p) => `:(literal)${p}`)])]);
   const none = { paths: null, sure: false };
   if (status !== 0) return none;
   if (out !== "" && !out.endsWith("\0")) return none; // cut off
   const paths = [...new Set(out.split("\0").filter((p) => p !== ""))].map((p) => p.replace(/\\/g, "/")).sort();
   if (paths.some((p) => p.startsWith("/") || p.startsWith("../"))) return none;
-  if (path === undefined && paths.length > 0 && !paths.some((p) => lstatSync(join(repoDir, p), { throwIfNoEntry: false }) !== undefined)) return none; // the list of another folder
+  if (only.length === 0 && paths.length > 0 && !paths.some((p) => lstatSync(join(repoDir, p), { throwIfNoEntry: false }) !== undefined)) return none; // the list of another folder
   return { paths, sure: !warned };
 }
+
+/** What git said just now, for `HfyIndex.update`: so that it is not asked twice for one question. */
+export type Listing = ReturnType<typeof gitLists>;
+export const listOf = (repoDir: string): Listing => gitLists(repoDir);
+/** False if git certainly tracks nothing below .hfy: then the list would name it. */
+export const trackedHfy = ({ paths }: Listing): boolean => paths === null || paths.some((p) => p.startsWith(".hfy/") || p === ".hfy");
 
 /** The nearest folder, from this one upwards, that has a ".git", whether or not git can read it. */
 function gitFolder(from: string): string | null {
@@ -96,8 +101,7 @@ export function looksSecret(path: string): boolean {
  * repository around this folder ignores it as a whole. Then files that look like secrets are left out. So they are where there is no repository, with a warning if there are any.
  * `unheeded`: why a .gitignore that is there does not count, where `warning` says nothing. `find` and `get` say that too: the person wrote a list and believes in it.
  */
-export function listFiles(repoDir: string): { files: string[]; warning: string; unheeded: string } {
-  const answer = gitLists(repoDir);
+export function listFiles(repoDir: string, answer: Listing = gitLists(repoDir)): { files: string[]; warning: string; unheeded: string } {
   const why = doubt(repoDir, answer);
   if (why === "") return { files: answer.paths as string[], warning: "", unheeded: "" };
   const all = answer.paths === null || answer.paths.length === 0 ? walkFiles(repoDir) : answer.paths;
@@ -109,6 +113,12 @@ export const listCandidateFiles = (repoDir: string): string[] => listFiles(repoD
 
 /** Does the folder lie in a repository? */
 export const inRepository = (repoDir: string): boolean => gitFolder(real(repoDir)) !== null;
+
+/** Which of these files git surely does not ignore, with one question to git for all. The others are asked about one by one (`gitVerdict`). */
+export function surelyListed(repoDir: string, paths: readonly string[]): ReadonlySet<string> {
+  const it = paths.length === 0 ? null : gitLists(repoDir, ...paths);
+  return new Set(it?.sure !== true || answersForAnother(repoDir) ? [] : paths.filter((p) => it.paths?.includes(p)));
+}
 
 /** What git ignores and is there: files, and folders as one name that ends in "/". Null if git does not say, or not for certain. */
 export function gitIgnores(repoDir: string): string[] | null {
