@@ -10,7 +10,7 @@
 
 The cmd, PowerShell and sh commands are now run by a test. With a made-up login on Linux, Claude Code used the login once the key was unset.
 
-**Tests:** 1514 locally, 0 failed, 53 skipped; types of `scout`, `mcp`, `limit` pass. Online: all jobs that ran are green, Windows included; `check-skills (macos-latest)` and `setup-and-mcp (macos-latest)` got no machine.
+**Tests:** 1514 locally, 0 failed, 53 skipped; types of `scout`, `mcp`, `limit` pass. Online: all jobs that ran are green, Windows included; `check-skills (macos-latest)` and `setup-and-mcp (macos-latest)` got no machine, so the run as a whole shows as failed. `main` has since moved to `71bf8a0` (`adapt` only): it joins without conflict, and the `scout` and `adapt` tests of the joined tree pass locally.
 
 **Fix later:** a fault longer than about 8 s can still fail where `main` waited it out. A secret of unknown form or a short piece of code can still pass. An order the guard does not know passes, quoted. Through MCP, "in this window only" does not say that Claude Code must be started again. Not tried with the real provider.
 
