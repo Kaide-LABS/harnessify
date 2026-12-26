@@ -1,0 +1,273 @@
+{
+ "note": "Substitute questions for FIND_FAST, written from the source of Django 5.2.1 (PyPI) before any paid run. NOT the practice questions.",
+ "queries": [
+  {
+   "id": "sub-01",
+   "repo": "django",
+   "kind": "how-it-works",
+   "query": "how does somebody who signs in get a fresh session key, and how does the changed session reach the browser as a cookie",
+   "expect": [
+    {
+     "path": "django/contrib/auth/__init__.py",
+     "startLine": 153,
+     "endLine": 197
+    },
+    {
+     "path": "django/contrib/sessions/backends/base.py",
+     "startLine": 426,
+     "endLine": 435
+    },
+    {
+     "path": "django/contrib/sessions/middleware.py",
+     "startLine": 22,
+     "endLine": 77
+    }
+   ]
+  },
+  {
+   "id": "sub-02",
+   "repo": "django",
+   "kind": "how-it-works",
+   "query": "what makes the link for a forgotten password stop working, and where is the mail with that link made",
+   "expect": [
+    {
+     "path": "django/contrib/auth/tokens.py",
+     "startLine": 51,
+     "endLine": 82
+    },
+    {
+     "path": "django/contrib/auth/tokens.py",
+     "startLine": 98,
+     "endLine": 122
+    },
+    {
+     "path": "django/contrib/auth/forms.py",
+     "startLine": 461,
+     "endLine": 505
+    }
+   ]
+  },
+  {
+   "id": "sub-03",
+   "repo": "django",
+   "kind": "how-it-works",
+   "query": "how do the in-memory, the file and the database cache throw out old entries when there are too many",
+   "expect": [
+    {
+     "path": "django/core/cache/backends/locmem.py",
+     "startLine": 92,
+     "endLine": 100
+    },
+    {
+     "path": "django/core/cache/backends/filebased.py",
+     "startLine": 100,
+     "endLine": 115
+    },
+    {
+     "path": "django/core/cache/backends/filebased.py",
+     "startLine": 149,
+     "endLine": 161
+    },
+    {
+     "path": "django/core/cache/backends/db.py",
+     "startLine": 257,
+     "endLine": 287
+    }
+   ]
+  },
+  {
+   "id": "sub-04",
+   "repo": "django",
+   "kind": "how-it-works",
+   "query": "when a whole page is cached, how is it decided whether a stored page is served, when is one stored, and what is its key made of",
+   "expect": [
+    {
+     "path": "django/middleware/cache.py",
+     "startLine": 151,
+     "endLine": 188
+    },
+    {
+     "path": "django/middleware/cache.py",
+     "startLine": 85,
+     "endLine": 130
+    },
+    {
+     "path": "django/utils/cache.py",
+     "startLine": 399,
+     "endLine": 437
+    },
+    {
+     "path": "django/utils/cache.py",
+     "startLine": 377,
+     "endLine": 396
+    },
+    {
+     "path": "django/utils/cache.py",
+     "startLine": 350,
+     "endLine": 364
+    }
+   ]
+  },
+  {
+   "id": "sub-05",
+   "repo": "django",
+   "kind": "how-it-works",
+   "query": "what happens when one atomic block stands inside another and the inner one fails",
+   "expect": [
+    {
+     "path": "django/db/transaction.py",
+     "startLine": 182,
+     "endLine": 222
+    },
+    {
+     "path": "django/db/transaction.py",
+     "startLine": 224,
+     "endLine": 313
+    }
+   ]
+  },
+  {
+   "id": "sub-06",
+   "repo": "django",
+   "kind": "how-it-works",
+   "query": "how are dependent rows gathered and removed when an object is deleted, and when can the quick way be used",
+   "expect": [
+    {
+     "path": "django/db/models/deletion.py",
+     "startLine": 244,
+     "endLine": 396
+    },
+    {
+     "path": "django/db/models/deletion.py",
+     "startLine": 431,
+     "endLine": 517
+    },
+    {
+     "path": "django/db/models/deletion.py",
+     "startLine": 185,
+     "endLine": 227
+    }
+   ]
+  },
+  {
+   "id": "sub-07",
+   "repo": "django",
+   "kind": "how-it-works",
+   "query": "what happens when an uploaded file has the same name as one that is already stored on disk",
+   "expect": [
+    {
+     "path": "django/core/files/storage/base.py",
+     "startLine": 75,
+     "endLine": 115
+    },
+    {
+     "path": "django/core/files/storage/base.py",
+     "startLine": 67,
+     "endLine": 73
+    },
+    {
+     "path": "django/core/files/storage/filesystem.py",
+     "startLine": 83,
+     "endLine": 168
+    }
+   ]
+  },
+  {
+   "id": "sub-08",
+   "repo": "django",
+   "kind": "how-it-works",
+   "query": "which checks does a form post from another site have to pass before it is let through: hidden value, sending site and referring page",
+   "expect": [
+    {
+     "path": "django/middleware/csrf.py",
+     "startLine": 414,
+     "endLine": 469
+    },
+    {
+     "path": "django/middleware/csrf.py",
+     "startLine": 349,
+     "endLine": 399
+    },
+    {
+     "path": "django/middleware/csrf.py",
+     "startLine": 271,
+     "endLine": 295
+    },
+    {
+     "path": "django/middleware/csrf.py",
+     "startLine": 297,
+     "endLine": 340
+    }
+   ]
+  },
+  {
+   "id": "sub-09",
+   "repo": "django",
+   "kind": "how-it-works",
+   "query": "how does the development server notice an edited source file and start itself again",
+   "expect": [
+    {
+     "path": "django/utils/autoreload.py",
+     "startLine": 662,
+     "endLine": 675
+    },
+    {
+     "path": "django/utils/autoreload.py",
+     "startLine": 269,
+     "endLine": 275
+    },
+    {
+     "path": "django/utils/autoreload.py",
+     "startLine": 264,
+     "endLine": 266
+    },
+    {
+     "path": "django/utils/autoreload.py",
+     "startLine": 354,
+     "endLine": 362
+    }
+   ]
+  },
+  {
+   "id": "sub-10",
+   "repo": "django",
+   "kind": "how-it-works",
+   "query": "how is the language of a visitor chosen from the address, the cookie and what the browser prefers",
+   "expect": [
+    {
+     "path": "django/middleware/locale.py",
+     "startLine": 19,
+     "endLine": 36
+    },
+    {
+     "path": "django/utils/translation/trans_real.py",
+     "startLine": 559,
+     "endLine": 603
+    },
+    {
+     "path": "django/utils/translation/trans_real.py",
+     "startLine": 631,
+     "endLine": 652
+    }
+   ]
+  },
+  {
+   "id": "sub-11",
+   "repo": "django",
+   "kind": "how-it-works",
+   "query": "when are database connections that are too old or broken closed between two requests",
+   "expect": [
+    {
+     "path": "django/db/__init__.py",
+     "startLine": 57,
+     "endLine": 59
+    },
+    {
+     "path": "django/db/backends/base/base.py",
+     "startLine": 591,
+     "endLine": 616
+    }
+   ]
+  }
+ ]
+}

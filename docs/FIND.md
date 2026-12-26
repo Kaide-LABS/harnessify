@@ -6,7 +6,7 @@ Plain code answers when it can: the same question asked before, a name, "what ca
 
 ```
 hfy scout on                    # says what is sent where; per project
-hfy find "how is a session renewed before it runs out" [--budget 500..8000] [--no-scout] [--no-update] [--json]
+hfy find "how is a session renewed before it runs out" [--budget 500..8000] [--no-scout] [--no-update] [--json] [--verbose]
 hfy get E1234abcd --around 40   # also Q… for a whole answer, or path:10-40
 hfy scout status                # where code goes, and today's cost
 hfy scout off
@@ -30,6 +30,16 @@ Secrets are taken out first: known kinds of keys, key blocks, passwords in addre
 - an address whose password begins with a number and `/`, `?` or `#`, or holds blanks or quotes; keys of providers that are not in the list, unless they are quoted and at least 32 signs long.
 
 If a secret in the code must not reach the provider, do not switch the scout on there, or use a local model.
+
+## If it is slow
+
+`hfy find "..." --verbose` ends with one line, and `--json` holds the same under `time`:
+
+```
+time: 7.4 s in all; plain code 0.4 s; scout 7.0 s, calls: 2: 2.6 s (model 2.5 s, start and end 0.1 s, 190 tokens written, 130 of them thinking); 4.4 s (...)
+```
+
+*plain code* is hfy's own work, *model* the time until the provider had answered, and *start and end* what the scout's program itself takes. The part in brackets is there only if the scout is Claude Code. Three calls mean that one answer could not be used.
 
 ## If something is broken
 
