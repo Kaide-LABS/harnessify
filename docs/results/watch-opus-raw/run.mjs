@@ -116,11 +116,16 @@ async function pickCall(id, before, answer, prompt) {
   const cwd = join(work, "talks", `${mode}-${id}-${randomUUID().slice(0, 8)}`);
   mkdirSync(cwd, { recursive: true });
   const session = randomUUID();
-  const first = await stand([[answer]]);
-  const a = await claude(["--tools", "", "--session-id", session], { cwd, env: first.env, input: before, ms: 60_000 });
-  first.close();
-  if (a.result?.result !== answer) throw new Error("the first half of the conversation could not be laid down");
-  const top = await reserve(((Buffer.byteLength(before) + Buffer.byteLength(prompt)) / 2 + 8000) * PRICE.input / 1e6 + (PICK_OUT * PRICE.output) / 1e6);
+  // mostly one text and one answer; two if Haiku's first answer was not usable and it was asked again with only the new words, as src/scout/talk.ts does
+  const befores = [before].flat(), answers = [answer].flat();
+  for (const [i, text] of befores.entries()) {
+    const first = await stand([[answers[i]]]);
+    const input = i > 0 && text.startsWith(befores[i - 1]) ? text.slice(befores[i - 1].length) : text;
+    const a = await claude(["--tools", "", i === 0 ? "--session-id" : "--resume", session], { cwd, env: first.env, input, ms: 60_000 });
+    first.close();
+    if (a.result?.result !== answers[i]) throw new Error("the first half of the conversation could not be laid down");
+  }
+  const top = await reserve(((Buffer.byteLength(befores.join("")) + Buffer.byteLength(prompt)) / 2 + 8000) * PRICE.input / 1e6 + (PICK_OUT * PRICE.output) / 1e6);
   if (top === null) throw new Error("the money for this test is spent");
   const more = { DISABLE_PROMPT_CACHING: "1", CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(PICK_OUT) };
   const fake = FAKE === "" ? null : await stand(FAKE === "broken" && Math.random() < 0.3 ? [null] : [[json(`prompts/${mode === "trial" ? "1" : TEXTS}-${id}.json`).was ?? '{"picks": [], "none": true}']], FAKE === "dear" ? { input_tokens: 100000, output_tokens: 8000 } : { input_tokens: 27000, output_tokens: 1000 });
@@ -128,7 +133,7 @@ async function pickCall(id, before, answer, prompt) {
   const b = await claude(["--tools", "", "--resume", session], { cwd, env: fake === null ? real(more) : { ...fake.env, ...more }, input: prompt, ms: 300_000 });
   fake?.close();
   const paid = settle(top, usd(b.result), { part: mode, id });
-  if (fake !== null && b.result?.is_error === false) {
+  if (fake !== null && befores.length === 1 && b.result?.is_error === false) {
     // what left the program: both texts and the answer between them, byte for byte
     const body = fake.asked[0];
     const of = (c) => (typeof c === "string" ? c : c.map((x) => x.text).join(""));
@@ -150,17 +155,17 @@ async function pick(q, attempt = 1) {
   let ix = ixs.get(q.repo);
   if (ix === undefined) { ix = new kit.HfyIndex(root, join(work, "idx", `${q.repo}.db`)); ix.update(); ixs.set(q.repo, ix); }
   const calls = [];
-  let list = [], error = "";
+  let list = [], error = "", names = 0;
   const ask = async (prompt) => {
     if (!/^piece 1: /m.test(prompt)) {
-      if (prompt !== p.before[0]) throw new Error("not the text that Haiku got");
-      return { text: p.beforeAnswers[0], usd: 0 };
+      if (prompt !== p.before[names]) throw new Error("not the text that Haiku got");
+      return { text: p.beforeAnswers[names++], usd: 0 };
     }
     // a second time only with hfy's own words that the answer was not usable, as for Haiku
     if (!prompt.startsWith(p.picks) || (calls.length === 0 && prompt !== p.picks)) throw new Error("not the text that Haiku got");
     list = JSON.parse(readFileSync(ONE ? join(out, "haiku-1.jsonl") : new URL("../find-order-paid-raw/order-1.jsonl", import.meta.url), "utf8").split("\n").find((l) => l.startsWith(`{"id":"${q.id}"`))).list;
     try {
-      const c = await pickCall(q.id, p.before[0], p.beforeAnswers[0], prompt);
+      const c = await pickCall(q.id, p.before.length === 1 ? p.before[0] : p.before, p.beforeAnswers.length === 1 ? p.beforeAnswers[0] : p.beforeAnswers, prompt);
       calls.push(c);
       return { text: c.text, usd: c.usd };
     } catch (e) {
@@ -315,7 +320,7 @@ const all = json(`labels/queries${TAG}.json`).queries;
 const order = JSON.parse(readFileSync(new URL("order.json", import.meta.url), "utf8"));
 const byId = (id) => all.find((q) => q.id === id);
 const ORDER = ["fineract", "medplum", "atuin", "ntfy", "kanboard", "livebook"];
-const ORDER1 = ["sqlite-utils", "miniflux", "jsoup", "actual"];
+const ORDER1 = ["sqlite-utils", "miniflux", "jsoup", "actual", "lobsters"];
 let jobs, work1, file;
 if (mode === "trial") {
   // questions of our own about hfy itself, outside every set; the first is a list of two pieces

@@ -45,3 +45,7 @@ All 30 were answered for $6.89, so the rest goes to plain questions of `labels/f
 - `sqlite-utils`, `miniflux`, `jsoup` (the projects of that set on which the order of the list was *not* built): one round of hfy as it is (Haiku, as nothing is stored there for the new order), then Opus on the same texts, then Opus free.
 - `actual`, last: hfy with Haiku and the free search, if the money reaches.
 - Two more paid calls of Haiku for each question, about 0.7 cent; the ledger and the limit of $11.70 are the same.
+
+**Runner repaired once, after set 1:** in one question of `miniflux` Haiku's first answer had not been usable and hfy had asked it again, so two texts came before the list; the runner knew only one and stopped before any paid call. It now lays down both. The empty row was taken out and that question was asked for the first time.
+
+**Added at $10.43:** `lobsters` (Ruby, a language not yet in the base): hfy with Haiku and the free search, five questions. After that the rest is too small for another whole project and is not spent.
