@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { put } from "../limit/testkit.ts";
 import { judge } from "./run.ts";
 import { desk } from "./testkit.ts";
 
@@ -47,10 +46,6 @@ const FALSE_PASS: [string, ReturnType<typeof of>, string][] = [
   ["every test skipped", of("ℹ tests 3\nℹ pass 0\nℹ fail 0\nℹ skipped 3"), "NO_TEST_SEEN"],
   ["silence", of(""), "NO_TEST_SEEN"],
   ["unittest with every test skipped", of("Ran 1 test in 0.000s\n\nOK (skipped=1)"), "NO_TEST_SEEN"],
-  ["sh -c hides the code", of(NODE_OK, 0, "bash -c 'npm test; true'"), "UNSURE"],
-  ["|| true hides the code", of(NODE_OK, 0, "npm test || true"), "UNSURE"],
-  ["a pipe hides the code", of(NODE_OK, 0, "npm test | tail -3"), "UNSURE"],
-  ["a second command hides the code", of(NODE_OK, 0, "npm test; echo done"), "UNSURE"],
 ];
 test(`${FALSE_PASS.length} forms of a false PASS are refused`, () => {
   for (const [name, got, want] of FALSE_PASS) assert.equal(got.verdict, want, name);
@@ -71,8 +66,17 @@ test("Node's own runner: a file without a test, a filter that matches none and a
   assert.equal(verdict("node --test one.test.cjs leaves.test.cjs"), "UNSURE");
 });
 
-test("quoted marks and redirections do not count as a pipe", () => {
-  assert.equal(of(NODE_OK, 0, "node --test --test-name-pattern='a|b' 2>&1 && true").verdict, "PASS");
+test("Node's own runner: a file that leaves on a timer loses a test that is still to fail, and is no pass", () => {
+  const late = "test('b', async () => { await new Promise((ok) => setTimeout(ok, 5000)); throw 1; });\n";
+  const d = desk({
+    "late.test.cjs": `const test = require('node:test'); test('a', () => {}); setTimeout(() => process.exit(0), 50); ${late}`,
+    "late.test.mjs": `import test from 'node:test'; import { exit } from 'node:process'; test('a', () => {}); setTimeout(() => exit(), 50); ${late}`,
+    // leaving when all is done, and a program under test that leaves, are no fault; neither sees anything of hfy on its screen
+    "good.test.cjs": "const { test, after } = require('node:test'); after(() => { setTimeout(() => process.exit(0), 200); }); test('a', () => { const r = require('node:child_process').spawnSync(process.execPath, ['-e', 'console.log(1); process.exit(0)'], { encoding: 'utf8' }); require('node:assert').equal(r.stdout + r.stderr, '1\\n'); });\n",
+  });
+  const said = (command: string) => d.hfy("scout", "check", command).stdout;
+  for (const c of ["node --test late.test.cjs", "node --test --test-reporter=spec late.test.mjs"]) assert.match(said(c), /verdict=UNSURE exit=0[^]*process\.exit/, c);
+  assert.match(said("node --test good.test.cjs"), /verdict=PASS/);
 });
 
 test("failing names come with their first message as printed", () => {
@@ -143,9 +147,8 @@ test("a command that is stopped from outside leaves a record that says CUT", { s
 });
 
 test("two checks at once keep their own verdicts", async () => {
-  const d = desk(script(`setTimeout(()=>{ console.log("ok 1 - a\\n# pass 1\\n# fail 0"); process.exit(Number(process.argv[2])) }, 500)`));
-  put(d.dir, {});
-  const [a, b] = await Promise.all([d.later("scout", "check", "node fake.cjs 0"), d.later("scout", "check", "node fake.cjs 1")]);
+  const d = desk({ "one.test.cjs": "require('node:test')('a', async () => { await new Promise((ok) => setTimeout(ok, 500)); if (process.env.BAD) throw 1; });\n" });
+  const [a, b] = await Promise.all([d.later("scout", "check", "node --test one.test.cjs"), d.later("scout", "check", "BAD=1 node --test one.test.cjs")]);
   assert.match(a.stdout, /verdict=PASS exit=0/);
   assert.match(b.stdout, /verdict=FAIL exit=1/);
 });

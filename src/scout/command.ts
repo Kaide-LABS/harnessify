@@ -1,4 +1,5 @@
-// A helper's shell command is allowed only if it is one plain call of hfy: no pipe, no second command, nothing the shell would expand.
+// What a shell command does, as far as plain code can say it: one call of one program with these words, or anything. A helper's shell takes only a plain call of
+// hfy, and a check can pass only as a plain call of a known test runner.
 
 import { CLI, NODE } from "./texts.ts";
 
@@ -35,3 +36,20 @@ export function hfyCall(command: string): string[] | null {
   const rest = w.slice(3);
   return rest.some((a) => /^--(repo|db)(=|$)/.test(a)) ? null : rest;
 }
+
+/** The words of a check, if it starts one program and no more. File patterns are let through: they only add names. */
+export function plainCall(command: string, bash: boolean): string[] | null {
+  // the shell of Windows itself does not know single quotes, and puts variables in before it looks for "&"
+  return !bash && /['%^]/.test(command) ? null : words(command.replace(/ 2>&1\s*$/, "").replace(/[*?[\]]/g, "x"));
+}
+
+const LAUNCHER = "(?:npx|yarn|pnpm exec|uv run|poetry run) ";
+const NODE_OPTION = "(?: (?:-r|--(?:import|require|loader|test-reporter)) \\S+| --\\S+)*";
+const RUNNER = new RegExp(`^(?:\\S*/)?(?:${LAUNCHER})?(?:pytest|jest|vitest|mocha|(?:python3?|py) -m (?:pytest|unittest)|(?:npm|pnpm|yarn) (?:t|test\\S*|run \\S+)|go test|cargo test|node${NODE_OPTION} --test)(?: |$)`);
+/** Whether a plain call starts a runner whose result lines the judge reads. Any other program (a shell, `eval`, `node -e`, a script) decides its exit code by a text of its own. */
+export function isRunner(call: readonly string[]): boolean {
+  const from = call.findIndex((w) => !/^\w+=/.test(w)); // after `NAME=value`
+  return RUNNER.test(call.slice(from).map((w) => (/^[\w@.:/+=,-]+$/.test(w) ? w : "?")).join(" "));
+}
+/** Mocha's --dry-run, in every spelling it takes, names each test as passed and runs none. */
+export const isDryRun = (call: readonly string[]): boolean => call.some((w) => /^-+dry[-_]?run/i.test(w));
