@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { DatabaseSync } from "node:sqlite";
 import { guardLines } from "../guard.ts";
-import { redactor } from "./redact.ts";
+import { redact, redactor } from "./redact.ts";
 import type { Project } from "./state.ts";
 
 export type Verdict = "PASS" | "FAIL" | "CRASHED" | "CUT" | "NO_TEST_SEEN" | "UNSURE";
@@ -130,7 +130,7 @@ export async function check(p: Project, db: DatabaseSync, command: string, cwd: 
   const folder = join(p.dir, "runs");
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   // Written before the check starts: if this process is killed, the record says that the check was cut off.
-  db.prepare("INSERT INTO run VALUES(?,?,?,?,?,?,?)").run(id, Date.now(), command, null, null, "CUT", `hfy check ${id} verdict=CUT exit=none\ncommand: ${command}\nwhy: the run did not end: it was stopped from outside, or is still going`);
+  db.prepare("INSERT INTO run VALUES(?,?,?,?,?,?,?)").run(id, Date.now(), redact(command), null, null, "CUT", `hfy check ${id} verdict=CUT exit=none\ncommand: ${redact(command)}\nwhy: the run did not end: it was stopped from outside, or is still going`);
 
   const j = judge((name) => existsSync(resolve(cwd, name)));
   const head: string[] = [];
@@ -204,7 +204,7 @@ export async function check(p: Project, db: DatabaseSync, command: string, cwd: 
   const verdict = j.end(exit, signal, timedOut, command);
   const kept = [...head, ...(dropped > 0 ? [`[hfy: ${dropped} lines left out here]`] : []), ...tail.slice(from)];
   writeFileSync(logOf(p, id), `${kept.join("\n")}\n`, { mode: 0o600 });
-  const report = reportOf(id, command, exit, verdict, kept.filter((l) => l.trim() !== ""));
+  const report = reportOf(id, redact(command), exit, verdict, kept.filter((l) => l.trim() !== ""));
   db.prepare("UPDATE run SET exit = ?, signal = ?, verdict = ?, report = ? WHERE id = ?").run(exit, signal, verdict.verdict, report, id);
   const old = db.prepare("SELECT id FROM run WHERE created < ? OR id IN (SELECT id FROM run ORDER BY created DESC LIMIT -1 OFFSET ?)").all(Date.now() - WEEK_MS, LIMITS.runs) as { id: string }[];
   for (const o of old) {
