@@ -1,0 +1,33 @@
+--- a/src/adapt/collect/filter.ts
++++ b/src/adapt/collect/filter.ts
+@@ -214,7 +214,7 @@
+ /** The person's own list, whatever the case, the accents and what joins the words of a name. It is found anywhere in a word; one of three letters or fewer only with no letter beside it, or "Ed" would take every "edit". */
+ const listed = (names: readonly string[]): Rule[] =>
+   names.map((n) => n.normalize("NFD").replace(/\p{M}/gu, "").replace(/[\s_.-]+/g, " ").trim()).filter((n) => n !== "").sort((a, b) => b.length - a.length).map((n) => {
+-    const find = [...n].map((c) => (c === " " ? "[\\s_.-]*" : `${c.replace(/[\\^$*+?()[\]{}|/]/g, "\\$&")}\\p{M}*`)).join("");
++    const find = [...n].map((c) => (c === " " ? "[\\s_.-]*" : /['\u2018\u2019\u02bc]/.test(c) ? "['\u2018\u2019\u02bc]" : `${c.replace(/[\\^$*+?()[\]{}|/]/g, "\\$&")}\\p{M}*`)).join("");
+     const letter = `(?!${DENSE})[\\p{L}\\p{M}]`;
+     return ["LISTED", new RegExp(n.length > 3 || new RegExp(DENSE, "u").test(n) ? find : `(?<!${letter})${find}(?!${letter})`, "giu")];
+   });
+--- a/src/adapt/collect/store.ts
++++ b/src/adapt/collect/store.ts
+@@ -113,6 +113,10 @@
+   return /[\0-\x08\x0e-\x1f\x7f-\x9f\ufffd]|\p{Cn}/u.test(text) || !text.isWellFormed() ? null : text;
+ }
+ 
++/** One line of the list without what is no part of the name: the bullet or number of a list in Word, quotes around it, a comma behind it, signs that nobody sees. */
++const bare = (line: string): string =>
++  line.replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "").replace(/^(?:[-*\u2022\u00b7\u25aa\u25cf\u25cb\u25e6\u2013\u2014\p{Co}]\s*|o\t|\d{1,3}[.)]\s+)/u, "").replace(/^["'`\u2018-\u201e\u00ab\u00bb\s]+|["'`\u2018-\u201e\u00ab\u00bb\s,;]+$/g, "");
++
+ export class Store {
+   readonly home: string;
+   constructor(home: string) {
+@@ -172,7 +176,7 @@
+       if (statSync(this.listFile).isDirectory()) throw new ListProblem(`a folder stands in its place: remove ${this.listFile}`);
+       const text = lettersOf(readFileSync(this.listFile));
+       if (text === null) throw new ListProblem(`its letters are not stored in a way that is known here: open ${this.listFile} in Notepad, choose "Save as", and there the encoding UTF-8`);
+-      return text.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
++      return text.split(/\r\n|[\r\n\v\f\u2028\u2029]|(?<=["\u201c\u201d])\s*[,;]\s*(?=["\u201c\u201d\u201e])/).map((l) => l.trim()).filter((l) => !l.startsWith("#")).map(bare).filter((l) => l !== "");
+     } catch (e) {
+       throw e instanceof ListProblem ? e : new ListProblem(`${(e as NodeJS.ErrnoException).code ?? "it did not work"}, ${this.listFile}`);
+     }
