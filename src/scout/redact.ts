@@ -8,7 +8,9 @@ const RULES: readonly [RegExp, string][] = [
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, "[removed]"],
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/-]{16,}=*/g, "$1 [removed]"],
   [/:\/\/([^/\s:@]{1,80}):[^/\s@]{3,}@/g, "://$1:[removed]@"],
-  [/((?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)["']?\s*[=:]\s*)(?:"[^"\n]{8,}"|'[^'\n]{8,}'|[^\s"',;]{12,})/gi, "$1[removed]"],
+  [/((?:password|passwd|[_-](?:pass|pwd)|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)["']?\s*[=:]\s*)(?:"[^"\n]{8,}"|'[^'\n]{8,}'|[^\s"',;]{12,})/gi, "$1[removed]"],
+  // an assignment whose name says it holds a password: any length
+  [/\b((?:[A-Za-z][A-Za-z0-9_]*_(?:pass|pwd|password|passwd|secret|token|api_?key))|PGPASSWORD|password|passwd)=(?!\[removed)(?:"[^"\n]*"|'[^'\n]*'|[^\s"',;&|`]+)/gi, "$1=[removed]"],
 ];
 const KEY_START = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 const KEY_END = /-----END [A-Z ]*PRIVATE KEY-----/;

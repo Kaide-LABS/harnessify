@@ -20,9 +20,9 @@ const SAID_CHARS = 600;
 const MONTH_MS = 30 * 86_400_000;
 const MOST_FINDINGS = 5000;
 
-/** The question in one form: same words in the same order, whatever their case, spacing and closing marks. Nothing else counts as the same question: no word is dropped but "a", "an" and "the". */
+/** The question in one form: same words in the same order, whatever their case, spacing and closing marks. Nothing else counts as the same question: no word is dropped but "the" ("a" and "an" are often names). */
 export const normal = (question: string): string =>
-  question.normalize("NFKC").toLowerCase().split(/\s+/).map((w) => w.replace(/[.,;:!?]+$/, "")).filter((w) => w !== "" && !["a", "an", "the"].includes(w)).join(" ");
+  question.normalize("NFKC").toLowerCase().split(/\s+/).map((w) => w.replace(/[.,;:!?]+$/, "")).filter((w) => w !== "" && w !== "the").join(" ");
 export const keyOf = (question: string): string => `Q${sha256(normal(question)).slice(0, 12)}`;
 
 /** What the search finds for the question, by content and not by place: it differs when code that the question touches was changed or added. */
@@ -90,13 +90,14 @@ export function keep(ix: HfyIndex, db: DatabaseSync, question: string, refs: rea
   const refused = bad.map((b) => `REFUSED ${b}\n`).join("");
   if (good.length === 0) return { id: "", ids: [], text: `${refused}nothing was kept: no pointer holds.\n` };
   const id = keyOf(question);
-  const digest = digestOf(ix, question);
+  const shown = redact(question); // the words are kept without secrets; the key is of the question as it was asked
+  const digest = digestOf(ix, shown);
   const now = Date.now();
   db.exec("BEGIN IMMEDIATE");
   try {
     const add = db.prepare("INSERT OR REPLACE INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?)");
     for (const g of good) add.run(g.eid, g.path, g.start, g.end, g.file_sha, g.range_sha, g.line_hashes, g.copies, g.ordinal, g.twins);
-    db.prepare("INSERT OR REPLACE INTO finding VALUES(?,?,?,?,?,?,?)").run(id, question, good.map((g) => g.eid).join(","), words(said), digest, now, now);
+    db.prepare("INSERT OR REPLACE INTO finding VALUES(?,?,?,?,?,?,?)").run(id, shown, good.map((g) => g.eid).join(","), words(said), digest, now, now);
     db.prepare("DELETE FROM finding WHERE used < ? OR qid IN (SELECT qid FROM finding ORDER BY used DESC LIMIT -1 OFFSET ?)").run(now - MONTH_MS, MOST_FINDINGS);
     db.exec("COMMIT");
   } catch (e) {

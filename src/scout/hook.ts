@@ -3,8 +3,9 @@
 
 import { readFileSync } from "node:fs";
 import { detectInjection } from "../untrusted.ts";
-import { HELPERS, record } from "./install.ts";
+import { HELPERS, find, marked } from "./install.ts";
 import { hfyCall } from "./command.ts";
+import { sha256 } from "../hash.ts";
 import { layer, project } from "./state.ts";
 import { leader } from "./texts.ts";
 
@@ -17,16 +18,22 @@ const isHelper = (name: unknown): name is (typeof HELPERS)[number] => (HELPERS a
 const say = (event: string, more: object): void => void process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, ...more } }));
 const decide = (permissionDecision: "allow" | "deny", permissionDecisionReason: string): void => say("PreToolUse", { permissionDecision, permissionDecisionReason });
 
+/** What the leading model wrote in backticks or on a line of its own, as hashes: a task may hold a secret, and none is to stay on disk. */
+const given = (prompt: string): string => [...prompt.split("`").slice(1, -1), ...prompt.split("\n").map((l) => l.trim())].map((c) => sha256(c)).join("\n");
+
 /** The commands of the leading model that only read. They run without a question to the person. */
 const reads = (a: readonly string[]): boolean => a[0] === "pack" || a[0] === "fetch" || (a[0] === "scout" && ["get", "log", "status"].includes(a[1] ?? ""));
 
 async function main(i: Input): Promise<void> {
   const p = project(process.env.CLAUDE_PROJECT_DIR || i.cwd || process.cwd());
-  if (record(p) === null) return;
+  const on = find(p) !== null;
   const event = i.hook_event_name ?? "";
   const tool = i.tool_name ?? "";
   const input = i.tool_input ?? {};
   const helper = isHelper(i.agent_type) ? i.agent_type : null;
+  // Held while it is on, and also when the record is lost but the helper file that `on` wrote is still there: a hook that runs was put here by `on`.
+  const named = helper ?? (isHelper(input.subagent_type) ? input.subagent_type : null);
+  if (!on && !(named !== null && marked(p.root, named))) return;
 
   if (event === "SessionStart") return say(event, { additionalContext: leader() });
 
@@ -37,7 +44,7 @@ async function main(i: Input): Promise<void> {
     if (input.subagent_type === "checker") {
       const db = layer(p);
       try {
-        db.prepare("INSERT INTO asked VALUES(?,?,?)").run(i.session_id ?? "", String(input.prompt ?? ""), Date.now());
+        db.prepare("INSERT INTO asked VALUES(?,?,?)").run(i.session_id ?? "", given(String(input.prompt ?? "")), Date.now());
         db.prepare("DELETE FROM asked WHERE created < ?").run(Date.now() - 86_400_000);
       } finally {
         db.close();
@@ -60,7 +67,7 @@ async function main(i: Input): Promise<void> {
       try {
         const asked = db.prepare("SELECT prompt FROM asked WHERE session = ?").all(i.session_id ?? "") as { prompt: string }[];
         // Only what the leading model wrote in backticks or on a line of its own: text in the project can not add a command to that.
-        if (asked.some(({ prompt }) => prompt.includes(`\`${command}\``) || prompt.split("\n").some((l) => l.trim() === command))) return; // the person's own permission rules decide
+        if (asked.some(({ prompt }) => prompt.split("\n").includes(sha256(command)))) return; // the person's own permission rules decide
       } finally {
         db.close();
       }
@@ -108,6 +115,8 @@ async function main(i: Input): Promise<void> {
   }
 }
 
+const MOST_CHECKED = 30;
+
 /** Every id and `path:line` in a reader's answer, held against the disk. */
 async function verified(p: ReturnType<typeof project>, db: ReturnType<typeof layer>, answer: string): Promise<string[]> {
   const { HfyIndex } = await import("../index.ts");
@@ -116,23 +125,29 @@ async function verified(p: ReturnType<typeof project>, db: ReturnType<typeof lay
   const ix = new HfyIndex(p.root);
   try {
     ix.update();
-    const all = (pattern: RegExp): string[] => [...new Set(answer.match(pattern) ?? [])].slice(0, 30);
     const out: string[] = [];
-    const keys = all(/\bQ[0-9a-f]{12}\b/g);
+    const beyond: string[] = [];
+    const all = (pattern: RegExp, kind: string): string[] => {
+      const found = [...new Set(answer.match(pattern) ?? [])];
+      if (found.length > MOST_CHECKED) beyond.push(`${found.length - MOST_CHECKED} more ${kind}`);
+      return found.slice(0, MOST_CHECKED);
+    };
+    const keys = all(/\bQ[0-9a-f]{12}\b/g, "Q keys");
     for (const q of keys) {
       const f = served(ix, db, q);
       out.push(f === null ? `${q}: NO SUCH FINDING.` : `${q}: kept, ${f.fresh ? "its lines are current" : "CHANGED since it was kept"}. Lines: hfy scout get ${q}`);
     }
     if (keys.length === 0) out.push("no finding was kept: no line of this answer was checked by the reader's own report.");
-    for (const id of all(/\bE[0-9a-f]{8}\b/g)) {
+    for (const id of all(/\bE[0-9a-f]{8}\b/g, "evidence ids")) {
       const e = evidence(ix, db, id);
       out.push(e.status === "STALE" ? `${id}: NOT VALID (${e.reason}).` : `${id}: ${e.status} ${e.path}:${e.start}-${e.end}`);
     }
-    for (const ref of all(/(?<![\w./-])[\w./-]+\.[A-Za-z0-9]+:\d+(?:-\d+)?/g)) {
+    for (const ref of all(/(?<![\w./-])[\w./-]+\.[A-Za-z0-9]+:\d+(?:-\d+)?/g, "path:line")) {
       const [, path = "", from = "", to = from] = /^(.+):(\d+)(?:-(\d+))?$/.exec(ref) ?? [];
       const at = fetchEvidence(ix, `${path.replace(/^\.\//, "")}:${from}-${to}`);
       out.push(at.status !== "RAW" ? `${ref}: NOT VALID (${at.reason}).` : at.end !== Number(to) ? `${ref}: NOT VALID (the file has ${at.end} lines).` : `${ref}: these lines exist.`);
     }
+    if (beyond.length > 0) out.push(`NOT CHECKED: ${beyond.join(", ")}; only the first ${MOST_CHECKED} of each kind are looked at.`);
     return out;
   } finally {
     ix.close();
