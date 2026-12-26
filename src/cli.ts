@@ -98,7 +98,9 @@ if ((cmd === "pack" && positional.join(" ") === "") || (cmd === "fetch" && posit
 /** One sentence for the person, and no trace of the program. */
 function refuse(e: unknown, file = ""): never {
   const said = (e as Error).message;
-  console.error(`hfy: ${file !== "" && /not a database|malformed/i.test(said) ? `the index ${file} is damaged. Delete this file and ask again: it is built anew from the project, nothing else is lost` : said}`);
+  const named = flags.has("db") || process.env.HFY_DB !== undefined; // the person named the file, and it can be anything: nobody is told to delete that
+  const damaged = named ? `${file} is damaged or is no index of hfy. If hfy made it, delete it and ask again: it is built anew` : `the index ${file} is damaged. Delete this file and ask again: it is built anew from the project, nothing else is lost`;
+  console.error(`hfy: ${file !== "" && /not a database|malformed/i.test(said) ? damaged : said}`);
   process.exit(2);
 }
 let ix: HfyIndex;

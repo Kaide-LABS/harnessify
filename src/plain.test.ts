@@ -57,6 +57,15 @@ test("a damaged index: each command names the file to delete, without a trace of
     }
 });
 
+test("a file that was named with --db and is no index: nobody is told to just delete it", () => {
+  const dir = folder();
+  const letter = join(dir, "letter.txt");
+  writeFileSync(letter, "Dear reader, this is a letter and no index.\n".repeat(200));
+  const before = readFileSync(letter);
+  oneSentence(hfy(dir, ["index", "--db", letter]), /letter\.txt is damaged or is no index of hfy\. If hfy made it, delete it/);
+  assert.deepEqual(readFileSync(letter), before);
+});
+
 test("without a repository, a folder that can not be read does not stop the rest", { skip: process.platform === "win32" && "Windows has no such rights" }, () => {
   const dir = folder();
   writeFileSync(join(dir, "a.js"), "export function alpha() {}\n");
