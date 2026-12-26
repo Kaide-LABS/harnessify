@@ -1,0 +1,33 @@
+## The first 12 pairs of the effort test (Opus 5.6; one repeat of three)
+
+| fix | words | medium: cost | output | low: cost | output | solved, medium and low |
+|---|---:|---:|---:|---:|---:|---|
+| h0 | 189 | 1.07 | 19,610 | 0.72 | 17,390 | yes, yes |
+| h1 | 269 | 0.36 | 4,878 | 0.38 | 4,976 | yes, yes |
+| h2 | 294 | 1.42 | 23,833 | 1.01 | 16,152 | yes, yes |
+| h3 | 219 | 0.82 | 13,495 | 0.65 | 10,558 | yes, yes |
+| h4 | 195 | 0.60 | 6,478 | 0.52 | 3,824 | yes, yes |
+| h5 | 188 | 0.43 | 5,926 | 0.41 | 5,974 | yes, yes |
+| k11 | 170 | 1.10 | 9,149 | 0.59 | 6,511 | yes, yes |
+| k12 | 120 | 0.64 | 8,475 | 0.57 | 8,570 | yes, yes |
+| k14 | 234 | 0.85 | 16,847 | 0.82 | 14,789 | yes, yes |
+| k16 | 220 | 0.49 | 7,203 | 0.37 | 5,773 | yes, yes |
+| k3 | 264 | 0.78 | 14,498 | 0.49 | 9,104 | yes, yes |
+| k6 | 242 | 0.53 | 6,318 | 0.46 | 6,210 | yes, yes |
+
+Low against medium: money -23 %, output -20 %.
+Of the money at medium: output 30 %, cache writes 61 %, cache reads 9 %.
+
+## Guessing the output at medium
+
+Spread between jobs: factor 1.69. Correlation of words with output: 0.23.
+
+Each job guessed from the others:
+
+| rule | typical factor of error | worst |
+|---|---:|---:|
+| median of the others | 1.74 | 2.81 |
+| median of the same project | 2.11 | 3.68 |
+| in proportion to words | 1.73 | 2.85 |
+
+Share of jobs that need more than a multiple of the median of the others: 0.8 times 7 of 12, 1 times 6 of 12, 1.6 times 4 of 12, 2 times 2 of 12, 2.5 times 1 of 12.
