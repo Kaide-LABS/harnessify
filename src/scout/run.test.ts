@@ -46,12 +46,29 @@ const FALSE_PASS: [string, ReturnType<typeof of>, string][] = [
   ["go: no tests to run", of("testing: warning: no tests to run\nok  \ta\t0.1s [no tests to run]"), "NO_TEST_SEEN"],
   ["every test skipped", of("ℹ tests 3\nℹ pass 0\nℹ fail 0\nℹ skipped 3"), "NO_TEST_SEEN"],
   ["silence", of(""), "NO_TEST_SEEN"],
+  ["unittest with every test skipped", of("Ran 1 test in 0.000s\n\nOK (skipped=1)"), "NO_TEST_SEEN"],
+  ["sh -c hides the code", of(NODE_OK, 0, "bash -c 'npm test; true'"), "UNSURE"],
   ["|| true hides the code", of(NODE_OK, 0, "npm test || true"), "UNSURE"],
   ["a pipe hides the code", of(NODE_OK, 0, "npm test | tail -3"), "UNSURE"],
   ["a second command hides the code", of(NODE_OK, 0, "npm test; echo done"), "UNSURE"],
 ];
 test(`${FALSE_PASS.length} forms of a false PASS are refused`, () => {
   for (const [name, got, want] of FALSE_PASS) assert.equal(got.verdict, want, name);
+});
+
+test("Node's own runner: a file without a test, a filter that matches none and an early exit are no pass", () => {
+  const d = desk({
+    "empty.test.cjs": "const x = 1;\n",
+    "one.test.cjs": "require('node:test')('a', () => {});\n",
+    "leaves.test.cjs": "const t = require('node:test'); t('a', () => process.exit(0)); t('b', () => { throw 1; });\n",
+  });
+  const verdict = (command: string) => /verdict=(\w+)/.exec(d.hfy("scout", "check", command).stdout)?.[1];
+  assert.equal(verdict("node --test one.test.cjs"), "PASS");
+  assert.equal(verdict("node --test empty.test.cjs"), "NO_TEST_SEEN");
+  assert.equal(verdict("node --test --test-name-pattern=zzz one.test.cjs"), "NO_TEST_SEEN");
+  assert.equal(verdict("node --test leaves.test.cjs"), "NO_TEST_SEEN");
+  assert.equal(verdict("node --test --test-reporter=spec leaves.test.cjs"), "NO_TEST_SEEN");
+  assert.equal(verdict("node --test one.test.cjs leaves.test.cjs"), "UNSURE");
 });
 
 test("quoted marks and redirections do not count as a pipe", () => {

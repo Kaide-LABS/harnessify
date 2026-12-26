@@ -3,8 +3,8 @@
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { DatabaseSync } from "node:sqlite";
 import { guardLines } from "../guard.ts";
@@ -19,7 +19,7 @@ const WEEK_MS = 7 * 86_400_000;
 interface Failure { name: string; message: string }
 
 /** Reads the output one line at a time, so that 50 MB cost no more memory than 5. */
-export function judge() {
+export function judge(isFile: (name: string) => boolean = () => false) {
   let ran = 0;
   let summed = 0; // failures by the runner's own counts
   let named = 0; // failures by the lines that name one; a runner prints both, so the larger of the two is told
@@ -27,6 +27,7 @@ export function judge() {
   let trouble = "";
   let plan = 0;
   let tap = 0;
+  let hollow = 0; // Node counts a whole test file as one passed test when the file reports none: no test in it, none matched, or the process left early
   const failures: Failure[] = [];
   let open: Failure | null = null;
   let waited = 0;
@@ -63,6 +64,7 @@ export function judge() {
       ran += Number(m[1]);
       empty ||= m[1] === "0";
     } else if (/^FAILED \((failures|errors)=\d+/.test(l)) summed += 1;
+    else if ((m = /^OK \(.*\bskipped=(\d+)/.exec(l)) !== null) ran = Math.max(0, ran - Number(m[1])); // unittest counts a skipped test as run
     else if ((m = /^\s*(\d+) (passing|failing)\b/.exec(l)) !== null) m[2] === "passing" ? (ran += Number(m[1])) : (summed += Number(m[1]));
     else if (/^ok\s+\S+\s+([\d.]+s|\(cached\))/.test(l)) l.includes("[no tests to run]") ? (empty = true) : ran++;
     else if (/^\s*--- PASS: /.test(l)) ran++;
@@ -71,6 +73,7 @@ export function judge() {
     else if ((m = /^1\.\.(\d+)\s*$/.exec(l)) !== null) plan += Number(m[1]);
     else if (/^ok \d+\b/.test(l)) tap++;
 
+    if ((m = /^(?:ok \d+ -|✔) (.+?\.[cm]?[jt]sx?)(?: \([\d.]+m?s\))?\s*$/.exec(l)) !== null && isFile(m[1] as string)) hollow++;
     if ((m = /^\s*not ok \d+ -? ?(.*)$/.exec(l)) !== null) {
       tap++;
       if (!/# (TODO|SKIP)\b/i.test(l)) (named++, failure(m[1] as string));
@@ -87,8 +90,8 @@ export function judge() {
     line,
     end(exit: number | null, signal: string | null, timedOut: boolean, command: string): { verdict: Verdict; why: string; ran: number; failed: number; failures: Failure[] } {
       const failed = Math.max(summed, named);
-      const seen = ran + (plan > 0 && ran === 0 ? tap : 0);
-      const bare = command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''").replace(/\d?>&\d|&>/g, "").replaceAll("&&", " ");
+      const seen = Math.max(0, ran + (plan > 0 && ran === 0 ? tap : 0) - hollow);
+      const bare = command.replace(/\b(?:ba|z|da)?sh\s+-l?c\b/, ";").replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''").replace(/\d?>&\d|&>/g, "").replaceAll("&&", " ");
       const say = (verdict: Verdict, why: string) => ({ verdict, why, ran: seen, failed, failures });
       if (timedOut) return say("CUT", "stopped at the time limit");
       if (signal !== null) return say("CRASHED", `ended by ${signal}`);
@@ -99,7 +102,8 @@ export function judge() {
       if (trouble !== "") return say("UNSURE", `exit code 0, but the output says: ${trouble}`);
       if (plan > tap) return say("CUT", `the output plans ${plan} tests and reports ${tap}`);
       if (/[|;&\n]/.test(bare)) return say("UNSURE", "the command pipes or chains, so the exit code may not be the test's own");
-      if (seen === 0) return say("NO_TEST_SEEN", empty ? "exit code 0, and the output says that no test ran" : "exit code 0, but no test was seen to run");
+      if (hollow > 0 && seen > 0) return say("UNSURE", "a test file is counted as passed without a test of its own: it has none, none matched, or it left early");
+      if (seen === 0) return say("NO_TEST_SEEN", empty || hollow > 0 ? "exit code 0, and the output says that no test ran" : "exit code 0, but no test was seen to run");
       return say("PASS", "");
     },
   };
@@ -128,7 +132,7 @@ export async function check(p: Project, db: DatabaseSync, command: string, cwd: 
   // Written before the check starts: if this process is killed, the record says that the check was cut off.
   db.prepare("INSERT INTO run VALUES(?,?,?,?,?,?,?)").run(id, Date.now(), command, null, null, "CUT", `hfy check ${id} verdict=CUT exit=none\ncommand: ${command}\nwhy: the run did not end: it was stopped from outside, or is still going`);
 
-  const j = judge();
+  const j = judge((name) => existsSync(resolve(cwd, name)));
   const head: string[] = [];
   const tail: string[] = [];
   let headSize = 0;
