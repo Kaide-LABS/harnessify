@@ -217,8 +217,9 @@ async function run(command: readonly string[], project: string, prompt: string, 
   const env = { ...process.env };
   delete env.CLAUDECODE; // set inside a session of Claude Code
   delete env.CLAUDE_PROJECT_DIR;
-  // without a network Claude Code tries for longer than the scout waits, and then the reason is never heard
-  env.CLAUDE_CODE_MAX_RETRIES ??= "2";
+  // without a network or with a wrong key Claude Code tries for longer than the scout waits, and then the reason is never heard.
+  // Four times take about 8 s, so a fault of the service that lasts a few seconds is still got over
+  env.CLAUDE_CODE_MAX_RETRIES ??= "4";
   const cwd = mkdtempSync(join(tmpdir(), "hfy-scout-"));
   const clear = (): void => {
     try {
@@ -288,7 +289,7 @@ async function run(command: readonly string[], project: string, prompt: string, 
       // Claude Code wraps its answer: {"result": text, "is_error": ..., "total_cost_usd": ...}
       const wrapped = typeof r?.result === "string";
       const json = typeof r === "object" ? r : null;
-      if (code !== 0 || json?.is_error === true) end(() => reject(new Failed(why(code, json, text, errors), price(json?.total_cost_usd))));
+      if (code !== 0 || json?.is_error === true) end(() => reject(new Failed(why(code, json, text, errors, prompt), price(json?.total_cost_usd))));
       else end(() => resolve(wrapped ? { text: r.result, usd: price(r.total_cost_usd), ...model(r) } : { text, usd: null }));
     };
   });

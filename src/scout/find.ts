@@ -424,8 +424,8 @@ function capped(db: DatabaseSync, c: Config, ask: Ask, paid: { usd: number }): A
     try {
       a = await ask(prompt, ms);
     } catch (e) {
-      // a call that the program says was free goes back to the day's limit
-      if (e instanceof Failed && e.usd === 0) correct(0);
+      // a call that the program says was free goes back to the day's limit; one that it says cost more is counted with that
+      if (e instanceof Failed && e.usd !== null && (e.usd === 0 || e.usd > usd)) correct(e.usd);
       throw e;
     }
     if (a.usd !== null) correct(a.usd);

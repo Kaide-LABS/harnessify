@@ -1,5 +1,6 @@
 // Why the scout's program failed, in one sentence. What the program says is foreign text: it is cleaned before it is passed on to a person or an AI.
 
+import { homedir } from "node:os";
 import { guardLines, MARKER } from "../guard.ts";
 import { typed } from "./redact.ts";
 import { scrubUntrusted } from "../untrusted.ts";
@@ -8,14 +9,19 @@ const KEYS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"] as const;
 /** Which of the keys Claude Code takes before the sign-in are set here. Only the names leave this function. */
 export const keysSet = (): string[] => KEYS.filter((k) => (process.env[k] ?? "") !== "");
 
-/** One line of the program's words: no control sign, nothing that looks like a key, at most 200 signs. "" if there is none, null if it reads like an order to an AI. */
+/** A home folder, whoever's: it holds the name of a person. */
+const HOME = /(?:[A-Za-z]:[\\/]+[Uu]sers|[\\/](?:home|Users))[\\/]+(?:[^\\/"':]{1,60}?(?=[\\/])|[^\\/"':\s]+)/g;
+const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu;
+
+/** One line of the program's words: no control sign, nothing that looks like a key, no home folder or e-mail address, no sign that ends a quotation, at most 200 signs. "" if there is none, null if it reads like an order to an AI. */
 export function cleaned(text: string): string | null {
   let line = scrubUntrusted(text.slice(0, 4000)).text.split(/[\r\n\u2028\u2029]+/).find((l) => l.trim() !== "") ?? "";
   line = line.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim();
   if (guardLines([line]).lines[0]?.startsWith(MARKER) === true) return null;
   // the values of this environment first: a program may repeat one, in any form
   for (const [name, value] of Object.entries(process.env)) if (/key|token|secret|passw/i.test(name) && (value ?? "").length >= 8) line = line.replaceAll(value as string, "[removed]");
-  line = typed(line).replace(/\b(?:sk|rk|pk)-[\w*.…-]{4,}/g, "[removed]").replace(/(?=[\w+=-]*\d)[\w+=-]{24,}/g, "[removed]");
+  for (const home of [homedir(), process.env.HOME ?? "", process.env.USERPROFILE ?? ""]) if (home.length > 3) line = line.replaceAll(home, "~");
+  line = typed(line.replace(HOME, "~")).replace(EMAIL, "[removed]").replace(/["`“”„«»]/g, "'").replace(/\b(?:sk|rk|pk)-[\w*.…-]{4,}/g, "[removed]").replace(/(?=[\w+=-]*\d)[\w+=-]{24,}/g, "[removed]");
   return line.length > 200 ? `${line.slice(0, 199)}…` : line;
 }
 
@@ -26,10 +32,20 @@ function resets(said: string): string {
   return at === undefined || !/\d/.test(at) ? "" : `; it resets ${at}`;
 }
 
-/** `r`: what the program wrote on stdout, if that is a JSON object, as Claude Code writes it. */
-export function why(code: number | null, r: any, stdout: string, stderr: string): string {
+/** Whether 30 signs in a row of the line stand in what was sent: the question and pieces of code. */
+function repeats(said: string, sent: string): boolean {
+  const flat = (s: string): string => s.replace(/\s+/g, " ").trim();
+  const line = flat(said.trim().split("\n")[0]!).slice(0, 400);
+  const all = flat(sent);
+  for (let i = 0; i + 30 <= line.length; i++) if (all.includes(line.slice(i, i + 30))) return true;
+  return false;
+}
+
+/** `r`: what the program wrote on stdout, if that is a JSON object, as Claude Code writes it. `sent`: what it was given. */
+export function why(code: number | null, r: any, stdout: string, stderr: string, sent = ""): string {
   // an answer that is not marked as an error is the model's text, which is never passed on
-  const own = r === null ? [stderr, stdout] : [r.is_error === true ? r.result : "", r.errors?.[0], r.error?.message ?? r.error, stderr];
+  // nor is the beginning of an answer in JSON that was cut off
+  const own = r === null ? [stderr, /^\s*[{[]/.test(stdout) ? "" : stdout] : [r.is_error === true ? r.result : "", r.errors?.[0], r.error?.message ?? r.error, stderr];
   const said: string = own.find((t) => typeof t === "string" && t.trim() !== "") ?? "";
   const status = r?.api_error_status;
 
@@ -48,5 +64,6 @@ export function why(code: number | null, r: any, stdout: string, stderr: string)
   const line = cleaned(said);
   const ended = code === 0 ? "the scout's program reported an error" : `the scout's program ended with code ${code ?? "none"}`;
   if (line === null) return `${ended}; its message reads like an order to an AI and is left out`;
+  if (repeats(said, sent)) return `${ended}; its message repeats what was sent to it and is left out`;
   return line === "" ? ended : `${ended} and said: "${line}"`;
 }
