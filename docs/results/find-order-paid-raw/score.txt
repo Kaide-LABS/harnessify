@@ -1,0 +1,283 @@
+
+all 40: 40 questions, 103 places
+               before  round 1  round 2     both
+  places          103      103      103      206
+  count            56       58       60      118
+  found         54.37    56.31    58.25    57.28
+  precision     35.92    45.54    46.09    45.82
+  list %        48.81    61.90    66.67    64.29
+  picked %      92.68    78.85    76.79    77.78
+  lines         72.33    61.85    63.30    62.58
+  lines med     65.50       56    57.50       57
+  in key %      22.68    27.12    27.84    27.49
+  ranges         4.60     4.33     4.65     4.49
+  cent           0.44     0.50     0.50     0.50
+  s median       2.65     2.56     2.69     2.68
+  s max          4.49     4.42     3.44     4.42
+  thinking          0        0        0        0
+
+34 without livebook: 34 questions, 86 places
+               before  round 1  round 2     both
+  places           86       86       86      172
+  count            47       48       51       99
+  found         54.65    55.81    59.30    57.56
+  precision     35.67    46.30    47.78    47.04
+  list %        46.38    60.87    66.67    63.77
+  picked %      96.88    78.57    78.26    78.41
+  lines         74.74    60.15    60.26    60.21
+  lines med     68.50    51.50       51       51
+  in key %      22.20    27.73    30.31    29.02
+  ranges         4.44     3.97     4.35     4.16
+  cent           0.45     0.49     0.49     0.49
+  s median       2.61     2.53     2.67     2.56
+  s max          4.49     4.42     3.33     4.42
+  thinking          0        0        0        0
+
+plain: 30 questions, 84 places
+               before  round 1  round 2     both
+  places           84       84       84      168
+  count            38       41       43       84
+  found         45.24    48.81    51.19       50
+  precision     37.32    40.23    41.02    40.63
+  list %        48.81    61.90    66.67    64.29
+  picked %      92.68    78.85    76.79    77.78
+  lines         70.93    74.27    76.20    75.23
+  lines med     68.50       72       74       72
+  in key %      26.03    25.67    26.51    26.10
+  ranges         4.80     5.10     5.53     5.32
+  cent           0.59     0.67     0.67     0.67
+  s median       2.76     2.74     2.90     2.81
+  s max          4.49     4.42     3.44     4.42
+  thinking          0        0        0        0
+
+direct: 10 questions, 19 places
+               before  round 1  round 2     both
+  places           19       19       19       38
+  count            18       17       17       34
+  found         94.74    89.47    89.47    89.47
+  precision     32.20    95.16    95.16    95.16
+  list %            -        -        -        -
+  picked %          -        -        -        -
+  lines         76.50    24.60    24.60    24.60
+  lines med        48    21.50    21.50    21.50
+  in key %      13.33    40.24    40.24    40.24
+  ranges            4        2        2        2
+  cent              0        0        0        0
+  s median       0.08     0.10     0.09     0.09
+  s max          0.19     0.22     0.21     0.22
+  thinking          0        0        0        0
+
+fineract: 7 questions, 16 places
+               before  round 1  round 2     both
+  places           16       16       16       32
+  count             9       10       10       20
+  found         56.25    62.50    62.50    62.50
+  precision     39.22    54.66    47.44    50.58
+  list %        46.15    69.23    69.23    69.23
+  picked %        100    88.89    88.89    88.89
+  lines         65.71       55    67.14    61.07
+  lines med        62       53       66       57
+  in key %      31.96    39.48    33.40    36.14
+  ranges         4.43     3.29        4     3.64
+  cent           0.48     0.48     0.48     0.48
+  s median       2.72     2.92     3.01     2.92
+  s max          3.20     3.52     3.33     3.52
+  thinking          0        0        0        0
+
+medplum: 7 questions, 21 places
+               before  round 1  round 2     both
+  places           21       21       21       42
+  count            11       10       11       21
+  found         52.38    47.62    52.38       50
+  precision     36.46    44.59    49.33    46.72
+  list %        44.44    72.22    72.22    72.22
+  picked %        100    53.85    61.54    57.69
+  lines         93.14    70.29    62.43    66.36
+  lines med        86       44       28    40.50
+  in key %      16.72    22.36    25.86    24.00
+  ranges            4     3.71        4     3.86
+  cent           0.44     0.48     0.47     0.48
+  s median       2.21     2.69     2.93     2.82
+  s max          4.49     4.42     3.13     4.42
+  thinking          0        0        0        0
+
+atuin: 7 questions, 18 places
+               before  round 1  round 2     both
+  places           18       18       18       36
+  count             8        9       10       19
+  found         44.44       50    55.56    52.78
+  precision     17.68    30.89    37.53    34.17
+  list %        28.57    35.71       50    42.86
+  picked %        100      100    85.71    91.67
+  lines         81.29    65.14       67    66.07
+  lines med        69       67       70    68.50
+  in key %      11.78    16.89    22.39    19.68
+  ranges         5.29     4.29        5     4.64
+  cent           0.40     0.48     0.47     0.47
+  s median       2.60     2.54     2.66     2.54
+  s max          2.90     2.96     2.97     2.97
+  thinking          0        0        0        0
+
+ntfy: 7 questions, 15 places
+               before  round 1  round 2     both
+  places           15       15       15       30
+  count            10       12       12       24
+  found         66.67       80       80       80
+  precision     46.39    50.73    53.95    52.28
+  list %           70       90      100       95
+  picked %      85.71    88.89       80    84.21
+  lines         74.86       65    58.14    61.57
+  lines med        79       60       50       51
+  in key %      31.68    37.36    41.77    39.44
+  ranges         4.29        5     4.71     4.86
+  cent           0.43     0.52     0.52     0.52
+  s median       2.67     2.58     2.68     2.63
+  s max          3.14        3     2.94        3
+  thinking          0        0        0        0
+
+kanboard: 6 questions, 16 places
+               before  round 1  round 2     both
+  places           16       16       16       32
+  count             9        7        8       15
+  found         56.25    43.75       50    46.88
+  precision     43.04    57.46    56.18    56.79
+  list %           50    42.86       50    46.43
+  picked %        100    83.33    85.71    84.62
+  lines            56    42.83    44.33    43.58
+  lines med     52.50    40.50       39       39
+  in key %      22.32    22.57    28.57    25.62
+  ranges         4.17     3.50        4     3.75
+  cent           0.49     0.51     0.51     0.51
+  s median       2.67     2.31     2.33     2.32
+  s max          3.02     2.48     2.60     2.60
+  thinking          0        0        0        0
+
+livebook: 6 questions, 17 places
+               before  round 1  round 2     both
+  places           17       17       17       34
+  count             9       10        9       19
+  found         52.94    58.82    52.94    55.88
+  precision     38.16    40.82    36.60    38.59
+  list %           60    66.67    66.67    66.67
+  picked %      77.78       80       70       75
+  lines         58.67    71.50    80.50       76
+  lines med        62    81.50       84    82.50
+  in key %      26.14    24.24    17.39    20.61
+  ranges         5.50     6.33     6.33     6.33
+  cent           0.42     0.55     0.55     0.55
+  s median       2.95     2.76     2.97     2.86
+  s max          3.17     2.86     3.44     3.44
+  thinking          0        0        0        0
+
+kind cross-file: 21 questions, 63 places
+               before  round 1  round 2     both
+  places           63       63       63      126
+  count            29       32       32       64
+  found         46.03    50.79    50.79    50.79
+  precision     36.49    40.20    36.54    38.30
+  list %        49.21    60.32    65.08    62.70
+  picked %      93.55    84.21    78.05    81.01
+  lines         70.19    77.52       82    79.76
+  lines med        63       72       78       76
+  in key %      23.88    23.46    22.53    22.99
+  ranges         5.10     5.57     5.86     5.71
+  cent           0.58     0.66     0.66     0.66
+  s median       2.76     2.75     2.93     2.86
+  s max          4.49     3.52     3.44     3.52
+  thinking          0        0        0        0
+
+kind how-it-works: 7 questions, 16 places
+               before  round 1  round 2     both
+  places           16       16       16       32
+  count             8        7        9       16
+  found            50    43.75    56.25       50
+  precision     49.26    50.55    69.18    59.49
+  list %        56.25       75    81.25    78.13
+  picked %      88.89    58.33    69.23       64
+  lines            66    63.14    58.57    60.86
+  lines med        69       72       56       63
+  in key %      42.86    41.63    51.71    46.48
+  ranges         3.86        4     4.57     4.29
+  cent           0.61     0.68     0.67     0.67
+  s median       2.60     2.70     2.68     2.69
+  s max          3.02     4.42     2.97     4.42
+  thinking          0        0        0        0
+
+kind config-default: 1 questions, 2 places
+               before  round 1  round 2     both
+  places            2        2        2        4
+  count             1        2        2        4
+  found            50      100      100      100
+  precision     30.08    31.80    38.35    34.82
+  list %           50      100      100      100
+  picked %        100      100      100      100
+  lines            79       60       45    52.50
+  lines med        79       60       45    52.50
+  in key %       5.06       10    13.33    11.43
+  ranges            4        5        6     5.50
+  cent           0.66     0.74     0.74     0.74
+  s median       2.67        3     2.94     2.97
+  s max          2.67        3     2.94        3
+  thinking          0        0        0        0
+
+kind exact-name: 4 questions, 4 places
+               before  round 1  round 2     both
+  places            4        4        4        8
+  count             3        2        2        4
+  found            75       50       50       50
+  precision     13.20      100      100      100
+  list %            -        -        -        -
+  picked %          -        -        -        -
+  lines        145.75       16       16       16
+  lines med    143.50    16.50    16.50    16.50
+  in key %       9.61    82.81    82.81    82.81
+  ranges            6        1        1        1
+  cent              0        0        0        0
+  s median       0.10     0.11     0.09     0.09
+  s max          0.17     0.20     0.20     0.20
+  thinking          0        0        0        0
+
+kind callers: 6 questions, 15 places
+               before  round 1  round 2     both
+  places           15       15       15       30
+  count            15       15       15       30
+  found           100      100      100      100
+  precision     93.55    93.55    93.55    93.55
+  list %            -        -        -        -
+  picked %          -        -        -        -
+  lines         30.33    30.33    30.33    30.33
+  lines med        24       24       24       24
+  in key %      25.27    25.27    25.27    25.27
+  ranges         2.67     2.67     2.67     2.67
+  cent              0        0        0        0
+  s median       0.07     0.08     0.08     0.08
+  s max          0.19     0.22     0.21     0.22
+  thinking          0        0        0        0
+
+kind call-path: 1 questions, 3 places
+               before  round 1  round 2     both
+  places            3        3        3        6
+  count             0        0        0        0
+  found             0        0        0        0
+  precision         0        0        0        0
+  list %            0        0        0        0
+  picked %          -        -        -        -
+  lines           113       98      109   103.50
+  lines med       113       98      109   103.50
+  in key %          0        0        0        0
+  ranges            6        3        5        4
+  cent           0.61     0.65     0.65     0.65
+  s median       2.62     2.46     2.70     2.58
+  s max          2.62     2.46     2.70     2.70
+  thinking          0        0        0        0
+
+all 40, 95% of draws: found 45.19 to 69.50, precision 37.10 to 55.66; gain in found -2.94 to 9.04, in precision 2.49 to 17.49; draws that meet both marks 14.80%
+
+34 without livebook, 95% of draws: found 43.26 to 71.71, precision 36.87 to 58.14; gain in found -3.45 to 10, in precision 3.19 to 20.71; draws that meet both marks 21.50%
+
+questions whose found places differ between the rounds: 10; places that differ: 10
+before: found 56; not on the list 43; on the list, not picked 3; by name, not shown 1
+round 1: found 58; on the list, not picked 11; not on the list 32; by name, not shown 2
+round 2: found 60; on the list, not picked 13; by name, not shown 2; not on the list 28
+
+MARKS: MISSED (found 118 of 206, 57.28%; precision 45.82%; whole projects 6 of 6)
