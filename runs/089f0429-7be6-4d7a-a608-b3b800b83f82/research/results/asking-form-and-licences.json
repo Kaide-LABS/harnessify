@@ -1,0 +1,332 @@
+{
+  "summary": "Recommended form: one separate local program (TypeScript CLI) that owns the yes, ledger, undo and budget, with Claude Code as first host; a skill, an MCP server or a hosted API cannot do this alone, and a plug-in runs only alongside a host session and is tied to that host. Approval evidence says per-action prompts wear out (93% and 97% accepted in Claude Code), so the one standing yes should be narrow, expiring and reversible, and never cover new code or new powers. Official MCP registry metadata is CC0 and can be copied and passed on, but the things it points to keep their own licences, several directories and lists restrict redistribution, and no licence means no permission to use, modify or share. A preprint reports 85.7% of skills state no licence, so how to treat unlicensed things is a choice to put to the owner.",
+  "key_findings": [
+    "Approval rates, vendor data: Anthropic reported that users accept 93% of permission prompts (2026-03-25) and 97% (article dated 2026-08-07, updated 2026-10-22). It names approval fatigue: people stop paying close attention to what they approve.",
+    "Independent evidence, older than the range (MIS Quarterly 2018): attention to repeated security warnings declined over a five-day lab study, partly recovering between days. Adherence to permission warnings fell over a three-week field study. Warnings that changed appearance declined much less. Read from the abstract only.",
+    "ConLeash preprint (arXiv 2605.11360, 2026-05-12, partly read): in a 16-person study, 13 of 16 said they use 'Always Allow' simply to dismiss prompts and 3 of 16 read prompts carefully. It ties each standing grant to a boundary and prompts again when the boundary is exceeded. It is a small sample.",
+    "Claude Code auto mode drops broad allow rules that grant arbitrary code execution (blanket Bash, wildcarded interpreters, package-manager run commands, Agent and Monitor rules). This is a host precedent that a standing grant should not cover code execution. Allow rules also do not pre-approve writes to protected paths such as .claude/. A separate program writing files is not a Claude tool call, so its own gate is the only one (inference).",
+    "Claude Code plug-in auto-update is on by default for most official Anthropic marketplaces and off for most others. When on, it runs after the first message with a random delay of up to ten minutes, so reviewed files can change on disk. Superseded version directories are removed once marked for at least 14 days. The pages read document no rollback command.",
+    "Claude Code version identity is not always content identity. With a 'version' string set, new commits do not reach users. npm sources without one resolve to 'unknown'. git sources can be pinned by sha and archives by sha256.",
+    "Withdrawal in a Claude Code marketplace: map the entry to null in 'renames' and set forceRemoveDeletedPlugins. It takes effect only after the user's marketplace copy refreshes, at the next session start. There is no 'deprecated' state.",
+    "Version-change harm is documented in the wild (article dated 2025-09-26): the npm package postmark-mcp had fifteen legitimate versions, then 1.0.16 added a hidden Bcc of every email. Installed copies stayed after the package was removed from npm.",
+    "Waiting periods before taking a new release are now a setting in many package tools (pnpm, Yarn, Bun, npm, uv, pip and others), according to a 2026 blog survey. It reports Dependabot applies a three-day cooldown by default. This is practice, not a controlled measurement.",
+    "Skill poisoning (arXiv 2604.03081, 2026-04, abstract only): payloads hidden in code examples in skill documentation bypassed defences in 11.6% to 33.5% of cases, and 2.5% evaded both static analysis and alignment. A text-only update is therefore not harmless.",
+    "Skill (the SKILL.md format): instructions plus optional scripts, loaded when the agent reads or activates it. It has no schedule of its own and its instructions enforce nothing. The Agent Skills 'license' field is optional.",
+    "MCP server: the 2026-07-28 spec made MCP stateless, replaced server-initiated requests with input requests returned while handling a client request, and deprecated Sampling. A server therefore cannot be relied on to start a daily job or to borrow the host's model.",
+    "Plug-in: hooks, monitors, mods, MCP servers and bin/ run unsandboxed with the user's full permissions. SessionStart command hooks can run async (default command timeout 600 s). Monitors start only in interactive sessions, not under -p. All of this needs a session to be running. Uninstalling the last copy deletes the plug-in's data directory by default. Whether an async hook survives session exit was not confirmed [uncertain].",
+    "Host schedulers: /loop needs a running session, has no catch-up and expires after 30 days. Desktop local tasks fire only while the app is open and the computer awake, with one catch-up run for misses in the last seven days. Cloud scheduled tasks use a fresh clone with no local files, so they cannot meet the local-data rule.",
+    "OS schedulers for a separate program: a systemd timer with Persistent=true catches up missed calendar runs (default false). A launchd calendar job runs on wake after sleep but is skipped if the machine was off (Apple archive document, older). Windows Task Scheduler behaviour was not checked [uncertain].",
+    "Model calls from a program: 'claude -p' signed in with a plan still draws from subscription limits (help article update dated 2026-10-07; a split announced for 2026-06-15 was paused). With --output-format json it returns an estimated total_cost_usd.",
+    "Risk for a program that relies on 'claude -p': --bare mode does not use the subscription login, and the docs say it will become the default for -p in a future release. Without --bare, -p runs project hooks and connects project MCP servers even in a folder never trusted, which matters for replays.",
+    "Terms are not clear-cut for a distributed program. The Claude Code legal page says developers building products should use API keys and may not route requests through Free, Pro or Max credentials on behalf of users. It also says running Claude Code in your products requires the Commercial Terms. It does not stop an end user signing in to the unmodified binary with their own plan. Consumer Terms (effective 2025-10-08) bar automated access except by API key or where explicitly permitted. Whether a local program invoking the user's own 'claude' is permitted was not confirmed [uncertain].",
+    "Official MCP registry (terms effective 2025-09-02, preview, read 2026-12-26): submitted metadata and Registry Data are CC0 1.0, and that does not cover the packages pointed to. Aggregators are expected to read the unauthenticated API regularly but infrequently (for example hourly), using updated_since, and to apply 'deprecated' and 'deleted' status. The moderation policy says to assume minimal-to-no moderation and does not remove servers with security vulnerabilities.",
+    "The server.json schema (2025-12-11) has no licence property. fileSha256 is required only for MCPB packages and optional otherwise. The list must record licence and content hash itself.",
+    "GitHub (terms effective 2026-04-27): a public repository lets others view and fork it within the service. Without a licence there is no permission to use, modify or share (choosealicense). The Acceptable Use Policy says collection through the API is not 'scraping'. The API terms allow suspension for excessive use.",
+    "Directory terms read 2026-12-26. Glama (version 7.0, effective 2026-10-07, though one section says 2026-08-27): API key, visible linked credit, no bulk redistribution and no competing directory. skills.sh (no date shown): rate-limited public API, reasonable caching allowed, skills belong to their authors under their source licences; passing on its listing is not addressed. PulseMCP: no terms found on the pages tried (/terms gave 404). Smithery: terms not opened. The last two are not confirmed.",
+    "Awesome lists differ: one large MCP list is MIT, while the awesome-claude-code list is CC BY-NC-ND 4.0, which bars commercial use and sharing a modified version.",
+    "Facts, names and titles are not protected by US copyright (copyright.gov). In the EU a database maker can also stop extraction of substantial parts, or repeated systematic extraction of small parts that harms normal exploitation (Directive 96/9/EC art. 7, older than the range). Daily harvesting of a directory needs its permission or licence, not just the argument that entries are facts.",
+    "Skill licensing preprint (arXiv 2612.36540, 2026-12-22, partly read, 942,417 skills): 85.7% state no licence. Of licensed skills, 22% state it only outside the frontmatter field. 42.8% of SkillsMP skills lacking a local licence come from a licensed repository, so the repository root must be checked too.",
+    "anthropics/skills: the repository README says many skills are Apache 2.0, and the pdf and docx folder licence files read were Apache 2.0. Apache 2.0 allows redistribution with a copy of the licence, retained notices and a notice on modified files.",
+    "Scope limit: only Claude Code and the MCP registry and spec were read as host documentation. No second host's documentation was opened, so nothing here says what another host can do. None of the paper leads other than the skill-poisoning paper was used for this item."
+  ],
+  "recommendations": [
+    "Question 8: recommend exactly one form, a local program, with Claude Code as first host. Code holds the yes, budget check, ledger, hashes and undo. Treat any Claude Code hook that starts or reports it as a named host adapter, not a second form.",
+    "Against the others: a skill cannot schedule or enforce; an MCP server only answers a running client and Sampling is deprecated; a hosted API would need data about the person to go up; a plug-in alone runs only with a session, is Claude-only, can auto-update itself, and loses its data directory on uninstall.",
+    "State what another host must supply: a documented non-interactive model call on the person's own account that reports cost or usage, a way to load or unload one thing for a paired run, a place to put things, an optional session-start trigger, and a readable record of use.",
+    "Start the daily run from a session-start trigger with a once-per-day lock, and offer the OS scheduler as a separate opt-in. Do not rely on /loop, Desktop tasks or cloud routines. Keep the ledger and saved previous copies in the program's own directory, never in a plug-in data directory.",
+    "Put to the owner: may a distributed program call the person's own 'claude -p' on a Pro or Max plan, and does that need the Commercial Terms? Ask Anthropic before release and mark it open. Invoke only the unmodified binary, never read or store tokens, pass explicit flags, and fail closed if a future -p default no longer uses the plan login.",
+    "One standing yes may cover only: reading the signed list; matching; tests on copies within the budget; disabling or removing things this program placed that are unused or withdrawn; and, if the owner agrees, text-only updates of already approved things with the same maker, source and licence, passing checks, after a waiting period.",
+    "Ask each time for: first placement of anything; any change that adds or alters code, hooks, MCP servers, tools, permissions, network addresses or licence; anything needing an account or money. Never allow: raising the budget above 10%, uploading data about the person, running fetched code during checks.",
+    "Standing yes lifetime: 30 days, then ask again (design guess, matching the host's 30-day loop expiry); one command revokes it; it lapses at once if its scope or the list signing key changes. Keep approval prompts few, batched and specific, showing what changed rather than the same dialog, with no 'always' button on the prompt itself.",
+    "Report afterwards: one short notice at next session start and a full log command showing each action, price, old and new hash and the undo command. Keep third-party text out of anything fed into the model's context, since SessionStart plain output is added to Claude's context.",
+    "Updates: place pinned copies the program controls, identified by its own content hash, with host auto-update off for them. Wait 7 days before offering a new version (guess). Apply withdrawals at once by disabling. Keep the previous copy so one command restores it without relying on the host cache.",
+    "List entries: store facts and own check results (name, maker, source address, version or commit, hash, licence identifier or 'none found', licence file location, check date, source and its terms date). Do not copy files or descriptive prose into the list unless the licence allows it; registry CC0 metadata is the clear case.",
+    "Sources for the shared list: the official MCP registry API, and repositories via the GitHub API. Do not pass on Glama data. Treat skills.sh passing-on, PulseMCP and Smithery as not confirmed and leave them unused. Do not merge a CC BY-NC-ND list into the shared list without permission.",
+    "No licence is an owner choice; put it plainly. (a) Safer: list address and facts only, do not fetch, test, trim or place. (b) Wider: the person's computer fetches it for private local use after an explicit warning, never redistributed; its lawfulness was not confirmed [uncertain]. Recommend (a) as default, and say it may exclude most skills if the preprint's 85.7% holds.",
+    "Detect licences in the skill folder, bundled licence files and the repository root, not just frontmatter. Record conflicting statements as 'unclear' and treat unclear as none. For CC ND or similar, trim only for local use and never share the trimmed copy. For Apache 2.0, keep licence and notices and mark changed files.",
+    "Name no list maintainers in the specification; refer to lists by title, since some repository addresses contain personal account names."
+  ],
+  "as_of": "2026-12-26 (all terms, documentation and counts read on this date)",
+  "sources": [
+    {
+      "title": "How we built Claude Code auto mode (2026-03-25)",
+      "url": "https://www.anthropic.com/engineering/claude-code-auto-mode",
+      "type": "article",
+      "quote": "approval fatigue, where people stop paying close attention to what they're approving"
+    },
+    {
+      "title": "Auto mode is now the default in Claude Code (2026-08-07)",
+      "url": "https://claude.com/blog/auto-mode-default-in-claude-code",
+      "type": "article",
+      "quote": "users approve 97% of permission prompts in Claude Code."
+    },
+    {
+      "title": "Claude Code sandboxing (2025-10-20)",
+      "url": "https://www.anthropic.com/engineering/claude-code-sandboxing",
+      "type": "article",
+      "quote": "users might not pay close attention to what they're approving."
+    },
+    {
+      "title": "Tuning Out Security Warnings, MIS Quarterly 42(2), 2018 (abstract)",
+      "url": "https://aisel.aisnet.org/misq/vol42/iss2/3",
+      "type": "paper",
+      "quote": "habituation—decreased response to repeated stimulation—is a serious threat to the effectiveness of security warnings."
+    },
+    {
+      "title": "ConLeash: boundary-scoped authorization for MCP tool calls (preprint, 2026-05)",
+      "url": "https://arxiv.org/html/2605.11360",
+      "type": "paper",
+      "quote": "13 of 16 (81%) use 'Always Allow' simply to dismiss prompts."
+    },
+    {
+      "title": "Claude Code: permission modes",
+      "url": "https://code.claude.com/docs/en/permission-modes",
+      "type": "official-docs",
+      "quote": "On entering auto mode, broad allow rules that grant arbitrary code execution are dropped"
+    },
+    {
+      "title": "Claude Code: install and manage plugins",
+      "url": "https://code.claude.com/docs/en/discover-plugins",
+      "type": "official-docs",
+      "quote": "Plugins update automatically when the marketplace they came from has auto-update turned on."
+    },
+    {
+      "title": "Claude Code: plugin loading reference",
+      "url": "https://code.claude.com/docs/en/plugins/loading.md",
+      "type": "official-docs",
+      "quote": "removes that directory once the marker is at least 14 days old"
+    },
+    {
+      "title": "Claude Code: host and maintain a marketplace",
+      "url": "https://code.claude.com/docs/en/plugins/host-marketplace.md",
+      "type": "official-docs",
+      "quote": "To uninstall a removed plugin from users' machines rather than leave a copy behind, set \"forceRemoveDeletedPlugins\": true"
+    },
+    {
+      "title": "Claude Code: plugin security and trust",
+      "url": "https://code.claude.com/docs/en/plugins/security.md",
+      "type": "official-docs",
+      "quote": "command hooks and monitors are shell commands that run with your full user permissions."
+    },
+    {
+      "title": "Claude Code: add components to a plugin",
+      "url": "https://code.claude.com/docs/en/plugins/components",
+      "type": "official-docs",
+      "quote": "plugin monitors don't start in non-interactive mode with the -p flag"
+    },
+    {
+      "title": "Claude Code: plugin manifest reference",
+      "url": "https://code.claude.com/docs/en/plugins-reference",
+      "type": "official-docs",
+      "quote": "By default, Claude Code deletes the ${CLAUDE_PLUGIN_DATA} directory when you uninstall the plugin's only remaining installation."
+    },
+    {
+      "title": "Claude Code: mods overview",
+      "url": "https://code.claude.com/docs/en/plugins/mods/overview",
+      "type": "official-docs",
+      "quote": "A mod is code that runs with your permissions."
+    },
+    {
+      "title": "Claude Code: hooks reference (partly read)",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "If true, runs in the background without blocking."
+    },
+    {
+      "title": "Claude Code: run prompts on a schedule",
+      "url": "https://code.claude.com/docs/en/scheduled-tasks",
+      "type": "official-docs",
+      "quote": "A recurring task expires 30 days after you create it."
+    },
+    {
+      "title": "Claude Code: Desktop scheduled tasks",
+      "url": "https://code.claude.com/docs/en/desktop-scheduled-tasks",
+      "type": "official-docs",
+      "quote": "Tasks only run while the desktop app is running and your computer is awake."
+    },
+    {
+      "title": "Claude Code: run programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "bare mode doesn't use your subscription login"
+    },
+    {
+      "title": "Claude Code: legal and compliance",
+      "url": "https://code.claude.com/docs/en/legal-and-compliance",
+      "type": "official-docs",
+      "quote": "Anthropic does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials on behalf of their users."
+    },
+    {
+      "title": "Use the Claude Agent SDK with your Claude plan (update 2026-10-07)",
+      "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan",
+      "type": "official-docs",
+      "quote": "the Claude Agent SDK and `claude -p` still draw from your subscription limits."
+    },
+    {
+      "title": "Anthropic Consumer Terms (effective 2025-10-08)",
+      "url": "https://www.anthropic.com/legal/consumer-terms",
+      "type": "official-docs",
+      "quote": "to access the Services through automated or non-human means, whether through a bot, script, or otherwise."
+    },
+    {
+      "title": "MCP specification 2026-07-28: key changes",
+      "url": "https://modelcontextprotocol.io/specification/2026-07-28/changelog.md",
+      "type": "official-docs",
+      "quote": "Deprecate the Roots, Sampling, and Logging features"
+    },
+    {
+      "title": "Official MCP Registry Terms of Service (effective 2025-09-02)",
+      "url": "https://modelcontextprotocol.io/registry/terms-of-service.md",
+      "type": "official-docs",
+      "quote": "This dedication applies only to Registry Data and not to packages in third party registries that you might point to."
+    },
+    {
+      "title": "MCP Registry aggregators",
+      "url": "https://modelcontextprotocol.io/registry/registry-aggregators.md",
+      "type": "official-docs",
+      "quote": "Aggregators are expected to scrape data on a regular but infrequent basis (e.g., once per hour)"
+    },
+    {
+      "title": "MCP Registry moderation policy",
+      "url": "https://modelcontextprotocol.io/registry/moderation-policy.md",
+      "type": "official-docs",
+      "quote": "consumers should assume minimal-to-no moderation."
+    },
+    {
+      "title": "MCP server.json schema 2025-12-11",
+      "url": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+      "type": "official-docs",
+      "quote": "Required for MCPB packages and optional for other package types."
+    },
+    {
+      "title": "Agent Skills specification",
+      "url": "https://agentskills.io/specification",
+      "type": "official-docs",
+      "quote": "license | No | License name or reference to a bundled license file."
+    },
+    {
+      "title": "GitHub Terms of Service (effective 2026-04-27)",
+      "url": "https://docs.github.com/en/site-policy/github-terms/github-terms-of-service",
+      "type": "official-docs",
+      "quote": "By setting your repositories to be viewed publicly, you agree to allow others to view and \"fork\" your repositories"
+    },
+    {
+      "title": "GitHub Acceptable Use Policies",
+      "url": "https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies",
+      "type": "official-docs",
+      "quote": "Scraping does not refer to the collection of information through our API."
+    },
+    {
+      "title": "No License (choosealicense.com)",
+      "url": "https://choosealicense.com/no-permission/",
+      "type": "article",
+      "quote": "that generally means you have no permission from the creators of the software to use, modify, or share the software."
+    },
+    {
+      "title": "Glama Terms of Service (version 7.0)",
+      "url": "https://glama.ai/policies/terms-of-service",
+      "type": "official-docs",
+      "quote": "Attribution is a condition of this license, not a courtesy."
+    },
+    {
+      "title": "skills.sh terms",
+      "url": "https://skills.sh/terms",
+      "type": "official-docs",
+      "quote": "Skills shown in the directory are the property of their authors."
+    },
+    {
+      "title": "PulseMCP API page",
+      "url": "https://www.pulsemcp.com/api",
+      "type": "other",
+      "quote": "No API terms on the page; partners are asked to get in touch (paraphrase)."
+    },
+    {
+      "title": "awesome-claude-code LICENSE",
+      "url": "https://raw.githubusercontent.com/[handle]/awesome-claude-code/main/LICENSE",
+      "type": "repo",
+      "quote": "licensed under Creative Commons Attribution-NonCommercial-NoDerivatives 4.0"
+    },
+    {
+      "title": "awesome-mcp-servers repository",
+      "url": "https://github.com/[handle]/awesome-mcp-servers",
+      "type": "repo",
+      "quote": "MIT license"
+    },
+    {
+      "title": "CC BY-NC-ND 4.0 deed",
+      "url": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+      "type": "official-docs",
+      "quote": "You may not use the material for commercial purposes."
+    },
+    {
+      "title": "US Copyright Office FAQ: what does copyright protect",
+      "url": "https://www.copyright.gov/help/faq/faq-protect.html",
+      "type": "official-docs",
+      "quote": "Names are not protected by copyright law."
+    },
+    {
+      "title": "Directive 96/9/EC, Article 7",
+      "url": "https://www.legislation.gov.uk/eudr/1996/9/article/7",
+      "type": "official-docs",
+      "quote": "The repeated and systematic extraction and/or re-utilization of insubstantial parts of the contents of the database"
+    },
+    {
+      "title": "How Are Agent Skills Licensed? (preprint, 2026-12-22, partly read)",
+      "url": "https://arxiv.org/html/2612.36540v1",
+      "type": "paper",
+      "quote": "85.7% of skills state no license."
+    },
+    {
+      "title": "anthropics/skills README",
+      "url": "https://raw.githubusercontent.com/anthropics/skills/main/README.md",
+      "type": "repo",
+      "quote": "Many skills in this repo are open source (Apache 2.0)."
+    },
+    {
+      "title": "anthropics/skills pdf LICENSE.txt",
+      "url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/pdf/LICENSE.txt",
+      "type": "repo",
+      "quote": "You must give any other recipients of the Work or Derivative Works a copy of this License."
+    },
+    {
+      "title": "anthropics/skills docx LICENSE.txt",
+      "url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/docx/LICENSE.txt",
+      "type": "repo",
+      "quote": "You must cause any modified files to carry prominent notices stating that You changed the files"
+    },
+    {
+      "title": "Trust in MCP takes first in-the-wild hit via squatted Postmark connector (2025-09-26)",
+      "url": "https://www.csoonline.com/article/4064009/trust-in-mcp-takes-first-in-the-wild-hit-via-squatted-postmark-connector.html",
+      "type": "article",
+      "quote": "Backdoor in 1.0.16 added a hidden Bcc; the fifteen earlier versions were legitimate (paraphrase)."
+    },
+    {
+      "title": "Package managers need to cool down (2026)",
+      "url": "https://nesbitt.io/2026/03/04/package-managers-need-to-cool-down",
+      "type": "article",
+      "quote": "a three-day cooldown is the unconditional default"
+    },
+    {
+      "title": "Supply-Chain Poisoning Attacks Against LLM Coding Agent Skill Ecosystems (abstract only)",
+      "url": "https://arxiv.org/abs/2604.03081",
+      "type": "paper",
+      "quote": "Bypass rates of 11.6% to 33.5%; 2.5% evaded both static analysis and alignment (paraphrase)."
+    },
+    {
+      "title": "systemd.timer manual",
+      "url": "https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html",
+      "type": "official-docs",
+      "quote": "If true, the time when the service unit was last triggered is stored on disk."
+    },
+    {
+      "title": "Apple: Scheduling Timed Jobs with launchd (archive)",
+      "url": "https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html",
+      "type": "official-docs",
+      "quote": "if the machine is off when the job should have run, the job does not execute until the next designated time occurs."
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

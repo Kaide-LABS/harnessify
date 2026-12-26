@@ -1,0 +1,97 @@
+# OSA research outline -- generated from the locked baby PRD. Do not hand-edit mid-run.
+topic: "How a local layer beside an AI agent can find new agent tools, check them, pick what fits one person, test them on that person's own past jobs, and stay within 5 to 10 per cent of a weekly limit"
+items:
+  - slug: "docs-claude-code"
+    title: "Official documentation: Claude Code"
+    question: "Find the OFFICIAL documentation for \"Claude Code\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 24 months, with preferen [OSA: truncated, the planner wrote 128 characters]."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "docs-model-context-protocol-registry"
+    title: "Official documentation: Model Context Protocol registry"
+    question: "Find the OFFICIAL documentation for \"Model Context Protocol registry\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 24 months, with preferen [OSA: truncated, the planner wrote 128 characters]."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "who-does-this-already"
+    title: "Registries, directories, recommenders and automatic tuning that exist today"
+    question: "Which registries, plug-in marketplaces, skill directories, awesome lists, recommenders and tools that tune prompts, skills or harnesses exist, what does each do about finding, checking, fitting to one person, testing and updating, what does each lack for the wish, and what have the makers of the hosts shipped or announced in this direction?"
+    kind: "research"
+    modules:
+      - "general-web"
+      - "github-debug"
+  - slug: "sources-and-terms"
+    title: "Sources a machine may read daily, and the way from a post to the thing"
+    question: "Which registries, repositories, feeds and release notes offer a documented means for daily reading and with which limits, what do the current terms of the large video and social sites allow for automated reading and storing, how can a post be led back to the repository or package behind it, and which signs separate advertising from real use?"
+    kind: "research"
+    modules:
+      - "general-web"
+  - slug: "daily-volume-and-reading-cost"
+    title: "How many new things appear per day, and what reading them costs"
+    question: "How many new and changed MCP servers, skills and plug-ins appear per day in the main registries and on public repositories, how many are copies or empty, how large are they, and what would a daily reading cost by code first and a cheap model second?"
+    kind: "research"
+    modules:
+      - "general-web"
+      - "github-debug"
+  - slug: "testing-on-few-jobs"
+    title: "Replay, paired runs and early stopping with few jobs"
+    question: "What measured evidence exists on testing agent tools, skills and harness changes by replay of past jobs, paired runs and sequential stopping, how large is the spread between runs, how many jobs and runs show how large an effect, and what does that cost in tokens and dollars?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+  - slug: "judging-without-tests-and-self-improvement"
+    title: "Judging work without tests, and harnesses that improve themselves"
+    question: "How reliable are model judges, blind pair comparison and the person's own choice for marketing, writing and video work, which biases are measured, and what is known of agents and harnesses that improve themselves: gains, overfitting, gaming of the measure, and cases where it went wrong?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+  - slug: "seeing-the-weekly-limit"
+    title: "Seeing the used share of a weekly limit from a program"
+    question: "By which documented means can a program read the used share of a weekly or similar limit in Claude Code, Codex CLI and other agent programs today, what do background or headless runs count against, how do existing usage meters estimate it, and what is a sound fallback where it can not be seen?"
+    kind: "research"
+    modules:
+      - "general-web"
+      - "github-debug"
+      - "stackoverflow"
+  - slug: "safety-of-lists-and-fetched-things"
+    title: "How a public list, a fetched thing or its later version can harm"
+    question: "Which attacks on MCP servers, skills, plug-ins and their registries are documented (poisoned entries, planted instructions, changed versions, name confusion, taken-over accounts, paid praise), how well do scanners and review catch each, and how do signed lists, pinned content, transparency logs and withdrawal work elsewhere?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+      - "github-debug"
+  - slug: "asking-form-and-licences"
+    title: "One standing yes, the form of the program, and licences"
+    question: "What is known about approval fatigue and about automatic updates with undo, what can a plug-in, skill, MCP server, API or separate program do and not do in agent hosts for a daily background task, and what do the licences and terms of lists, skills and servers allow to be copied, stored and passed on, also when no licence is given?"
+    kind: "research"
+    modules:
+      - "general-web"
+      - "academic-papers"
+execution:
+  timeRange: "last 24 months, with preferen [OSA: truncated, the planner wrote 128 characters]"
+  batchSize: 4
+  resume: true
+  docsRequired: true
+  academic:
+    enabled: true
+    queries:
+      - "agent skills benchmark effect on task success 2026"
+      - "MCP server ecosystem measurement study security"
+      - "tool poisoning malicious skills registry LLM agents detection"
+      - "tool recommendation or retrieval for LLM agents personalised"
+      - "self-improving agent harness optimization overfitting reward hacking"
+      - "variance across repeated agent runs statistical power paired evaluation"
+      - "sequential testing early stopping LLM agent evaluation cost"
+      - "LLM as a judge bias pairwise comparison creative writing marketing"
+      - "approval fatigue human oversight AI agents permissions"
+  githubLookup:
+    enabled: true
+    queries:
+      - "claude code plugin marketplace skill recommender"
+      - "mcp server security scanner registry"
+      - "claude code usage weekly limit monitor"
+      - "automatic skill optimization evaluation agent harness"
+      - "agent session replay evaluation past tasks"

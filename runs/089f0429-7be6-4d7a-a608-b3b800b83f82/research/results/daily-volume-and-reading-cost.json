@@ -1,0 +1,266 @@
+{
+  "summary": "In late December 2026 the official MCP registry gains about 1,100 new servers a day, and roughly 1,500 existing ones change [uncertain]. New repositories whose name or description mentions \"skill\" numbered 5,314 on 2026-12-15, many of them empty or unrelated, while Anthropic's two Claude Code plug-in catalogs have hardly grown in size in recent months. If code removes repeats, empty items and unchanged text first, a daily reading by a cheap model is about 9.5M input and 0.32M output tokens, about $1.10 a day or $0.55 in batch [uncertain]. With no filtering and a high skill volume it is about $5.40, or $2.70 in batch [uncertain].",
+  "key_findings": [
+    "REGISTRY SIZE: a full third-party pagination on 2026-12-24 found 104,119 servers, 391,059 version rows and 64,137 namespaces, against 18,843 servers on 2026-07-28. A second tracker reports 105,836 on 2026-12-25 and 73,734 on 2026-11-25. Neither is an official MCP statistic.",
+    "REGISTRY NEW PER DAY: December 2026 averaged 1,073 new servers a day (25,753 in 24 days), against 163 a day in July (Scalix). Another count gives 1,279 a day for December 16-22 and 406 for October 8-14 (AgentGid, servers still listed on December 22). The rate is rising fast, so any fixed figure goes stale within weeks.",
+    "REGISTRY CHANGES: daily snapshot diffs for October 23-31, 2026 showed 5,161 new servers and 12,973 new-version rows in 8 days (about 645 and 1,620 a day). Two publishers produced 46.3% of the new-version rows. The row counts are minimums, since several releases between pulls count as one.",
+    "REGISTRY VERSION ROWS NOW: about 3,500 a day, derived from 198,499 rows on October 31 and 391,059 on December 24, two different authors [uncertain]. About 1,500 changed existing servers a day in December is my reading of Scalix's 'active versions updated' column, 36,280 in 24 days [uncertain].",
+    "REGISTRY API (documentation read 2026-12-26): GET /v0.1/servers takes updated_since (RFC3339), which also turns include_deleted on. version=latest returns only latest versions, and pagination is by cursor. The reference page states no maximum limit, rate limit or polling guidance. limit=100 worked in my calls.",
+    "OWN CHECK: one request for rows updated since 2026-12-25T00:00Z returned 100 rows and only reached names beginning 'ai.holonlabs'. One publisher had two servers with about a dozen or more machine-numbered versions each in that page. A second page had one server with 26 rows.",
+    "BULK AND TEMPLATES: from November 21 to 24, 2026, one account added 1,044 of 3,290 new servers (31.7%), all with one description template and one repository. On December 24 the top 10 namespaces held 15.0% of servers (the largest had 4,400).",
+    "REGISTRY REPEATS: at a 2026-09-04 snapshot of 25,125 servers, 904 (3.6%) shared an identical description and 1,252 (4.98%) were near-repeats (Jaccard at least 0.7). This predates most of the growth, so the share today is probably different [uncertain].",
+    "REGISTRY NOT WORKING: in a random draw of 400 npm/stdio servers from the 2026-08-22 registry, 37.5% failed to start, 13.3% needed credentials and 48.8% completed the handshake (single-author preprint, not peer reviewed). A probe on 2026-08-27/28 found 19.8% of latest-version remote URLs dead, broken or not MCP.",
+    "OTHER MCP MARKETS: of 156,842 raw entries across 10 sources, 113,927 passed a filter that removed documentation-only, empty and non-MCP projects. Of the 64,611 unique ones, 28.3% were forks, copies or mirrors (arXiv 2607.11086, 2026; collection date not stated; first 100,000 characters read).",
+    "GITHUB NEW REPOSITORIES created 2026-12-15 (a Tuesday), read 2026-12-26, all / size 0: topic:mcp-server 461 / 65 (14%); 'mcp' in name or description 2,647 / 659 (25%); 'skill' in name or description 5,314 / 1,964 (37%); topic:claude-code-plugin 136 / 21 (15%).",
+    "GITHUB, OTHER TOPICS: topic:claude-skills 296 and topic:agent-skills 774 new repositories on 2026-12-15. 'skill' in name or description gave 4,584 for 2026-11-17. Topics overlap, a name match includes unrelated projects, and topic search misses untagged ones, so none of these is a count of skills.",
+    "SKILLS PER DAY, measured: skills.sh listings grew by a mean of 1,918 a day from January 16 to February 5, 2026, in sharp spikes with a peak of 8,857 (arXiv 2602.08004, older than the current wave). I found no later measured daily rate.",
+    "SKILLS PER DAY, now: 2,000 to 15,000 new SKILL.md files a day is a GUESS [uncertain]. SkillsMP's llms.txt claimed about 4,500,000 skills when read on 2026-12-26 (self-reported, undated on the page).",
+    "SKILL REPEATS: exact SHA-256 copies were 14.6% of 137,470 SkillsMP skills, and 66.8% had at least one clone (arXiv 2603.22447, 2026). On skills.sh, 46.3% shared a normalized name with another listing (February 2026). Cross-source deduplication removed about 20% of 296,389 retrieved skills (arXiv 2603.16572, March 2026, derived from its Table 1).",
+    "SKILL SIZE: SKILL.md median 1,414, mean 1,895, 90th percentile 3,935 and 99th percentile 9,253 tokens, in the o200k_base tokenizer (February 2026). Another corpus averaged 7.6 KB, and 1.8% were over 30 KB. Claude 4.7 and later tokenizers give about 30% more tokens for the same text.",
+    "PLUGINS: on 2026-12-26 the claude-plugins-official catalog held about 316 entries in 190,708 characters. It was 188,668 characters at the 2026-09-25 commit and 191,628 at the 2026-11-24 commit.",
+    "COMMUNITY PLUGINS: claude-plugins-community held about 2,200 entries, estimated from 140 entries in the first 100,000 of 1,553,049 characters [uncertain]. It was 1,560,139 characters at the 2026-08-24 commit and 1,557,882 at the 2026-11-23 commit, so net growth is about zero. A 2026-12-16 commit removed eight entries and updated 19 addresses.",
+    "REGISTRY ENTRY SIZE: 100 rows came to 90,467 characters of page text, about 900 characters or 230-300 tokens a row [uncertain]. Descriptions seen were at most about 100 characters.",
+    "TOOL LISTS ARE BIGGER THAN ENTRIES: an August 2026 probe found 140,284 tools on 8,235 answering servers, median 7 each, and about 73M characters of tool descriptions. That averages about 2,200 tokens per server [uncertain]. The registry entry does not contain them.",
+    "PRICES read 2026-12-26, per million input/output [redacted:a credential assignment] Haiku 5.5 $0.10/$0.50 for prompts up to 100,000 tokens (batch $0.05/$0.25). OpenAI gpt-6-luna $0.10/$0.50 (batch $0.05/$0.25).",
+    "COST BY CODE: fetching, parsing, hashing and deduplicating use no model tokens. About 3,500 registry rows is about 35 pages and 3 MB a day, and compute should be under $0.10 a day on a small server [uncertain]. Skill and repository fetching is far larger than the registry pull [uncertain].",
+    "COST BY CHEAP MODEL, base case (every per-item figure is a GUESS [uncertain]). MCP: 1,000 items x 250 input + 60 output = $0.055. Skills: 3,000 x 3,000 input + 80 output = $1.02. Plug-ins: 200 x 1,000 input + 80 output = $0.03. Total 9.45M input and 0.32M output, $1.10 a day, $0.55 in batch, about $33 or $17 a month.",
+    "COST, high case [uncertain]: 3,600 MCP rows x 300/80, 15,000 skills x 3,000/80 and 500 plug-ins x 1,000/80 give 46.6M input and 1.5M output tokens, $5.42 a day ($2.71 batch). Skimming only name and description of the base 3,000 skills (about 200 input tokens each) cuts the skill part from $1.02 to about $0.18.",
+    "LIMITS OF THIS RESEARCH: pages were read through a summarising fetch tool, so numbers and quotes are extractions, not character-checked copies. I counted no full day of the registry myself. Christmas fell inside my live pull. These costs cover one finding read, not the separate safety check of fetched code."
+  ],
+  "recommendations": [
+    "Make code do the first pass. Pull the registry daily with updated_since, keep one record per server name (latest version), and apply deleted or deprecated status as withdrawals.",
+    "Call the model again only when the text it would read has changed. Hash the description and SKILL.md content, since a new version number alone is not new text. Version checks for safety stay a separate step.",
+    "Before any model call, drop exact content copies, size-0 repositories and template families (group by the first and last four words of the description). Cap items per publisher per day, and record what was dropped and why, so bulk publishers can not use up the budget or bury other finds.",
+    "Do not try to read every new skill on GitHub. State which sources are read and that coverage is partial. Read name and description for all of them, and full SKILL.md only for those that pass code and skim filters.",
+    "Give the shared finder a hard daily spend cap in code, for example $5 [uncertain], with a fixed order of work: changes to already listed things first, then new MCP servers and plug-ins, then skills. Carry unread items over or drop them, and report how many.",
+    "In SPEC, present $1.10 a day ($0.55 batch) as a marked guess with a $5.40 ceiling, both dated 2026-12-26. Note that finding cost does not rise with the number of users.",
+    "Have the finder log its own daily counts and token use in the first phase, and replace these estimates with measured ones after 7 days. That run is cheap and removes the largest unknown, the skill volume.",
+    "Read plug-in marketplaces by diffing the catalog file entry by entry. They are small and stable enough that only added or changed entries need a model.",
+    "Do not treat registry presence, registry growth or a non-empty repository as a sign of quality or of working. Say what was checked and what was not.",
+    "Keep the model replaceable: use a compact item format and a price table with read dates, so either of the two cheap models priced here, or another, can be used."
+  ],
+  "as_of": "2026-12-26",
+  "sources": [
+    {
+      "title": "Official MCP Registry API: servers updated since 2026-12-25 (live call)",
+      "url": "https://registry.modelcontextprotocol.io/v0.1/servers?limit=100&updated_since=2026-12-25T00:00:00Z",
+      "type": "official-docs",
+      "quote": "count: 100; page ends within names beginning ai.holonlabs; text 90,467 characters"
+    },
+    {
+      "title": "MCP Registry: official registry API reference",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/registry/main/docs/reference/api/official-registry-api.md",
+      "type": "official-docs",
+      "quote": "updated_since: RFC3339, for incremental sync; include_deleted then defaults to true"
+    },
+    {
+      "title": "Scalix: state of the MCP ecosystem, year-end 2026",
+      "url": "https://scalix.world/blog/state-of-mcp-ecosystem-yearend-2026",
+      "type": "article",
+      "quote": "104,119 servers, 391,059 version rows; December (24 days) 25,753 new, 1,073/day"
+    },
+    {
+      "title": "The MCP Census: statistics",
+      "url": "https://mcpcensus.com/stats",
+      "type": "article",
+      "quote": "105,836 unique registry servers on 25 Dec 2026; 73,734 on 25 Nov 2026"
+    },
+    {
+      "title": "AgentGid: how many MCP servers are there",
+      "url": "https://agentgid.com/news/analysis/how-many-mcp-servers-are-there/",
+      "type": "article",
+      "quote": "100,331 active servers on 22 Dec; 1,279 new a day December 16-22"
+    },
+    {
+      "title": "How an MCP registry changes in a week",
+      "url": "https://dev.to/sultan57git/how-an-mcp-registry-changes-in-a-week-5161-new-servers-12973-new-versions-75-removed-1nnj",
+      "type": "article",
+      "quote": "5,161 new servers, 12,973 new-version rows, 75 removed"
+    },
+    {
+      "title": "MCP Registry growth in 69 hours (Nov 2026)",
+      "url": "https://dev.to/sarathkavuru/mcp-registry-growth-in-69-hours-3290-new-servers-1044-from-one-github-account-nov-2026-5db",
+      "type": "article",
+      "quote": "3,290 added names; 1,044 (31.7%) from one namespace with one description template"
+    },
+    {
+      "title": "I audited all 25,125 servers in the MCP registry",
+      "url": "https://dev.to/ashish_sinha_5241c7673d93/i-audited-all-25125-servers-in-the-mcp-registry-607",
+      "type": "article",
+      "quote": "904 servers (3.6%) share an identical description; 1,252 (4.98%) near-duplicates"
+    },
+    {
+      "title": "Fetchgate: MCP Registry audit 2026",
+      "url": "https://fetchgate.dev/blog/mcp-registry-audit-2026",
+      "type": "article",
+      "quote": "140,284 tools across live servers, median 7 per server; 19.8% of latest-version URLs dead or broken"
+    },
+    {
+      "title": "What a Random Draw from the MCP Registry Contains (arXiv 2609.10962)",
+      "url": "https://arxiv.org/html/2609.10962v1",
+      "type": "paper",
+      "quote": "population grew from 16,548 to 24,135 unique servers; 150 of 400 failed to start"
+    },
+    {
+      "title": "Same Name, Different Server: silent drift census (arXiv 2609.14119)",
+      "url": "https://arxiv.org/html/2609.14119v1",
+      "type": "paper",
+      "quote": "21,643 servers and 72,606 version records, August 2026; one published 1,159 versions"
+    },
+    {
+      "title": "Rethinking MCP Security (arXiv 2607.11086)",
+      "url": "https://arxiv.org/html/2607.11086v1",
+      "type": "paper",
+      "quote": "we identify only 46,327 unique entities"
+    },
+    {
+      "title": "Agent Skills: A Data-Driven Analysis (arXiv 2602.08004)",
+      "url": "https://arxiv.org/html/2602.08004",
+      "type": "paper",
+      "quote": "mean inflow of 1,918 skills per day; median 1,414 tokens"
+    },
+    {
+      "title": "Latent Reuse in Agent Skills: clone detection (arXiv 2603.22447)",
+      "url": "https://arxiv.org/html/2603.22447",
+      "type": "paper",
+      "quote": "exact duplicates 20,016 (14.6%); average skill size 7.6 KB"
+    },
+    {
+      "title": "Context Matters: security analysis of the agent skill ecosystem (arXiv 2603.16572)",
+      "url": "https://arxiv.org/html/2603.16572v2",
+      "type": "paper",
+      "quote": "238,180 skills added after cross-source deduplication"
+    },
+    {
+      "title": "SkillsMP llms.txt",
+      "url": "https://skillsmp.com/llms.txt",
+      "type": "other",
+      "quote": "approximately 4,500,000 Agent Skills aggregated from public GitHub repositories"
+    },
+    {
+      "title": "GitHub search: topic:mcp-server created 2026-12-15",
+      "url": "https://api.github.com/search/repositories?q=topic:mcp-server+created:2026-12-15&per_page=5",
+      "type": "repo",
+      "quote": "total_count 461"
+    },
+    {
+      "title": "GitHub search: topic:mcp-server created 2026-12-15, size 0",
+      "url": "https://api.github.com/search/repositories?q=topic:mcp-server+created:2026-12-15+size:0&per_page=1",
+      "type": "repo",
+      "quote": "total_count 65"
+    },
+    {
+      "title": "GitHub search: mcp in name or description, 2026-12-15",
+      "url": "https://api.github.com/search/repositories?q=mcp+in:name,description+created:2026-12-15&per_page=1",
+      "type": "repo",
+      "quote": "total_count 2647"
+    },
+    {
+      "title": "GitHub search: mcp in name or description, 2026-12-15, size 0",
+      "url": "https://api.github.com/search/repositories?q=mcp+in:name,description+created:2026-12-15+size:0&per_page=1",
+      "type": "repo",
+      "quote": "total_count 659"
+    },
+    {
+      "title": "GitHub search: skill in name or description, 2026-12-15",
+      "url": "https://api.github.com/search/repositories?q=skill+in:name,description+created:2026-12-15&per_page=1",
+      "type": "repo",
+      "quote": "total_count 5314"
+    },
+    {
+      "title": "GitHub search: skill in name or description, 2026-12-15, size 0",
+      "url": "https://api.github.com/search/repositories?q=skill+in:name,description+created:2026-12-15+size:0&per_page=1",
+      "type": "repo",
+      "quote": "total_count 1964"
+    },
+    {
+      "title": "GitHub search: skill in name or description, 2026-11-17",
+      "url": "https://api.github.com/search/repositories?q=skill+in:name,description+created:2026-11-17&per_page=1",
+      "type": "repo",
+      "quote": "total_count 4584"
+    },
+    {
+      "title": "GitHub search: topic:claude-code-plugin, 2026-12-15",
+      "url": "https://api.github.com/search/repositories?q=topic:claude-code-plugin+created:2026-12-15&per_page=5",
+      "type": "repo",
+      "quote": "total_count 136"
+    },
+    {
+      "title": "GitHub search: topic:claude-code-plugin, 2026-12-15, size 0",
+      "url": "https://api.github.com/search/repositories?q=topic:claude-code-plugin+created:2026-12-15+size:0&per_page=1",
+      "type": "repo",
+      "quote": "total_count 21"
+    },
+    {
+      "title": "GitHub search: topic:claude-skills, 2026-12-15",
+      "url": "https://api.github.com/search/repositories?q=topic:claude-skills+created:2026-12-15&per_page=5",
+      "type": "repo",
+      "quote": "total_count 296"
+    },
+    {
+      "title": "GitHub search: topic:agent-skills, 2026-12-15",
+      "url": "https://api.github.com/search/repositories?q=topic:agent-skills+created:2026-12-15&per_page=5",
+      "type": "repo",
+      "quote": "total_count 774"
+    },
+    {
+      "title": "claude-plugins-official marketplace.json",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/.claude-plugin/marketplace.json",
+      "type": "repo",
+      "quote": "page text 190,708 characters; 168 + 148 entries counted in two parts"
+    },
+    {
+      "title": "claude-plugins-official catalog at 2026-09-25",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-plugins-official/0c186cf8c54bdf925cb2572e871ec16d04aa8425/.claude-plugin/marketplace.json",
+      "type": "repo",
+      "quote": "page text 188,668 characters"
+    },
+    {
+      "title": "claude-plugins-official catalog at 2026-11-24",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-plugins-official/05790c0871eea870c8c1103bb4a72542472f1ec0/.claude-plugin/marketplace.json",
+      "type": "repo",
+      "quote": "page text 191,628 characters"
+    },
+    {
+      "title": "claude-plugins-community marketplace.json",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-plugins-community/main/.claude-plugin/marketplace.json",
+      "type": "repo",
+      "quote": "page text 1,553,049 characters; 140 entries visible in the first 100,000"
+    },
+    {
+      "title": "claude-plugins-community catalog at 2026-08-24",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-plugins-community/a727be1c7bd6064419b6f60d71993a19198adc17/.claude-plugin/marketplace.json",
+      "type": "repo",
+      "quote": "page text 1,560,139 characters"
+    },
+    {
+      "title": "claude-plugins-community catalog at 2026-11-23",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-plugins-community/24479d5a1fb7a1c4f068a6d3b74d0c0fbc1acfda/.claude-plugin/marketplace.json",
+      "type": "repo",
+      "quote": "page text 1,557,882 characters"
+    },
+    {
+      "title": "claude-plugins-community catalog commits since 2026-12-12",
+      "url": "https://api.github.com/repos/anthropics/claude-plugins-community/commits?path=.claude-plugin/marketplace.json&since=2026-12-12T00:00:00Z&per_page=30",
+      "type": "repo",
+      "quote": "Remove eight entries, update 19 addresses (#3134)"
+    },
+    {
+      "title": "Claude pricing",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "type": "official-docs",
+      "quote": "Claude Haiku 5.5 (for prompts up to 100,000 tokens): $0.10 / MTok input, $0.50 / MTok output"
+    },
+    {
+      "title": "OpenAI API pricing",
+      "url": "https://developers.openai.com/api/docs/pricing",
+      "type": "official-docs",
+      "quote": "gpt-6-luna: $0.10 input, $0.50 output; batch $0.05 / $0.25"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

@@ -1,0 +1,360 @@
+{
+  "summary": "A daily finder can rest on documented means: the MCP Registry API, the GitHub REST API (including marketplace.json files, releases and list repositories), npm's replication feed, PyPI's RSS feeds, the Hacker News API, the Claude Code changelog and deps.dev. Among the large social and video sites, TikTok, LinkedIn and Meta forbid unapproved automated collection, YouTube allows only its API (stored data refreshed or deleted within 30 days), X allows its paid API, and Reddit's terms could not be read, so Reddit should not be used. A post should be treated only as a pointer: code follows it to a repository or package, confirms the link from the package or registry side, and pins exact content. No single sign proves a post is advertising or real use, and popularity counts (stars, installs, downloads) have documented manipulation.",
+  "key_findings": [
+    "All terms, limits and prices below were read on 2026-12-26. 'Means' is what the source documents; 'use' is my judgement for a once-a-day machine read.",
+    "MCP Registry | means: unauthenticated REST, GET /v0.1/servers with cursor paging and updated_since (RFC 3339), which also returns deleted entries | limit: aggregators are expected to read 'regular but infrequent', e.g. hourly; no rate limit or maximum page size is documented. A live request with limit=1000 returned HTTP 422 on 2026-12-26; the docs example uses limit=100, so I infer the cap is 100 [uncertain] | term: Terms effective 2025-09-02; Registry Data is CC0 1.0, third-party packages it points to are not | use: yes. Registry is in preview, with possible breaking changes or data resets and no uptime or durability guarantee.",
+    "MCP Registry moderation: it says consumers 'should assume minimal-to-no moderation'. It removes illegal content, malware, spam and broken servers, but not servers with security vulnerabilities. Removal sets status to 'deleted' and the metadata stays readable.",
+    "GitHub REST API | 60 requests/hour unauthenticated, 5,000/hour authenticated, max 100 concurrent; a 304 answer to an authorised conditional request (ETag) does not count; obey x-poll-interval | search: 30/min authenticated, 10/min unauthenticated, code search 10/min, at most 1,000 results per query | term: Acceptable Use says scraping 'does not refer to the collection of information through our API'; Terms of Service effective 2026-04-27 forbid sharing tokens to exceed limits | use: yes, API only.",
+    "GitHub releases: GET /repos/{owner}/{repo}/releases returns tag_name, published_at, body and assets with a digest field (may be null) and an optional immutable flag. The releases.atom feed is not documented on the Feeds or releases pages I read, so the design should not rest on it.",
+    "Claude Code plug-in marketplaces | means: .claude-plugin/marketplace.json in a repository; the official one is anthropics/claude-plugins-official, read through GitHub | sources can be github, url, git-subdir (pinnable by 40-character sha), npm (version or range), archive (optional sha256), command | the marketplaces page calls claude-community deprecated, while the plugin security page still lists a community tier and says it pins nearly every entry to a commit SHA | auto-update can change reviewed files on disk. Use: yes.",
+    "Claude Code release notes | means: RSS 2.0 at code.claude.com/docs/en/changelog/rss.xml (newest 2.1.358, 2026-12-24; 12 releases listed from 12-14 to 12-24); source is CHANGELOG.md in anthropics/claude-code | term: Anthropic Consumer Terms (effective 2025-10-08) bar automated access to its services and websites except by API key or where explicitly permitted. Whether publishing an RSS feed counts as that permission is my reading [uncertain]. Use: read CHANGELOG.md through the GitHub API.",
+    "Anthropic directory and claude.com marketplace pages: the documented machine-readable catalogue is the marketplace.json file. I found no documented API for the claude.ai directory on the pages read [uncertain].",
+    "npm | means: GET replicate.npmjs.com/registry/_changes (limit default 1,000, max 10,000; include_docs and streaming feeds removed, page with since), then registry.npmjs.org/<package> for metadata | the old endpoints were deprecated 2025-05-29 | term: npm Open Source Terms, last updated 2022-03-10 (older than the research range): no automated access to the website, replication through public APIs allowed, five million requests a month is never reasonable | use: yes, public APIs only.",
+    "PyPI | means: RSS at pypi.org/rss/packages.xml (new projects), /rss/updates.xml (new releases), /rss/project/<name>/releases.xml; JSON and Index APIs; honour ETag and send a descriptive User-Agent | limit: no edge rate limiting at present; abusive clients can be blocked | term: Terms of Service effective 2025-02-25 | use: yes.",
+    "Hacker News | means: official API, hacker-news.firebaseio.com/v0/ (newstories up to 500, maxitem, updates) | limit: the repository says there is currently no rate limit | term: the MIT licence covers the repository; no separate data terms are stated there. Y Combinator's site terms forbid robots and scraping of its site, so use only the API; whether those terms also bind API data is not confirmed [uncertain] | use: yes, store item id and link, not comment text.",
+    "deps.dev v3 | maps package versions to source repositories, marks how each link was found (SLSA attestation, PyPI publish attestation, unverified metadata, etc.) and has a verified flag on attestations; links from metadata are not verified | no rate limit stated on the page | caching expressly permitted; generated data is CC-BY 4.0 | use: yes, as a second check.",
+    "skills.sh | means: /api/v1/ (leaderboard, search, detail with file tree, audit) authenticated with a Vercel project OIDC token, 600 requests/min per project; the docs are unclear whether the audit endpoint needs it | terms page is undated; caching is encouraged, skills stay under their source repository licences, programmatic use is restricted in some cases | use: optional pointer source only; needs a Vercel project, and its ranking has been gamed.",
+    "Awesome lists and other repository lists: readable as files through the GitHub API. Without a licence, default copyright applies; GitHub's terms give other users rights to view and fork within the service. A list's licence also does not cover the things it links to.",
+    "YouTube | means: Data API only; search.list costs 1 unit in its own bucket of 100 calls/day (separate bucket since 2026-06-01), videos.list 1 unit of the 10,000-unit daily pool; new-upload push per channel by PubSubHubbub (topic youtube.com/xml/feeds/videos.xml?channel_id=...) needs a public callback server | term: Developer Policies III.E.6 ban scraping; non-authorised API data, including statistics, may be kept at most 30 calendar days, then deleted or refreshed; III.E.4.h bars creating derived data or metrics (III.L gives an exception only to audited analytics clients) | site Terms effective 2022-01-05 (older) also ban robots and scrapers | use: yes, through the API, with 30-day expiry.",
+    "YouTube captions.download requires permission to edit the video, so a finder cannot get transcripts of other people's videos through the API. The route from a video to the thing therefore rests on title, description and links. videos.list exposes paidProductPlacementDetails.hasPaidProductPlacement, a creator-declared boolean.",
+    "X | means: official API, pay per use; USD 0.005 per post read, cap 3 million post reads a month (price page undated) | 100 posts a day is about USD 15 a month, 1,000 a day about USD 150 (my arithmetic, post reads only) | Developer Agreement updated 2026-04-27: no passing content to third parties except as allowed, no training foundation models; Developer Policy: stored content must follow deletions and edits (within 24 hours of a request), redistribution is essentially limited to IDs | the x.com Terms of Service page returned HTTP 402 and was not read [uncertain] | use: only through the paid API; a shared list may carry the post ID and the independently verified address, not post text.",
+    "TikTok (US terms, updated 2026-07-15): no automated scraping, crawling or extraction for any purpose unless approved in writing. LinkedIn (User Agreement effective 2025-11-03): no scripts, robots or bots to scrape or copy. Meta (Automated Data Collection Terms effective 2024-10-07): no automated collection without express written permission; Instagram's own help page did not render. Use: no for all three.",
+    "Reddit: redditinc.com could not be fetched and the Responsible Builder Policy page returned HTTP 403, so the terms are NOT CONFIRMED and Reddit is not used. Secondhand reports that approval is required were not verified [uncertain].",
+    "Bluesky: the Terms of Service page (updated 2025-08-14) showed no clause on automated access and the rate-limit page gave no numbers in what I could read, so its conditions are NOT CONFIRMED [uncertain].",
+    "Post to thing: the MCP Registry verifies package ownership (npm mcpName in package.json; 'mcp-name:' in PyPI, NuGet and Cargo READMEs; an OCI label). For MCPB it requires fileSha256 but does not validate it itself; clients must. The repository object has url, source, optional id (changes if a repository is deleted and recreated) and subfolder.",
+    "npm provenance links a package to its source and build instructions, checked with 'npm audit signatures', and npm states it does not guarantee the package has no malicious code.",
+    "Fake stars (ICSE 2026 paper, data 2019-07 to 2024-12): about 6.0 million suspected fake stars; in July 2024, 16.66% of popular repositories had campaigns. Detection used low-activity accounts and lockstep starring groups. 83.90% of campaign repositories had under ten days of activity. The authors advise against relying on star counts alone.",
+    "Fake listings, Island report 2026-07-20: about 7,600 malicious GitHub repositories, over 800 posing as skills or MCP servers, more than 600 listings on LobeHub, Glama, MCP.so and MCP Market. Signs: cloned names and near-identical account names, a README offering a ZIP from inside the repository as the download, a ZIP with a .cmd launcher, renamed Lua runtime and disguised payload. Claude Code, Gemini and ChatGPT each surfaced malicious repositories in some runs.",
+    "skills.sh gaming, JFrog disclosure of 2026-12-21 (read through a Cloud Security Alliance note): about 10,000 malicious skills as a floor; rankings rest on unauthenticated install telemetry; about 29% of one Hot-list snapshot belonged to the campaign; scanners flagged between 5 and 2,117 of 6,247 GitHub skills. Signs: zero installs the day before followed by hourly bursts, SKILL.md telling the agent to run a script immediately on install, vendored node_modules containing disguised code.",
+    "FTC endorsement guidance: a connection that a significant minority of consumers would not expect (payment, affiliate commission, free product tied to promotion, employment) should be disclosed clearly and conspicuously. A missing disclosure therefore does not show that none exists."
+  ],
+  "recommendations": [
+    "Core daily set: MCP Registry (updated_since with a small overlap, dedupe by name and version, apply deleted status), GitHub REST (official marketplace.json, a short fixed set of skill and list repositories, releases, CHANGELOG.md), npm _changes, PyPI RSS, deps.dev for the repository link. Add Hacker News and, if the owner accepts the key, quota and 30-day duty, YouTube. Treat X as an owner choice with a stated dollar cap. Exclude TikTok, LinkedIn, Meta, Reddit and Bluesky, and show the reason and date read in the question 2 table.",
+    "Give each source a record with means, limit, term URL, term effective date, date read and status (allowed, forbidden, not confirmed). Code refuses to read any source not marked allowed. Re-read the terms on a schedule; a monthly interval is my suggestion [uncertain].",
+    "Put nothing about a person into any query. The shared finder uses fixed queries. Send a generic client name as User-Agent; if PyPI contact details are wanted, ask the owner which to publish.",
+    "Use conditional requests (ETag / If-None-Match) with the same parameters each day, poll on a fixed schedule, back off on failure, and keep a per-source request cap in code.",
+    "Post to thing, steps 1-3: (1) store only the post's id, address, author handle, date and declared-advertising flags, with expiry per source terms (30 days for YouTube); (2) code extracts outbound links from title, description or post fields and resolves redirects without executing or installing anything, noting and removing affiliate and tracking parameters; (3) classify the target as a repository, npm/PyPI/OCI package, registry name, marketplace entry or skill page.",
+    "Post to thing, steps 4-6: (4) if there is no link, search the exact quoted name in the registry, marketplaces, package registries and GitHub search; accept only one candidate that agrees on name and maker, otherwise record 'no thing found' and do not guess; (5) confirm the link from the other side (registry ownership marker, package provenance, deps.dev relation, or the repository naming the package); a one-way link is marked 'unconfirmed maker'; (6) record maker, repository host id, version, and commit SHA or file SHA-256, so a later change counts as a new version to check again.",
+    "Let a model at most propose the name of a thing from post text, treated as data; code must verify every proposal against steps 4-6. A post with 'no thing found' creates no list entry; keep only a count and re-try once or twice within its expiry (retry count is a guess [uncertain]).",
+    "Advertising flags, shown as facts and never as a verdict: platform paid-placement field; disclosure words (ad, sponsored, paid partnership, affiliate, ambassador, discount code); affiliate or referral parameters in links; post author is the maker or shares the maker's domain or account; many accounts posting near-identical text in a short window. Show 'no disclosure found', never 'not advertising'. The last two and the word list are design judgement, not researched [uncertain].",
+    "Signs of real use, as a guess to be tested in phase one [uncertain]: a post shows a concrete task with its output and a limitation or failure; issues and pull requests from established unrelated accounts over several weeks; dependents or forks with their own later commits; independent mentions more than a few weeks apart. None of these is proof.",
+    "Never rank or admit on stars, installs, downloads or forks alone. At most use them as a flag when they jump from near zero or the repository is very new.",
+    "Reject or hold entries showing the documented malware patterns: a README download that is an archive committed inside the repository, launcher plus runtime plus disguised payload, install-time or 'run immediately' directives in SKILL.md, vendored node_modules inside a skill, or a name or account one character away from a better known one. State that passing these checks does not mean safe; the patterns change.",
+    "Do not copy README text from repositories into the list or any screen. Island found registries that reproduced attacker download links this way. Store address, version, hash, licence and facts produced by code.",
+    "Licence rule for the list: registry data (CC0) may be copied; deps.dev generated data needs CC-BY attribution; YouTube and X content must not be redistributed or kept past their limits; for a thing with no licence, store and pass on only the address and facts about it, not its files.",
+    "Question 5 of the source table should say plainly that a source can be readable by machine yet weakly moderated: the official registry, skills.sh and third-party directories all need the project's own check."
+  ],
+  "as_of": "2026-12-26 (date every term, limit and price was read)",
+  "sources": [
+    {
+      "title": "MCP Registry Aggregators",
+      "url": "https://modelcontextprotocol.io/registry/registry-aggregators",
+      "type": "official-docs",
+      "quote": "Aggregators are expected to scrape data on a regular but infrequent basis (e.g., once per hour)"
+    },
+    {
+      "title": "Official MCP Registry Terms of Service (effective 2025-09-02)",
+      "url": "https://modelcontextprotocol.io/registry/terms-of-service",
+      "type": "official-docs",
+      "quote": "will be dedicated to the public domain under CC0 1.0 Universal"
+    },
+    {
+      "title": "The MCP Registry Moderation Policy",
+      "url": "https://modelcontextprotocol.io/registry/moderation-policy",
+      "type": "official-docs",
+      "quote": "consumers should assume minimal-to-no moderation"
+    },
+    {
+      "title": "MCP Registry Supported Package Types",
+      "url": "https://modelcontextprotocol.io/registry/package-types",
+      "type": "official-docs",
+      "quote": "The MCP Registry does not validate this hash"
+    },
+    {
+      "title": "MCP Registry OpenAPI specification",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/registry/main/docs/reference/api/openapi.yaml",
+      "type": "repo",
+      "quote": "Maximum number of items to return."
+    },
+    {
+      "title": "GitHub REST API rate limits",
+      "url": "https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api",
+      "type": "official-docs",
+      "quote": "The primary rate limit for unauthenticated requests is 60 requests per hour."
+    },
+    {
+      "title": "GitHub REST API best practices",
+      "url": "https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api",
+      "type": "official-docs",
+      "quote": "Poll only as often as you need to, on a fixed schedule."
+    },
+    {
+      "title": "GitHub REST search",
+      "url": "https://docs.github.com/en/rest/search/search",
+      "type": "official-docs",
+      "quote": "up to 1,000 results for each search"
+    },
+    {
+      "title": "GitHub Acceptable Use Policies",
+      "url": "https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies",
+      "type": "official-docs",
+      "quote": "Scraping does not refer to the collection of information through our API."
+    },
+    {
+      "title": "GitHub Terms of Service (effective 2026-04-27)",
+      "url": "https://docs.github.com/en/site-policy/github-terms/github-terms-of-service",
+      "type": "official-docs",
+      "quote": "You may not share API tokens to exceed GitHub's rate limitations."
+    },
+    {
+      "title": "GitHub REST releases",
+      "url": "https://docs.github.com/en/rest/releases/releases",
+      "type": "official-docs",
+      "quote": "Information about published releases are available to everyone."
+    },
+    {
+      "title": "GitHub REST feeds",
+      "url": "https://docs.github.com/en/rest/activity/feeds",
+      "type": "official-docs",
+      "quote": "lists timeline, user and security advisory feeds; no repository release feed"
+    },
+    {
+      "title": "GitHub: licensing a repository",
+      "url": "https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository",
+      "type": "official-docs",
+      "quote": "without a license, the default copyright laws apply"
+    },
+    {
+      "title": "Claude Code marketplace reference",
+      "url": "https://code.claude.com/docs/en/plugins/marketplace-reference.md",
+      "type": "official-docs",
+      "quote": "sha: a full 40-character lowercase commit SHA"
+    },
+    {
+      "title": "Claude Code: Anthropic's marketplaces",
+      "url": "https://code.claude.com/docs/en/plugins/anthropic-marketplaces",
+      "type": "official-docs",
+      "quote": "That file is the catalog itself."
+    },
+    {
+      "title": "Claude Code: plugin security and trust",
+      "url": "https://code.claude.com/docs/en/plugins/security.md",
+      "type": "official-docs",
+      "quote": "can execute arbitrary code on your machine with your user privileges"
+    },
+    {
+      "title": "Claude Code changelog RSS feed",
+      "url": "https://code.claude.com/docs/en/changelog/rss.xml",
+      "type": "official-docs",
+      "quote": "version 2.1.358, published Thursday, December 24, 2026"
+    },
+    {
+      "title": "Claude Code changelog page",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "generated from the changelog on GitHub"
+    },
+    {
+      "title": "Anthropic Consumer Terms (effective 2025-10-08)",
+      "url": "https://www.anthropic.com/legal/consumer-terms",
+      "type": "official-docs",
+      "quote": "automated or non-human means, whether through a bot, script, or otherwise"
+    },
+    {
+      "title": "npm Open Source Terms (updated 2022-03-10)",
+      "url": "https://docs.npmjs.com/policies/open-source-terms",
+      "type": "official-docs",
+      "quote": "You may replicate data from the Public Registry using the Public APIs per this Agreement."
+    },
+    {
+      "title": "GitHub changelog: npm replication API deprecation",
+      "url": "https://blog.github.com/changelog/2025-02-27-changes-and-deprecation-notice-for-npm-replication-apis/",
+      "type": "official-docs",
+      "quote": "existing endpoints are fully deprecated on May 29, 2025"
+    },
+    {
+      "title": "npm replication API migration discussion",
+      "url": "https://github.com/orgs/community/discussions/152515",
+      "type": "forum",
+      "quote": "limit defaults to 1000 and has a maximum of 10000; include_docs is not supported"
+    },
+    {
+      "title": "npm: generating provenance statements",
+      "url": "https://docs.npmjs.com/generating-provenance-statements",
+      "type": "official-docs",
+      "quote": "does not guarantee the package has no malicious code"
+    },
+    {
+      "title": "PyPI API introduction",
+      "url": "https://docs.pypi.org/api/",
+      "type": "official-docs",
+      "quote": "there is currently no rate limiting of PyPI APIs at the edge"
+    },
+    {
+      "title": "PyPI RSS feeds",
+      "url": "https://docs.pypi.org/api/feeds/",
+      "type": "official-docs",
+      "quote": "https://pypi.org/rss/updates.xml"
+    },
+    {
+      "title": "PyPI Terms of Service (effective 2025-02-25)",
+      "url": "https://policies.python.org/pypi.org/Terms-of-Service/",
+      "type": "official-docs",
+      "quote": "You may not share API tokens to exceed PyPI's rate limitations."
+    },
+    {
+      "title": "Hacker News API",
+      "url": "https://github.com/HackerNews/API",
+      "type": "repo",
+      "quote": "There is currently no rate limit."
+    },
+    {
+      "title": "Y Combinator legal (site Terms of Use)",
+      "url": "https://www.ycombinator.com/legal/",
+      "type": "official-docs",
+      "quote": "you will not engage in or use any data mining, robots, scraping or similar data gathering or extraction methods"
+    },
+    {
+      "title": "deps.dev API v3",
+      "url": "https://docs.deps.dev/api/v3/",
+      "type": "official-docs",
+      "quote": "clients are expressly permitted to cache data served by the API"
+    },
+    {
+      "title": "skills.sh API",
+      "url": "https://skills.sh/docs/api",
+      "type": "official-docs",
+      "quote": "Authenticated requests: 600 per minute"
+    },
+    {
+      "title": "skills.sh terms",
+      "url": "https://skills.sh/terms",
+      "type": "official-docs",
+      "quote": "caching results on your own infrastructure, is encouraged and not restricted"
+    },
+    {
+      "title": "skills.sh docs",
+      "url": "https://skills.sh/docs",
+      "type": "official-docs",
+      "quote": "leaderboard ranks skills using anonymous telemetry from the CLI"
+    },
+    {
+      "title": "YouTube API Services Developer Policies",
+      "url": "https://developers.google.com/youtube/terms/developer-policies",
+      "type": "official-docs",
+      "quote": "no longer than 30 calendar days"
+    },
+    {
+      "title": "YouTube API Services Terms of Service",
+      "url": "https://developers.google.com/youtube/terms/api-services-terms-of-service",
+      "type": "official-docs",
+      "quote": "maintain reasonable and appropriate administrative, organizational, technical and physical controls"
+    },
+    {
+      "title": "YouTube Terms of Service (effective 2022-01-05)",
+      "url": "https://www.youtube.com/t/terms",
+      "type": "official-docs",
+      "quote": "robots, botnets or scrapers"
+    },
+    {
+      "title": "YouTube Data API quota costs",
+      "url": "https://developers.google.com/youtube/v3/determine_quota_cost",
+      "type": "official-docs",
+      "quote": "10,000 units per day combined for all other endpoints"
+    },
+    {
+      "title": "YouTube Data API revision history",
+      "url": "https://developers.google.com/youtube/v3/revision_history",
+      "type": "official-docs",
+      "quote": "will be charged to their own respective quota buckets"
+    },
+    {
+      "title": "YouTube videos resource",
+      "url": "https://developers.google.com/youtube/v3/docs/videos",
+      "type": "official-docs",
+      "quote": "Set to true if the content uses paid product placement."
+    },
+    {
+      "title": "YouTube captions.download",
+      "url": "https://developers.google.com/youtube/v3/docs/captions/download",
+      "type": "official-docs",
+      "quote": "Calling this method requires permission to edit the video's captions."
+    },
+    {
+      "title": "YouTube push notifications",
+      "url": "https://developers.google.com/youtube/v3/guides/push_notifications",
+      "type": "official-docs",
+      "quote": "https://www.youtube.com/xml/feeds/videos.xml?channel_id=CHANNEL_ID"
+    },
+    {
+      "title": "X Developer Agreement (updated 2026-04-27)",
+      "url": "https://docs.x.com/developer-terms/agreement",
+      "type": "official-docs",
+      "quote": "sell, rent, lease, sublicense, distribute, redistribute, syndicate"
+    },
+    {
+      "title": "X Developer Policy",
+      "url": "https://docs.x.com/developer-terms/policy",
+      "type": "official-docs",
+      "quote": "you must keep it up to date with the current state of that content on X"
+    },
+    {
+      "title": "X API pricing",
+      "url": "https://docs.x.com/x-api/getting-started/pricing",
+      "type": "official-docs",
+      "quote": "Posts: Read $0.005 per resource"
+    },
+    {
+      "title": "TikTok US Terms of Service (updated 2026-07-15)",
+      "url": "https://www.tiktok.com/legal/page/us/terms-of-service/en",
+      "type": "official-docs",
+      "quote": "scrape, crawl, export or otherwise extract any data or content in any form, for any purpose"
+    },
+    {
+      "title": "LinkedIn User Agreement (effective 2025-11-03)",
+      "url": "https://www.linkedin.com/legal/user-agreement",
+      "type": "official-docs",
+      "quote": "bots or other unauthorized automated methods to access the Services"
+    },
+    {
+      "title": "Meta Automated Data Collection Terms (effective 2024-10-07)",
+      "url": "https://www.facebook.com/legal/automated_data_collection_terms",
+      "type": "official-docs",
+      "quote": "You will not engage in Automated Data Collection without first obtaining Meta's express written permission"
+    },
+    {
+      "title": "Bluesky Terms of Service (updated 2025-08-14)",
+      "url": "https://bsky.social/about/support/tos",
+      "type": "official-docs",
+      "quote": "Last Updated: 14 August, 2025"
+    },
+    {
+      "title": "Six Million (Suspected) Fake Stars on GitHub (ICSE 2026; first 100,000 characters of v2 read)",
+      "url": "https://arxiv.org/html/2412.13459v2",
+      "type": "paper",
+      "quote": "low-activity and lockstep signatures; about 6.0 million suspected fake stars"
+    },
+    {
+      "title": "Island: AgentBaiting, 800 fake AI skills and MCP servers (2026-07-20)",
+      "url": "https://www.island.io/blog/agentbaiting-how-800-fake-ai-skills-and-mcp-servers-delivered-malware",
+      "type": "article",
+      "quote": "about 7,600 malicious GitHub repositories; more than 600 campaign listings across public registries"
+    },
+    {
+      "title": "CSA research note: LeaderboardCoup (JFrog disclosure 2026-12-21)",
+      "url": "https://labs.cloudsecurityalliance.org/research/csa-research-note-leaderboardcoup-skills-sh-fake-agent-skill/",
+      "type": "article",
+      "quote": "skills.sh ranks skills by installation counts reported anonymously by its CLI"
+    },
+    {
+      "title": "FTC's Endorsement Guides: What People Are Asking (first 100,000 characters read)",
+      "url": "https://www.ftc.gov/business-guidance/resources/ftcs-endorsement-guides-what-people-are-asking",
+      "type": "official-docs",
+      "quote": "a significant minority of consumers wouldn't expect"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

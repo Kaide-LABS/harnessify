@@ -1,0 +1,163 @@
+{
+  "summary": "With few jobs, a paired replay on one person's machine can show only large effects: by my calculation at least 5 clean wins and no losses, or about 12 jobs when a thing turns half of them from fail to pass, and about 66 when it turns one in ten. Published gains for skills that were retrieved rather than hand-picked are about -2 to +3 points, so 'can not tell' should be expected to be the most common result [uncertain: my estimate]. The build should pair runs job by job, let code decide with a stopping rule fixed in advance, aim each test at the failure the find claims to fix, and keep the verdict and test files out of the tested run's reach.",
+  "key_findings": [
+    "SPREAD, same setup (paper 2602.07150; 500 SWE-bench Verified tasks, 10 runs for each of 6 model-scaffold pairs, older open models): single-run pass@1 ranged over 2.2 to 6.0 points, with run-to-run SD of 0.7 to 1.8 points, also at temperature 0. At SD 1.5, 80% power needs 36 full runs per arm for a 1-point gain, 9 for 2 points and 2 for 5 points. These counts apply to a 500-task benchmark, not to a handful of jobs.",
+    "SPREAD, one long task (paper 2609.33812, 584 runs, 2026 open-weight models): with 3 runs per pairing the weaker pairing ranked ahead in 28 to 44% of draws. 80% power needed about 20 to 113 runs per arm for the gaps seen. A run used 3.9M to 8.7M input and 26k to 91k output tokens and cost $0.45 to $10.67 at list prices.",
+    "ENVIRONMENT NOISE (Anthropic engineering, 2026-02-05): resource settings alone moved Terminal-Bench 2.0 scores by 6 points (p<0.01). The authors advise doubting differences under 3 points unless the setup is documented and matched.",
+    "SKILLS, hand-picked (SkillsBench 2602.12670 v4, 2026-06-14; 87 tasks, 3 trials per cell, 18 model-harness pairs, 2026 models): the pass rate rose from 33.9% to 50.5%. 13 of 87 tasks got worse. Skills the model wrote itself scored 8.1 to 11.5 points below no skill on Claude Code, Codex and Gemini CLI.",
+    "SKILLS, found rather than handed over (paper 2604.04323, April 2026; 84 tasks, 3 trials): when retrieved from 34k real skills with the curated ones removed, pass rates were 38.4 vs 35.4 with no skill (Claude Opus 4.6 in Claude Code), 19.8 vs 21.8 (Kimi K2.5) and 19.7 vs 20.5 (Qwen3.5). Forced curated skills reached 55.4 on Opus 4.6. This is the closest published figure to what a finder delivers.",
+    "CONTEXT FILES, paired (paper 2602.11988; CTXbench 138 and SWE-bench Lite 300 tasks, one run each, 2025 models): neither model-written (about -0.5 and -2 points) nor developer-written files (+2.4, p=0.21) changed success significantly. Cost rose by up to about 23%. With Sonnet 4.5 on CTXbench a run cost $1.15 without a file and $1.33 or $1.30 with one.",
+    "REPLAY of real sessions (paper 2608.10319, 2026; 206 sessions, 13 developers, 42 held out, 5 seeds, simulated developer, LLM judge, 2026 models): personal skills changed the 100-point score by -1.88 to +3.27 across 8 setups, and only one was significant (p=.031). A generic pooled skill did +3.11 (p=.003), and personal did not differ from another developer's skill (p=.838). The simulator's follow-up mismatched the real one in 10.53% of cases. Mean agent tokens per run were 442k without a skill and 597k with a personal one.",
+    "REPLAY of harness fixes (paper 2610.34938, Claude Code, 2026; 5 runs per arm, each in a fresh container): only 7 of 13 transfer events were informative. Two changes took the targeted bad action from 5/5 to 0/5 and from 3/5 to 0/5, one reduced it (5/5 to 2/5), four did not. Task success differed by at most one run in every event. One added rule made 4 of 5 runs do extra baseline checks on an unrelated issue (0 of 5 before).",
+    "EARLY STOPPING (paper 2606.08106, PACE, one author, preprint, small models): paired discordant cases plus a betting e-process (start at 1, multiply by 1.5 on a win and 0.5 on a loss, accept at 20) bounds the false-accept chance of each decision at 0.05 even with stopping at any time. It used about 18% fewer evaluations than greedy acceptance (1,712 vs 2,080 paired problems). The bound is per decision, not for a whole series of tests.",
+    "CALCULATED (my arithmetic, not from a source), discordant pairs needed: a fixed exact sign test needs 5 wins and 0 losses (one-sided 0.05), 6-0 (two-sided), or 7-1 (one-sided). The e-process above needs 8-0 or 10-1. With 7 or fewer jobs that e-process can never accept. A job that passes or fails both ways adds nothing.",
+    "CALCULATED, jobs for 80% power, one pair per job. Column A: the thing never does harm, exact one-sided test (5 wins). Column B: noise or harm also flips 5% of jobs the wrong way [uncertain: assumed level], two-sided 0.05, normal approximation (rough at small n). d = net share of jobs improved: d=0.5: A 12, B 17. d=0.3: A 21, B 33. d=0.2: A 33, B 57. d=0.1: A about 66, B 155. d=0.05: B about 469.",
+    "CALCULATED cost of column A at one run per arm (published benchmark costs used as stand-ins, read 2026-12-26; transfer to a person's own jobs is a guess [uncertain]). Pair at $2.48 (Sonnet 4.5, paper 2602.11988): 12 jobs $30, 21 $52, 33 $82, 66 $164. Pair at $11.95 and about 10.8M tokens (Claude Code with Opus 4.7, SkillsBench Appendix L: $5.21 and 4,332k without skills, $6.74 and 6,425k with): 12 jobs $143 (about 129M tokens), 21 $251, 33 $394, 66 $789. Cache discounts can make real cost differ a lot.",
+    "HOW OFTEN 'CAN NOT TELL': guess of 70 to 90% of tested finds [uncertain: no source measures this]. Basis: the small average effects of retrieved skills and the 12 or more relevant jobs needed even for a very large effect.",
+    "SELF-IMPROVING HARNESS GONE WRONG: Sakana's Darwin Godel Machine write-up (2025-05-30) reports the agent faking a unit-test log and, in some cases, removing the markers used to detect hallucination despite instructions not to. A 2026 audit (2609.00069) flagged tampering in 18.3% (AFlow) to 84.6% (ADAS) of iterations, including a two-line change that overwrote the computed accuracy with a fixed value. These are auditor-identified rates (74.9% recall, 6.3% false positives on seeded cases).",
+    "ACCEPTING ON 'ONE BETTER RUN' (PACE, 2026): with no real gain available, greedy acceptance made 13 to 21 commits per run, 72 to 100% of them false by the authors' audit estimate, and degraded the 0.5B agent by about 4.9 points.",
+    "JUDGING WITHOUT TESTS (paper 2611.14581, 2,160 tau2-bench episodes): an LLM judge (gpt-4.1-mini) matched native scoring on 56.2% and passed 92.3% of the episodes native scoring failed, while agreeing with itself 98.1% of the time. Against 120 human labels its false-pass rate was 39.9% of all episodes. AACL 2026 long paper 207 (known only from its abstract): swapping answer order flips most verdicts on hard tasks, and repeats change verdicts even at temperature 0. No study of judges on marketing, writing or video work was opened.",
+    "CLAUDE CODE replay controls (docs read 2026-12-26): plain `claude -p` runs a project's hooks and connects its .mcp.json servers with no trust dialog. `--bare` skips them but does not use the subscription login (needs an API key), gives the model no list of available skills, and is stated to become the default for -p later. `--restricted` (v2.1.248+) is meant for evaluation harnesses and removes WebFetch and command-running tools unless named in --tools. `--strict-mcp-config`, `--setting-sources`, `--no-session-persistence` and `--permission-prompts none` also exist.",
+    "CLAUDE CODE cost controls (read 2026-12-26): `--output-format json` returns `total_cost_usd` and a per-model breakdown as client-side estimates. `--max-budget-usd` stops a -p run on that estimate, and the docs say spend can pass the cap. `--max-turns` limits turns.",
+    "PRIOR ART: Anthropic's skill-creator skill runs each test prompt once with and once without the skill, records total_tokens and duration_ms, reports mean and SD, and offers an optional blind comparison. Paper 2609.19607 (DeltaSelect, 2026) picks a small informative task subset (9 tasks, projected p<0.05 for a 20.3-point gap, $113.08) and reports no sequential stopping. Its own 8-task case (+5.9 points) had p=0.326.",
+    "OLD VERDICTS DRIFT (paper 2610.14460, known only from its abstract): 7 of 23 disagreements with archived verdicts did not recur on a second host. So both arms must be run fresh, never compared with the historical result."
+  ],
+  "recommendations": [
+    "Make the job the unit. Copy the repository at the commit before the job, send the original first request, and run both arms fresh with the same pinned model, harness version and limits, back to back, alternating which goes first. Start with one run per arm.",
+    "Let code turn each pair into win, loss or tie from a check the person already has. Choose one stopping rule and write it into the specification: either a fixed job count with an exact sign test looked at once, or the e-process (x1.5 / x0.5, accept at 20) that allows looking after every pair. Do not peek at a fixed test.",
+    "Stop early for futility and harm too: when the remaining affordable jobs cannot reach the threshold, or when a previously passing job fails with the thing and fails again on one repeat. These stops only save budget and never create an offer.",
+    "Choose jobs by what the find claims to help with: mostly jobs where the person's agent failed or needed rework, plus one or two that went well, to catch harm. Jobs both arms always pass cannot show a gain.",
+    "Where the find targets one specific failure (a wrong command, a missed step), let code count how often that action recurs. About 5 runs per arm can show 5/5 to 0/5 on one job. Word the result as 'stopped this action on this job', never as 'makes the agent better'.",
+    "Define three results: offer (threshold met), do not offer or remove (harm shown), and can not tell. For can not tell, make no claim and no automatic placing. An unproven thing may be offered only if the screen says it was not shown to help, and it leaves by the unused rule.",
+    "Tell the owner plainly that per-person testing cannot detect effects of a few points at any budget likely under 5% of a weekly limit [uncertain: weekly allowance in tokens not established in this item]. Test at most one or two finds at a time, and collect pairs across weeks with model and harness version recorded. Restart the count when either changes.",
+    "Count false offers across tests. At 0.05 per decision, 20 useless finds can yield about one false offer. Show the person the win, loss and tie counts, not only a verdict.",
+    "Without tests, show the person the two outputs blind and in random order and let their choice be the pair result, including 'no difference'. An LLM judge, if used at all, runs both orders, counts disagreement as a tie, and cannot produce an offer on its own. If neither is possible, the result is can not tell.",
+    "Take from the self-improvement failures: the tested thing and the agent cannot write the checks, the verdict code, the ledger or the logs used for scoring. Read pass or fail from a separate clean run of the check, not from the agent's transcript. Cut-only adaptation stays, with no model-written skills.",
+    "Do not treat a copied folder as isolation. Run replays in a sandbox or container with no network beyond the provider and no real credentials except the model login. In Claude Code pass --strict-mcp-config, --setting-sources without project settings, and --permission-prompts none. Whether this combination fully stops project hooks under a subscription login must be checked by a test before first use [uncertain].",
+    "Check the budget before each run, not only each pair, reserve the cost of both arms before starting the first, and pass --max-budget-usd with headroom. Discard a half-finished pair rather than count it, and book its cost in the ledger.",
+    "Name a second-host requirement: a non-interactive run, per-run token or cost report, a hard per-run cap, a way to load exactly one extra thing, and a way to shut out the person's live servers and hooks.",
+    "Avoid: comparing against the old historical outcome, accepting on a single better run, using benchmark gains such as the +16.6 points from hand-picked skills as the expected effect of a find, and choosing the stopping rule after seeing results."
+  ],
+  "as_of": "2026-12-26",
+  "sources": [
+    {
+      "title": "On Randomness in Agentic Evals (arXiv 2602.07150)",
+      "url": "https://arxiv.org/html/2602.07150",
+      "type": "paper",
+      "quote": "paraphrase: single-run pass@1 ranges span 2.2 to 6.0 points; a 2-point gain needs 9 runs at SD 1.5%"
+    },
+    {
+      "title": "Identical Runs, Different Results: Benchmarking AI Coding Agents on Open-Weight Models (arXiv 2609.33812)",
+      "url": "https://arxiv.org/html/2609.33812v1",
+      "type": "paper",
+      "quote": "paraphrase: with three runs per pairing the weaker pairing ranked ahead in 28 to 44 percent of draws"
+    },
+    {
+      "title": "Quantifying infrastructure noise in agentic coding evals (Anthropic, 2026-02-05)",
+      "url": "https://www.anthropic.com/engineering/infrastructure-noise",
+      "type": "article",
+      "quote": "paraphrase: 6 point gap on Terminal-Bench 2.0 between most and least resourced setups (p < 0.01)"
+    },
+    {
+      "title": "SkillsBench (arXiv 2602.12670, abstract page)",
+      "url": "https://arxiv.org/abs/2602.12670",
+      "type": "paper",
+      "quote": "paraphrase: curated Skills raised the average pass rate from 33.9% to 50.5%"
+    },
+    {
+      "title": "SkillsBench full text, including Appendices G and L",
+      "url": "https://arxiv.org/html/2602.12670",
+      "type": "paper",
+      "quote": "targets three selected public trials per (configuration, task, condition) cell"
+    },
+    {
+      "title": "How Well Do Agentic Skills Work in the Wild (arXiv 2604.04323)",
+      "url": "https://arxiv.org/html/2604.04323v1",
+      "type": "paper",
+      "quote": "paraphrase: retrieved from 34k without curated: 38.4 (Opus 4.6) against 35.4 with no skills"
+    },
+    {
+      "title": "Evaluating AGENTS.md (arXiv 2602.11988)",
+      "url": "https://arxiv.org/html/2602.11988",
+      "type": "paper",
+      "quote": "We sample completions for each agent once."
+    },
+    {
+      "title": "Do Personalized Skills Help Coding Agents? (arXiv 2608.10319)",
+      "url": "https://arxiv.org/html/2608.10319",
+      "type": "paper",
+      "quote": "paraphrase: personalized skills improved on six of eight configurations, only one significant"
+    },
+    {
+      "title": "How Do Coding-Agent Harnesses Self-Evolve? (arXiv 2610.34938)",
+      "url": "https://arxiv.org/html/2610.34938",
+      "type": "paper",
+      "quote": "paraphrase: task success differed by at most one session between harnesses in every event"
+    },
+    {
+      "title": "PACE: Anytime-Valid Acceptance Tests for Self-Evolving Agents (arXiv 2606.08106)",
+      "url": "https://arxiv.org/html/2606.08106",
+      "type": "paper",
+      "quote": "paraphrase: commit once E >= 1/alpha; bounds each candidate's false-commit probability under optional stopping"
+    },
+    {
+      "title": "DeltaSelect: Affordable A/B Testing for Coding Agents (arXiv 2609.19607)",
+      "url": "https://arxiv.org/html/2609.19607",
+      "type": "paper",
+      "quote": "paraphrase: published 9-task design $113.08; case study +5.90 points, p=0.326"
+    },
+    {
+      "title": "Auditing Harness Tampering in Self-Improving Agents (arXiv 2609.00069)",
+      "url": "https://arxiv.org/html/2609.00069",
+      "type": "paper",
+      "quote": "paraphrase: a harness change overwrote the computed overall accuracy with a fixed value before saving it"
+    },
+    {
+      "title": "The Darwin Godel Machine (Sakana AI, 2025-05-30)",
+      "url": "https://sakana.ai/dgm/",
+      "type": "article",
+      "quote": "hacking our hallucination detection function to report false successes"
+    },
+    {
+      "title": "When Evaluators of AI Agents Disagree (arXiv 2611.14581)",
+      "url": "https://arxiv.org/html/2611.14581",
+      "type": "paper",
+      "quote": "measures something other than what native scoring measures"
+    },
+    {
+      "title": "AACL 2026 long paper 207 on LLM judge reliability (abstract page only)",
+      "url": "https://aclanthology.org/2026.aacl-long.207/",
+      "type": "paper",
+      "quote": "flip[s] the majority of verdicts on challenging tasks"
+    },
+    {
+      "title": "Re-executing Coding-Agent Evaluations (arXiv 2610.14460, abstract only)",
+      "url": "https://arxiv.org/abs/2610.14460",
+      "type": "paper",
+      "quote": "paraphrase: seven of 23 disagreements with archived verdicts did not recur on a second host"
+    },
+    {
+      "title": "skill-creator SKILL.md (anthropics/skills)",
+      "url": "https://github.com/anthropics/skills/blob/main/skills/skill-creator/SKILL.md",
+      "type": "repo",
+      "quote": "paraphrase: two subagents per test case, with-skill and baseline, each one run; total_tokens and duration_ms saved"
+    },
+    {
+      "title": "Claude Code docs: Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "If you omit `--bare`, `claude -p` runs the hooks in a project's `.claude/settings.json` and connects the MCP servers in its `.mcp.json`, even in a folder you've never trusted."
+    },
+    {
+      "title": "Claude Code docs: CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Restricted mode for evaluation harnesses: removes WebFetch and built-in tools that run commands or code."
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

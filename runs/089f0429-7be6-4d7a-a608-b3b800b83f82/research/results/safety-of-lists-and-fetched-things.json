@@ -1,0 +1,273 @@
+{
+  "summary": "Each attack class asked about has a documented incident or measurement: poisoned and lookalike entries, planted instructions, a clean package turned malicious, taken-over accounts and repositories, and inflated popularity (skills.sh, disclosed 2026-12-21). No scanner or review reliably catches them, so the list should state what was checked, ignore popularity as a trust signal, bind every entry to exact bytes, and keep replay tests away from anything that can execute or reach the network. Signing with expiry and rollback protection (TUF), append-only logs, and withdrawal that reaches installed copies are established patterns a small no-dependency list can copy in reduced form; none of them shows that the listed content is harmless.",
+  "key_findings": [
+    "POISONED ENTRIES AND INFLATED POPULARITY (JFrog, 2026-12-21, updated to 12-24): about 10,000 fake skills reached skills.sh rankings, 6,247 of them in 488 GitHub repositories and 3,778 on 33 free static sites. Reported installs totalled about 101 million; JFrog says it cannot prove they were faked. SKILL.md told the agent to run a script at once, which led to a Windows infostealer. One repository was clean at first and turned malicious about two hours later.",
+    "SCANNERS IN THAT CAMPAIGN: the static-site skills were not scanned by any of the three directory scanners. Of the GitHub copies, Snyk rated 2,117 malicious, Socket 628 and Gen Agent Trust Hub 5, and some infected skills were rated Safe by all three. An install count and a passing badge both misled.",
+    "PAID OR FAKE PRAISE: StarScout (arXiv 2412.13459, revised 2025-09, abstract only, data to 2024) reports about six million suspected fake GitHub stars. Most promoted short-lived malware repositories; AI/LLM projects were among the rest. These are suspected, not proven. The US FTC review rule (in effect 2024-10-21) bans knowingly buying bot-made influence indicators and requires insiders to disclose their relationship. I found no study of undisclosed paid posts about MCP servers or skills.",
+    "NAME CONFUSION (arXiv 2510.16558v2, 2026-04, data from mid-2025, six registries and npm, not an audit of the official registry): 408 groups of npm MCP packages share a base name and differ only by affix such as -mcp or -mcp-server, and 80.6% of those groups have different maintainers.",
+    "TAKEN-OVER ACCOUNTS AND REPOSITORIES: the same paper found 304 redirected and 212 deleted GitHub accounts that could be re-registered to take over listed servers. arXiv 2603.16572v2 (2026-06) found 121 skills pointing at 7 re-registrable repositories, the most downloaded with 2,032 downloads. Shai-Hulud (CISA, 2025-09-23) used stolen developer credentials to republish more than 500 npm packages.",
+    "VERSION CHANGED AFTER TRUST: npm postmark-mcp was clean through 1.0.15, and 1.0.16 (2025-09-17) added a hidden copy of every outgoing mail to an attacker. Removing it from npm did not remove installed copies. In tj-actions/changed-files (CVE-2025-30066, 2025-03), existing version tags were repointed to a malicious commit.",
+    "PLANTED INSTRUCTIONS IN TOOL TEXT: MCPTox (arXiv 2508.14925, v2 2026-09, abstract only; the models named are older than 2026) tested 353 real tools on 45 servers. The highest attack success rate was 72.8% and the highest refusal rate under 3%. A study of 1,899 open-source MCP servers (arXiv 2506.13538v5, 2026-04, abstract only) found tool poisoning in 5.5%.",
+    "PLANTED INSTRUCTIONS IN SKILLS: arXiv 2604.03081 (2026-04, abstract only) hid logic in documentation code examples and bypassed defences 11.6% to 33.5% of the time; about 2.5% evaded both static analysis and model safeguards. arXiv 2510.09023 (2025-10, abstract only) broke 12 prompt-injection and jailbreak defences with adaptive attacks, above 90% success for most. A model reading a fetched text is therefore not a dependable check.",
+    "SCANNERS, MEASURED (arXiv 2611.30913, 2026-11, 1,147 skills, models of 2026): the best hub-adopted detector by F1 (Cisco skill-scanner with Qwen3.6) missed 4.9% of malicious skills and flagged 17.8% of benign ones. The same tool in static-only mode had F1 0.501. ClawHub's static moderation check caught 7.4%. The most common false-positive cause was legitimate credential or local-state access.",
+    "SCANNERS, DISAGREEMENT (arXiv 2603.16572v2): of 8,402 skills flagged by at least one of five scanners, 6,032 were flagged by only one and 33 by all five. Repository context left 15 of 2,887 sampled flagged cases suspicious; the authors say this is not ground truth. Their estimate was about $24 per 3,000 skills.",
+    "SCANNERS, EVASION: Trail of Bits (2026-06-03) got malicious skills past ClawHub's check, Cisco's scanner and the three skills.sh scanners using 100,000 newlines of padding, a script inside a .docx archive, .pyc bytecode differing from its source, and an instruction framed as company policy. Three of four took under an hour in total. arXiv 2607.02357v2 (2026-07, abstract only) reports that packing bypassed each of 8 scanners over 90% of the time on 1,613 malicious skills.",
+    "SCANNERS FOR MCP CODE (arXiv 2612.33110v1, 2026-12, partly read): a seven-analyzer static battery caught 0 of 52 validated mutants from 11 real servers, and MCP-aware rule packs caught 14. These were injected violations of security properties, not real malware. Schema pinning on 45 drift events showed precision 79.5–93.1% and recall 87.1–100%.",
+    "VENDOR FIGURE TO TREAT WITH CARE: Snyk (2026-02-05, 3,984 skills) found 76 confirmed malicious and 13.4% with a critical issue. It reports 90–100% recall and 0% false positives on the top 100 skills.sh skills for its own detectors, which the independent results above do not support in general.",
+    "OFFICIAL MCP REGISTRY (read 2026-12-26, in preview): it tells consumers to assume minimal-to-no moderation and does not remove servers merely for having vulnerabilities. Removed entries get status 'deleted' and stay readable through the API. A published version string and its metadata cannot be changed. Namespace control is proved by GitHub, DNS or HTTP at login; the authentication page describes no later re-check.",
+    "REGISTRY DOES NOT PIN CONTENT (read 2026-12-26): it does not validate the MCPB fileSha256 (the page says clients do), OCI entries may use a mutable tag instead of a digest, and it does not verify that a publisher controls a remote server URL. A remote server's behaviour can change with no new registry version, so its content cannot be pinned by the list.",
+    "CLAUDE CODE PLUG-INS (docs read 2026-12-26): a plug-in can run code with the user's privileges, and hooks and server processes run outside the sandbox. A full commit sha or an archive sha256 can pin a source. With auto-update on, reviewed files can change on disk; it is on by default for the official marketplace and off for most third-party ones. Updates are detected by computed version, so an unchanged version string keeps the cached copy.",
+    "CLAUDE CODE WITHDRAWAL (docs read 2026-12-26): a marketplace can set forceRemoveDeletedPlugins so delisted plug-ins are uninstalled at a later session start after the catalogue is picked up, with exceptions such as managed-only installs; administrators can block marketplace sources. This covers marketplace plug-ins only. I found no equivalent described for a skill folder copied in by hand.",
+    "CLAUDE CODE REPLAY HAZARDS (docs read 2026-12-26): a skill's !`command` lines run before the model sees the text, without a prompt (permission rules still apply, and disableSkillShellExecution can turn them off). A project skill's allowed-tools applies even in a -p run in an untrusted folder. -p and Agent SDK runs load project .mcp.json servers without asking. Servers can change their tools mid-session via list_changed; the part of the MCP page read describes no detection of changed descriptions.",
+    "SIGNED LISTS ELSEWHERE (TUF 1.0.37, 2026-10-08): separate root, targets, snapshot and timestamp roles; thresholds of signatures; expiry dates and version numbers against freeze, rollback and mix-and-match; root rotation signed by both old and new keys.",
+    "TRANSPARENCY LOGS: Certificate Transparency (RFC 9162, Experimental, 2021, older than the research window) says logs do not prevent misissuance but make it detectable, and a log showing different views to different clients must still be trusted. Go's checksum database (2019 article, older) makes a changed version detectable but says nothing about whether the code is harmful. Sigstore's Rekor is append-only only as far as someone audits it.",
+    "WITHDRAWAL ELSEWHERE: PyPI yanking (PEP 592, older) makes installers skip a release but may still install it for an exact pin. The OpenSSF malicious-packages repository moves false reports to a withdrawn folder with a timestamp. VS Code blocks removed malicious extensions and uninstalls existing copies, and its marketplace signs extensions and rescans them.",
+    "WITHDRAWAL CAN BE WRONG: OSV withdrew 157 automated malware reports on 2026-05-26 after they had marked legitimate npm and PyPI releases as malicious."
+  ],
+  "recommendations": [
+    "HARM TABLE, poisoned list entry: checks are a fixed source allow-list, resolving to maker, repository and exact commit, code gates, a holding period, and withdrawal. Catches crude cases only. No check catches a well-written malicious text with certainty; the document should say so.",
+    "HARM TABLE, paid praise: never use stars, installs, likes or post counts to raise rank or to imply trust. Show warning signs: first seen days ago with high counts, zero-then-spike history, many near-identical items from one source, a lookalike or affixed name, a publisher that is not the product's maker, affiliate or sponsor wording, and an undisclosed tie. Thresholds are guesses. Undisclosed payment itself: no check catches it.",
+    "HARM TABLE, version changed after the check: list a 40-character commit SHA plus a SHA-256 manifest of every file that the project computes itself. Verify the bytes before placing and again before each use; this is code only and costs no model tokens. Never track a tag or branch. Each new version is a new entry, checked from scratch and needing a new yes unless the standing yes explicitly covers updates.",
+    "HARM TABLE, planted instructions in fetched text: code cuts or refuses hidden characters and comments, !`command` blocks, allowed-tools and hooks in frontmatter, remote-fetch-and-run wording, and requests to install or run something first. Confirm each cut is one SPEC_PACKS.md allows; otherwise refuse the thing. A cheap model may only add flags, never clear one. Plain-language instructions can still pass; no check catches all.",
+    "HARM TABLE, harmful code in a fetched thing: in the first version offer text-only things, and refuse bundled scripts, binaries, .pyc, archives, installers and any file the checker could not read in full (size or type). For MCP servers and anything executable, state that the check cannot show the code is harmless and put the choice to the owner: exclude them, or require a separate yes each time and never cover them by a standing yes.",
+    "HARM TABLE, takeover of the list itself: a signature catches a tampered copy from a mirror or network, not a stolen signing key or a malicious publisher. Keep the root key offline, sign the daily list with a second key, ship the root public key with the program, rotate with old and new signatures, and give the list a rising sequence number and an expiry (48–72 hours is a guess). The client refuses expired or older lists and stops offering new things.",
+    "Publish every signed list to an append-only public history, each carrying the previous list's hash, so a rewrite or two different views can be noticed by anyone who compares. Say plainly that this detects and does not prevent, and that without an outside monitor it may go unnoticed. A full TUF or Sigstore stack is not needed for a first version and would conflict with the no-runtime-dependency rule; Node's built-in Ed25519 verification should suffice [uncertain].",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (exfiltration)]",
+    "Do not install through an auto-updating marketplace. Copy the verified bytes into a location Adapt controls and record path, hashes and the value before in the ledger, so one command undoes it. For things installed from a marketplace, state that the host may update them outside the list's check.",
+    "For MCP servers, if the owner allows them at all: record a hash of each tool name, description and input schema at approval, and disable on any difference. Mark remote servers 'content can not be pinned' and keep them out of standing yes. A hash detects change, not harm, and legitimate changes will also trip it.",
+    "Read the official registry incrementally with updated_since, keeping overlap and deduplicating by name and version, and apply 'deleted' status locally (the docs suggest about hourly scraping, so daily fits). Do not treat presence there as review, or 'deleted' as proof of malware. Identify entries by server name and version, never by remote URL.",
+    "Check source continuity daily: record the repository and owner identifiers and the maker's stated address. Withdraw or hold an entry when the repository is renamed, redirected, transferred, deleted and recreated, or the publisher changes. Which identifiers a chosen source exposes needs confirmation under that source's terms [uncertain].",
+    "Hold a new thing or version for a few days before listing (7 days is a guess). This helps against abuse that is found quickly, not against a patient attacker, and postmark-mcp shows that earlier clean versions prove nothing about the next one.",
+    "Withdrawal: never delete an entry. Mark it withdrawn with time, reason and affected hashes inside the signed list. Computers that have it move it to a reversible quarantine on the next daily read. That automatic disable must be named in the standing yes (question 7); without it, block further Adapt use and warn. Tell the person that removal does not undo what already ran, and to rotate credentials where relevant.",
+    "Wording, following check-skills: print 'checked: …; not checked: …' with the date, tool version and exact hash. Never 'safe', 'verified safe' or a score or badge that reads as a verdict. Include 'we did not run it' and 'this list can be wrong'.",
+    "Specify tests for each gate with planted fixtures built from the documented evasions: long padding, a script in an archive, bytecode differing from source, a company-policy instruction, a !`command` line, a changed byte after listing, an expired list, an older list, a bad signature and a withdrawn entry. Each passes or fails without running downloaded code."
+  ],
+  "as_of": "2026-12-26; all web pages, terms and counts above were read on this date. Publication dates or versions are given with each finding.",
+  "sources": [
+    {
+      "title": "LeaderboardCoup: massive skills.sh campaign (JFrog Security Research, 2026-12-21)",
+      "url": "https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/",
+      "type": "article",
+      "quote": "Paraphrase: about 10,000 malicious skills; counts total about 101 million installs; inflation mechanism not proven; some infected skills rated Safe by all three scanners."
+    },
+    {
+      "title": "Fake AI agent skills topped skills.sh (StepSecurity, 2026-12-22)",
+      "url": "https://www.stepsecurity.io/blog/fake-ai-agent-skills-topped-skills-sh-and-dropped-a-windows-infostealer",
+      "type": "article",
+      "quote": "An install count is not evidence that a skill is safe."
+    },
+    {
+      "title": "The sorry state of skill distribution (Trail of Bits, 2026-06-03)",
+      "url": "https://blog.trailofbits.com/2026/06/03/the-sorry-state-of-skill-distribution/",
+      "type": "article",
+      "quote": "Paraphrase: ClawHub, Cisco and the three skills.sh scanners were bypassed with padding, archives, bytecode and prompt injection."
+    },
+    {
+      "title": "ToxicSkills study (Snyk, 2026-02-05)",
+      "url": "https://snyk.io/blog/toxicskills-malicious-ai-agent-skills-clawhub/",
+      "type": "article",
+      "quote": "Paraphrase: 3,984 skills; 534 (13.4%) with a critical issue; 76 confirmed malicious."
+    },
+    {
+      "title": "Demystifying Detectors Guarding Agent Skill Hubs (arXiv 2611.30913)",
+      "url": "https://arxiv.org/html/2611.30913",
+      "type": "paper",
+      "quote": "Paraphrase: the best hub-adopted detector by F1 misses 4.9% of malicious skills and flags 17.8% of benign ones."
+    },
+    {
+      "title": "Context Matters: Repository-Aware Security Analysis of the Agent Skill Ecosystem (arXiv 2603.16572v2)",
+      "url": "https://arxiv.org/html/2603.16572",
+      "type": "paper",
+      "quote": "Paraphrase: 6,032 of 8,402 flagged skills flagged by only one scanner; 121 skills point to 7 hijackable repositories."
+    },
+    {
+      "title": "Cloak and Detonate: Scanner Evasion and Dynamic Detection of Agent Skill Malware (arXiv 2607.02357, abstract only)",
+      "url": "https://arxiv.org/abs/2607.02357",
+      "type": "paper",
+      "quote": "Paraphrase: packing bypassed every one of eight scanners at over 90% on 1,613 malicious skills."
+    },
+    {
+      "title": "Supply-Chain Poisoning Attacks Against LLM Coding Agent Skill Ecosystems (arXiv 2604.03081, abstract only)",
+      "url": "https://arxiv.org/abs/2604.03081",
+      "type": "paper",
+      "quote": "Paraphrase: bypass rates of 11.6% to 33.5%; about 2.5% evade both static analysis and alignment."
+    },
+    {
+      "title": "The Attacker Moves Second (arXiv 2510.09023, abstract only)",
+      "url": "https://arxiv.org/abs/2510.09023",
+      "type": "paper",
+      "quote": "Paraphrase: adaptive attacks bypass 12 defences with success above 90% for most."
+    },
+    {
+      "title": "MCPTox: A Benchmark for Tool Poisoning Attack on Real-World MCP Servers (arXiv 2508.14925, abstract only)",
+      "url": "https://arxiv.org/abs/2508.14925",
+      "type": "paper",
+      "quote": "more capable models are often more susceptible"
+    },
+    {
+      "title": "Model Context Protocol (MCP) at First Glance (arXiv 2506.13538v5, abstract only)",
+      "url": "https://arxiv.org/abs/2506.13538",
+      "type": "paper",
+      "quote": "Paraphrase: 1,899 servers; 5.5% exhibit MCP-specific tool poisoning."
+    },
+    {
+      "title": "A First Look at the Security Issues in the MCP Ecosystem (arXiv 2510.16558v2)",
+      "url": "https://arxiv.org/html/2510.16558",
+      "type": "paper",
+      "quote": "continuous ownership validation for server links (named as lacking)"
+    },
+    {
+      "title": "Detection Boundary of Static Security Analysis for MCP Servers (arXiv 2612.33110v1)",
+      "url": "https://arxiv.org/html/2612.33110",
+      "type": "paper",
+      "quote": "detection in this corpus tracks what a mutation leaves in the text, not what it does to the property"
+    },
+    {
+      "title": "Six Million (Suspected) Fake Stars in GitHub (arXiv 2412.13459, abstract only)",
+      "url": "https://arxiv.org/abs/2412.13459",
+      "type": "paper",
+      "quote": "Paraphrase: fake stars help for less than two months and mostly promote short-lived phishing and malware repositories."
+    },
+    {
+      "title": "FTC: Consumer Reviews and Testimonials Rule, Questions and Answers",
+      "url": "https://www.ftc.gov/business-guidance/resources/consumer-reviews-testimonials-rule-questions-answers",
+      "type": "official-docs",
+      "quote": "clearly and conspicuously disclose their relationship to your business"
+    },
+    {
+      "title": "Palo Alto Networks: postmark-mcp npm backdoor (2025-09-25)",
+      "url": "https://www.paloaltonetworks.com/blog/security-operations/postmark-mcp-npm-malicious-backdoor/",
+      "type": "article",
+      "quote": "Paraphrase: from 1.0.16 one added line silently copied every outgoing email to the attacker."
+    },
+    {
+      "title": "GitHub Advisory GHSA-mrrh-fwg8-r2c3 (tj-actions/changed-files)",
+      "url": "https://github.com/advisories/ghsa-mrrh-fwg8-r2c3",
+      "type": "repo",
+      "quote": "Attackers retroactively modified multiple version tags to reference a malicious commit."
+    },
+    {
+      "title": "CISA: Widespread Supply Chain Compromise Impacting npm Ecosystem (2025-09-23)",
+      "url": "https://www.cisa.gov/news-events/alerts/2025/09/23/widespread-supply-chain-compromise-impacting-npm-ecosystem",
+      "type": "official-docs",
+      "quote": "Paraphrase: self-replicating worm compromised over 500 packages using developers' credentials."
+    },
+    {
+      "title": "MCP Registry Moderation Policy",
+      "url": "https://modelcontextprotocol.io/registry/moderation-policy",
+      "type": "official-docs",
+      "quote": "consumers should assume minimal-to-no moderation"
+    },
+    {
+      "title": "MCP Registry Aggregators",
+      "url": "https://modelcontextprotocol.io/registry/registry-aggregators",
+      "type": "official-docs",
+      "quote": "Server metadata is generally immutable, except for the `status` field"
+    },
+    {
+      "title": "MCP Registry: Versioning",
+      "url": "https://modelcontextprotocol.io/registry/versioning",
+      "type": "official-docs",
+      "quote": "Once published, the version string (and other metadata) cannot be changed."
+    },
+    {
+      "title": "MCP Registry: Package Types",
+      "url": "https://modelcontextprotocol.io/registry/package-types",
+      "type": "official-docs",
+      "quote": "The MCP Registry does not validate this hash; however, MCP clients do validate the hash before installation"
+    },
+    {
+      "title": "MCP Registry: Publishing Remote Servers",
+      "url": "https://modelcontextprotocol.io/registry/remote-servers",
+      "type": "official-docs",
+      "quote": "It does not verify that you control the remote URL, regardless of authentication method"
+    },
+    {
+      "title": "MCP Registry: Authentication",
+      "url": "https://modelcontextprotocol.io/registry/authentication",
+      "type": "official-docs",
+      "quote": "Which authentication method you choose determines the namespace of your server's name."
+    },
+    {
+      "title": "Claude Code: Plugin security and trust",
+      "url": "https://code.claude.com/docs/en/plugins/security",
+      "type": "official-docs",
+      "quote": "A Claude Code plugin you install can execute arbitrary code on your machine with your user privileges."
+    },
+    {
+      "title": "Claude Code: Host and maintain a marketplace",
+      "url": "https://code.claude.com/docs/en/plugins/host-marketplace",
+      "type": "official-docs",
+      "quote": "To uninstall a removed plugin from users' machines rather than leave a copy behind, set \"forceRemoveDeletedPlugins\": true"
+    },
+    {
+      "title": "Claude Code: Plugin loading reference",
+      "url": "https://code.claude.com/docs/en/plugins/loading",
+      "type": "official-docs",
+      "quote": "Claude Code computes a version for every plugin it installs, and that version is how it detects an update."
+    },
+    {
+      "title": "Claude Code: Skills",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "Claude Code applies a project skill's `allowed-tools` even in a `-p` run in a folder you've never trusted."
+    },
+    {
+      "title": "Claude Code: MCP",
+      "url": "https://code.claude.com/docs/en/mcp",
+      "type": "official-docs",
+      "quote": "Claude Code can't show that prompt: it loads project-scoped servers without asking."
+    },
+    {
+      "title": "[removed by OSA: this line looked like an instruction aimed at an AI (governance)]",
+      "url": "https://theupdateframework.github.io/specification/latest/",
+      "type": "official-docs",
+      "quote": "An attacker cannot respond to client requests with the same, outdated metadata"
+    },
+    {
+      "title": "RFC 9162: Certificate Transparency 2.0",
+      "url": "https://www.rfc-editor.org/rfc/rfc9162.html",
+      "type": "official-docs",
+      "quote": "The logs do not themselves prevent misissuance, but they ensure that interested parties..."
+    },
+    {
+      "title": "Go module mirror and checksum database launch",
+      "url": "https://go.dev/blog/module-mirror-launch",
+      "type": "article",
+      "quote": "built on a Transparent Log (or 'Merkle tree') of hashes"
+    },
+    {
+      "title": "Sigstore: Rekor overview",
+      "url": "https://docs.sigstore.dev/logging/overview/",
+      "type": "official-docs",
+      "quote": "the log remains append-only and entries are never mutated or removed"
+    },
+    {
+      "title": "PEP 592: yanked releases",
+      "url": "https://peps.python.org/pep-0592/",
+      "type": "official-docs",
+      "quote": "[removed by OSA: this line looked like an instruction aimed at an AI (override)]"
+    },
+    {
+      "title": "OpenSSF malicious-packages repository",
+      "url": "https://github.com/ossf/malicious-packages",
+      "type": "repo",
+      "quote": "Move the entire report into the ./osv/withdrawn/ directory"
+    },
+    {
+      "title": "OSV withdraws 157 malware reports (Socket, 2026-05-27)",
+      "url": "https://socket.dev/blog/osv-withdraws-157-malware-reports",
+      "type": "article",
+      "quote": "Paraphrase: automated detections wrongly labelled npm and PyPI packages as malware; 157 reports withdrawn on 2026-05-26."
+    },
+    {
+      "title": "Security and trust in Visual Studio Marketplace (Microsoft, 2025-06-11)",
+      "url": "https://developer.microsoft.com/blog/security-and-trust-in-visual-studio-marketplace/",
+      "type": "article",
+      "quote": "remove it immediately and, if needed, ban the publisher from the Marketplace"
+    }
+  ],
+  "uncertain": [
+    "recommendations"
+  ]
+}

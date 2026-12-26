@@ -1,0 +1,176 @@
+{
+  "summary": "The official MCP Registry needs nothing installed or enabled: the project's daily finder reads it with unauthenticated HTTPS GETs on https://registry.modelcontextprotocol.io/v0.1, using `updated_since` and cursor paging. On 2026-12-26 the deployed service reported version 1.8.42 (built 2026-12-24), the documented server.json schema was 2025-12-11, and the docs still labelled the registry 'preview', warning of possible breaking changes or data resets. The docs allow machine reading for aggregation (for example once per hour), and the terms dedicate registry metadata to CC0 1.0, but not the packages it points to. It covers only publicly accessible MCP servers, not skills or plug-ins, and it does no code security scanning of its own, so it can feed the list but cannot stand in for the project's check.",
+  "key_findings": [
+    "Versions read 2026-12-26: stable API path /v0.1 (added 2025-10-17 'as a stable API version alongside the development /v0/'); deployed service 1.8.42 (GET /v0.1/version, build_time 2026-12-24T10:50:15Z; release published 2026-12-24T10:45:34Z); server.json schema 2025-12-11.",
+    "The registry is still 'in preview. Breaking changes or data resets may occur before general availability.' It gives no uptime or data durability guarantees.",
+    "The aggregators guide describes an unauthenticated read-only REST API. Aggregators are expected to scrape on a regular but infrequent basis (for example once per hour) and keep their own store. A daily read fits this.",
+    "The about page says host applications are not intended to consume the registry directly. They should consume downstream registries. The project's once-a-day finder is therefore the right reader, and people's computers should read the project's list.",
+    "Live OpenAPI (read 2026-12-26): GET /v0.1/servers takes cursor; limit (default 30, min 1, max 100); updated_since (RFC 3339); search (substring of the server name only, at least 3 characters); version ('latest' or exact); include_deleted (default false, always true when updated_since is given).",
+    "Listings return one record per server version, sorted by name and then by version string as text, not by time.",
+    "Official metadata is under _meta['io.modelcontextprotocol.registry/official']: status (active | deprecated | deleted), statusMessage (max 500 characters), statusChangedAt, publishedAt, updatedAt, isLatest.",
+    "Published version metadata is immutable, and the version string must be unique per server. Status can change later, and the API has admin edit endpoints, so 'immutable' is not an absolute guarantee about a stored record.",
+    "Package entries need an exact version (ranges and 'latest' are rejected). fileSha256 is required for MCPB packages and optional for others. The package-types page says 'The MCP Registry does not validate this hash'.",
+    "Supported package types on the package-types page: npm, PyPI, NuGet, Cargo, Docker/OCI and MCPB. Remote servers are listed by URL.",
+    "Trust: namespaces are tied to a GitHub account or a DNS/HTTP domain proof. That shows who controls the name, not what the code does. Security scanning is delegated to package registries and downstream aggregators.",
+    "The moderation policy says consumers 'should assume minimal-to-no moderation'. It removes illegal content, malware, spam and non-functioning servers, but not low-quality servers or servers with vulnerabilities. Removal sets status to 'deleted' and the metadata stays readable.",
+    "Release notes of December 2026 add automated sweeps: complete production sweeps every eight hours (v1.8.34), preview package availability and integrity checks in six ecosystems (v1.8.36), and a broken-package rule enforced for confirmed missing npm releases (v1.8.42).",
+    "Terms of Service (effective 2025-09-02, read 2026-12-26): users must be at least 18; Registry Data is dedicated to CC0 1.0, which 'does not apply to packages in third party registries'; the service is provided with no warranty of safety or availability; the name 'Official MCP Registry' must not suggest affiliation or endorsement. The text I read has no ban on automated reading.",
+    "A live call on 2026-12-26 (limit=2, version=latest, updated_since=2026-12-25) returned records published that day, with metadata.count 2 (the page size, not a total) and a nextCursor. It returned both a remote-only server with no repository field and one with a GitHub repository."
+  ],
+  "recommendations": [
+    "Treat the registry as one source in the project's daily finder, read by code with no model call. Use Node 22.18's built-in fetch, so no runtime dependency is needed. Do not have people's computers query it, so nothing about a person reaches it.",
+    "First sync: page GET /v0.1/servers?limit=100, following metadata.nextCursor until it is absent. Daily: send updated_since set to the last checkpoint minus a small overlap, keep that value across all pages, deduplicate by (name, version), and save the new checkpoint only after every page has been applied.",
+    "Do not add version=latest to the daily sync: a status change on an older version that someone has installed could be missed. Store every version and derive 'latest' from isLatest.",
+    "Apply status changes to the signed list. 'deleted' means withdraw the entry and notify computers that have it. 'deprecated' means stop offering it and flag installed copies, even when isLatest is still true.",
+    "Run a periodic full re-sync and compare it with the local copy (design choice), because preview data resets are possible. A record that vanishes should be marked 'no longer listed', not silently kept.",
+    "Count 'new per day' from name and version pairs not seen before, using publishedAt. Do not count everything updated_since returns, since it also includes status changes and deleted records.",
+    "Bind each list entry to content that the project's own check hashed: the exact package version plus a hash, or an image digest. Do not rely on fileSha256, which the registry does not validate. For remote servers, state that only the address and metadata were recorded and that server behaviour can change unseen.",
+    "Do not use registry presence, namespace verification or status 'active' as evidence of quality or harmlessness. Never render any of them as 'safe'. Treat names, descriptions, titles and statusMessage as untrusted data.",
+    "Request sequentially, ask for compression, use a timeout of about 30 s, and retry with backoff (honouring Retry-After if sent) instead of restarting a full crawl. If the registry cannot be reached, keep the last good copy and show its date.",
+    "Parse tolerantly: ignore unknown fields, treat repository, packages and remotes as possibly absent, and record the $schema of each entry.",
+    "In question 1, say that the registry lacks matching to a person, testing, quality ranking, code scanning, and any coverage of skills or plug-ins. In question 2, record: machine-readable daily: yes; means: REST API /v0.1; term: Terms effective 2025-09-02 plus the aggregators guide; read 2026-12-26."
+  ],
+  "as_of": "2026-12-26: registry service 1.8.42, API /v0.1, server.json schema 2025-12-11, Terms of Service effective 2025-09-02",
+  "sources": [
+    {
+      "title": "The MCP Registry (About)",
+      "url": "https://modelcontextprotocol.io/registry/about",
+      "type": "official-docs",
+      "quote": "The MCP Registry delegates security scanning to: Underlying package registries ... Downstream aggregators"
+    },
+    {
+      "title": "MCP Registry Aggregators",
+      "url": "https://modelcontextprotocol.io/registry/registry-aggregators",
+      "type": "official-docs",
+      "quote": "Aggregators are expected to scrape data on a regular but infrequent basis (e.g., once per hour), and persist the data in their own data store."
+    },
+    {
+      "title": "Official MCP Registry Terms of Service",
+      "url": "https://modelcontextprotocol.io/registry/terms-of-service",
+      "type": "official-docs",
+      "quote": "This dedication applies only to Registry Data and not to packages in third party registries that you might point to."
+    },
+    {
+      "title": "The MCP Registry Moderation Policy",
+      "url": "https://modelcontextprotocol.io/registry/moderation-policy",
+      "type": "official-docs",
+      "quote": "consumers should assume minimal-to-no moderation."
+    },
+    {
+      "title": "MCP Registry Frequently Asked Questions",
+      "url": "https://modelcontextprotocol.io/registry/faq",
+      "type": "official-docs",
+      "quote": "Once published, version metadata is immutable (similar to npm)."
+    },
+    {
+      "title": "Versioning Published MCP Servers",
+      "url": "https://modelcontextprotocol.io/registry/versioning",
+      "type": "official-docs",
+      "quote": "If parsing fails, the version will always be marked as \"latest\"."
+    },
+    {
+      "title": "MCP Registry Supported Package Types",
+      "url": "https://modelcontextprotocol.io/registry/package-types",
+      "type": "official-docs",
+      "quote": "The MCP Registry does not validate this hash; however, MCP clients do validate the hash before installation"
+    },
+    {
+      "title": "Official registry API reference",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/registry/main/docs/reference/api/official-registry-api.md",
+      "type": "official-docs",
+      "quote": "A deprecated version can remain the latest version of a server"
+    },
+    {
+      "title": "Live OpenAPI spec of the official registry",
+      "url": "https://registry.modelcontextprotocol.io/openapi.yaml",
+      "type": "official-docs",
+      "quote": "Include deleted servers in results (default: false, but always true when updated_since is provided)"
+    },
+    {
+      "title": "Registry OpenAPI spec in the source repository",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/registry/main/docs/reference/api/openapi.yaml",
+      "type": "official-docs",
+      "quote": "(as reported by the fetch tool) version must be a specific version; ranges and 'latest' are rejected; fileSha256 is required for MCPB packages"
+    },
+    {
+      "title": "Registry API changelog",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/registry/main/docs/reference/api/CHANGELOG.md",
+      "type": "official-docs",
+      "quote": "(paraphrase from the fetch tool) Unreleased, breaking: the registry no longer rejects publishing when another server name uses the same remote URL"
+    },
+    {
+      "title": "server.json schema changelog",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/registry/main/docs/reference/server-json/CHANGELOG.md",
+      "type": "official-docs",
+      "quote": "(paraphrase from the fetch tool) 2025-09-16: all JSON field names moved from snake_case to camelCase"
+    },
+    {
+      "title": "Deployed registry version endpoint",
+      "url": "https://registry.modelcontextprotocol.io/v0.1/version",
+      "type": "official-docs",
+      "quote": "\"version\":\"1.8.42\", \"build_time\":\"2026-12-24T10:50:15Z\""
+    },
+    {
+      "title": "Live list endpoint sample",
+      "url": "https://registry.modelcontextprotocol.io/v0.1/servers?limit=2&version=latest&updated_since=2026-12-25T00:00:00Z",
+      "type": "official-docs",
+      "quote": "\"metadata\":{\"nextCursor\":\"ac.newscience/clinical-evidence:1.0.1\",\"count\":2}"
+    },
+    {
+      "title": "modelcontextprotocol/registry releases",
+      "url": "https://github.com/modelcontextprotocol/registry/releases",
+      "type": "repo",
+      "quote": "Run complete production registry sweeps every eight hours"
+    },
+    {
+      "title": "modelcontextprotocol/registry releases API (dates)",
+      "url": "https://api.github.com/repos/modelcontextprotocol/registry/releases?per_page=5",
+      "type": "repo",
+      "quote": "v1.8.42 published_at 2026-12-24T10:45:34Z"
+    },
+    {
+      "title": "PR #2058: enforce confirmed missing npm releases through the broken package rule",
+      "url": "https://github.com/modelcontextprotocol/registry/pull/2058",
+      "type": "repo",
+      "quote": "Keep larger incidents (over 20 new release holds) in manual review."
+    },
+    {
+      "title": "Issue #1252: API read latency",
+      "url": "https://github.com/modelcontextprotocol/registry/issues/1252",
+      "type": "forum",
+      "quote": "for now, ~30s is safest."
+    }
+  ],
+  "current_version": "API v0.1 (the registry as a whole is still labelled preview); deployed service 1.8.42; server.json schema 2025-12-11 (read 2026-12-26)",
+  "api_surface": [
+    "Base URL: https://registry.modelcontextprotocol.io (no authentication for reads; nothing to install)",
+    "GET /v0.1/servers?limit=100&cursor=<metadata.nextCursor>&updated_since=<RFC3339> : the daily sync",
+    "Other list parameters: search (name substring, at least 3 characters), version=latest|<exact>, include_deleted=true",
+    "GET /v0.1/servers/{serverName}/versions?include_deleted=true : all versions, for re-checks (URL-encode serverName, '/' as %2F)",
+    "GET /v0.1/servers/{serverName}/versions/{version|latest}?include_deleted=true : one exact record",
+    "GET /v0.1/version and GET /v0.1/health : record the deployed version and check reachability",
+    "Response: servers[] of {server, _meta['io.modelcontextprotocol.registry/official']}, plus metadata {count, nextCursor}",
+    "server.json fields to read: $schema, name, title, description, version, repository, websiteUrl, packages[] (registryType, registryBaseUrl, identifier, version, fileSha256, transport, environmentVariables, arguments), remotes[] (type, url)",
+    "Official status values: active, deprecated, deleted, with statusMessage and statusChangedAt",
+    "Live spec for contract checks: https://registry.modelcontextprotocol.io/openapi.yaml"
+  ],
+  "pitfalls": [
+    "Preview status: breaking changes or data resets may happen, and there is no uptime or durability guarantee.",
+    "2025-09-16: breaking rename of fields from snake_case to camelCase, and id became serverId. 2025-09-29: endpoints moved from server IDs to server names, the response was restructured as ServerResponse, and status moved into registry _meta. 2025-10-17: GET /v0/servers/{serverName} was removed and /v0.1 was added. Older tutorials and clients are wrong on all of these.",
+    "The API changelog's 'Unreleased' section lists a breaking change: several server names may share one remote URL, so a URL is not an identity or a sign of ownership. The changelog also seems to lag the service, since it lists include_deleted there although the live spec already has it.",
+    "The spec version differs between copies (repository openapi.yaml says 2025-12-01, the live one says 1.0.0). Do not use info.version to detect change; record GET /v0.1/version instead.",
+    "Without updated_since or include_deleted=true, deleted servers disappear from listings, so a naive re-read misses takedowns.",
+    "A deprecated version can still have isLatest=true.",
+    "A version string that is not semantic versioning is always marked latest, so 'latest' can move to an unexpected or older-looking version.",
+    "The default page size is 30 and the maximum 100. metadata.count is the number in the page, not a total. Order is by name, not by date.",
+    "search matches server names only, not descriptions, so it cannot be used to match a person's needs.",
+    "Automated sweeps and holds arrived in December 2026 and are changing within days (ten releases from 15 to 24 December). The public schema has no hold status. How a held listing appears to readers, probably as 'deleted' with a statusMessage, is not documented in what I read [uncertain]. The moderation policy page does not describe the sweeps.",
+    "No numeric rate limit was found in the spec, the API reference or the aggregators guide. A maintainer comment of May 2026 mentioned possible rate limiting and a daily slowdown around 17:30 to 18:30 UTC; the issue was closed as completed in October 2026.",
+    "fileSha256 is optional except for MCPB and is not validated by the registry. An exact version string alone does not bind content.",
+    "Ownership checks for packages (mcpName, a README 'mcp-name:' string, or an OCI label) show that the publisher controls the package name. They do not show that the code was reviewed.",
+    "CC0 covers the registry metadata only, not the listed packages or repositories, whose own licences must be checked, including the case of no licence."
+  ],
+  "uncertain": [
+    "pitfalls"
+  ]
+}

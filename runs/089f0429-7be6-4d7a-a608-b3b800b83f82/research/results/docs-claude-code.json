@@ -1,0 +1,224 @@
+{
+  "summary": "The current Claude Code releases are 2.1.352 (npm `stable`) and 2.1.358 (`latest`, 2026-12-24), and the build can drive it locally through the person's own `claude -p`. A program can see the weekly used share through documented means: the status line's `rate_limits.seven_day.used_percentage`, a mod's `$.session.usage()`, and an experimental Agent SDK `/usage` report. None is always present, the pages read give no token size for the weekly limit and no percent-based spending cap, so Adapt has to enforce the 5%/10% budget in its own code and stop when the share cannot be seen. Whether a distributed third-party tool may spend a person's subscription allowance this way is not clearly settled by the legal page and should go to the owner.",
+  "key_findings": [
+    "Versions (read 2026-12-26): npm dist-tags are stable 2.1.352, latest 2.1.358 and next 2.1.358. The changelog dates 2.1.358 to 2026-12-24.",
+    "Install: native installer (recommended), Homebrew, WinGet, apt/dnf/apk or `npm install -g @anthropic-ai/claude-code` (Node 18+). Supported systems include macOS 13+, Windows 10 1809+, Ubuntu 20.04+ and Debian 10+. A Pro, Max, Ultra, Team, Enterprise or Console account, or a supported cloud provider, is required.",
+    "The npm package's installed binary does not itself run Node, so installing Claude Code does not supply the Node 22.18 or later that the build requires.",
+    "Weekly share, means 1: a `statusLine` command receives JSON on stdin with `rate_limits.seven_day.used_percentage` (0-100) and `resets_at` (Unix seconds). It is present only for Pro, Max and Ultra (or a gateway spend limit) and only after the session's first API response. The changelog dates the field to 2.1.80 (2026-03-19).",
+    "Weekly share, means 2: in a mod (a plugin with JavaScript or TypeScript hooks, on by default from 2.1.287), `$.session.usage()` returns `rateLimits` entries with `kind` (`five_hour`, `seven_day`, `spend_limit`), `percentUsed` and an optional ISO 8601 `resetsAt`. The list is empty off a subscription or before the first reading. Mod hooks also run in `claude -p` and the Agent SDK.",
+    "Weekly share, means 3: the Agent SDK (0.3.273+) attaches `usage_report` to the answer to `/usage`, with `rate_limits.limits[]` holding `kind` (such as `weekly_all` or `weekly_scoped`), `percent` and `resets_at`. It is marked experimental, needs a claude.ai credential with plan information, and `rate_limits` can be null. Whether plain `claude -p \"/usage\" --output-format stream-json` emits this field was not confirmed [uncertain].",
+    "`rate_limit_event` in the Agent SDK reports limit state, with `utilization` optional. The Python page says it is emitted when the status changes, so it is not a dependable gauge.",
+    "Session and weekly limits are shared across all models and are drawn down at the same time. Opus and Sonnet also have family limits. The pages read state no weekly limit in tokens, so any token figure for an invented person must be labelled a guess.",
+    "`claude -p` supports `--output-format json|stream-json`, `--json-schema`, `--model`, `--max-turns`, `--max-budget-usd`, `--tools` and `--no-session-persistence`. The dollar cap is checked against a client-side estimate and can be passed.",
+    "`--bare` does not use the subscription login and needs an API key or `apiKeyHelper`. The docs say it will become the default for `-p` in a future release.",
+    "Transcripts are JSONL under `~/.claude/projects/<project>/<session-id>.jsonl`, with 30-day retention by default (`cleanupPeriodDays`). The entry format is internal and changes between versions.",
+    "`claude plugin eval` (2.1.269+) runs cases with and without a plugin, grades them and accepts `--max-cost-usd`. A case can continue a saved transcript through `context.history_file`, but such cases run without the baseline arm by default.",
+    "Plugin git sources can be pinned by a full 40-character `sha`, and archive sources by `sha256`. The docs state that an installed plugin can execute arbitrary code with the user's privileges.",
+    "Session-scoped scheduled tasks fire only while Claude Code is running and idle, and recurring ones expire after 30 days. Desktop tasks need the machine on. Cloud tasks run off the person's computer.",
+    "Legal page: advertised Pro and Max limits assume ordinary, individual use. Third-party developers may not offer Claude.ai login or route requests through subscription credentials for users, and developers building products are directed to API keys. A user signing in to the unmodified binary with their own subscription is not prevented."
+  ],
+  "recommendations": [
+    "Answer question 5 for Claude Code as: documented means exist, but they are conditional. Name the status line field and the mod `$.session.usage()` call, with the read date 2026-12-26, and mark the SDK `/usage` report as experimental. Do not rest the design on undocumented usage endpoints or credential files.",
+    "Store each reading with its time and reset time. Treat a missing, stale or past-reset reading as unseen and stop spending by default. If the owner wants a fallback, use a small token or call cap labelled a guess, and state that it cannot prove the 5% or 10% ceiling.",
+    "A first reading needs an API response. Prefer readings captured from the person's own normal sessions over a probe call that spends.",
+    "Check the budget before every model call and leave headroom, because one call can overshoot and the reading comes from the last response. Keep the 5% default and the 10% hard maximum in Adapt's code.",
+    "The share covers more than Adapt's own work (inference from the shared limits). A cautious rule is to count the whole rise seen during Adapt's runs against Adapt's allowance, and to record per-run token usage separately.",
+    "Honour the most restrictive weekly window that is visible, including model-scoped ones where the source shows them. The documented status line and mod kinds do not list a model-scoped weekly window.",
+    "Choose one form for criterion 17: a local TypeScript program that calls the `claude` CLI, with host-specific code behind an adapter. A status line wrapper or a small mod could feed it the reading. The spec should say whether a helper mod counts as a second form. A mod alone runs inside Claude Code, not on the Node 22.18 the constraints name (inference).",
+    "If using the status line, wrap any existing command rather than replace it, only after the person's yes, and record the previous value in the ledger for undo.",
+    "For match and test runs, call the person's unmodified binary with `-p`, JSON output, a pinned non-Fable model, a turn limit, a dollar cap as a secondary guard, no session persistence, restricted tools and MCP, and controlled setting sources. Do not use `--bare` for subscription users. Verify the flag combination against the pinned version.",
+    "Replay past jobs only on copies in a temporary directory, inside a container or VM where tools under test can run code. The Bash sandbox does not cover hooks, local MCP servers, mods or the status line.",
+    "Read past jobs through a versioned adapter that fails closed on unknown formats, or through documented script interfaces. The SDK session functions would add a runtime dependency, which the constraints forbid. Ask consent before copying transcripts ahead of the 30-day cleanup.",
+    "Treat `claude plugin eval` as an optional Claude Code-specific engine, not the core test, so matching and testing stay host- and provider-neutral. Never present a passing eval as a safety result.",
+    "Pin every accepted plugin by commit SHA or SHA-256, keep auto-update from silently changing checked files, and do not use `command` plugin sources, which run a command on the person's machine.",
+    "Trigger the daily run with Adapt's own local scheduler or a session-start hook, not session-scoped loops or cloud tasks.",
+    "Put to the owner before release: is it acceptable for a distributed tool to spend a person's subscription allowance through their own `claude` binary, or must Adapt require API-key billing, which changes what a 'weekly limit' means? Do not put 'Claude Code' or 'Anthropic' in the product name."
+  ],
+  "as_of": "2026-12-26 (documentation read that day; Claude Code 2.1.358 latest, released 2026-12-24; 2.1.352 stable)",
+  "sources": [
+    {
+      "title": "Claude Code changelog",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "Added `rate_limits` field to statusline scripts for displaying Claude.ai rate limit usage"
+    },
+    {
+      "title": "npm registry: @anthropic-ai/claude-code",
+      "url": "https://registry.npmjs.org/@anthropic-ai/claude-code",
+      "type": "other",
+      "quote": "dist-tags: stable 2.1.352, latest 2.1.358, next 2.1.358"
+    },
+    {
+      "title": "Claude Code setup",
+      "url": "https://code.claude.com/docs/en/setup",
+      "type": "official-docs",
+      "quote": "Native installations automatically update in the background"
+    },
+    {
+      "title": "Status line",
+      "url": "https://code.claude.com/docs/en/statusline",
+      "type": "official-docs",
+      "quote": "`rate_limits`: appears only for claude.ai Pro, Max, and Ultra subscribers, or behind a Claude apps gateway"
+    },
+    {
+      "title": "Mods overview",
+      "url": "https://code.claude.com/docs/en/plugins/mods/overview",
+      "type": "official-docs",
+      "quote": "Mods are on by default. In the terminal, use Claude Code v2.1.287 or later."
+    },
+    {
+      "title": "Use the mods API",
+      "url": "https://code.claude.com/docs/en/plugins/mods/api",
+      "type": "official-docs",
+      "quote": "returns context window use and plan limits."
+    },
+    {
+      "title": "Mods reference",
+      "url": "https://code.claude.com/docs/en/plugins/mods/reference",
+      "type": "official-docs",
+      "quote": "The GitHub copy can describe a newer or older Claude Code version than you run."
+    },
+    {
+      "title": "Mods type declarations (claude-code.d.ts)",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/mods/types/claude-code.d.ts",
+      "type": "repo",
+      "quote": "empty when none has a reading."
+    },
+    {
+      "title": "Agent SDK TypeScript: SDKUsageReport (excerpt via docs search)",
+      "url": "https://code.claude.com/docs/.well-known/search?q=%24.session.usage%28%29%20rateLimits%20usedPercentage%20seven_day%20mods%20reference%20session%20methods",
+      "type": "official-docs",
+      "quote": "The type is experimental: its shape may change."
+    },
+    {
+      "title": "Agent SDK TypeScript: SDKAssistantMessage, and model configuration (excerpts via docs search)",
+      "url": "https://code.claude.com/docs/.well-known/search?q=usage_report%20SDKAssistantMessage%20%2Fusage%20result%20send%20%22%2Fusage%22%20as%20prompt%20Agent%20SDK%20slash%20command%20headless%20no%20model%20call",
+      "type": "official-docs",
+      "quote": "The session authenticates with a claude.ai credential"
+    },
+    {
+      "title": "Agent SDK rate limit events (excerpt via docs search)",
+      "url": "https://code.claude.com/docs/.well-known/search?q=rate_limit_event%20utilization%20seven_day%20rateLimitType",
+      "type": "official-docs",
+      "quote": "Emitted when rate limit status changes"
+    },
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "bare mode doesn't use your subscription login"
+    },
+    {
+      "title": "CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Spend can pass the cap, so leave headroom"
+    },
+    {
+      "title": "Commands",
+      "url": "https://code.claude.com/docs/en/commands",
+      "type": "official-docs",
+      "quote": "Show session cost, plan usage limits, and activity stats"
+    },
+    {
+      "title": "Manage costs",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Showing last-known usage"
+    },
+    {
+      "title": "Legal and compliance",
+      "url": "https://code.claude.com/docs/en/legal-and-compliance",
+      "type": "official-docs",
+      "quote": "Advertised usage limits for Pro, Max, and Ultra plans assume ordinary, individual usage of Claude Code and the Agent SDK."
+    },
+    {
+      "title": "Plugin evals",
+      "url": "https://code.claude.com/docs/en/plugin-evals",
+      "type": "official-docs",
+      "quote": "A ceiling on the run's list-price cost estimate, not on plan usage."
+    },
+    {
+      "title": "Manage sessions",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions"
+    },
+    {
+      "title": "Bash sandboxing reference",
+      "url": "https://code.claude.com/docs/en/sandbox-reference",
+      "type": "official-docs",
+      "quote": "Sandboxing covers the shell commands Claude runs with the Bash, PowerShell, and Monitor tools"
+    },
+    {
+      "title": "Run prompts on a schedule",
+      "url": "https://code.claude.com/docs/en/scheduled-tasks",
+      "type": "official-docs",
+      "quote": "Tasks only fire while Claude Code is running and idle."
+    },
+    {
+      "title": "Plugin security",
+      "url": "https://code.claude.com/docs/en/plugins/security",
+      "type": "official-docs",
+      "quote": "A Claude Code plugin you install can execute arbitrary code on your machine with your user privileges."
+    },
+    {
+      "title": "Marketplace reference",
+      "url": "https://code.claude.com/docs/en/plugins/marketplace-reference",
+      "type": "official-docs",
+      "quote": "a full 40-character lowercase commit SHA"
+    },
+    {
+      "title": "Plugin relevance suggestions",
+      "url": "https://code.claude.com/docs/en/plugins/relevance",
+      "type": "official-docs",
+      "quote": "Signal matching happens locally on the user's machine and adds no network traffic"
+    },
+    {
+      "title": "Skills",
+      "url": "https://code.claude.com/docs/en/skills",
+      "type": "official-docs",
+      "quote": "each entry's combined text is capped at 1,536 characters"
+    },
+    {
+      "title": "Data usage",
+      "url": "https://code.claude.com/docs/en/data-usage",
+      "type": "official-docs",
+      "quote": "Metrics never include your code, prompts, or file paths."
+    }
+  ],
+  "current_version": "2.1.352 (npm stable); 2.1.358 (npm latest, released 2026-12-24)",
+  "api_surface": [
+    "`claude -p \"<prompt>\" --output-format json|stream-json [--verbose] [--json-schema <schema>]`: read `is_error`, `result`, `usage`, `total_cost_usd` (an estimate)",
+    "Run limits: `--model`, `--max-turns`, `--max-budget-usd`, `--no-session-persistence`",
+    "Isolation flags: `--tools`, `--disallowedTools`, `--strict-mcp-config`, `--mcp-config`, `--setting-sources`, `--settings`, `--permission-mode dontAsk`, `--permission-prompts none` (2.1.259+), `--safe-mode`, `--plugin-dir`",
+    "`settings.json`: `{\"statusLine\":{\"type\":\"command\",\"command\":\"...\",\"refreshInterval\":<seconds>}}` with stdin `rate_limits.seven_day.used_percentage`, `.resets_at`, `rate_limits.five_hour.*`, `session_id`, `transcript_path`, `version`",
+    "Mod: `hooks/hooks.json` `modules`, `register(on, options)`, `$.session.usage()` -> `rateLimits[]{kind, percentUsed, resetsAt?}`",
+    "Experimental, optional: Agent SDK `/usage` -> `usage_report.rate_limits.limits[]{kind, group, percent, resets_at, scope?}`",
+    "Past jobs: `~/.claude/projects/<project>/<session-id>.jsonl` (internal format); `CLAUDE_CONFIG_DIR`; `cleanupPeriodDays`; `transcript_path` in hook and status line input",
+    "Plugins: `claude plugin install|uninstall|enable|disable|list|details|validate`, `claude plugin marketplace add|list`, `--scope user|project|local`, `--json` on supported commands",
+    "Skills: `~/.claude/skills/<name>/SKILL.md`, `.claude/skills/`, the `skillOverrides` setting, `/skill-doctor` (also via `claude -p`)",
+    "Optional testing: `claude plugin eval [target] --ablation none|with-without --runs N --max-cost-usd X --json` (2.1.269+, git 2.31+ if git is installed)",
+    "Version checks: `claude --version`, `claude doctor`; settings `autoUpdatesChannel`, `minimumVersion`; variable `DISABLE_AUTOUPDATER`"
+  ],
+  "pitfalls": [
+    "The weekly share can be absent: non-qualifying plan, API-key billing, no response yet, or a passed reset. Status line rate limits are not documented for Team or Enterprise; whether mods report them there is unconfirmed [uncertain].",
+    "The status line also goes blank when workspace trust is not accepted, the script fails or hooks are disabled. Whether it runs at all in `claude -p` is not documented in what was read [uncertain].",
+    "`--safe-mode`, `--bare`, `disableAllHooks` or administrator policy can stop installed mods, so a mod-based reader can silently disappear. The built-in plugin table also indicates Anthropic can turn installed mods off remotely.",
+    "Mods are unsandboxed, can read secrets and can approve tool calls. A found tool shipped as a mod needs stricter checking than a text-only skill.",
+    "Without `--bare`, `claude -p` runs a project's hooks and connects its `.mcp.json` servers even in a never-trusted folder. With `--bare`, the subscription login is not used.",
+    "A rate-limit failure in `-p` JSON can show `is_error: true` while `subtype` is still `success`.",
+    "`--max-budget-usd` and `--max-cost-usd` are list-price estimates, not shares of the plan limit, and can be overshot.",
+    "Fable requests in `-p` that bill to usage credits are billed without asking. Usage credits can let spending continue beyond included limits, so pin the model and check for this.",
+    "Recent changes: since 2.1.302, `-p` starts in Manual mode when nothing sets a mode. 2.1.354 moved the default Opus and Sonnet models to 5.6. 2.1.347 changed `CLAUDE_CONFIG_DIR` instruction loading and `xargs` handling in Bash allow rules. 2.1.330 raised recurring task expiry from 7 to 30 days. 2.1.354 requires npm 7+ for npm plugin installs.",
+    "Only the recent part of the changelog was read, so this is not a complete list of breaking changes over 24 months [uncertain].",
+    "Transcript files may hold secrets, are deleted after 30 days by default, and their format can break any parser on any release.",
+    "`claude plugin eval` spends plan usage or API money, runs ending on a usage limit score 0, its hooks and real MCP servers run unsandboxed, and it can be switched off server-side.",
+    "Every listed skill adds context cost each turn, descriptions can be dropped or truncated, and skill `!` command injection runs shell commands when the skill loads.",
+    "The legal page restricts third-party use of subscription credentials. How it applies to a local tool that launches the person's own binary is unresolved [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

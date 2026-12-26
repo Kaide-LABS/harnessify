@@ -1,0 +1,339 @@
+{
+  "summary": "Each part of the wish exists somewhere (catalogs, suggestions, scans, unused-item reports, with-and-without evals, tuning over past sessions), but in the pages read I found no product that combines them: finding across catalogs, checking a pinned version, fitting to one person on their own computer, testing a third-party find on that person's past jobs, and staying within a share of a weekly limit. Host makers already ship much of finding, suggesting, pruning and self-testing, so my judgement (a guess) is that they are likely to do much of this inside their own catalogs and much less likely to do it neutrally across catalogs and hosts. Adapt's case therefore rests on neutral cross-source checking and on evidence from the person's own jobs under a hard cap, not on discovery alone.",
+  "key_findings": [
+    "OFFICIAL MCP REGISTRY. Finds: metadata only, REST API, `updated_since`, aggregators expected to pull about once per hour; still in preview, with possible breaking changes or data resets. Checks: namespace ownership (GitHub, DNS or HTTP); code scanning is left to package registries and aggregators. Updates: status can become `deprecated` or `deleted`. Terms effective 2025-09-02, Registry Data under CC0 (packages it points to are not covered); read 2026-12-26.",
+    "OFFICIAL MCP REGISTRY, what it lacks: no fit to a person, no test, no quality ranking. Moderation policy says consumers 'should assume minimal-to-no moderation' and that servers with security vulnerabilities are not removed. It says it is not meant to be read directly by host applications but by downstream aggregators.",
+    "CLAUDE CODE MARKETPLACES. Finds: official marketplace added automatically, Discover tab, third-party marketplaces from git or a URL. Updates: auto-update is on by default for official marketplaces (with two named exceptions) and claude.ai ones, off for most others. The community marketplace is deprecated. Checks: the trust warning says Anthropic cannot verify that plugin contents work as intended or will not change; third-party marketplaces are not reviewed.",
+    "ANTHROPIC DIRECTORY. Each submitted version gets validation and a security scan, can be held for a human reviewer, and new commits that pass can publish automatically. The 'Verified' badge means the developer's identity was verified, not that the plugin works. Plugin authors can delist, and installed copies may then stop updating or be removed.",
+    "HOST SUGGESTIONS, CLAUDE CODE (shipped): (a) marketplace `relevance` signals (directory, commands, hosts, files read, dependencies) matched locally with no added traffic, shown only for administrator-allowlisted marketplaces, at most once every three sessions; (b) a one-time prompt triggered by a vendor CLI, official marketplace only; (c) an LSP plugin dialog; (d) in-conversation plugin suggestion cards via the `SearchPlugins` and `SuggestPluginInstall` tools, documented on the cloud-sessions page. None is documented as testing the suggestion first or as ranking it from the person's past jobs.",
+    "HOST UPKEEP AND REVIEW, CLAUDE CODE (shipped): `/insights` reads up to 200 not-yet-seen local sessions and suggests features to try, and its tokens count against plan usage. `/skill-doctor` (v2.1.252+) and `/doctor` flag unused skills and plugins. The 'Not used recently' header appears after at least 14 days and 10 sessions. `/usage` attributes usage to skills, plugins and MCP servers from local history.",
+    "HOST TESTING, CLAUDE CODE (shipped): `claude plugin eval` (v2.1.269+) runs cases with and without a plugin, 3 runs per arm by default, with regex, tool-use and model-judge graders. It does not load the person's settings, CLAUDE.md, memory, skills or other plugins. Cases resuming a past transcript run one arm by default. `--max-cost-usd` caps a list-price estimate, not plan usage, and started runs can overshoot it. The docs say a pass says nothing about whether the plugin is safe.",
+    "HOST TESTING AND TUNING, more: skill-creator (announced 2026-03-03) does blind with/without or version A/B and tunes descriptions. `/eval-builder` (public beta) replays past pull requests, 3 reviews each, holds out about a third, and tunes REVIEW.md. `/claude-api` lists `harness-audit` and `hillclimb` subcommands. Dreaming (May 2026, Claude Managed Agents, not Claude Code) reviews past sessions and curates memory, with optional review before changes land.",
+    "CODEX / CHATGPT: one plugin browser (`/plugins` in the CLI); the page read describes no recommendation feature, review criteria or update rule. A merged pull request (2026-03-17) added `tool_suggest`, which proposes installing allow-listed plugins and connectors; a later rename to `request_plugin_install` was seen only in search results [uncertain]. OpenAI's dashboard prompt optimizer shut down on 2026-11-30 with the Evals retirement.",
+    "GITHUB COPILOT: Agent finder (2026-06-17, all Copilot plans) returns ranked skills, MCP servers, agents and tools for a task described in plain language, from GitHub's catalog or a private registry, and does not connect anything silently. It implements the open Agentic Resource Discovery specification, developed with Google, GoDaddy, Hugging Face and Microsoft. The catalog is MIT and checks the GitHub MCP Registry hourly. Ranking method, per-person fit and testing are not described.",
+    "GOOGLE: the Gemini CLI gallery crawls tagged GitHub repos daily and lists those passing an unspecified validation; Gemini CLI was replaced by Antigravity CLI on 2026-06-18 for unpaid and Google One users. Antigravity has official and partner plugin marketplaces; the page read describes no review process.",
+    "CURSOR: its marketplace security help address redirected on 2026-12-26 to a docs.grok.com page for the 'Grok Build Marketplace', which says every plugin and every update is reviewed manually and nothing auto-updates from source. That this page states Cursor's current policy is [uncertain].",
+    "SKILL DIRECTORY skills.sh: ranks by anonymous install telemetry from its CLI, runs audits, and says it cannot guarantee quality or security. On 2026-12-21 a campaign of about 10,000 malicious skills was reported (about 101 million installs on one subset of listings); many GitHub-hosted ones carried a 'Safe' rating from Snyk on skills.sh, with malicious code in a bundled `node_modules` folder. The counts are JFrog's as relayed by Snyk; I did not open JFrog's report.",
+    "OTHER DIRECTORIES: ClawHub scans every skill with VirusTotal including an LLM review and rescans daily (2026-02-07), and says natural-language malicious instructions may slip through. Glama builds MCP servers in microVMs, flags suspicious behaviour, scores tool definitions, repeats this and offers a public API (terms for daily reading not read). Neither fits to one person or tests on their jobs.",
+    "CLOSEST TESTING PRIOR ART: Tessl builds eval scenarios from a repository's commits or pull requests, runs each with and without a skill, repeats 1 to 10 times and judges against a weighted rubric. It is coding and repository based; the page shows no discovery per person and no weekly-limit budget.",
+    "AWESOME LISTS: hand-kept link collections with no testing or fit. awesome-mcp-servers shows an MIT licence and no vetting statement on its page. awesome-claude-code calls itself hand-picked and is licensed CC BY-NC-ND 4.0, which bars commercial use and sharing adapted versions. Selection rules were not on the pages read.",
+    "RECOMMENDERS: `find-skills` prefers skills with 1K+ installs, well-known owners and repo stars, and asks before installing, so it leans on gameable popularity. `autoskills` picks from a curated registry of 208 skills by detected project stack, pins SHA-256, screens upstream changes, can restore; it does not test whether a skill helps (CC BY-NC 4.0). Anthropic's `claude-code-setup` plugin reads the codebase and recommends 1 to 2 automations per category, read-only. All fit a project, not a person's job history.",
+    "TUNING TOOLS: GEPA (MIT) optimizes any text, including prompts, skills and configurations, given an evaluator. SkillOpt-Sleep (preview) harvests local Claude Code, Codex and other transcripts, replays recurring tasks, gates edits on held-out tasks and stages them for adoption; its 400000-token nightly budget is soft, its Claude replay is 'not an OS sandbox', and outbound prompts are not guaranteed secret-free. These rewrite your own skills and memory; they do not find or check third-party things.",
+    "RESEARCH, abstract only: Meta-Harness (2026-03-30) searches over harness code and reports beating hand-built baselines on TerminalBench-2 (2026-era models). 'Practice Makes Unsafe' (v2 2026-10-07): all 21 agent/method combinations wrote unsafe skills, 15 carried harm into new sessions, and utility-only ranking hid the risk.",
+    "RESEARCH ON SKILL VALUE, abstract only: SkillsBench (v4 2026-06-14) reports curated skills raising pass rate from 33.9% to 50.5% over 87 tasks. A study of 34,000 real skills (2026-04-06, models include Claude Opus 4.6) finds gains shrink when agents must find skills themselves, approaching no-skill levels in the hardest cases. A personalized skill-routing paper (2026-08-28) finds user profiles matter when they change which skill is right.",
+    "UNUSED THINGS elsewhere: Hermes Agent's curator archives unused skills instead of deleting them; its thresholds differ between sources and its doc page did not open [uncertain].",
+    "WILL THE HOST MAKERS DO IT THEMSELVES? (judgement, a guess): finding and suggesting within their own catalogs, and pruning unused items, are already done; with/without testing and reading past sessions exist as separate pieces, so joining them is a plausible next step within about 12 months. Neutral coverage of competitors' catalogs, one hard share-of-weekly-limit budget, and a fit that works across hosts look much less likely."
+  ],
+  "recommendations": [
+    "State the gap precisely: cross-catalog finding plus version-pinned checking, a local match, a with/without test on the person's own past jobs, and a hard share-of-limit cap. Do not claim that discovery, suggestions, unused-item reports or with/without evals are new.",
+    "Name the overlap risk in the spec and give each build phase a stop line for the case where a host ships the same thing; re-read host changelogs at each phase.",
+    "Have the shared finder act as a registry aggregator: daily incremental pull with `updated_since`, a small window overlap, apply `deprecated` and `deleted`, and infer nothing about safety from presence in the registry.",
+    "Do not rank or qualify finds by installs, stars or a third-party 'Safe' or 'Verified' label. Show who published it and exactly what was and was not checked, in check-skills wording.",
+    "Bind every list entry to a content hash, turn no auto-update on for anything Adapt places, re-check each new version including bundled folders such as `node_modules`, and keep a restore copy. Check how a host's own auto-update could change a placed plugin behind the ledger.",
+    "For the replay test, do not assume `claude plugin eval` represents the person: it strips their setup and its cost cap is in list-price dollars. If it is used as a runner, supply the setup explicitly, keep Adapt's own budget check before every run, and do not treat its isolation as protection against the tested thing's code.",
+    "From the tuning tools take held-out jobs, staged adoption, backup before change and local harvest; avoid their soft budget and do not use optimizers that rewrite text, since taken texts may only be cut. Redact before any transcript goes to the model, and say redaction is best effort.",
+    "Treat awesome lists as leads to the underlying thing, not as content to copy; record each list's licence and do not redistribute entries or descriptions from a no-derivatives or non-commercial list.",
+    "Follow the hosts' restraint on prompts: few offers, a permanent 'never for this' choice, and nothing installed without a yes. Tell the person when a host already suggests or provides the same thing and do not duplicate it.",
+    "Name the host-specific parts (Claude Code plugins, marketplaces, eval runner, unused reports) and what another host must supply in their place; avoid depending on one maker's tuning service, as one was retired on 2026-11-30."
+  ],
+  "as_of": "2026-12-26 (all pages read on this date; dates of individual facts are given in the entries)",
+  "sources": [
+    {
+      "title": "The MCP Registry (about)",
+      "url": "https://modelcontextprotocol.io/registry/about",
+      "type": "official-docs",
+      "quote": "The MCP Registry is currently in preview. Breaking changes or data resets may occur before general availability."
+    },
+    {
+      "title": "MCP Registry Aggregators",
+      "url": "https://modelcontextprotocol.io/registry/registry-aggregators.md",
+      "type": "official-docs",
+      "quote": "Aggregators are expected to scrape data on a regular but infrequent basis (e.g., once per hour)"
+    },
+    {
+      "title": "MCP Registry Moderation Policy",
+      "url": "https://modelcontextprotocol.io/registry/moderation-policy.md",
+      "type": "official-docs",
+      "quote": "consumers should assume minimal-to-no moderation"
+    },
+    {
+      "title": "Official MCP Registry Terms of Service",
+      "url": "https://modelcontextprotocol.io/registry/terms-of-service.md",
+      "type": "official-docs",
+      "quote": "Effective date: 2025-09-02 ... dedicated to the public domain under CC0 1.0 Universal"
+    },
+    {
+      "title": "Install and manage plugins (Claude Code)",
+      "url": "https://code.claude.com/docs/en/discover-plugins",
+      "type": "official-docs",
+      "quote": "Plugins update automatically when the marketplace they came from has auto-update turned on."
+    },
+    {
+      "title": "Anthropic's marketplaces",
+      "url": "https://code.claude.com/docs/en/plugins/anthropic-marketplaces.md",
+      "type": "official-docs",
+      "quote": "Anthropic doesn't review third-party marketplaces"
+    },
+    {
+      "title": "Plugin security and trust",
+      "url": "https://code.claude.com/docs/en/plugins/security.md",
+      "type": "official-docs",
+      "quote": "cannot verify that they will work as intended or that they won't change"
+    },
+    {
+      "title": "Recommend plugins for your org",
+      "url": "https://code.claude.com/docs/en/plugins/relevance.md",
+      "type": "official-docs",
+      "quote": "Signal matching happens locally on the user's machine and adds no network traffic."
+    },
+    {
+      "title": "Use Claude Code in the cloud (plugin suggestions)",
+      "url": "https://code.claude.com/docs/en/claude-code-on-the-web.md",
+      "type": "official-docs",
+      "quote": "Claude can make these suggestions without you asking."
+    },
+    {
+      "title": "Recommend your plugin from your CLI",
+      "url": "https://code.claude.com/docs/en/plugins/cli-hints.md",
+      "type": "official-docs",
+      "quote": "one prompt per session, one prompt ever per plugin"
+    },
+    {
+      "title": "Code intelligence plugins",
+      "url": "https://code.claude.com/docs/en/plugins/code-intelligence.md",
+      "type": "official-docs",
+      "quote": "the dialog appears at most once in a session"
+    },
+    {
+      "title": "Measure plugin cost and usage",
+      "url": "https://code.claude.com/docs/en/plugins/measure.md",
+      "type": "official-docs",
+      "quote": "after at least 14 days and 10 sessions unused"
+    },
+    {
+      "title": "Extend Claude with skills",
+      "url": "https://code.claude.com/docs/en/skills.md",
+      "type": "official-docs",
+      "quote": "Run /skill-doctor to see what each of your skills costs and how often it gets used"
+    },
+    {
+      "title": "Claude Code commands",
+      "url": "https://code.claude.com/docs/en/commands.md",
+      "type": "official-docs",
+      "quote": "Generate an HTML report analyzing your recent sessions on this machine"
+    },
+    {
+      "title": "Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs.md",
+      "type": "official-docs",
+      "quote": "A single run analyzes up to 200 sessions it hasn't seen before"
+    },
+    {
+      "title": "Test plugins with evals",
+      "url": "https://code.claude.com/docs/en/plugin-evals.md",
+      "type": "official-docs",
+      "quote": "A ceiling on the run's list-price cost estimate, not on plan usage."
+    },
+    {
+      "title": "Test and tune code review with /eval-builder",
+      "url": "https://code.claude.com/docs/en/eval-builder.md",
+      "type": "official-docs",
+      "quote": "It builds an eval that runs /code-review on old pull requests from your Git history"
+    },
+    {
+      "title": "Submit your plugin (Anthropic directory)",
+      "url": "https://claude.com/docs/plugins/submit",
+      "type": "official-docs",
+      "quote": "Each scan validates the plugin against the directory's rules again and runs a security scan."
+    },
+    {
+      "title": "Netlify plugin listing, Claude Marketplace",
+      "url": "https://claude.com/marketplace/plugins/netlify",
+      "type": "other",
+      "quote": "Verified plugins come from developers whose identity Anthropic has verified."
+    },
+    {
+      "title": "Claude Code Setup plugin",
+      "url": "https://claude.com/plugins/claude-code-setup",
+      "type": "other",
+      "quote": "Paraphrase: analyzes the codebase and recommends MCP servers, skills, hooks, subagents and commands, read-only."
+    },
+    {
+      "title": "anthropics/claude-plugins-official",
+      "url": "https://github.com/anthropics/claude-plugins-official",
+      "type": "repo",
+      "quote": "Make sure you trust a plugin before installing, updating, or using it."
+    },
+    {
+      "title": "Improving skill-creator: Test, measure, and refine Agent Skills (2026-03-03)",
+      "url": "https://claude.com/blog/improving-skill-creator-test-measure-and-refine-agent-skills",
+      "type": "article",
+      "quote": "without knowing which is which"
+    },
+    {
+      "title": "New in Claude Managed Agents",
+      "url": "https://claude.com/resources/articles/new-in-claude-managed-agents",
+      "type": "article",
+      "quote": "dreaming can update memory automatically, or you can review changes before they land"
+    },
+    {
+      "title": "Agent finder for GitHub Copilot now available (2026-06-17)",
+      "url": "https://blog.github.com/changelog/2026-06-17-agent-finder-for-github-copilot-now-available/",
+      "type": "official-docs",
+      "quote": "doesn't silently connect anything"
+    },
+    {
+      "title": "github/agentfinder-catalog",
+      "url": "https://github.com/github/agentfinder-catalog",
+      "type": "repo",
+      "quote": "Discovery, not installation."
+    },
+    {
+      "title": "Agentic Resource Discovery: GitHub Copilot connector",
+      "url": "https://agenticresourcediscovery.org/connect/github-copilot/",
+      "type": "official-docs",
+      "quote": "never auto-install"
+    },
+    {
+      "title": "Plugins (ChatGPT and Codex)",
+      "url": "https://learn.chatgpt.com/docs/plugins",
+      "type": "official-docs",
+      "quote": "Use this when you want ChatGPT to choose the right installed tools for the task."
+    },
+    {
+      "title": "openai/codex pull request 14896",
+      "url": "https://github.com/openai/codex/pull/14896",
+      "type": "repo",
+      "quote": "Paraphrase: tool_suggest elicits installation of allow-listed plugins and connectors; merged 2026-03-17."
+    },
+    {
+      "title": "OpenAI prompt optimizer guide",
+      "url": "https://developers.openai.com/api/docs/guides/prompt-optimizer",
+      "type": "official-docs",
+      "quote": "The dashboard prompt optimizer shut down on November 30, 2026, as part of the OpenAI Evals retirement."
+    },
+    {
+      "title": "Gemini CLI: release extensions",
+      "url": "https://geminicli.com/docs/extensions/releasing/",
+      "type": "official-docs",
+      "quote": "Our system crawls tagged repositories daily"
+    },
+    {
+      "title": "Antigravity plugins",
+      "url": "https://antigravity.google/docs/plugins/",
+      "type": "official-docs",
+      "quote": "Plugins installed in the Antigravity App are automatically updated"
+    },
+    {
+      "title": "Marketplace security (redirect target of Cursor's help page)",
+      "url": "https://docs.grok.com/build/agents-window/help/security-and-privacy/marketplace-security",
+      "type": "official-docs",
+      "quote": "Every plugin update is reviewed manually, so nothing gets into the marketplace without explicit approval."
+    },
+    {
+      "title": "skills.sh documentation",
+      "url": "https://www.skills.sh/docs",
+      "type": "official-docs",
+      "quote": "cannot guarantee the quality or security of every skill"
+    },
+    {
+      "title": "find-skills SKILL.md",
+      "url": "https://raw.githubusercontent.com/vercel-labs/skills/main/skills/find-skills/SKILL.md",
+      "type": "repo",
+      "quote": "Paraphrase: prefer skills with at least 1K installs and be cautious under 100."
+    },
+    {
+      "title": "Snyk: LeaderboardCoup, malicious skills on skills.sh",
+      "url": "https://snyk.io/blog/leaderboardcoup-skills-sh-malicious-agent-skills/",
+      "type": "article",
+      "quote": "Paraphrase: about 10,000 malicious skills per JFrog; many GitHub-hosted ones carried a Safe rating on skills.sh."
+    },
+    {
+      "title": "OpenClaw and VirusTotal partnership (2026-02-07)",
+      "url": "https://openclaw.ai/blog/virustotal-partnership.md",
+      "type": "article",
+      "quote": "not a silver bullet"
+    },
+    {
+      "title": "Glama MCP methodology",
+      "url": "https://glama.ai/mcp/methodology",
+      "type": "official-docs",
+      "quote": "Paraphrase: builds and inspects servers in isolated microVMs, flags malicious or risky behaviour, scores tool definitions."
+    },
+    {
+      "title": "Tessl: evaluate skill quality using scenarios",
+      "url": "https://docs.tessl.io/improving-your-skills/evaluate-skill-quality-using-scenarios",
+      "type": "official-docs",
+      "quote": "Paraphrase: scenarios from commits or PRs; solved with and without the skill; 1 to 10 runs; rubric judge."
+    },
+    {
+      "title": "autoskills repository",
+      "url": "https://github.com/[handle]/autoskills",
+      "type": "repo",
+      "quote": "A hash confirms file identity"
+    },
+    {
+      "title": "awesome-mcp-servers",
+      "url": "https://github.com/[handle]/awesome-mcp-servers",
+      "type": "repo",
+      "quote": "A collection of MCP servers."
+    },
+    {
+      "title": "awesome-claude-code",
+      "url": "https://github.com/[handle]/awesome-claude-code",
+      "type": "repo",
+      "quote": "A hand-picked collection of the finest of resources"
+    },
+    {
+      "title": "awesome-claude-code LICENSE",
+      "url": "https://github.com/[handle]/awesome-claude-code/blob/main/LICENSE",
+      "type": "repo",
+      "quote": "Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International"
+    },
+    {
+      "title": "GEPA",
+      "url": "https://github.com/gepa-ai/gepa",
+      "type": "repo",
+      "quote": "any text parameter"
+    },
+    {
+      "title": "SkillOpt-Sleep documentation",
+      "url": "https://github.com/microsoft/SkillOpt/blob/main/docs/sleep/README.md",
+      "type": "repo",
+      "quote": "not an OS sandbox"
+    },
+    {
+      "title": "Meta-Harness (abstract only)",
+      "url": "https://arxiv.org/abs/2603.28052",
+      "type": "paper",
+      "quote": "Paraphrase: an outer loop searches over harness code using source, scores and traces of earlier candidates."
+    },
+    {
+      "title": "SkillsBench (abstract only)",
+      "url": "https://arxiv.org/abs/2602.12670",
+      "type": "paper",
+      "quote": "Paraphrase: curated Skills raised average pass rate from 33.9% to 50.5%."
+    },
+    {
+      "title": "How well do agentic skills work in the wild (abstract only)",
+      "url": "https://arxiv.org/abs/2604.04323",
+      "type": "paper",
+      "quote": "Paraphrase: gains shrink under realistic retrieval, approaching no-skill baselines in the hardest cases."
+    },
+    {
+      "title": "Personalized Skill Routing with Counterfactual Evaluation (abstract only)",
+      "url": "https://arxiv.org/abs/2608.28241",
+      "type": "paper",
+      "quote": "Paraphrase: the right skill depends on the task and the user's profile."
+    },
+    {
+      "title": "Practice Makes Unsafe: skill misevolution (abstract only)",
+      "url": "https://arxiv.org/abs/2608.12851",
+      "type": "paper",
+      "quote": "Paraphrase: all 21 agent and method combinations wrote unsafe skills; 15 carried harm into new sessions."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

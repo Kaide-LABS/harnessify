@@ -1,0 +1,203 @@
+{
+  "summary": "Claude Code has documented ways to show the weekly share to a program: the status line JSON (`rate_limits.seven_day.used_percentage`, interactive sessions, after the first response) and the Agent SDK's experimental `/usage` report. Both can be absent, and headless `claude -p` use counts against the same subscription limits. Codex has a direct read (`account/rateLimits/read` in its app-server), while I found no documented weekly-share read for Gemini CLI or Copilot CLI. For this build, when the share cannot be seen or converted into Adapt's own spend, make no model calls: local token counts cannot prove a 10 per cent ceiling, because the help pages I read publish no weekly token allowance.",
+  "key_findings": [
+    "Claude Code status line (documented, read 2026-12-26): `rate_limits.five_hour` and `rate_limits.seven_day` give `used_percentage` (0-100) and `resets_at` (Unix epoch seconds). The command receives this JSON on stdin.",
+    "Status line limits: `rate_limits` appears only for claude.ai Pro, Max and Ultra subscribers (or behind a Claude apps gateway with a spend limit), and only after the session's first API response. Each window may be absent on its own, and a window is dropped once `resets_at` passes. A missing value is therefore not 0 per cent.",
+    "The status line also stays blank until workspace trust is accepted, and `disableAllHooks` or `allowManagedHooksOnly` can switch off a user's own status line. Installing one changes the person's settings, so it needs their yes.",
+    "Agent SDK `/usage` report (documented, marked experimental, SDK v0.3.273 or later): sending `/usage` as a prompt returns an assistant message with `usage_report.rate_limits.limits[]`. Rows carry `kind` (such as `session`, `weekly_all`, `weekly_scoped`), `percent` (0-100) and `resets_at` (ISO 8601).",
+    "`usage_report` is attached only with a claude.ai credential that shows a known plan type or has the `user:profile` scope, on an account not on usage-based billing. A `claude setup-token` token does not qualify by default, and API-key sessions get text only. `rate_limits` is null when Claude Code cannot get the plan's usage.",
+    "[uncertain] A third-party repository (change merged 2026-12-16) reports that Claude Code 2.1.341 and later answer a zero-turn `claude -p /usage` with `usage_report.rate_limits: null` for every account. Its workaround is one minimal haiku call, then reading the `rate_limit_event`, which spends quota. I found no official statement and could not test it.",
+    "Agent SDK `rate_limit_event`: the TypeScript reference lists `status`, optional `resetsAt` and optional `utilization`. The Python reference adds `rate_limit_type` (`five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`, `overage`), gives `utilization` as a fraction 0.0-1.0, and says the event is emitted when status changes. It is not a dependable on-demand meter.",
+    "A user report (issue #77018, opened 2026-07-13 on v2.1.207) said headless stream-json carried no utilization and `-p /usage` showed no percentages. It was closed as not planned after inactivity, with no staff reply. Behaviour has since varied by version and needs a check at run time.",
+    "[uncertain] Open issue #115892 (2026-12-09, v2.1.335, Ultra) reports the five-hour window gone from both status line and `rate_limit_event` since 2026-12-07, with `seven_day` still present. The help page says verified Ultra accounts have no five-hour limit, so this may be intended.",
+    "Headless use counts: the Claude help page (updates dated 2026-06-15 and 2026-10-07) says Agent SDK, `claude -p` and third-party app usage still draw from subscription limits when signed in with a Claude plan. Runs with a Console API key are billed there instead.",
+    "Limits are shared across Claude products, including claude.ai, Claude Code and Claude Desktop. Weekly limits apply across all models, and some plans also have a separate weekly Fable limit. The help page publishes no token amounts.",
+    "Background use inside Claude Code also draws [redacted:a credential assignment] recap, idle compaction, prompt suggestions, scheduled tasks, subagents and background check-ins. [uncertain] Cloud scheduled tasks (formerly routines) draw on the subscription like interactive sessions; I saw this only in a search summary.",
+    "`claude --bare` does not use the claude.ai login and needs an API key. The headless docs say `--bare` will become the default for `-p` in a future release, which could break or re-bill a subscription-based runner.",
+    "`claude -p --output-format json` returns `total_cost_usd` and a per-model breakdown, which are client-side estimates. The SDK's `model_usage` includes subagents, while `usage` covers only the main loop. `--max-budget-usd` caps a run in dollar terms, not in weekly share.",
+    "[uncertain] User reports (issue #107134 and the issue it cites, #97074) say headless runs use about 1.8 times more of the five-hour window per token than interactive runs. It is unconfirmed by Anthropic, and the public tests cited did not find the gap on the weekly limit.",
+    "`/usage`'s behaviour breakdown is computed from local session history on one machine and excludes other devices and claude.ai. The 2.1.354 changelog (2026-12-21) also fixes `/usage` Stats token totals that were two to three times too high. Local token counts are not a reliable measure of account use.",
+    "Terms (Claude Code legal page, read 2026-12-26): third-party developers may not offer claude.ai login, route requests through Free, Pro, Max or Ultra credentials on users' behalf, or collect or intermediate session tokens. An end user may sign in to the unmodified Claude Code binary with their own subscription. Advertised limits assume ordinary, individual usage.",
+    "[uncertain] Undocumented routes seen in third-party tools include an Anthropic OAuth usage endpoint, `cachedUsageUtilization` in `~/.claude.json`, and `rate_limit_info.unifiedWindows` in the CLI stream. None should carry the design.",
+    "Codex CLI: the documented app-server has `account/rateLimits/read` and an `account/rateLimits/updated` notification for ChatGPT rate limits. The generated schema defines each window as `usedPercent`, `windowDurationMins` (number or null) and `resetsAt` (number or null). The snapshot has `primary`, `secondary` and `planType`.",
+    "A Codex user comment (2026-11-04) advises classifying windows by `windowDurationMins` (300 or 10080), not by primary or secondary, because weekly-only accounts report the week as `primary`. Interactive users can also use `/status` or the usage dashboard.",
+    "[uncertain] `account/rateLimits/read` needs ChatGPT sign-in rather than an API key, and `codex exec --json` does not carry rate limits (third-party reports seen only in search results).",
+    "Codex allowance: OpenAI's help page says that from December 2026 Plus, Pro and Business usage is shared across ChatGPT and Codex. Plus and Business Standard have five-hour and weekly limits; Pro and Business Premium have weekly only. Local messages and cloud chats share the allowance.",
+    "Gemini CLI: its quota page documents `/stats model` and daily and per-minute request limits. It mentions no weekly limit and no programmatic way to read the remaining share.",
+    "Copilot CLI: billing moved to monthly AI Credits on 2026-06-01 (announced 2026-04-27). `--max-ai-credits` is a soft per-session or per-task cap that a response in progress can exceed. [uncertain] I found no documented weekly limit for interactive use and no documented read of remaining plan quota.",
+    "Existing meters: ccusage reads local agent logs and reports daily, weekly, monthly, session and five-hour block usage; its README as read states no official limit percentage. Claude-Code-Usage-Monitor v4.0.0 prefers fresh status line `rate_limits`, then a P90 estimate from the last 192 hours of history, then fixed plan token tables. It shows seven-day percentages only from official data, and its README gives conflicting Pro figures (19,000 and 44,000 tokens)."
+  ],
+  "recommendations": [
+    "Define one host-neutral reading: {weekly used percent or UNSEEN, reset time, source, time read, resolution}. Each host adapter fills it. Missing, null, expired or unparsable values mean UNSEEN, never zero.",
+    "Claude Code primary source: capture the documented status line `seven_day` value, after a yes, wrapping any status line the person already has instead of replacing it. Secondary source: the `/usage` `usage_report` row with `kind` = `weekly_all`; treat null or a missing field as UNSEEN. Use `rate_limit_event` only to stop sooner. Keep 0-100 and 0-1 units apart.",
+    "Never make a paid probe call just to read the meter unless it is charged to Adapt's ledger and allowed by the budget rule. When the share is UNSEEN, do not make it.",
+    "Fallback rule to write into the spec: if the share is UNSEEN, or no usable conversion to percent exists, Adapt makes no model calls. It still fetches the shared list and runs the code-only match, and it says 'your weekly share cannot be read, so nothing was tested'. This is the only option found that adds no uncertainty to the 10 per cent ceiling.",
+    "If the owner wants testing on hosts without a readable share, put it to them as a choice: a separate, explicitly approved absolute token or credit cap, labelled 'share of weekly limit unknown; the 10 per cent ceiling cannot be guaranteed'. No size can be given for that uncertainty, so do not make it the default.",
+    "Do not derive the denominator from P90 of past use or from community plan tables. Those describe the person's habits or guesses, mostly for five-hour blocks, not their weekly allowance.",
+    "Do not measure Adapt's own share only by before-and-after readings: the meter is account-wide and concurrent use mixes in. Keep a ledger of each Adapt call's reported cost and tokens. Convert to weekly points with an upper-bound factor learned passively from the person's own status line readings and session costs. Round up, and add one point for resolution [uncertain: whole-number percentages are reported by users, while the documented example shows decimals].",
+    "Apply a safety multiplier of 2 to headless cost until the reported headless surcharge is disproved (a guess). If no factor has been learned yet, treat it as UNSEEN.",
+    "Before every spending call, check that the reading is fresh and its reset time is in the future, and that ledger share plus the call's worst-case share is within the budget. Suggested freshness limit: 60 minutes (a guess). Keep an internal stop at about 8 points when the setting is 10 (a guess), and run calls one at a time so overshoot is at most one call.",
+    "State the remaining uncertainty plainly: the ceiling is enforced on an estimate of Adapt's own share. It is not a meter reading of Adapt alone, and it can drift when the provider changes limits or weights models differently. Relearn the factor after each weekly reset and whenever the model or plan changes.",
+    "Check the sign-in type before each run. An API key or cloud provider means money spent, not weekly share, so the percentage rule does not apply and nothing should be spent under it. Do not pass `--bare` for subscription runs, and test for the announced default change on each Claude Code update.",
+    "Run tests only through the unmodified, already signed-in host binary on the person's computer. Never read, store or reuse OAuth tokens or call undocumented usage endpoints. Put to the owner that the Claude Code legal page limits third-party routing of subscription credentials; whether a local tool driving the person's own `claude -p` fits should be confirmed with Anthropic.",
+    "Codex adapter: start `codex app-server`, call `account/rateLimits/read`, pick the window with `windowDurationMins` = 10080, and treat no such window as UNSEEN. For Gemini CLI and Copilot CLI, mark the weekly share as not available through a documented means and apply the no-spend rule.",
+    "Add pass or fail tests for: absent window, null `limits`, expired `resets_at`, API-key login, five-hour window missing with weekly present, weekly reset in the middle of a test, fraction versus percent units, and budget exhausted before the next call."
+  ],
+  "as_of": "2026-12-26 (pages and issues read on this date; Claude Code changelog up to 2.1.354 of 2026-12-21)",
+  "sources": [
+    {
+      "title": "Claude Code docs: Customize your status line",
+      "url": "https://code.claude.com/docs/en/statusline",
+      "type": "official-docs",
+      "quote": "`rate_limits`: appears only for claude.ai Pro, Max, and Ultra subscribers, or behind a Claude apps gateway that sets a spend limit for you."
+    },
+    {
+      "title": "Claude Code docs: Agent SDK reference, TypeScript",
+      "url": "https://code.claude.com/docs/en/agent-sdk/typescript",
+      "type": "official-docs",
+      "quote": "When you send `/usage` as a prompt, Claude Code delivers the report as an assistant message"
+    },
+    {
+      "title": "Claude Code docs: Agent SDK reference, Python",
+      "url": "https://code.claude.com/docs/en/agent-sdk/python",
+      "type": "official-docs",
+      "quote": "Fraction of the rate limit consumed (0.0 to 1.0)"
+    },
+    {
+      "title": "Claude Code docs: Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "`--bare` is the recommended mode for scripted and SDK calls that don't need hooks, and will become the default for `-p` in a future release."
+    },
+    {
+      "title": "Claude Code docs: Manage costs effectively",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "computed from local session history on this machine, so usage from other devices or claude.ai is not included"
+    },
+    {
+      "title": "Claude Code docs: Legal and compliance",
+      "url": "https://code.claude.com/docs/en/legal-and-compliance",
+      "type": "official-docs",
+      "quote": "Anthropic does not permit third-party developers to offer Claude.ai login into their own applications, or to route requests through Free, Pro, Max, or Ultra plan credentials"
+    },
+    {
+      "title": "Claude Code changelog",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "Fixed `/usage` Stats showing token totals two to three times too high"
+    },
+    {
+      "title": "Claude Help Center: Use the Claude Agent SDK with your Claude plan",
+      "url": "https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan",
+      "type": "official-docs",
+      "quote": "For now, nothing has changed."
+    },
+    {
+      "title": "Claude Help Center: How do usage and length limits work?",
+      "url": "https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work",
+      "type": "official-docs",
+      "quote": "Weekly limits apply across all models, and some plans also have a separate weekly limit for Fable."
+    },
+    {
+      "title": "anthropics/claude-code issue #77018: expose rate-limit utilization in headless contexts",
+      "url": "https://github.com/anthropics/claude-code/issues/77018",
+      "type": "repo",
+      "quote": "Expose rate-limit utilization (used_percentage) in headless contexts"
+    },
+    {
+      "title": "anthropics/claude-code issue #115892: five_hour window missing",
+      "url": "https://github.com/anthropics/claude-code/issues/115892",
+      "type": "repo",
+      "quote": "five_hour window missing from status line rate_limits and rate_limit_event since 2026-12-07 (Ultra), while /usage still shows it"
+    },
+    {
+      "title": "anthropics/claude-code issue #107134: headless runs and subscription limits (user report)",
+      "url": "https://github.com/anthropics/claude-code/issues/107134",
+      "type": "repo",
+      "quote": "headless claude -p / Agent SDK drains subscription limits ~1.8x faster than interactive, not disclosed"
+    },
+    {
+      "title": "Third-party pull request: quota probe when headless /usage reports no windows",
+      "url": "https://github.com/[handle]/agroute/pull/261",
+      "type": "repo",
+      "quote": "Claude Code 2.1.341 and later answer a zero-turn `claude -p /usage`"
+    },
+    {
+      "title": "Codex App Server documentation",
+      "url": "https://learn.chatgpt.com/docs/app-server",
+      "type": "official-docs",
+      "quote": "fetch ChatGPT rate limits"
+    },
+    {
+      "title": "openai/codex schema: RateLimitWindow.ts",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/app-server-protocol/schema/typescript/v2/RateLimitWindow.ts",
+      "type": "repo",
+      "quote": "export type RateLimitWindow = { usedPercent: number, windowDurationMins: number | null, resetsAt: number | null, };"
+    },
+    {
+      "title": "openai/codex schema: RateLimitSnapshot.ts",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/app-server-protocol/schema/typescript/v2/RateLimitSnapshot.ts",
+      "type": "repo",
+      "quote": "GENERATED CODE! DO NOT MODIFY BY HAND!"
+    },
+    {
+      "title": "openai/codex app-server README",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/app-server/README.md",
+      "type": "repo",
+      "quote": "Rolling windows stay null for provider-based usage (paraphrased from the 'Provider spend in account usage reads' section)"
+    },
+    {
+      "title": "openai/codex discussion #56932: tracking 5h and weekly usage outside the TUI",
+      "url": "https://github.com/openai/codex/discussions/56932",
+      "type": "forum",
+      "quote": "Accounts with only a weekly window report it as primary; classify by windowDurationMins (paraphrase of a user comment)"
+    },
+    {
+      "title": "OpenAI Help: Understanding ChatGPT and Codex shared usage limits",
+      "url": "https://help.openai.com/en/articles/20001625-understanding-chatgpt-and-codex-shared-usage-limits",
+      "type": "official-docs",
+      "quote": "Starting in December, Plus, Pro, and Business plans' usage allowance will be shared across ChatGPT and Codex."
+    },
+    {
+      "title": "Codex pricing",
+      "url": "https://learn.chatgpt.com/docs/pricing.md",
+      "type": "official-docs",
+      "quote": "Local messages and cloud chats share your plan's usage allowance."
+    },
+    {
+      "title": "Gemini CLI: quota and pricing",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/resources/quota-and-pricing.md",
+      "type": "official-docs",
+      "quote": "Maximum requests per user per day."
+    },
+    {
+      "title": "GitHub Docs: Setting an AI credit session limit in Copilot CLI",
+      "url": "https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/set-session-limit",
+      "type": "official-docs",
+      "quote": "These session limits are soft limits."
+    },
+    {
+      "title": "GitHub Blog: Copilot is moving to usage-based billing",
+      "url": "https://blog.github.com/news-insights/company-news/github-copilot-is-moving-to-usage-based-billing/",
+      "type": "official-docs",
+      "quote": "Starting June 1, premium request units (PRUs) will be replaced by GitHub AI Credits."
+    },
+    {
+      "title": "ccusage README",
+      "url": "https://raw.githubusercontent.com/[handle]/ccusage/main/apps/ccusage/README.md",
+      "type": "repo",
+      "quote": "reads local usage data from coding agent CLIs"
+    },
+    {
+      "title": "Claude-Code-Usage-Monitor README (v4.0.0)",
+      "url": "https://raw.githubusercontent.com/[handle]/Claude-Code-Usage-Monitor/main/README.md",
+      "type": "repo",
+      "quote": "Custom plan uses 90th percentile calculations from your usage history"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}
