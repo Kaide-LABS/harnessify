@@ -19,7 +19,7 @@ const OURS = [
   "config/hfy-limit/config.json", "config/hfy-limit/config.json.before-hfy-2026-12-26T09-54-39-348Z", "config/hfy-limit/config.json.77.tmp", "config/hfy-limit/lock", "config/hfy-limit/lock.break",
   "state/hfy-limit/errors.log", "state/hfy-limit/hfy-limit-told-a1-b2",
   ...["ledger.jsonl", "ledger.last", "errors.log", "lock", "lock.break", `ledger.last.${UUID}.tmp`, "tasks/s.1.json", "tasks/s.2.json.bad", `tasks/s.3.json.${UUID}.tmp`, `base/s.1/${HEX.repeat(4)}`].map((f) => `state/hfy-limit/${HEX}/${f}`),
-  ...["", "-wal", "-shm", "-journal"].map((end) => `state/harnessify/index/${HEX}.db${end}`),
+  ...["", "-wal", "-shm", "-journal"].flatMap((end) => [`state/harnessify/index/${HEX}.db${end}`, `state/harnessify/index/${HEX}-14.db${end}`]),
   "state/harnessify/log/2026-12-26.jsonl", "state/harnessify/log/off",
   ...["layer.db", "layer.db-wal", "layer.db-shm", "layer.db.bad-1766750000000", "index.db", `on-${HEX}.json`, "runs/R0123456789ab.log", "runs/R0123456789ab.left/7.ended"].map((f) => `state/hfy/${HEX}/${f}`),
   ...["check-skills.json", "check-skills.json.damaged", "check-skills.json.77.tmp"].map((f) => `home/.adapt/${f}`),

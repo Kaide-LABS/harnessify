@@ -27,7 +27,7 @@ const RECORDS: Rule = {
   ],
 };
 const STATE: Rule = { file: /^(?:errors\.log|hfy-limit-told-[\w-]*)$/, folders: [[/^[0-9a-f]{16}$/, RECORDS]] };
-const INDEX: Rule = { folders: [[/^index$/, { file: /^[0-9a-f]{16}\.db(?:-wal|-shm|-journal)?$/ }]] };
+const INDEX: Rule = { folders: [[/^index$/, { file: /^[0-9a-f]{16}(?:-\d+)?\.db(?:-wal|-shm|-journal)?$/ }]] };
 const LOG: Rule = { file: /^(?:\d{4}-\d\d-\d\d\.jsonl|off)$/ };
 /** What src/scout keeps for each repository. */
 const SCOUT: Rule = {

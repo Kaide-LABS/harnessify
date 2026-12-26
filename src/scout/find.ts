@@ -15,7 +15,7 @@ import { guardLines } from "../guard.ts";
 import { HfyIndex, defaultDbPath } from "../index.ts";
 import { buildPack } from "../pack.ts";
 import { queryTerms } from "../query-terms.ts";
-import { callerTargets, fileNameIn } from "../question.ts";
+import { callerTargets, fileNameIn, wantsTests } from "../question.ts";
 import { onlyNamed, searchIndex } from "../search.ts";
 import type { SearchResult } from "../search.ts";
 import { nameKey, tokenize } from "../tokenize.ts";
@@ -270,7 +270,7 @@ function ruled(ix: HfyIndex, question: string, limits: Thresholds, had?: SearchR
     const names = s.definitions.map((d) => d.name);
     if (s.intent !== "behaviour") return { path: 2, s, named: s.intent === "name" && beside(question, names).length > 0 ? names : [] };
     const held = namesIn(ix, question);
-    const only = held.length === 0 ? null : onlyNamed(ix, s, held);
+    const only = held.length === 0 || wantsTests(question) ? null : onlyNamed(ix, s, held); // who asks for the tests of a name wants more than its definition
     if (held.length > 0) return { path: 2, s: only ?? s, named: only?.definitions.map((d) => d.name) ?? [] };
   }
   const { files, tokens: long } = size(s);

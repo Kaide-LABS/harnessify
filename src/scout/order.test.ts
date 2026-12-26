@@ -187,6 +187,26 @@ const ix = new HfyIndex(${JSON.stringify(d.dir)}, ${JSON.stringify(file)}); if (
   now.close();
 });
 
+test("when SQLite gives up a write by itself, as on a full disk, its reason is told", () => {
+  const ix = new HfyIndex(desk().dir);
+  assert.throws(() => ix.write(() => {
+    ix.db.exec("ROLLBACK");
+    throw new Error("database or disk is full");
+  }), /disk is full/);
+  ix.close();
+});
+
+test("a hfy of the version before that writes into the index of this one leaves nothing that breaks a search", () => {
+  const d = desk(project());
+  const ix = new HfyIndex(d.dir, join(d.base, "mixed.db"));
+  ix.update();
+  // it had opened the index before this version renewed it, and knows no column `around`
+  ix.db.exec("INSERT INTO chunks(file_id, start, \"end\", symbol, kind) SELECT file_id, start, \"end\", symbol, kind FROM chunks WHERE symbol = 'renewSession3'; INSERT INTO fts(rowid, body, sym, path, refs) SELECT max(id), 'session renew', 'renew session', 'src', '' FROM chunks");
+  assert.ok(searchIndex(ix, WIDE).hits.length > 10);
+  assert.ok(ordered(ix, WIDE, [], []).hits.length > 10);
+  ix.close();
+});
+
 test("a hfy of the version before that rebuilds the index in the middle of an update does no harm", () => {
   const d = desk(project());
   const file = join(d.base, "both.db");
@@ -236,6 +256,12 @@ test("a name with more than three definitions settles nothing, one in tests only
   assert.deepEqual((await b.go("what happens to a session in paintTwice when it runs out before the limit")).r.ranges.map((x) => x.path), ["src/lone.js"]);
   for (const q of ["renewSession3", "where is renewSession3 defined"]) assert.doesNotMatch((await b.go(q)).text, /left out/, q);
   assert.match((await b.go("what does renewSession3 do before sunset")).text, /left out/);
+});
+
+test("a question for the tests of a name gets them, not the definition alone", async () => {
+  const b = bench(project({ "src/lone.js": "export function paintTwice(x) {\n  return x;\n}\n", "test/lone.test.js": 'import { paintTwice } from "../src/lone.js";\ntest("twice", () => {\n  paintTwice(1);\n});\n' }));
+  const { r } = await b.go("which tests cover paintTwice");
+  assert.deepEqual([r.path, r.named, r.ranges.some((x) => x.path === "test/lone.test.js")], [2, [], true]);
 });
 
 test("callers: names that end in ? or !, a method written behind its class, and a question that goes on", async () => {
