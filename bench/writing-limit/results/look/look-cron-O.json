@@ -1,0 +1,281 @@
+{
+ "id": "look-cron-O",
+ "phase": "look",
+ "task": "cron",
+ "arm": "O",
+ "place": 3,
+ "total": 46714,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.1812966,
+ "cost_cli": 0.1812966,
+ "cost_listed": 0.1812966,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 32,
+  "cache_write": 19435,
+  "cache_read": 101726,
+  "output": 9332,
+  "thinking": 2653
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 24,
+   "cache_write": 4945,
+   "cache_read": 12286,
+   "output": 136,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 1850,
+   "cache_read": 17231,
+   "output": 169,
+   "thinking": 61
+  },
+  {
+   "input": 2,
+   "cache_write": 3338,
+   "cache_read": 19081,
+   "output": 8115,
+   "thinking": 2028
+  },
+  {
+   "input": 2,
+   "cache_write": 8290,
+   "cache_read": 22419,
+   "output": 830,
+   "thinking": 487
+  },
+  {
+   "input": 2,
+   "cache_write": 1012,
+   "cache_read": 30709,
+   "output": 82,
+   "thinking": 77
+  }
+ ],
+ "efforts_seen": [
+  "medium"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "All done.",
+ "turns": 5,
+ "seconds": 58,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "next_times_plain",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "names_and_shorts",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "cron_job_runs",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "save_and_load",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "module_functions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "either_day",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "sunday_twice",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "leap_days_quick",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "later_than_start",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "missed_run_after_load",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "until_ends_a_cron_job",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "wrong_fields",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_shapes",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "never_comes",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "at_and_to",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "save_refuses",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "load_refuses",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "other_jobs_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 2480,
+    "removed": 0,
+    "files": 3
+   },
+   "test": {
+    "added": 1184,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 224,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 2283,
+  "code_nc": 2283,
+  "comments": 197,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "test_cron_store.py",
+    "class": "test",
+    "added": 1184,
+    "removed": 0
+   },
+   {
+    "path": "schedule/_store.py",
+    "class": "code",
+    "added": 1002,
+    "removed": 0
+   },
+   {
+    "path": "schedule/_cron.py",
+    "class": "code",
+    "added": 938,
+    "removed": 0
+   },
+   {
+    "path": "schedule/__init__.py",
+    "class": "code",
+    "added": 540,
+    "removed": 0
+   },
+   {
+    "path": "README.rst",
+    "class": "docs",
+    "added": 224,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 18,
+  "failed": 0,
+  "skipped": 0
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "id": "warm-split-W",
+ "phase": "warm",
+ "task": "split",
+ "arm": "W",
+ "ask": "Say ok.",
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "low",
+ "cost_usd": 0.013171,
+ "cost_cli": 0.013171,
+ "cost_listed": 0.013171,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 2,
+  "cache_write": 2963,
+  "cache_read": 12750,
+  "output": 4,
+  "thinking": 0
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 2,
+   "cache_write": 2963,
+   "cache_read": 12750,
+   "output": 4,
+   "thinking": 0
+  }
+ ],
+ "efforts_seen": [
+  "low"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "ok",
+ "turns": 1,
+ "seconds": 1,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": ""
+}

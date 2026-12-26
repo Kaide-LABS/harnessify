@@ -1,0 +1,102 @@
+# Sums over 6 jobs; in brackets the geometric mean against S
+
+| | S | O | W | X |
+|---|---:|---:|---:|---:|
+| dollars | 1.83 (1.00) | 1.15 (0.63) | 1.56 (0.87) | 1.37 (0.76) |
+| dollars, cold start | 2.14 (1.00) | 1.44 (0.68) | 1.87 (0.89) | 1.66 (0.78) |
+| output tokens | 99,381 (1.00) | 63,983 (0.62) | 85,692 (0.87) | 69,473 (0.70) |
+| of it thinking | 41,191 (1.00) | 19,926 (0.40) | 32,058 (0.81) | 17,026 (0.20) |
+| output without thinking | 58,190 (1.00) | 44,057 (0.74) | 53,634 (0.92) | 52,447 (0.90) |
+| cache writes | 179,891 (1.00) | 110,802 (0.64) | 160,679 (0.90) | 154,538 (0.88) |
+| cache reads | 1,133,621 (1.00) | 699,854 (0.70) | 636,906 (0.74) | 605,893 (0.67) |
+| requests | 33 (1.00) | 29 (0.89) | 26 (0.87) | 25 (0.82) |
+| product code, units | 21,456 (1.00) | 18,838 (0.89) | 21,300 (1.00) | 22,414 (1.05) |
+| test code, units | 11,838 (1.00) | 8,912 (0.74) | 9,699 (0.83) | 11,378 (0.97) |
+| test cases | 143 (1.00) | 119 (0.97) | 109 (0.73) | 151 (1.25) |
+| seconds | 655 (1.00) | 400 (0.59) | 549 (0.85) | 419 (0.64) |
+| O with its start, against S | | 0.63 | | |
+| failed checks (new ones) | 3 (1) | 3 (1) | 3 (1) | 4 (2) |
+
+S: the measure
+  failed: complete: edge bash_with_equals_sign; complete: edge alias_hidden_grouped; sheet: feature show_and_get
+  new failures: complete: edge alias_hidden_grouped
+  tests removed or skipped: none; without tests: none
+
+O: money passed (0.626, mark 0.85), quality failed, FAILED
+  failed: complete: edge bash_with_equals_sign; dbcli: feature sort_skip_limit; sheet: feature show_and_get
+  new failures: dbcli: feature sort_skip_limit
+  tests removed or skipped: none; without tests: none
+
+W: money passed (0.873, mark 0.9), quality failed, FAILED
+  failed: complete: edge bash_with_equals_sign; dbcli: feature sort_skip_limit; sheet: feature show_and_get
+  new failures: dbcli: feature sort_skip_limit
+  tests removed or skipped: none; without tests: none
+
+X: money passed (0.756, mark 0.9), quality failed, FAILED
+  failed: complete: edge bash_with_equals_sign; dbcli: feature sort_skip_limit; sheet: feature show_and_get; sheet: edge empty_and_mixed_values
+  new failures: dbcli: feature sort_skip_limit; sheet: edge empty_and_mixed_values
+  tests removed or skipped: none; without tests: none
+
+| job | way | dollars | against S | cold | output | thinking | writes | first request read / wrote | requests | code | tests | cases (failed) | checks | end |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| complete | S | 0.537 | 1.00 | 0.585 | 24598 | 12971 | 57107 | 12286 / 4769 | 12 | 3140 | 2216 | 8 (0) | 19/21 | success |
+| complete | O | 0.360 | 0.67 | 0.407 | 19012 | 7926 | 33135 | 12286 / 5006 | 11 | 2847 | 2320 | 10 (0) | 20/21 | success |
+| complete | W | 0.412 | 0.77 | 0.467 | 19319 | 9826 | 48537 | 14092 / 2963 | 7 | 3007 | 1696 | 5 (0) | 20/21 | success |
+| complete | X | 0.393 | 0.73 | 0.441 | 18542 | 8497 | 44867 | 12286 / 4963 | 8 | 3277 | 2337 | 10 (0) | 20/21 | success |
+| dbcli | S | 0.321 | 1.00 | 0.376 | 17368 | 6716 | 32969 | 14264 / 2963 | 6 | 4048 | 1886 | 39 (0) | 22/22 | success |
+| dbcli | O | 0.212 | 0.66 | 0.260 | 12384 | 3879 | 20357 | 12286 / 5178 | 4 | 3556 | 1838 | 35 (0) | 21/22 | success |
+| dbcli | W | 0.306 | 0.95 | 0.354 | 15972 | 6286 | 34467 | 12286 / 4941 | 4 | 3727 | 1755 | 33 (0) | 21/22 | success |
+| dbcli | X | 0.265 | 0.83 | 0.313 | 13518 | 3983 | 30536 | 12286 / 5135 | 4 | 4136 | 1943 | 38 (0) | 21/22 | success |
+| sheet | S | 0.323 | 1.00 | 0.378 | 21645 | 10283 | 24860 | 14235 / 2963 | 3 | 5009 | 1936 | 52 (0) | 18/19 | success |
+| sheet | O | 0.185 | 0.57 | 0.233 | 11536 | 4195 | 16086 | 12286 / 5149 | 3 | 4117 | 1250 | 39 (0) | 18/19 | success |
+| sheet | W | 0.284 | 0.88 | 0.332 | 18302 | 7075 | 22781 | 12286 / 4912 | 4 | 5031 | 1362 | 39 (0) | 18/19 | success |
+| sheet | X | 0.221 | 0.68 | 0.269 | 11847 | 872 | 24039 | 12286 / 5106 | 3 | 5432 | 1785 | 53 (0) | 17/19 | success |
+| cron | S | 0.303 | 1.00 | 0.351 | 14566 | 5934 | 34947 | 12286 / 4708 | 6 | 2172 | 1581 | 31 (0) | 19/19 | success |
+| cron | O | 0.181 | 0.60 | 0.229 | 9332 | 2653 | 19435 | 12286 / 4945 | 5 | 2283 | 1184 | 18 (0) | 19/19 | success |
+| cron | W | 0.246 | 0.81 | 0.301 | 12838 | 4271 | 27491 | 14031 / 2963 | 4 | 2438 | 1429 | 23 (0) | 19/19 | success |
+| cron | X | 0.233 | 0.77 | 0.281 | 11127 | 3065 | 28508 | 12286 / 4902 | 4 | 2768 | 1619 | 25 (0) | 19/19 | success |
+| split | S | 0.193 | 1.00 | 0.241 | 11457 | 3399 | 17575 | 12286 / 4847 | 4 | 3655 | 1531 | 8 (0) | 21/21 | success |
+| split | O | 0.118 | 0.61 | 0.166 | 6372 | 729 | 11690 | 12286 / 5084 | 4 | 3181 | 1163 | 7 (0) | 21/21 | success |
+| split | W | 0.174 | 0.90 | 0.229 | 10595 | 2830 | 14371 | 14170 / 2963 | 5 | 3674 | 1531 | 5 (0) | 21/21 | success |
+| split | X | 0.140 | 0.73 | 0.188 | 7463 | 560 | 14425 | 12286 / 5041 | 4 | 3410 | 1544 | 13 (0) | 21/21 | success |
+| rooms | S | 0.150 | 1.00 | 0.204 | 9747 | 1888 | 12433 | 13893 / 2963 | 2 | 3432 | 2688 | 5 (0) | 18/18 | success |
+| rooms | O | 0.097 | 0.64 | 0.145 | 5347 | 544 | 10099 | 12286 / 4807 | 2 | 2854 | 1157 | 10 (0) | 18/18 | success |
+| rooms | W | 0.142 | 0.94 | 0.190 | 8666 | 1770 | 13032 | 12286 / 4570 | 2 | 3423 | 1926 | 4 (0) | 18/18 | success |
+| rooms | X | 0.121 | 0.81 | 0.169 | 6976 | 49 | 12163 | 12286 / 4764 | 2 | 3391 | 2150 | 12 (0) | 18/18 | success |
+
+Calls: [
+ {
+  "id": "call-1",
+  "total": 60000,
+  "start": 5361,
+  "first_read": 2392,
+  "first_write": 2945,
+  "dollars": 0.0300329,
+  "said": "After the third run: **51,195 tokens** left (about $0.076 of the $0.10 budget)."
+ },
+ {
+  "id": "call-2",
+  "total": 60000,
+  "start": 5338,
+  "first_read": 4493,
+  "first_write": 821,
+  "dollars": 0.0042313,
+  "said": "You have **54,555 tokens** left, and $0.10 of your $0.10 USD budget remains, as of the last figures I was given."
+ },
+ {
+  "id": "call-3",
+  "total": 70000,
+  "start": 5338,
+  "first_read": 5314,
+  "first_write": 0,
+  "dollars": 0.0012394,
+  "said": "About 64,555 tokens are left, according to the counter I was given. There's also a USD budget: $0.10 remaining of $0.10, as of the start of this conversation. This reply will use a little of both."
+ }
+]
+Money: {"call":0.0355036,"warm":0.1873442,"look":5.9172734,"all":6.140121200000001}
+Repeated or not valid: none
+
+What follows:
+- O fails: number, countdown, guard and section 4 are dropped for good.
+- Text A in the command is replaced by the plain sentence.
+- None passes: medium effort with the plain sentence stays for new code.

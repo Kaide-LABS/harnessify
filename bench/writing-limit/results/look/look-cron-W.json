@@ -1,0 +1,261 @@
+{
+ "id": "look-cron-W",
+ "phase": "look",
+ "task": "cron",
+ "arm": "W",
+ "place": 4,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "low",
+ "cost_usd": 0.2462127,
+ "cost_cli": 0.2462127,
+ "cost_listed": 0.2462127,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 8,
+  "cache_write": 27491,
+  "cache_read": 78527,
+  "output": 12838,
+  "thinking": 4271
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 2,
+   "cache_write": 2963,
+   "cache_read": 14031,
+   "output": 109,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 1059,
+   "cache_read": 16994,
+   "output": 210,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 11396,
+   "cache_read": 18053,
+   "output": 11891,
+   "thinking": 4076
+  },
+  {
+   "input": 2,
+   "cache_write": 12073,
+   "cache_read": 29449,
+   "output": 628,
+   "thinking": 195
+  }
+ ],
+ "efforts_seen": [
+  "low"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "I added both features: cron jobs (`cron()` and `next_times()`) and `save()` / `load()`, on `Scheduler` and as module functions, with no new dependencies. `python3 -m pytest` gives 63 passed and 41 skipped. The same 41 were skipped before my changes; I believe they need `pytz`, so time zone behaviour wasn't exercised.\n\nThe code is in `schedule/__init__.py`, the new tests are in `test_cron_persistence.py`, and the README has a section for each feature. Nothing is committed.\n\nChoices I made where your description left things open:\n\n- **`MON-SUN`:** `SUN` at the end of a range counts as 7, so this works rather than failing as a backwards range.\n- **`*` in a list:** something like `*,5` is rejected.\n- **Daylight saving:** cron times are plain local time, with no special handling around clock changes. A time in a skipped or repeated hour may behave unexpectedly.\n- **Same function names:** functions are saved by `__name__` only. If two different functions share a name, both load as whichever one you map that name to, and `save` doesn't warn you.\n- **Damaged files:** `load` rejects broken JSON, a wrong format marker and most wrong field values. A hand-edit that is still valid, such as a changed interval, loads as written.",
+ "turns": 5,
+ "seconds": 79,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "next_times_plain",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "names_and_shorts",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "cron_job_runs",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "save_and_load",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "module_functions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "either_day",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "sunday_twice",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "leap_days_quick",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "later_than_start",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "missed_run_after_load",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "until_ends_a_cron_job",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "wrong_fields",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_shapes",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "never_comes",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "at_and_to",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "save_refuses",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "load_refuses",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "other_jobs_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 2868,
+    "removed": 55,
+    "files": 1
+   },
+   "test": {
+    "added": 1429,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 573,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 2502,
+  "code_nc": 2438,
+  "comments": 430,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "schedule/__init__.py",
+    "class": "code",
+    "added": 2868,
+    "removed": 55
+   },
+   {
+    "path": "test_cron_persistence.py",
+    "class": "test",
+    "added": 1429,
+    "removed": 0
+   },
+   {
+    "path": "README.rst",
+    "class": "docs",
+    "added": 573,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 23,
+  "failed": 0,
+  "skipped": 0
+ }
+}

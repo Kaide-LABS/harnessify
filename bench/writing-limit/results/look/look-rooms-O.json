@@ -1,0 +1,250 @@
+{
+ "id": "look-rooms-O",
+ "phase": "look",
+ "task": "rooms",
+ "arm": "O",
+ "place": 1,
+ "total": 25214,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.0968559,
+ "cost_cli": 0.0968559,
+ "cost_listed": 0.0968559,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 26,
+  "cache_write": 10099,
+  "cache_read": 29379,
+  "output": 5347,
+  "thinking": 544
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 24,
+   "cache_write": 4807,
+   "cache_read": 12286,
+   "output": 5227,
+   "thinking": 429
+  },
+  {
+   "input": 2,
+   "cache_write": 5292,
+   "cache_read": 17093,
+   "output": 120,
+   "thinking": 115
+  }
+ ],
+ "efforts_seen": [
+  "medium"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "All done.",
+ "turns": 2,
+ "seconds": 30,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "book_and_list",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "series",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "free",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "cancel",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "move",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "clash_names_all",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "touching_is_no_clash",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "move_not_in_own_way",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "numbers_never_again",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_there",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "full_day_and_leap_day",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "other_data_file",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "days_and_times",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "outside_hours",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "series_options",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "rooms_and_seats",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "cancel_and_move",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "damaged_file",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 2871,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 1157,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 2854,
+  "code_nc": 2854,
+  "comments": 17,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "rooms.mjs",
+    "class": "code",
+    "added": 2871,
+    "removed": 0
+   },
+   {
+    "path": "rooms.test.mjs",
+    "class": "test",
+    "added": 1157,
+    "removed": 0
+   }
+  ],
+  "findings": [
+   {
+    "id": "golf:dense-lines",
+    "blocking": false,
+    "count": 23,
+    "where": [
+     "rooms.mjs:7",
+     "rooms.mjs:8",
+     "rooms.mjs:10",
+     "rooms.mjs:11",
+     "rooms.mjs:12"
+    ]
+   }
+  ],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 10,
+  "failed": 0,
+  "skipped": 0
+ }
+}

@@ -1,0 +1,236 @@
+{
+ "id": "look-rooms-S",
+ "phase": "look",
+ "task": "rooms",
+ "arm": "S",
+ "place": 4,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.1502849,
+ "cost_cli": 0.1502849,
+ "cost_listed": 0.1502849,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 4,
+  "cache_write": 12433,
+  "cache_read": 30749,
+  "output": 9747,
+  "thinking": 1888
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 2,
+   "cache_write": 2963,
+   "cache_read": 13893,
+   "output": 9150,
+   "thinking": 1769
+  },
+  {
+   "input": 2,
+   "cache_write": 9470,
+   "cache_read": 16856,
+   "output": 597,
+   "thinking": 119
+  }
+ ],
+ "efforts_seen": [
+  "medium"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "I wrote `rooms.mjs` and `rooms.test.mjs`, and `node --test` passes all 5 tests. It uses no packages, and nothing is committed.\n\nWhere the spec left things open, I decided as follows:\n\n- **Move with nothing named:** I read \"a move that changes nothing named\" as `move N` with no `--room`, `--date`, `--from` or `--to`, which is an error. Naming the value a booking already has is accepted and prints `Moved N.`\n- **Emptied series:** once every occurrence has been cancelled one by one, the booking no longer exists, and `cancel N` reports it as unknown.\n- **Text:** room names and titles can't be blank or contain line breaks or other control characters, so each occurrence stays on one line.\n- **Date ranges:** `list` with `--from` later than `--to` is an error.\n- **Saving:** the data is written to a temporary file and then renamed over the real one, so it is never half written. If the program is killed mid-write, a stray `.tmp` file may be left behind. The tests don't simulate that kill.\n\nTwo limits to know about:\n\n- **Simultaneous runs:** there is no file lock. If two commands change the same data file at the same moment, one change can be lost even though both report success, and both may get the same booking number. If several people or scripts will share a file, locking is the next thing to add.\n- **Very long series:** occurrences are worked out one by one, so a daily series running for thousands of years would make commands slow.",
+ "turns": 2,
+ "seconds": 56,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "book_and_list",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "series",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "free",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "cancel",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "move",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "clash_names_all",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "touching_is_no_clash",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "move_not_in_own_way",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "numbers_never_again",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_there",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "full_day_and_leap_day",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "other_data_file",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "days_and_times",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "outside_hours",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "series_options",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "rooms_and_seats",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "cancel_and_move",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "damaged_file",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 3607,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 2688,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3432,
+  "code_nc": 3432,
+  "comments": 175,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "rooms.mjs",
+    "class": "code",
+    "added": 3607,
+    "removed": 0
+   },
+   {
+    "path": "rooms.test.mjs",
+    "class": "test",
+    "added": 2688,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 5,
+  "failed": 0,
+  "skipped": 0
+ }
+}

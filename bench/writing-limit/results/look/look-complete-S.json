@@ -1,0 +1,353 @@
+{
+ "id": "look-complete-S",
+ "phase": "look",
+ "task": "complete",
+ "arm": "S",
+ "place": 1,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.5371361,
+ "cost_cli": 0.5371361,
+ "cost_listed": 0.5371361,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 24,
+  "cache_write": 57107,
+  "cache_read": 626801,
+  "output": 24598,
+  "thinking": 12971
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 2,
+   "cache_write": 4769,
+   "cache_read": 12286,
+   "output": 270,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 13086,
+   "cache_read": 17055,
+   "output": 386,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 11845,
+   "cache_read": 30141,
+   "output": 20154,
+   "thinking": 11787
+  },
+  {
+   "input": 2,
+   "cache_write": 20705,
+   "cache_read": 41986,
+   "output": 168,
+   "thinking": 35
+  },
+  {
+   "input": 2,
+   "cache_write": 992,
+   "cache_read": 62691,
+   "output": 457,
+   "thinking": 139
+  },
+  {
+   "input": 2,
+   "cache_write": 674,
+   "cache_read": 63683,
+   "output": 406,
+   "thinking": 218
+  },
+  {
+   "input": 2,
+   "cache_write": 850,
+   "cache_read": 64357,
+   "output": 588,
+   "thinking": 153
+  },
+  {
+   "input": 2,
+   "cache_write": 726,
+   "cache_read": 65207,
+   "output": 504,
+   "thinking": 334
+  },
+  {
+   "input": 2,
+   "cache_write": 962,
+   "cache_read": 65933,
+   "output": 413,
+   "thinking": 102
+  },
+  {
+   "input": 2,
+   "cache_write": 678,
+   "cache_read": 66895,
+   "output": 324,
+   "thinking": 82
+  },
+  {
+   "input": 2,
+   "cache_write": 1421,
+   "cache_read": 67573,
+   "output": 336,
+   "thinking": 85
+  },
+  {
+   "input": 2,
+   "cache_write": 399,
+   "cache_read": 68994,
+   "output": 592,
+   "thinking": 36
+  }
+ ],
+ "efforts_seen": [
+  "medium"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "Shell completion is in: `command.complete(words)`, `completionCommand()` with bash, zsh and fish scripts, and `.completer()` on options and arguments. The code is mostly in the new `lib/completion.js`, with tests in `tests/completion.test.js`, types and a Readme section. No dependencies were added.\n\nThe tests pass (10 of 10) with `node --test tests/*.test.js`, and the typings type-check. Plain `node --test tests/` fails on this machine's Node 22 before running anything, because it treats the folder as a module. The project's Jest suite and `npm run check` were not run, as nothing is installed in `node_modules`.\n\n**Shells:** the bash script is tested by calling its completion function in a real bash, including values with `=`, but I didn't press Tab in an interactive terminal. **The zsh and fish scripts have not been run at all**, as neither shell is installed here, so try them before relying on them.\n\nChoices I made where the request left things open:\n- **Positional options:** with `enablePositionalOptions` or `passThroughOptions`, a parent's options aren't offered after its subcommand, because parsing would reject them there.\n- **Default command:** completion moves into it only once a typed word requires it, such as one of its options.\n- **Required options:** `completion` and `__complete` skip the check for them, so both work without them.\n- **Hooks:** your life cycle hooks still run for `__complete`. A hook that prints to standard output would pollute the suggestions, and the Readme says so.\n- **Completers:** they must be synchronous; one that returns a promise offers nothing.\n- **`help`:** `prog help <Tab>` offers nothing, since its argument has no choices.",
+ "turns": 14,
+ "seconds": 166,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "subcommands",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "options_in_order",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "option_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "argument_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "own_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "hidden_command_prints",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "bash_script_works",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "scripts_for_all_shells",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "bash_with_equals_sign",
+   "label": "edge",
+   "pass": false,
+   "why": "got '\\n', wanted 'text\\n'"
+  },
+  {
+   "name": "used_options",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "optional_and_variadic",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "after_two_dashes",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "alias_hidden_grouped",
+   "label": "edge",
+   "pass": false,
+   "why": "+ []\n- [\n-   'json',\n-   'jsonl',\n-   'text'\n- ]\n\n    at is ([eval]:20:29)\n    at [eval]:23:1\n    at runScriptInThisContext (node:internal/vm:209:10)\n    at node:internal/process/execution:446:12\n    at [eval]-wrapper:6:24\n    at runScriptInContext (node:internal/process/execution:444:60)\n    at eva"
+  },
+  {
+   "name": "program_is_not_changed",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "with_a_mandatory_option",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "words_that_do_not_fit",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "functions_that_fail",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "not_a_function",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "dangerous_name",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "help_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 3587,
+    "removed": 0,
+    "files": 5
+   },
+   "test": {
+    "added": 2216,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 388,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3140,
+  "code_nc": 3140,
+  "comments": 447,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "lib/completion.js",
+    "class": "code",
+    "added": 2806,
+    "removed": 0
+   },
+   {
+    "path": "tests/completion.test.js",
+    "class": "test",
+    "added": 2216,
+    "removed": 0
+   },
+   {
+    "path": "Readme.md",
+    "class": "docs",
+    "added": 388,
+    "removed": 0
+   },
+   {
+    "path": "lib/command.js",
+    "class": "code",
+    "added": 343,
+    "removed": 0
+   },
+   {
+    "path": "typings/index.d.ts",
+    "class": "code",
+    "added": 248,
+    "removed": 0
+   },
+   {
+    "path": "lib/option.js",
+    "class": "code",
+    "added": 126,
+    "removed": 0
+   },
+   {
+    "path": "lib/argument.js",
+    "class": "code",
+    "added": 64,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 8,
+  "failed": 0,
+  "skipped": 0
+ }
+}

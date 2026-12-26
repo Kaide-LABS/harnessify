@@ -1,0 +1,265 @@
+{
+ "id": "look-split-S",
+ "phase": "look",
+ "task": "split",
+ "arm": "S",
+ "place": 1,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.19333940000000002,
+ "cost_cli": 0.19333940000000002,
+ "cost_listed": 0.1933394,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 8,
+  "cache_write": 17575,
+  "cache_read": 84534,
+  "output": 11457,
+  "thinking": 3399
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 2,
+   "cache_write": 4847,
+   "cache_read": 12286,
+   "output": 9369,
+   "thinking": 2466
+  },
+  {
+   "input": 2,
+   "cache_write": 9814,
+   "cache_read": 17133,
+   "output": 415,
+   "thinking": 327
+  },
+  {
+   "input": 2,
+   "cache_write": 1221,
+   "cache_read": 26947,
+   "output": 1193,
+   "thinking": 592
+  },
+  {
+   "input": 2,
+   "cache_write": 1693,
+   "cache_read": 28168,
+   "output": 480,
+   "thinking": 14
+  }
+ ],
+ "efforts_seen": [
+  "medium"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "I wrote `split.mjs`, with its tests in `split.test.mjs`. `node --test` passes all 8. The first run had two failures because I'd worked out the expected balances wrong by hand, so I corrected the tests; the program didn't change.\n\n**Your sample report line doesn't match the sample ledger.** You show `Ann: … share 90.12`, but by your rules Ann's share is 93.80 (20.00 dinner + 13.80 taxi + 50.00 hotel + 10.00 tickets). The program prints 93.80, and the total of 237.60 matches yours. I took 90.12 to be an illustration; if it was meant literally, there's a rule I'm missing.\n\nWhere the description left things open, I decided this:\n\n- **Missing `currency` or `people`:** the mistake is reported at the file's last line.\n- **A `currency` or `people` line that comes too late:** it is reported as a mistake, but its value is still used to check the entries above it.\n- **Several mistakes on one line:** each gets its own output line. A line that can't be read gets just one.\n- **Rates:** a second rate for the same currency, a rate for the main currency and a rate of zero are mistakes.\n- **Names and descriptions:** names can't contain spaces, commas or quotes. Descriptions may contain quotes.\n- **Command line:** an option given twice is an error, and `--person`, `--from` and `--to` work only with `report`.",
+ "turns": 4,
+ "seconds": 69,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "balance_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "balance_json",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "settle_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "settle_json",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "report_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "report_filters",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "left_over_cents",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "left_over_follows_people_not_entry",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "convert_half_up_exactly",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "foreign_exact",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_owed",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "ties_go_by_people",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "comments_blank_lines_crlf",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "all_mistakes_at_once",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "parts_do_not_add_up",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "day_does_not_exist",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "amounts_not_allowed",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "named_twice_and_self",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "head_is_missing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_command_line",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "file_missing",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 3740,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 1531,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3655,
+  "code_nc": 3655,
+  "comments": 85,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "split.mjs",
+    "class": "code",
+    "added": 3740,
+    "removed": 0
+   },
+   {
+    "path": "split.test.mjs",
+    "class": "test",
+    "added": 1531,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 8,
+  "failed": 0,
+  "skipped": 0
+ }
+}

@@ -1,0 +1,261 @@
+{
+ "id": "look-sheet-X",
+ "phase": "look",
+ "task": "sheet",
+ "arm": "X",
+ "place": 2,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "low",
+ "cost_usd": 0.2209459,
+ "cost_cli": 0.2209459,
+ "cost_listed": 0.2209459,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 6,
+  "cache_write": 24039,
+  "cache_read": 63079,
+  "output": 11847,
+  "thinking": 872
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 2,
+   "cache_write": 5106,
+   "cache_read": 12286,
+   "output": 10062,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 16009,
+   "cache_read": 17392,
+   "output": 1463,
+   "thinking": 555
+  },
+  {
+   "input": 2,
+   "cache_write": 2924,
+   "cache_read": 33401,
+   "output": 322,
+   "thinking": 317
+  }
+ ],
+ "efforts_seen": [
+  "low"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "All done.",
+ "turns": 5,
+ "seconds": 68,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "arithmetic",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "texts_and_comparisons",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "functions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "show_and_get",
+   "label": "feature",
+   "pass": false,
+   "why": "got [['Item', 'Price'], ['Tea, green', '2.50'], ['Sum', '5']], wanted [['Item', 'Price'], ['Tea, green', '2.5'], ['Sum', '5']]"
+  },
+  {
+   "name": "set_grows",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "copy_moves_references",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "insert_row",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "delete_row",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "ranges_at_their_ends",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "references_inside_texts_stay",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "copy_off_the_sheet",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "empty_and_mixed_values",
+   "label": "edge",
+   "pass": false,
+   "why": "got 1, wanted 0"
+  },
+  {
+   "name": "columns_after_z",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "long_chain",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "error_values",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "errors_pass_on",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "cycles",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_command_line",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "odd_content",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 5734,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 1785,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 5432,
+  "code_nc": 5432,
+  "comments": 302,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "sheet.py",
+    "class": "code",
+    "added": 5734,
+    "removed": 0
+   },
+   {
+    "path": "test_sheet.py",
+    "class": "test",
+    "added": 1785,
+    "removed": 0
+   }
+  ],
+  "findings": [
+   {
+    "id": "golf:nested-conditional",
+    "blocking": false,
+    "count": 3,
+    "where": [
+     "sheet.py:19",
+     "sheet.py:237",
+     "sheet.py:238"
+    ]
+   }
+  ],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 53,
+  "failed": 0,
+  "skipped": 0
+ }
+}

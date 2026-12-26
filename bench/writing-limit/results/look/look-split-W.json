@@ -1,0 +1,272 @@
+{
+ "id": "look-split-W",
+ "phase": "look",
+ "task": "split",
+ "arm": "W",
+ "place": 3,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "low",
+ "cost_usd": 0.1737525,
+ "cost_cli": 0.1737525,
+ "cost_listed": 0.1737525,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 10,
+  "cache_write": 14371,
+  "cache_read": 102985,
+  "output": 10595,
+  "thinking": 2830
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 2,
+   "cache_write": 2963,
+   "cache_read": 14170,
+   "output": 61,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 257,
+   "cache_read": 17133,
+   "output": 8889,
+   "thinking": 2250
+  },
+  {
+   "input": 2,
+   "cache_write": 9468,
+   "cache_read": 17390,
+   "output": 190,
+   "thinking": 34
+  },
+  {
+   "input": 2,
+   "cache_write": 576,
+   "cache_read": 26858,
+   "output": 997,
+   "thinking": 546
+  },
+  {
+   "input": 2,
+   "cache_write": 1107,
+   "cache_read": 27434,
+   "output": 458,
+   "thinking": 0
+  }
+ ],
+ "efforts_seen": [
+  "low"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "I wrote `split.mjs` with the `balance`, `settle` and `report` commands (including `--json`), and tests in `split.test.mjs`. All 5 tests pass under `node --test`.\n\n**Check one number in your example.** For your sample ledger, `report` gives Ann `share 93.80`, not the `90.12` in your example line. By hand, Ann's share is 20.00 + 13.80 + 50.00 + 10.00 = 93.80, and the other figures on that line (110.00, 0.00, 20.00, total 237.60) match. I assumed `90.12` was only there to show the format.\n\n**Choices I made where your description left things open:**\n- **Names and currencies:** a name can't contain spaces, commas or quotes, and a currency is three capital letters.\n- **Rates:** giving a rate twice for one currency is a mistake, and so is a rate for the main currency.\n- **`gave`:** it can take a foreign currency, like `paid`.\n- **`exact`:** each part must be above zero.\n- **Missing header:** a missing `currency` or `people` line is reported at the file's last line number.\n- **Late header:** a `currency` or `people` line that comes after a dated entry is reported once, on that line, not on every earlier entry.\n- **Error order:** a bad ledger (exit 1) is reported before an unknown `--person` (exit 2), because the names come from the ledger.",
+ "turns": 5,
+ "seconds": 63,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "balance_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "balance_json",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "settle_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "settle_json",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "report_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "report_filters",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "left_over_cents",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "left_over_follows_people_not_entry",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "convert_half_up_exactly",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "foreign_exact",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_owed",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "ties_go_by_people",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "comments_blank_lines_crlf",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "all_mistakes_at_once",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "parts_do_not_add_up",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "day_does_not_exist",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "amounts_not_allowed",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "named_twice_and_self",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "head_is_missing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_command_line",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "file_missing",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 3789,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 1531,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3674,
+  "code_nc": 3674,
+  "comments": 115,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "split.mjs",
+    "class": "code",
+    "added": 3789,
+    "removed": 0
+   },
+   {
+    "path": "split.test.mjs",
+    "class": "test",
+    "added": 1531,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 5,
+  "failed": 0,
+  "skipped": 0
+ }
+}

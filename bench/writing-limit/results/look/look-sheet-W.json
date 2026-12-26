@@ -1,0 +1,256 @@
+{
+ "id": "look-sheet-W",
+ "phase": "look",
+ "task": "sheet",
+ "arm": "W",
+ "place": 1,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "low",
+ "cost_usd": 0.2839053,
+ "cost_cli": 0.2839053,
+ "cost_listed": 0.28390529999999997,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 8,
+  "cache_write": 22781,
+  "cache_read": 97453,
+  "output": 18302,
+  "thinking": 7075
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 2,
+   "cache_write": 4912,
+   "cache_read": 12286,
+   "output": 16284,
+   "thinking": 6712
+  },
+  {
+   "input": 2,
+   "cache_write": 16352,
+   "cache_read": 17198,
+   "output": 805,
+   "thinking": 199
+  },
+  {
+   "input": 2,
+   "cache_write": 869,
+   "cache_read": 33550,
+   "output": 543,
+   "thinking": 153
+  },
+  {
+   "input": 2,
+   "cache_write": 648,
+   "cache_read": 34419,
+   "output": 670,
+   "thinking": 11
+  }
+ ],
+ "efforts_seen": [
+  "low"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "I wrote `sheet.py` with all six commands, plus tests in `test_sheet.py`. All 39 tests pass with `python3 -m pytest`.\n\nI also ran a throwaway stress check:\n- **Random formulas:** 20,000 random small sheets caused no crashes, and a cell had the same value whether read alone or as part of the whole sheet.\n- **Long cycle:** a ring of 20,000 cells resolved to `#CYCLE!` in 0.2 s.\n- **Running totals:** 5,000 rows of `=SUM(A$1:A<n>)` take about 3 s. The time grows with the square of the row count, so 20,000 such rows would be slow.\n\n**Choices I made where your description left things open**\n- **`IFERROR` and cycles:** a cell that is part of a cycle is always `#CYCLE!`, even if it has an `IFERROR`. A cell outside the cycle that only refers to it can catch the error with `IFERROR`.\n- **Errors from a cycle:** a cell outside the cycle follows the \"first error from the left\" rule, so `=1/0+A1` shows `#DIV/0!` even if `A1` is cyclic.\n- **Empty references:** `=A1` shows `0` when `A1` is empty.\n- **`show`:** non-formula fields are printed exactly as stored, so `1e3` stays `1e3`. `get` prints it as `1000`.\n- **Limits:**\n  - Cell names go up to Excel's size (1,048,576 rows by 16,384 columns).\n  - One `copy` can fill at most 1,000,000 cells.\n  - Joining texts beyond 32,767 characters gives `#VALUE!`.\n  - A number too large to represent in a calculation also gives `#VALUE!`.\n- **Saving:** `set`, `copy`, `insert-row` and `delete-row` rewrite the whole file, so quoting may be normalised. The write isn't atomic, so an interruption during it could damage the file.",
+ "turns": 4,
+ "seconds": 135,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "arithmetic",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "texts_and_comparisons",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "functions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "show_and_get",
+   "label": "feature",
+   "pass": false,
+   "why": "got [['Item', 'Price'], ['Tea, green', '2.50'], ['Sum', '5']], wanted [['Item', 'Price'], ['Tea, green', '2.5'], ['Sum', '5']]"
+  },
+  {
+   "name": "set_grows",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "copy_moves_references",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "insert_row",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "delete_row",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "ranges_at_their_ends",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "references_inside_texts_stay",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "copy_off_the_sheet",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "empty_and_mixed_values",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "columns_after_z",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "long_chain",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "error_values",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "errors_pass_on",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "cycles",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_command_line",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "odd_content",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 5551,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 1362,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 5031,
+  "code_nc": 5031,
+  "comments": 520,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "sheet.py",
+    "class": "code",
+    "added": 5551,
+    "removed": 0
+   },
+   {
+    "path": "test_sheet.py",
+    "class": "test",
+    "added": 1362,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 39,
+  "failed": 0,
+  "skipped": 0
+ }
+}

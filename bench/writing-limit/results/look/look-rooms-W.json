@@ -1,0 +1,249 @@
+{
+ "id": "look-rooms-W",
+ "phase": "look",
+ "task": "rooms",
+ "arm": "W",
+ "place": 2,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "low",
+ "cost_usd": 0.1417102,
+ "cost_cli": 0.1417102,
+ "cost_listed": 0.1417102,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 4,
+  "cache_write": 13032,
+  "cache_read": 29142,
+  "output": 8666,
+  "thinking": 1770
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 2,
+   "cache_write": 4570,
+   "cache_read": 12286,
+   "output": 8134,
+   "thinking": 1750
+  },
+  {
+   "input": 2,
+   "cache_write": 8462,
+   "cache_read": 16856,
+   "output": 532,
+   "thinking": 20
+  }
+ ],
+ "efforts_seen": [
+  "low"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "I wrote `rooms.mjs` and its tests in `rooms.test.mjs`. `node --test` passes, 4 of 4. No packages are needed.\n\nThe tests cover booking, listing, free gaps, series conflicts, cancelling, moving, input errors and damaged data files. They don't stop the program in the middle of a write. That protection comes from the design: it writes a temporary file and then renames it over the data file. If it is stopped mid-write, a stray `*.tmp` file may be left beside the data file, which stays intact.\n\n**One limitation:** there is no file locking. If two commands run on the same data file at the same moment, one can overwrite the other. A booking reported as `Booked N.` could then be lost and its number given out again. If several people or scripts will share the file, ask me to add a lock.\n\nChoices I made where your description left things open:\n- **Moves:** \"changes nothing named\" means a `move` without `--room`, `--date`, `--from` or `--to`. Repeating the current values is accepted.\n- **Cancelling:** once every occurrence of a series has been cancelled one by one, the booking no longer exists. `--date` also works on a booking that doesn't repeat, if it falls on that day.\n- **Names and titles:** they must be non-empty and on one line. Room names are case-sensitive.\n- **`list`:** an unknown `--room`, or a `--from` later than `--to`, is an error.\n- **Damaged files:** a file with invalid JSON, encoding or fields is rejected. Overlapping bookings added by editing the file by hand are not detected.",
+ "turns": 2,
+ "seconds": 48,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "book_and_list",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "series",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "free",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "cancel",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "move",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "clash_names_all",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "touching_is_no_clash",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "move_not_in_own_way",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "numbers_never_again",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_there",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "full_day_and_leap_day",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "other_data_file",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "days_and_times",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "outside_hours",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "series_options",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "rooms_and_seats",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "cancel_and_move",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "damaged_file",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 3465,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 1926,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3423,
+  "code_nc": 3423,
+  "comments": 42,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "rooms.mjs",
+    "class": "code",
+    "added": 3465,
+    "removed": 0
+   },
+   {
+    "path": "rooms.test.mjs",
+    "class": "test",
+    "added": 1926,
+    "removed": 0
+   }
+  ],
+  "findings": [
+   {
+    "id": "golf:dense-lines",
+    "blocking": false,
+    "count": 20,
+    "where": [
+     "rooms.mjs:18",
+     "rooms.mjs:19",
+     "rooms.mjs:20",
+     "rooms.mjs:26",
+     "rooms.mjs:29"
+    ]
+   }
+  ],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 4,
+  "failed": 0,
+  "skipped": 0
+ }
+}

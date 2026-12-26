@@ -1,0 +1,317 @@
+{
+ "id": "look-complete-W",
+ "phase": "look",
+ "task": "complete",
+ "arm": "W",
+ "place": 3,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "low",
+ "cost_usd": 0.4120165,
+ "cost_cli": 0.4120165,
+ "cost_listed": 0.4120165,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 14,
+  "cache_write": 48537,
+  "cache_read": 246505,
+  "output": 19319,
+  "thinking": 9826
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 2,
+   "cache_write": 2963,
+   "cache_read": 14092,
+   "output": 139,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 4166,
+   "cache_read": 17055,
+   "output": 429,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 10498,
+   "cache_read": 21221,
+   "output": 290,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 10659,
+   "cache_read": 31719,
+   "output": 16566,
+   "thinking": 9032
+  },
+  {
+   "input": 2,
+   "cache_write": 17141,
+   "cache_read": 42378,
+   "output": 237,
+   "thinking": 129
+  },
+  {
+   "input": 2,
+   "cache_write": 1002,
+   "cache_read": 59519,
+   "output": 1034,
+   "thinking": 579
+  },
+  {
+   "input": 2,
+   "cache_write": 2108,
+   "cache_read": 60521,
+   "output": 624,
+   "thinking": 86
+  }
+ ],
+ "efforts_seen": [
+  "low"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "Shell completion is in: `command.complete(words)`, `.completer(fn)` on options and arguments, and `.completionCommand([name])` with bash, zsh and fish scripts. I also added the types and a Readme section, with no new dependencies. The new logic is mostly in `lib/completion.js`.\n\n**Test results**\n- The two existing tests and five new ones pass with `node --test tests/*.test.js`.\n- `node --test tests/` itself fails here on Node 22.22 with \"Cannot find module\", because this Node version doesn't accept a folder there.\n\n**Not checked**\n- The bash script was tested by setting the completion variables by hand, not by pressing Tab in a real terminal.\n- The zsh and fish scripts have never run, since neither shell is installed here. Try both before releasing.\n- I didn't type-check the `.d.ts` changes or run lint or prettier, as the dev dependencies aren't installed.\n\n**Choices I made where your description left it open**\n- **File names:** when the program has nothing to offer, the shells fall back to completing file names, so file arguments still work. This also happens after a word that doesn't fit.\n- **Parent options:** with `enablePositionalOptions()`, a parent's options aren't offered after the subcommand, because parsing would reject them there.\n- **Default command:** its options and values are offered only once a typed word has led into it, not straight after the program name.\n- **Required settings:** `completion` and `__complete` skip mandatory options, conflict checks and hooks, so Tab works even when real commands require them.\n- **Stand-alone executable subcommands:** their own options can't be known, so none are offered for them.",
+ "turns": 9,
+ "seconds": 126,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "subcommands",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "options_in_order",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "option_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "argument_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "own_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "hidden_command_prints",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "bash_script_works",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "scripts_for_all_shells",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "bash_with_equals_sign",
+   "label": "edge",
+   "pass": false,
+   "why": "got '\\n', wanted 'text\\n'"
+  },
+  {
+   "name": "used_options",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "optional_and_variadic",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "after_two_dashes",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "alias_hidden_grouped",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "program_is_not_changed",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "with_a_mandatory_option",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "words_that_do_not_fit",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "functions_that_fail",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "not_a_function",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "dangerous_name",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "help_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 3432,
+    "removed": 0,
+    "files": 5
+   },
+   "test": {
+    "added": 1696,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 362,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3007,
+  "code_nc": 3007,
+  "comments": 425,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "lib/completion.js",
+    "class": "code",
+    "added": 2643,
+    "removed": 0
+   },
+   {
+    "path": "tests/completion.test.js",
+    "class": "test",
+    "added": 1696,
+    "removed": 0
+   },
+   {
+    "path": "lib/command.js",
+    "class": "code",
+    "added": 378,
+    "removed": 0
+   },
+   {
+    "path": "Readme.md",
+    "class": "docs",
+    "added": 362,
+    "removed": 0
+   },
+   {
+    "path": "typings/index.d.ts",
+    "class": "code",
+    "added": 234,
+    "removed": 0
+   },
+   {
+    "path": "lib/option.js",
+    "class": "code",
+    "added": 110,
+    "removed": 0
+   },
+   {
+    "path": "lib/argument.js",
+    "class": "code",
+    "added": 67,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 5,
+  "failed": 0,
+  "skipped": 0
+ }
+}

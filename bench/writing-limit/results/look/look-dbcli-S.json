@@ -1,0 +1,290 @@
+{
+ "id": "look-dbcli-S",
+ "phase": "look",
+ "task": "dbcli",
+ "arm": "S",
+ "place": 4,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.3206538,
+ "cost_cli": 0.3206538,
+ "cost_listed": 0.3206538,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 12,
+  "cache_write": 32969,
+  "cache_read": 150738,
+  "output": 17368,
+  "thinking": 6716
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 2,
+   "cache_write": 2963,
+   "cache_read": 14264,
+   "output": 129,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 3698,
+   "cache_read": 17227,
+   "output": 206,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 1011,
+   "cache_read": 20925,
+   "output": 204,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 8170,
+   "cache_read": 21936,
+   "output": 15945,
+   "thinking": 6604
+  },
+  {
+   "input": 2,
+   "cache_write": 16174,
+   "cache_read": 30106,
+   "output": 354,
+   "thinking": 19
+  },
+  {
+   "input": 2,
+   "cache_write": 953,
+   "cache_read": 46280,
+   "output": 530,
+   "thinking": 93
+  }
+ ],
+ "efforts_seen": [
+  "medium"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "The command line works as in your table: `python3 -m tinydb FILE COMMAND ...`. All tests pass (243, including the new ones in `tests/test_cli.py`), and I also tried it by hand. `mypy` on the new file reports only two errors, both in the existing `tinydb/database.py`.\n\nThe code is in `tinydb/__main__.py`, with no new dependencies, and the README has a new \"Command Line\" section. No existing code changed.\n\nWhere your description left something open, I decided as follows:\n\n- **`--desc`:** it also reverses the order of the groups (everything else, then texts, then numbers). Documents without the field stay last. Without `--sort`, `--desc` does nothing.\n- **Field names:** the naming rule applies to `--sort`, `--fields`, `--set` and `--unset` too. So a CSV column such as `first name` is imported, but can't be selected or changed by name.\n- **A stored field called `_id`:** the output shows the document's real id instead. This can happen if you export to CSV and import the file again, because `_id` then becomes an ordinary field.\n- **CSV:** `find` ends lines with `\\n`. `import` rejects a first line that names a field twice, since one value would be lost.\n- **Saving:** changes are written the same way the library writes them, so a crash or full disk during a write could damage the file.",
+ "turns": 8,
+ "seconds": 109,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "conditions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "find_json_and_lines",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "find_csv",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "sort_skip_limit",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "insert_and_count",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "update_and_delete",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "imports",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "binding",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "missing_and_unlike",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "words_inside_values",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "own_id_field",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_found",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "documents_share_nothing",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "unreadable_conditions",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_json",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "update_all_or_nothing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "import_all_or_nothing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "no_file_is_made",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "damaged_database",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_options",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "library_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 4255,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 1886,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 707,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 4048,
+  "code_nc": 4048,
+  "comments": 207,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "tinydb/__main__.py",
+    "class": "code",
+    "added": 4255,
+    "removed": 0
+   },
+   {
+    "path": "tests/test_cli.py",
+    "class": "test",
+    "added": 1886,
+    "removed": 0
+   },
+   {
+    "path": "README.rst",
+    "class": "docs",
+    "added": 707,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "tests": {
+  "cases": 39,
+  "failed": 0,
+  "skipped": 0
+ }
+}
