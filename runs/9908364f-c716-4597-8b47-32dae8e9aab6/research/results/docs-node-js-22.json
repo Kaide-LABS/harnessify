@@ -1,0 +1,159 @@
+{
+  "summary": "The newest Node.js 22 release is v22.24.0 'Jod', a security release on the Maintenance LTS line, which reaches end of life on 2027-04-30, about four months from today. It runs erasable-syntax TypeScript directly with no flag from v22.18.0, although its v22 docs still mark type stripping as Stability 1.2, release candidate. The guard and core can use only built-ins (stdin, fs, readline, util.parseArgs, node:test), so they need no runtime dependencies.",
+  "key_findings": [
+    "The newest 22.x release is v22.24.0 'Jod' (npm 10.9.9), flagged as a security release. The release blog dates it 2026-12-09, while nodejs.org/dist/index.json lists 2026-12-07.",
+    "Release schedule for 22.x: initial release 2024-04-24, Active LTS 2024-10-29, Maintenance 2025-10-21, end of life 2027-04-30. 24.x is also in Maintenance LTS and 26.x is Active LTS.",
+    "Type stripping was added in v22.6.0 and enabled by default in v22.18.0 (2025-07-31), which also removed the experimental warning. The v22.24.0 docs mark it 'Stability: 1.2 - Release candidate'.",
+    "Node replaces type annotations with whitespace. It does no type checking, does not read tsconfig.json and preserves line numbers.",
+    "Enum declarations, namespaces with runtime code, parameter properties and import aliases fail without --experimental-transform-types. Decorators cause a parser error and .tsx is unsupported.",
+    "File extensions are mandatory in imports (`import './file.ts'`), and type-only imports need the `type` keyword.",
+    "Node refuses to handle TypeScript files inside any folder under a node_modules path.",
+    "The docs recommend TypeScript 5.8 or newer with target esnext, module nodenext, rewriteRelativeImportExtensions, erasableSyntaxOnly and verbatimModuleSyntax, plus optional noEmit.",
+    "node:test is Stable. With type stripping on, `node --test` also discovers patterns such as **/*.test.{cts,mts,ts} and **/test/**/*.{cts,mts,ts}. A failing test gives exit code 1, and coverage is still experimental.",
+    "On POSIX, process.stdout and process.stderr writes are asynchronous to pipes and synchronous to files. process.exit() can force exit before pending writes finish.",
+    "fs.appendFileSync defaults to flag 'a' and creates the file if missing. Flag 'wx' fails if the path exists. fs.rename overwrites an existing destination file and errors if the destination is a directory.",
+    "fs.glob was marked stable in v22.17.0. util.parseArgs has been non-experimental since v20.0.0.",
+    "The nodejs.org download pages offer installers and standalone binaries for 22.x, with signed SHASUMS for verification. The download page says package-manager install scripts such as nvm are not maintained by the Node.js project.",
+    "Claude Code side, needed to use Node correctly as a hook: command hooks receive JSON on stdin. Exit 2 blocks on events that can block. Exit 1 without valid JSON output is a non-blocking error unless the hook's failure is configured to block."
+  ],
+  "recommendations": [
+    "Require Node >=22.18.0 (package.json \"engines\") so .ts files run without flags. Test on v22.24.0.",
+    "Set \"type\": \"module\" and use erasable syntax only: union types or `as const` objects instead of enum, explicit fields instead of parameter properties, `import type`, and .ts extensions on relative imports.",
+    "Keep zero runtime dependencies. If type checking is wanted, run tsc as a separate development-only check with the recommended tsconfig, because Node will not catch type errors.",
+    "Ship and run the hook scripts from a path that is not under node_modules, or emit .js if the package will be distributed through npm.",
+    "In the hook, read all of stdin asynchronously (`for await (const chunk of process.stdin)`), then JSON.parse it. This loop is standard stream usage that the process docs section read here does not show [uncertain].",
+    "Write the decision to stdout or stderr, then set process.exitCode and let the process end. Do not call process.exit() after writing.",
+    "Choose the failure direction on purpose. Wrap the guard in try/catch so an internal error maps to the intended exit code instead of the default 1, which Claude Code treats as non-blocking.",
+    "Read the transcript JSONL with readline and crlfDelay: Infinity. Create the iterator immediately after createInterface and handle the input stream's error event. Tolerate an unparsable final line, since the file may still be being written (an inference, not a documented Node behaviour).",
+    "For guard state, write a temporary file in the same directory and rename it over the target. For one-time markers, use flag 'wx'. For logs, use appendFileSync. The Node docs promise overwrite on rename but the sections read do not promise atomicity [uncertain].",
+    "Test with node:test and node:assert through `node --test`. Do not rely on experimental coverage or watch mode for acceptance checks.",
+    "Plan for Node 22's end of life on 2027-04-30: use only APIs expected to work on 24 and 26, and check the suite on 24 when possible. Compatibility of this build with 24 and 26 has not been tested [uncertain]."
+  ],
+  "as_of": "2026-12-26; Node.js v22.24.0 documentation and release notes",
+  "sources": [
+    {
+      "title": "Node.js distribution index (all releases)",
+      "url": "https://nodejs.org/dist/index.json",
+      "type": "official-docs",
+      "quote": "v22.24.0 | 2026-12-07 | lts Jod | security true | npm 10.9.9"
+    },
+    {
+      "title": "Node.js 22.24.0 'Jod' (LTS) release notes",
+      "url": "https://nodejs.org/en/blog/release/v22.24.0",
+      "type": "official-docs",
+      "quote": "2026-12-09 ... This is a security release."
+    },
+    {
+      "title": "Node.js Release Working Group schedule",
+      "url": "https://raw.githubusercontent.com/nodejs/Release/main/README.md",
+      "type": "official-docs",
+      "quote": "22.x | Maintenance LTS | Jod | 2024-04-24 | 2024-10-29 | 2025-10-21 | 2027-04-30"
+    },
+    {
+      "title": "Node.js 22.18.0 release notes",
+      "url": "https://nodejs.org/en/blog/release/v22.18.0",
+      "type": "official-docs",
+      "quote": "Node.js 22.18.0 can run TypeScript files without extra configuration"
+    },
+    {
+      "title": "Modules: TypeScript (Node.js v22 docs)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/typescript.html",
+      "type": "official-docs",
+      "quote": "Node.js refuses to handle TypeScript files inside folders under a node_modules path."
+    },
+    {
+      "title": "Test runner (Node.js v22 docs)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/test.html",
+      "type": "official-docs",
+      "quote": "Matching files are executed as test files."
+    },
+    {
+      "title": "Process (Node.js v22 docs)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/process.html",
+      "type": "official-docs",
+      "quote": "Pipes (and sockets): synchronous on Windows, asynchronous on POSIX"
+    },
+    {
+      "title": "File system (Node.js v22 docs)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/fs.html",
+      "type": "official-docs",
+      "quote": "In the case that newPath already exists, it will be overwritten."
+    },
+    {
+      "title": "Readline (Node.js v22 docs)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/readline.html",
+      "type": "official-docs",
+      "quote": "Errors in the input stream are not forwarded."
+    },
+    {
+      "title": "Util: parseArgs (Node.js v22 docs)",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/util.html",
+      "type": "official-docs",
+      "quote": "v20.0.0: The API is no longer experimental."
+    },
+    {
+      "title": "Node.js download page",
+      "url": "https://nodejs.org/en/download",
+      "type": "official-docs",
+      "quote": "v22.24.0 (LTS)"
+    },
+    {
+      "title": "Node.js 22 download archive",
+      "url": "https://nodejs.org/en/download/archive/v22",
+      "type": "official-docs",
+      "quote": "Latest v22 release: v22.24.0 (Jod)"
+    },
+    {
+      "title": "Node.js 22 changelog (partly read)",
+      "url": "https://raw.githubusercontent.com/nodejs/node/main/doc/changelogs/CHANGELOG_V22.md",
+      "type": "repo",
+      "quote": "type stripping was marked as release candidate (#57705) [fetch tool's summary of the entry]"
+    },
+    {
+      "title": "Node.js 22.12.0 release notes (require(esm))",
+      "url": "https://nodejs.org/en/blog/release/v22.12.0",
+      "type": "official-docs",
+      "quote": "require() no longer throws ERR_REQUIRE_ESM when loading an ES module."
+    },
+    {
+      "title": "Claude Code hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Exit code 1 without valid JSON output is a non-blocking error unless the hook is one whose failure blocks the action. To enforce a policy, use `exit 2`."
+    }
+  ],
+  "current_version": "22.24.0 (newest on the 22.x Maintenance LTS line; 26.x is the Active LTS line)",
+  "api_surface": [
+    "node <file>.ts (type stripping on by default from v22.18.0)",
+    "node --test [\"glob\" ...] with node:test and node:assert",
+    "process.stdin (stream on fd 0) for hook JSON input",
+    "process.stdout, process.stderr and process.exitCode for hook output and exit status",
+    "node:fs: createReadStream, readFileSync, writeFileSync with flag 'wx', appendFileSync, renameSync, mkdirSync (readFileSync and mkdirSync are standard APIs whose doc sections were not read [uncertain])",
+    "node:readline createInterface({ input, crlfDelay: Infinity }) for transcript JSONL",
+    "util.parseArgs (strict by default) for any command-line entry point",
+    "package.json: \"type\": \"module\" and \"engines\": { \"node\": \">=22.18.0\" }",
+    "tsconfig.json (development-time checking only): erasableSyntaxOnly, verbatimModuleSyntax, rewriteRelativeImportExtensions, module nodenext, target esnext, noEmit"
+  ],
+  "pitfalls": [
+    "On 22.x below 22.18.0, type stripping is not on by default, so .ts hook scripts fail without a flag.",
+    "Type stripping is still release candidate (1.2) on 22.x, not Stable.",
+    "Type errors are not caught at run time because Node does no type checking.",
+    "Enums, parameter properties, runtime namespaces, import aliases, decorators, tsconfig paths, .tsx and extensionless imports do not work.",
+    "A value import of a type without `type` causes a runtime error.",
+    "TypeScript under node_modules is refused, which affects npm-based distribution of the plugin or hook.",
+    "process.exit() after writing to a piped stdout on Linux or macOS can lose output.",
+    "An uncaught exception exits with code 1, which Claude Code hooks treat as non-blocking by default, so a crashing guard lets the action proceed.",
+    "Adding a SIGTERM or SIGINT listener removes the default exit behaviour.",
+    "The readline async iterator can miss lines if anything is awaited between creating the interface and iterating. It does not forward input stream errors and is slower than the 'line' event.",
+    "fs promise operations are not synchronized or threadsafe, so concurrent hooks writing one state file can corrupt it. The exclusive 'x' flag might not work on network file systems.",
+    "From 22.12.0, require() can load ES modules, but it throws ERR_REQUIRE_ASYNC_MODULE if the module graph uses top-level await.",
+    "22.24.0 and other recent releases are security releases, mostly affecting TLS and HTTP. Use an up-to-date patch version.",
+    "22.x reaches end of life on 2027-04-30.",
+    "A native Claude Code install may not put `node` on PATH, so the hook should check for Node 22.18.0 or newer at setup [uncertain]."
+  ],
+  "uncertain": [
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}

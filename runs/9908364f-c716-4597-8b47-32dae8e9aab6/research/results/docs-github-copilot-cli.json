@@ -1,0 +1,129 @@
+{
+  "summary": "GitHub Copilot CLI's current stable version is 1.0.129 (2026-12-18). It installs through npm (Node.js 22 or later), WinGet, Homebrew, an install script or a direct download. It has a built-in soft spending cap per run (`--max-ai-credits`, minimum 30 credits, about $0.30), counted in money-based AI credits rather than tokens, and the hook payloads documented in the pages opened carry no token usage. For this build, where Claude Code is the first host, it is useful prior art for a soft cap and a possible later adapter, but a token guard cannot be ported to it by reading hook fields alone.",
+  "key_findings": [
+    "Version: npm `@github/copilot` latest is 1.0.129, and the repository changelog dates it 2026-12-18. The changelog shows frequent releases (1.0.122 to 1.0.129 between 2026-12-07 and 2026-12-18).",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "Native cap: `copilot -p \"PROMPT\" --max-ai-credits N`, or `/limits set max-ai-credits N` interactively. It is in public preview, the minimum is 30 credits, and it is soft: a response already in progress finishes. At 90% the next model call is a final response without tools. When the limit is reached, a non-interactive run ends.",
+    "1 AI credit = $0.01 (derived from the billing page's \"$10 budget covers 1,000\"). Input, output and cached tokens are priced per model. The 30-credit minimum is therefore about $0.30. Inference: at the brief's Sonnet output price that equals 30,000 output tokens, so the cap may never bind on small jobs. Copilot's own per-model rates were not checked.",
+    "The docs disagree on the cap's scope. The how-to says an interactive limit covers the whole session. The command reference says it is a soft maximum per response that resets with each user message.",
+    "Subagents respect the session-wide `--max-ai-credits` limit from 1.0.112 (2026-11-13) [uncertain: the fetch tool warned that version assignment in this part of the changelog may be off by a section].",
+    "Session limits are supported from CLI 1.0.66, announced 2026-07-01, and count subagents and background compaction [uncertain: search extract only; the announcement page refused the connection].",
+    "Hook events: agentStop, errorOccurred, notification, permissionRequest, postToolUse, postToolUseFailure, preCompact, preToolUse, sessionEnd, sessionStart, subagentStart, subagentStop, userPromptSubmitted, userPromptTransformed.",
+    "The hooks reference documents no token-usage field in any payload. `transcriptPath` is listed for agentStop, subagentStart, subagentStop and preCompact, not for preToolUse. No opened page documents the transcript's format or whether it holds usage.",
+    "preToolUse returns `permissionDecision` (allow, deny, ask), `permissionDecisionReason` and `modifiedArgs`. agentStop returns `decision` (block or allow) and `reason`. A block forces another turn, and after 8 consecutive blocks the CLI ends the turn anyway.",
+    "Hook failure behaviour: the default `timeoutSec` is 30 and every timeout is fail-open. A crash or non-zero exit of a preToolUse command hook denies the tool call. Exit code 2 denies for preToolUse and permissionRequest.",
+    "Text can be injected through `additionalContext` on sessionStart, subagentStart and postToolUse (postToolUse capped at 10 KB). Command and HTTP hook output on userPromptSubmitted is dropped.",
+    "Token counts are available through OpenTelemetry. `chat` spans carry per-request input, output, cache read, cache write and `gen_ai.usage.reasoning.output_tokens`, and `invoke_agent` spans carry totals. `COPILOT_OTEL_FILE_EXPORTER_PATH` writes JSON lines to a file. The opened page does not say whether output_tokens includes reasoning tokens [uncertain], or how soon records are flushed for a live guard to read [uncertain].",
+    "Copilot CLI merges instructions from CLAUDE.md, AGENTS.md, GEMINI.md, `.github/copilot-instructions.md`, `.github/instructions/**` and `.claude/rules/**`. It also reads hooks from the repository's `.claude/settings.json` and `.claude/settings.local.json`.",
+    "Useful run options: `--model`, `--effort` / `--reasoning-effort` (low, medium, high, xhigh, max), `--no-ask-user`, `--allow-tool`, `--output-format=json` (JSONL), `-s`, `--no-custom-instructions`. `COPILOT_AUTO_UPDATE=false` pins the version.",
+    "Retrieval failures, not absence of information: docs.github.com and github.blog were refused by the proxy, and the releases page and issue 4351 returned HTTP 403. The docs were read from their source files in github/docs on the main branch through a fetch tool that summarizes, so quotes marked as paraphrase are not verbatim."
+  ],
+  "recommendations": [
+    "Keep Copilot CLI out of the first phase. Claude Code is the first host, so only require that the core takes usage numbers and limit decisions as plain inputs with no host field names.",
+    "Cite `--max-ai-credits` as prior art for a soft cap with a wrap-up step (final no-tools response at 90%). Do not cite it as evidence that a limit saves money or keeps quality; nothing opened measures that.",
+    "Do not treat the native cap as a substitute for a per-job token limit. It is in credits, has a 30-credit floor, is soft, and is in preview.",
+    "For a later adapter, do not assume preToolUse can see usage. Test whether the OpenTelemetry file export is flushed in time, or whether the transcript at agentStop carries usage, before specifying any guard rule on it.",
+    "Count reasoning tokens explicitly from `gen_ai.usage.reasoning.output_tokens`, and check on a real run whether output_tokens already includes them, to avoid counting twice.",
+    "Make any Claude Code guard in `.claude/settings.json` detect its host and do nothing under Copilot CLI until an adapter exists, because Copilot reads that file and a crashing preToolUse hook denies tool calls.",
+    "Keep guard hooks fast and catch their own errors. A timeout lets the call through, while an unhandled crash in preToolUse blocks it.",
+    "If Copilot CLI is ever measured, pin the version, pass `--model` explicitly, set `--effort`, and record which instruction files were loaded."
+  ],
+  "as_of": "2026-12-26; Copilot CLI 1.0.129 (released 2026-12-18); docs as on the github/docs main branch on that date",
+  "sources": [
+    {
+      "title": "npm registry: @github/copilot (latest)",
+      "url": "https://registry.npmjs.org/@github/copilot/latest",
+      "type": "other",
+      "quote": "(paraphrase) version 1.0.129; bin copilot maps to npm-loader.js; license 'SEE LICENSE IN LICENSE.md'"
+    },
+    {
+      "title": "github/copilot-cli changelog.md (first 200,000 of 685,417 characters read)",
+      "url": "https://raw.githubusercontent.com/github/copilot-cli/main/changelog.md",
+      "type": "repo",
+      "quote": "(paraphrase) 1.0.129, 2026-12-18: non-interactive runs exit with an error on malformed settings.json instead of ignoring it"
+    },
+    {
+      "title": "github/copilot-cli README",
+      "url": "https://raw.githubusercontent.com/github/copilot-cli/main/README.md",
+      "type": "repo",
+      "quote": "By default, `copilot` utilizes Claude Sonnet 4.5."
+    },
+    {
+      "title": "Installing GitHub Copilot CLI (docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli.md",
+      "type": "official-docs",
+      "quote": "npm install -g @github/copilot"
+    },
+    {
+      "title": "GitHub Docs variables: copilot.yml",
+      "url": "https://raw.githubusercontent.com/github/docs/main/data/variables/copilot.yml",
+      "type": "official-docs",
+      "quote": "Node.js 22 or later"
+    },
+    {
+      "title": "Setting a session limit in Copilot CLI (docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/how-tos/copilot-cli/use-copilot-cli/set-session-limit.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) a soft limit: a response in progress when the limit is hit finishes first; the limit must be at least 30 AI credits"
+    },
+    {
+      "title": "Copilot CLI command reference (docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/copilot-cli-reference/cli-command-reference.md",
+      "type": "official-docs",
+      "quote": "(paraphrase) --max-ai-credits sets a soft maximum for AI Credits per response; the limit resets with each user message"
+    },
+    {
+      "title": "Copilot CLI programmatic reference (docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/copilot-cli-reference/cli-programmatic-reference.md",
+      "type": "official-docs",
+      "quote": "the CLI emits JSONL (one JSON object per line)"
+    },
+    {
+      "title": "Hooks reference (docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/hooks-reference.md",
+      "type": "official-docs",
+      "quote": "Timeouts are fail-open for every event, including `preToolUse` and admin-deployed policy hooks."
+    },
+    {
+      "title": "OpenTelemetry reference (docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/enterprise-administrators/opentelemetry-reference.md",
+      "type": "official-docs",
+      "quote": "Write all signals to this file as JSON-lines."
+    },
+    {
+      "title": "Billing for individuals (docs source)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/concepts/billing-and-usage/individuals/billing.md",
+      "type": "official-docs",
+      "quote": "input tokens (what's sent to the model), output tokens (what the model generates), and cached tokens"
+    }
+  ],
+  "current_version": "1.0.129 (2026-12-18)",
+  "api_surface": [
+    "`copilot -p \"PROMPT\"` (non-interactive run; exits nonzero on interruption or an empty final response)",
+    "`--max-ai-credits=N` and `/limits set|unset max-ai-credits` (soft cap, minimum 30, preview)",
+    "`--model`, `--effort`/`--reasoning-effort`, `--no-ask-user`, `--allow-tool`, `--output-format=json`, `-s`, `--no-custom-instructions`",
+    "Hook config `{\"version\":1,\"hooks\":{...}}` in `.github/hooks/*.json` or `~/.copilot/hooks/`, with `timeoutSec` (default 30)",
+    "preToolUse input `toolName`/`toolArgs`; output `permissionDecision`, `permissionDecisionReason`, `modifiedArgs`",
+    "agentStop input `transcriptPath`, `stopReason`, `stop_hook_active`; output `decision`, `reason`",
+    "`additionalContext` on sessionStart, subagentStart, postToolUse; `agentId`, `agentType`, `parentAgentId` inside subagents",
+    "`COPILOT_OTEL_FILE_EXPORTER_PATH` (JSON-lines usage records, including reasoning tokens)",
+    "`COPILOT_AUTO_UPDATE=false` to pin the version"
+  ],
+  "pitfalls": [
+    "Billing moved from premium requests to token-based AI credits on 2026-06-01 [uncertain: search extract only]. The repository README still describes premium requests and a Sonnet 4.5 default, so do not rely on it for billing or model facts.",
+    "The older `gh copilot` extension was retired in favour of this CLI in late 2025 [uncertain: from background knowledge, not opened in this research].",
+    "The cap is soft and can be overshot by the response in progress. Its scope is described inconsistently (session versus per response).",
+    "No documented hook payload carries token counts, and preToolUse has no `transcriptPath`.",
+    "A preToolUse command hook that crashes or exits non-zero denies the tool call, but one that times out lets it through.",
+    "agentStop blocking stops working after 8 consecutive blocks, so it cannot enforce a checklist indefinitely.",
+    "Copilot CLI reads CLAUDE.md and `.claude/settings.json`, so prompt text and hooks meant for Claude Code can also apply under Copilot.",
+    "Hook trust behaviour changed recently: in 1.0.117 `--trust-folder` from a subdirectory stopped running the repository root's hooks, and in 1.0.119 installed plugin hooks run again in untrusted folders.",
+    "1.0.129: a malformed `settings.json` now makes non-interactive runs fail. 1.0.110 raised the macOS requirement to 14 or later [uncertain: version assignment].",
+    "The install page says Windows PowerShell 5.1 works, while the README says PowerShell v6 or higher.",
+    "Only the newest part of the changelog was read, so older breaking changes within the 3-year range may be missing."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

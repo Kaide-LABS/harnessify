@@ -1,0 +1,144 @@
+# OSA research outline -- generated from the locked baby PRD. Do not hand-edit mid-run.
+topic: "Whether a hard token limit for one coding job in Claude Code can beat one plain sentence on cost at equal quality, and the smallest first phase"
+items:
+  - slug: "docs-claude-code"
+    title: "Official documentation: Claude Code"
+    question: "Find the OFFICIAL documentation for \"Claude Code\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 3 years, newest models first; current versions for product documentation."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "docs-claude-api-anthropic-documentation"
+    title: "Official documentation: Claude API (Anthropic documentation)"
+    question: "Find the OFFICIAL documentation for \"Claude API (Anthropic documentation)\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 3 years, newest models first; current versions for product documentation."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "docs-codex-cli"
+    title: "Official documentation: Codex CLI"
+    question: "Find the OFFICIAL documentation for \"Codex CLI\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 3 years, newest models first; current versions for product documentation."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "docs-gemini-cli"
+    title: "Official documentation: Gemini CLI"
+    question: "Find the OFFICIAL documentation for \"Gemini CLI\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 3 years, newest models first; current versions for product documentation."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "docs-opencode"
+    title: "Official documentation: OpenCode"
+    question: "Find the OFFICIAL documentation for \"OpenCode\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 3 years, newest models first; current versions for product documentation."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "docs-github-copilot-cli"
+    title: "Official documentation: GitHub Copilot CLI"
+    question: "Find the OFFICIAL documentation for \"GitHub Copilot CLI\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 3 years, newest models first; current versions for product documentation."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "docs-node-js-22"
+    title: "Official documentation: Node.js 22"
+    question: "Find the OFFICIAL documentation for \"Node.js 22\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 3 years, newest models first; current versions for product documentation."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "docs-typescript"
+    title: "Official documentation: TypeScript"
+    question: "Find the OFFICIAL documentation for \"TypeScript\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 3 years, newest models first; current versions for product documentation."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "docs-git"
+    title: "Official documentation: git"
+    question: "Find the OFFICIAL documentation for \"git\": its current stable version, how it is installed or enabled, the API surface this build will use, and any breaking changes or pitfalls in the last 3 years, newest models first; current versions for product documentation."
+    kind: "docs"
+    modules:
+      - "general-web"
+  - slug: "budget-following-and-hard-number-vs-concise"
+    title: "Do models keep to a told budget, and does a hard number beat \"be concise\" (topics 1 and 4)"
+    question: "How closely do language models, newest first, keep to a token or length budget told in the prompt, thinking included, and does a hard number save more than a plain \"be concise\" sentence for reasoning and for code?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+  - slug: "budget-aware-agents-live-count"
+    title: "Budget-aware agents and live counts (topic 2)"
+    question: "Does showing a model a live count of tokens or tool calls left change its cost or results, and do models know their own token use?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+  - slug: "small-budget-harm-and-gaming"
+    title: "Harm from too-small budgets and gaming under limits (topics 3 and 10)"
+    question: "What does a too-small budget do to correctness and completeness (early stopping, underthinking, token elasticity), how do agents game limits (skipped or special-cased tests, left-out requirements, work moved to helpers), and which cheap check catches each?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+      - "github-debug"
+  - slug: "anthropic-controls-effort-and-caching"
+    title: "Anthropic API controls, prompt caching, and effort against a limit (topics 5, 7 and 12)"
+    question: "What do task budgets, effort, adaptive thinking, max_tokens and context awareness hold and not hold, where may a changing number stand without breaking the cache, and what do published measurements say about effort levels on coding cost and quality?"
+    kind: "research"
+    modules:
+      - "general-web"
+      - "academic-papers"
+  - slug: "claude-code-counting-and-holding"
+    title: "What Claude Code can count or hold during a run (topic 6)"
+    question: "Which hooks and fields, additionalContext, stop controls, --max-turns, --max-budget-usd, --effort, output-limit variables, status line fields, telemetry and transcript usage can count or hold tokens during a run, and is thinking in the count?"
+    kind: "research"
+    modules:
+      - "general-web"
+      - "github-debug"
+      - "stackoverflow"
+  - slug: "estimating-job-tokens"
+    title: "Estimating a coding job's tokens before it starts (topic 8)"
+    question: "Which signals known before the work predict the tokens or effort of a coding job, how large is the error, how much do runs of the same job vary, and how do conformal or quantile limits behave with few samples?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+  - slug: "learning-from-censored-data"
+    title: "Learning a limit from data the limit cut (topic 9)"
+    question: "How does a limit learned from data it cut itself turn into a ratchet that only falls, and which simple cures work with few samples?"
+    kind: "research"
+    modules:
+      - "academic-papers"
+      - "general-web"
+  - slug: "other-hosts-and-public-budget-tools"
+    title: "Other coding agents and public token-budget tools (topic 11 and the GitHub lookup)"
+    question: "What do Codex CLI, Gemini CLI, OpenCode and Copilot CLI offer for token counts, limits and hooks, and what do public tools that claim to enforce token budgets on coding agents really hold when their source is read?"
+    kind: "research"
+    modules:
+      - "general-web"
+      - "github-debug"
+execution:
+  timeRange: "last 3 years, newest models first; current versions for product documentation"
+  batchSize: 4
+  resume: true
+  docsRequired: true
+  academic:
+    enabled: true
+    queries:
+      - "token-budget-aware LLM reasoning TALE token elasticity"
+      - "length instruction following large language models benchmark"
+      - "budget-aware agents tool call budget remaining tokens"
+      - "LLM self-knowledge of own token usage prediction"
+      - "underthinking early stopping reasoning models budget forcing"
+      - "concise chain of thought prompt accuracy cost trade-off"
+      - "concise code generation prompt output tokens reduction"
+      - "predicting token consumption of coding agents before execution"
+      - "variance of token usage across runs coding agent SWE-bench"
+      - "conformal prediction small sample quantile upper bound"
+      - "censored demand learning newsvendor downward spiral"
+      - "reward hacking coding agents special-casing tests"
+      - "reasoning effort levels coding benchmark cost quality"
+  githubLookup:
+    enabled: true
+    queries:
+      - "claude code token budget hook"
+      - "coding agent token limit enforcement"
+      - "claude code cost guard hook transcript usage"
+      - "LLM agent budget guard max tokens per task"
+      - "opencode plugin token budget"

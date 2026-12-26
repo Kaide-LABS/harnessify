@@ -1,0 +1,151 @@
+{
+  "summary": "Codex CLI's current stable version on npm is 0.180.0, installed with `npm install -g @openai/codex`, the official install script or Homebrew. At that tag it has a shared token budget (`features.rollout_budget`), PreModelRequest/PostModelRequest hooks (the latter reports token usage per request) and `codex exec --json`. The budget is charged after a response arrives, so it should not be treated as a ceiling on a single long response. It fits only as a later host adapter or prior art, since the first host is Claude Code, and nothing opened here shows whether a token limit beats the plain sentence.",
+  "key_findings": [
+    "npm `latest` for `@openai/codex` is 0.180.0, license Apache-2.0, engines node >=16.",
+    "The release date of 0.180.0 is 23 December 2026 [uncertain: search extract only; the changelog page refused the connection].",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "docs/install.md at rust-v0.180.0 lists macOS 12+, Ubuntu 20.04+/Debian 10+, or Windows 11 via WSL2; 4 GB RAM minimum; Git 2.23+ optional for PR helpers.",
+    "The config schema gives `rollout_budget` these keys: `enabled`, `limit_tokens`, `limit_budget`, `enforce_limit` (default true), `prefill_token_weight`, `sampling_token_weight`, `reminder_at_remaining_tokens`, `reminder_at_context_start` (default true). No other keys are allowed.",
+    "Without provider-reported budget units, the charge is output_tokens x sampling_token_weight plus non-cached input x prefill_token_weight, plus any hook charges. Cached input is excluded.",
+    "The default for both weights is 1.0 [uncertain: search extract of the configuration reference, which refused a direct connection].",
+    "The budget is shared across threads. It is posted after a response, and exceeding it blocks new work; in-flight work can still report its bill. A source comment also mentions interrupting active turns on some clocks, and that behaviour was not verified [uncertain].",
+    "The budget reminder shown to the model reads '<remaining> cost units remaining in budget.' inside `<budget_reminder>` markers.",
+    "The config schema lists these hook events: SessionStart, SessionEnd, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse, PreModelRequest, PostModelRequest, PreCompact, PostCompact, SubagentStart, SubagentStop, Stop, Interrupt.",
+    "PostModelRequest input includes `token_usage` (input, cached input, cache write input, output, reasoning output, total; may be null), `status`, `request_id`, `thread_id` and `kind` (sampling or compaction). `agent_id` and `agent_type` are optional fields.",
+    "The PreToolUse, PostToolUse and Stop input schemas have `transcript_path` but no token usage field.",
+    "`codex exec --json` prints JSONL. Its turn usage struct has input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens and reasoning_output_tokens.",
+    "Reasoning tokens appear to be a subset of output_tokens, since the display total adds only non-cached input and output, but the code read does not state this [uncertain].",
+    "The official documentation pages on developers.openai.com and learn.chatgpt.com refused the connection from this environment. The official material read here comes from the openai/codex repository."
+  ],
+  "recommendations": [
+    "Keep the core host-independent: feed it plain per-request usage numbers and a limit, and leave Codex key names and hook names out of it.",
+    "Do not make Codex part of the first phase; Claude Code is the first host.",
+    "For a later Codex adapter, read `token_usage` from PostModelRequest for live counting and `turn.completed.usage` from `codex exec --json` for after-run accounting. Treat null usage as unknown, not zero.",
+    "Do not describe `rollout_budget` as a hard cap. It acts after billing, and its units are weighted and leave out cached input, so they are not comparable with total tokens or dollar cost.",
+    "Do not map Codex budget units or usage fields onto Claude Code figures without a per-host conversion. Check whether thinking or reasoning tokens are included separately for each host.",
+    "Since finished work must never be discarded, test how Codex behaves on budget exhaustion before relying on `enforce_limit`; `enforce_limit = false` with reminders is the non-stopping option.",
+    "Pin the Codex version in any adapter and check its hook and config schemas at that tag before upgrading."
+  ],
+  "as_of": "2026-12-26; openai/codex tag rust-v0.180.0 and npm latest 0.180.0",
+  "sources": [
+    {
+      "title": "openai/codex README (main branch)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/README.md",
+      "type": "official-docs",
+      "quote": "npm install -g @openai/codex"
+    },
+    {
+      "title": "openai/codex docs/install.md at rust-v0.180.0",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/docs/install.md",
+      "type": "official-docs",
+      "quote": "macOS 12+, Ubuntu 20.04+/Debian 10+, or Windows 11 via WSL2"
+    },
+    {
+      "title": "Codex config.schema.json at rust-v0.180.0",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/config.schema.json",
+      "type": "official-docs",
+      "quote": "Stop when the shared budget is exhausted. Defaults to true."
+    },
+    {
+      "title": "npm registry: @openai/codex latest",
+      "url": "https://registry.npmjs.org/@openai/codex/latest",
+      "type": "other",
+      "quote": "version 0.180.0; license Apache-2.0; engines node >=16"
+    },
+    {
+      "title": "RolloutBudgetConfigToml (feature_configs.rs)",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/features/src/feature_configs.rs",
+      "type": "repo",
+      "quote": "TODO: Remove limit_tokens once clients write limit_budget and persisted thread configs have migrated."
+    },
+    {
+      "title": "Rollout budget implementation (rollout_budget.rs)",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/rollout_budget.rs",
+      "type": "repo",
+      "quote": "In-flight work can still report its bill."
+    },
+    {
+      "title": "Budget reminder context (context/rollout_budget.rs)",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/core/src/context/rollout_budget.rs",
+      "type": "repo",
+      "quote": "cost units remaining in budget."
+    },
+    {
+      "title": "Model request hook input schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/model-request.command.input.schema.json",
+      "type": "repo",
+      "quote": "Identifies the issuing thread within its shared session"
+    },
+    {
+      "title": "PreToolUse hook input schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/pre-tool-use.command.input.schema.json",
+      "type": "repo",
+      "quote": "transcript_path, turn_id, tool_name, tool_input, tool_use_id"
+    },
+    {
+      "title": "PostToolUse hook input schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/post-tool-use.command.input.schema.json",
+      "type": "repo",
+      "quote": "tool_response, transcript_path, turn_id"
+    },
+    {
+      "title": "Stop hook input schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/stop.command.input.schema.json",
+      "type": "repo",
+      "quote": "last_assistant_message, stop_hook_active, transcript_path"
+    },
+    {
+      "title": "Stop hook output schema",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/hooks/schema/generated/stop.command.output.schema.json",
+      "type": "repo",
+      "quote": "decision: \"block\"; reason; continue; stopReason"
+    },
+    {
+      "title": "codex exec event types (exec_events.rs)",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/exec/src/exec_events.rs",
+      "type": "repo",
+      "quote": "The number of reasoning output tokens used during the turn."
+    },
+    {
+      "title": "codex exec flags (cli.rs)",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/exec/src/cli.rs",
+      "type": "repo",
+      "quote": "Print events to stdout as JSONL."
+    },
+    {
+      "title": "Protocol TokenUsage (protocol.rs)",
+      "url": "https://raw.githubusercontent.com/openai/codex/rust-v0.180.0/codex-rs/protocol/src/protocol.rs",
+      "type": "repo",
+      "quote": "Primary count for display as a single absolute value: non-cached input + output."
+    }
+  ],
+  "current_version": "0.180.0",
+  "api_surface": [
+    "Install: `npm install -g @openai/codex`",
+    "Config: `[features.rollout_budget]` with `enabled`, `limit_tokens` or `limit_budget` (set either), `enforce_limit`, `prefill_token_weight`, `sampling_token_weight`, `reminder_at_remaining_tokens`, `reminder_at_context_start`",
+    "Command hook PostModelRequest: `session_id`, `thread_id`, `turn_id`, `request_id`, `attempt_number`, `kind`, `status`, `token_usage`, optional `agent_id` and `agent_type`",
+    "Command hook PreModelRequest: the same common fields, with no usage",
+    "Command hook Stop: input `stop_hook_active`, `last_assistant_message`, `transcript_path`; output `decision: \"block\"` with `reason`, or `continue` with `stopReason`",
+    "Command hooks PreToolUse and PostToolUse: `tool_name`, `tool_input`, `tool_use_id`, `transcript_path`",
+    "`codex exec --json` (alias `--experimental-json`), usage on turn completion; also `--ephemeral`, `--ignore-user-config`, `--output-schema`",
+    "`--effort` for `codex exec`, mentioned in cli.rs help text; reported as new in 0.180.0 [uncertain]"
+  ],
+  "pitfalls": [
+    "The budget is charged after each response, so one long response can pass the limit before anything stops.",
+    "Budget units are weighted output plus non-cached input. They are not total tokens or dollars.",
+    "`limit_tokens` is marked in source as due for removal in favour of `limit_budget`.",
+    "The key `reminder_interval_tokens` is absent from the 0.180.0 schema, which forbids unknown keys. Older examples that use it are stale; the history of the rename is [uncertain: search extract only].",
+    "`token_usage` in PostModelRequest can be null.",
+    "Tool and Stop hook inputs carry no token count; only the model request hook does among the schemas read.",
+    "`[features].codex_hooks` is reported as deprecated in favour of `[features].hooks` [uncertain: search extract of a user report].",
+    "Since about 0.129.0, hooks are reported to need manual trust before they run [uncertain: search extract of user reports].",
+    "A failed hook is reported to let the tool call proceed unless `onFailure = \"block\"` is set (0.173.0 and later) [uncertain: search extract of an unverified third-party report].",
+    "Users have reported that PreToolUse and PostToolUse do not fire for calls made through Code Mode `exec`; status at 0.180.0 is [uncertain].",
+    "`--full-auto` does not appear in the exec flag file at 0.180.0; when or whether it was removed is [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "api_surface",
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "summary": "No source I found compares a hard token number with a plain \"be concise\" sentence on cost at equal quality for coding with a current model, so on this item the verdict is \"not shown either way\". A budget told in a prompt is a target, not a limit: Anthropic calls even its built-in, countdown-backed task budget a soft hint and says it is not available in Claude Code. Plain wording can save a lot by itself (a one-line YAGNI prompt matched a long skill on cost in one small Haiku 4.5 test, though not on code size or safety), so the plain sentence is a strong baseline that a number has to beat. The research-paper evidence on budget adherence rests on search extracts only, because direct fetches of those papers failed.",
+  "key_findings": [
+    "Scope of evidence: the supplied arXiv/OpenAlex lead list was empty. Direct fetches of arXiv, alphaXiv, the NeurIPS proceedings, OpenReview, the Upstash blog and a Substack post were refused by the proxy, and two github.com pages returned 403. These are failed fetches, not an absence of papers.",
+    "Anthropic task budgets (beta header task-budgets-2026-03-13, read 2026-12-26; supports Sonnet 5.6 and Opus 5.6): the count includes thinking, tool calls, tool results and output, and the model gets a server-side running countdown. It is \"a soft hint, not a hard cap\". The minimum is 20,000 tokens. It is not available in Claude Code, so a Claude Code build can only state the number in its own prompt text, without that countdown unless it supplies one.",
+    "Same page: a clearly insufficient budget can make the model decline, scope the work down aggressively or stop early with a partial result. Anthropic advises starting at the 99th percentile of measured per-task spend, which makes the budget a ceiling rather than a savings target. No savings figure is given on the page.",
+    "Thinking is included in the billed count: usage.output_tokens contains the full thinking, and usage.output_tokens_details.thinking_tokens is its share. Compaction summaries, advisor calls and pre-fallback attempts are left out of both and appear in usage.iterations. Whether Claude Code 2.1.358 transcripts carry these fields was not checked.",
+    "The only hard API limit found is max_tokens. It caps thinking plus text for each request, not for a whole tool loop, and cuts the response off with stop_reason \"max_tokens\".",
+    "Effort affects text, tool calls and thinking, and is \"a behavioral signal, not a strict token budget\". Sonnet 5.6 and Opus 5.6 default to medium. The Opus 5.5 guide says lowering effort reduces thinking more reliably than prompt instructions do.",
+    "Sonnet 5.6, vendor test: two brevity prompts without any number (\"use as few output tokens as you can, including in your thinking and tool calls\", plus a look-it-up note) cut output tokens by about 10% at low effort, with a possible slight accuracy loss. That is below the 13% cost spread between sessions stated in the brief.",
+    "Sonnet 5.6, vendor test: a \"use absolutely minimal thinking\" text, also without a number, cut thinking tokens by more than half on chat and coding tasks at low effort, but replies could be less thorough. Wording alone can therefore move thinking a lot on this model.",
+    "Visible length limits, Opus 5.6: the model can go slightly over a word or character limit. The vendor's fix is to tell it to aim for about 70% of the maximum, after which nearly all replies stayed within it. This is about reply words, not thinking or whole-job tokens.",
+    "Ponytail repository, agentic Claude Code 2.1.177, Haiku 4.5, 12 feature tasks, 4 runs per task and arm (June 2026, author-run): \"Follow YAGNI principles, and prefer one-liner solutions.\" gave -33% lines of code, -14% tokens, -21% cost, -30% time against no instruction. The long skill gave -54%, -22%, -20%, -27%. On 20 safety runs the one-liner passed 19 and the skill 20. Neither arm used a number, and Sonnet and Opus were not run.",
+    "Ponytail, newer run (Opus 5.5, 39 tasks, 5 runs each, 2026-10-07, author-run): the long skill gave -53% lines of code, -45% output tokens, -26% cost against no skill, with hidden checks at 97% against 96%. It has no one-line-prompt arm, so it does not show that a long text beats one sentence on Opus.",
+    "Caveman README (vendor-run, Opus 5.5, n=10, output style rather than code): output tokens were 6,983 with no instruction, 4,334 with \"Answer concisely.\" (about -38%), 4,119 with /caveman and 2,693 with /ultracave. Most of the saving of the moderate skill came from two words; the stronger style text saved more. No arm used a number.",
+    "Search extract only [uncertain], arXiv 2611.10845 (Nov 2026, https://arxiv.org/abs/2611.10845): prompted thinking budgets on Qwen3 8B and 30B with GSM8K overshot tight targets and undershot loose ones (asked 256, used 433). These figures appeared in one search result and a second, targeted search did not confirm them.",
+    "Search extract only [uncertain], arXiv 2611.21614 (2026, https://arxiv.org/abs/2611.21614): 5,835 program-repair runs on two open models. Telling the agent its budget did nothing beyond a placebo sentence. Enforcing a calibrated cap cut resolution by 20 points while cutting tokens per resolved task about twelvefold. The submission date is inconsistent between listings.",
+    "Search extract only [uncertain], arXiv 2511.17006 (https://arxiv.org/pdf/2511.17006): a contrary result, where showing remaining tool-call budget raised SWE-bench Verified resolve rate from 46.0% to 55.4% with Gemini-3-Flash-Preview. It is a tool-call budget, not a token budget.",
+    "Search extract only [uncertain], TALE, arXiv 2412.18547 (older, GPT-4o-mini, https://arxiv.org/html/2412.18547): a reasonable per-question budget in the prompt cut tokens sharply with under 3% accuracy loss (67% in one summary), but an unreasonably small one backfired (10-token budget gave 157 tokens, 50-token budget gave 86).",
+    "Search extract only [uncertain], arXiv 2503.01141 (2025, https://arxiv.org/html/2503.01141v1): 31 compression prompts on reasoning datasets. In a GPT-4o example \"be concise\" took 586 tokens to 415 with accuracy 81% to 80%. Performance tracked response length more than wording, with failure below a task-specific minimum. Not a code study.",
+    "Search extract only [uncertain], LIFEBench, NeurIPS 2025 (https://arxiv.org/abs/2505.16234): 26 models and length targets of 16 to 8,192 words. Short targets were handled reasonably, long ones much worse, and reasoning models did best. It does not cover the newest models or token budgets.",
+    "Search extract only [uncertain], arXiv 2508.13666 (https://arxiv.org/pdf/2508.13666): for unformatted-code output on GPT-4o, a short vague concise prompt reduced output by at most 5.4%, a detailed specific prompt by 27.2% on average. It concerns code formatting, not how much code gets built."
+  ],
+  "recommendations": [
+    "Verdict input for the spec: on this item's evidence, a hard number against the plain sentence is \"not shown either way\". Do not write \"can beat\" from these sources; combine this with the owner's measurements and the failed earlier test.",
+    "Make the plain sentence the baseline to beat and the fallback recommendation. State the number as a target in the prompt and never describe it as a limit; any real stop must come from plain-code guards.",
+    "Do not plan on output_config.task_budget for the Claude Code host. If the core later targets the Messages API, treat task_budget as an optional advisory input, with its 20,000 minimum, and not as the guard.",
+    "Say in every prompt text whether the number includes thinking, tool calls and tool results, and have the guard count the same thing. Do not compare a visible-output number with usage.output_tokens, which includes thinking.",
+    "Set the number generously from measured spend of similar past jobs, not as a tight squeeze. A tight number risks refusal, dropped scope or a partial result, which the acceptance criteria forbid. A very loose number may save nothing.",
+    "In the paid test, log for each job: actual divided by stated budget (over and under), thinking tokens separately, hidden quality checks, and total cost including cache writes and reads. Fix effort at the same explicit level in all four arms so that effort and the limit are not confounded.",
+    "Keep the effect of lower effort as the separate open place required by the spec. Vendor guidance says effort is the more reliable lever for thinking, but gives no comparison with a token limit.",
+    "Do not reuse the percentages from the skill READMEs as expected savings. They are author-run, mostly without a number-based arm, and partly on other models or on non-code output.",
+    "Label every paper claim above as \"search extract only\" in the research notes, and do not let the verdict depend on any of them alone."
+  ],
+  "as_of": "2026-12-26 (Anthropic docs as read that day; Ponytail results dated 2026-06 and 2026-10-07; paper claims from search extracts)",
+  "sources": [
+    {
+      "title": "Task budgets (Claude API docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/task-budgets",
+      "type": "official-docs",
+      "quote": "[opened in full] Task budgets are a soft hint, not a hard cap. ... Task budgets aren't available in Claude Code, Cowork, or Claude Managed Agents."
+    },
+    {
+      "title": "Effort (Claude API docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/effort",
+      "type": "official-docs",
+      "quote": "[opened in full] Effort is a behavioral signal, not a strict token budget."
+    },
+    {
+      "title": "Thinking pricing (Claude API docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/thinking/pricing",
+      "type": "official-docs",
+      "quote": "[opened in full] `usage.output_tokens` is the number that's billed for the response. It includes the full thinking"
+    },
+    {
+      "title": "Prompting Claude Sonnet 5.6",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6",
+      "type": "official-docs",
+      "quote": "[opened in full] In Anthropic's testing at `low` effort, the two prompts cut output tokens by about 10 percent."
+    },
+    {
+      "title": "Prompting Claude Opus 5.6",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6",
+      "type": "official-docs",
+      "quote": "[opened in full] Claude Opus 5.6 can go slightly over a word or character limit."
+    },
+    {
+      "title": "Prompting Claude Opus 5.5",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5",
+      "type": "official-docs",
+      "quote": "[opened in full] Lowering effort reduces thinking, and with it cost and latency, more reliably than prompt instructions do."
+    },
+    {
+      "title": "Prompting best practices (Claude API docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices",
+      "type": "official-docs",
+      "quote": "[opened, read in part] The `effort` parameter guides thinking depth, but it doesn't guarantee a token count. For a hard ceiling on thinking costs, set `max_tokens`"
+    },
+    {
+      "title": "Ponytail agentic benchmark results, 2026-06-18",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/benchmarks/results/2026-06-18-agentic.md",
+      "type": "repo",
+      "quote": "[opened in full] yagni-oneliner: appended to the system prompt: \"Follow YAGNI principles, and prefer one-liner solutions.\""
+    },
+    {
+      "title": "Ponytail benchmarks README",
+      "url": "https://raw.githubusercontent.com/DietrichGebert/ponytail/main/benchmarks/README.md",
+      "type": "repo",
+      "quote": "[opened in full] 39 tasks, Opus 5.5, 5 runs each, run interleaved. Changes are relative to no skill."
+    },
+    {
+      "title": "Caveman README",
+      "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/main/README.md",
+      "type": "repo",
+      "quote": "[opened, read through the fetch tool's summary] Output tokens: None 6,983. \"Answer concisely.\" 4,334. /caveman 4,119. /ultracave 2,693."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

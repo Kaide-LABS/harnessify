@@ -1,0 +1,117 @@
+{
+  "summary": "The current stable TypeScript is 7.1.2 (npm `latest` tag, Apache-2.0), but this build does not need it at run time because Node 22.18.0 and later runs erasable `.ts` files directly, without type checking and without reading tsconfig.json. For the later build, write the host-independent core and the Claude Code hook scripts in erasable-only ESM TypeScript that imports nothing from the `typescript` package, and use `tsc --noEmit` only as an optional development check. typescriptlang.org and devblogs.microsoft.com refused direct fetches, so the official documentation was read from its source files on GitHub and from nodejs.org; 7.0 and 7.1 announcement details rest on search extracts and are marked.",
+  "key_findings": [
+    "The npm registry `latest` tag for `typescript` is 7.1.2 and `next` is 7.2.0-dev.20261217.1. The package is Apache-2.0, declares `engines.node >=16.20.0`, has the `tsc` binary, and pulls a platform-specific native package through optionalDependencies.",
+    "The TypeScript README gives the install command for the latest stable version as `npm install -D typescript`, and `typescript@next` for nightly builds.",
+    "Node 22 type stripping was added in v22.6.0. It has been enabled by default, with no experimental warning, since v22.18.0. The v22 docs mark it 'Stability: 1.2 - Release candidate'.",
+    "The newest Node 22 release in the changelog read is 22.24.0, dated 9 December 2026 (LTS 'Jod', security release).",
+    "Node replaces inline type annotations with whitespace and does no type checking. It does not read tsconfig.json.",
+    "Without `--experimental-transform-types`, `enum`, namespaces with runtime code, parameter properties and import aliases fail. Decorators cause a parser error and `.tsx` is unsupported.",
+    "Relative imports need the file extension (`./file.ts`), and type-only imports need the `type` keyword or they fail at run time.",
+    "Node refuses to handle TypeScript files under any `node_modules` path.",
+    "The Node 22 docs recommend TypeScript 5.8 or newer, with `target: esnext`, `module: nodenext`, `rewriteRelativeImportExtensions`, `erasableSyntaxOnly`, `verbatimModuleSyntax` and optionally `noEmit`.",
+    "TypeScript 5.8 added `--erasableSyntaxOnly`, which makes the compiler error on most TypeScript-specific constructs that have runtime behaviour.",
+    "TypeScript 6.0 made `strict` true, `types` `[]`, `rootDir` the tsconfig folder, `module` `esnext` and `target` es2025 by default. It deprecated or dropped `target: es5`, `moduleResolution node10`, `baseUrl`, `outFile` and several module formats. The 6.0 notes say 7.0 does not support the deprecated options.",
+    "On Node 22 with type stripping on, `node --test` also discovers `.ts`, `.mts` and `.cts` test files, for example `**/*.test.{cts,mts,ts}`.",
+    "`module.stripTypeScriptTypes(code[, options])` exists since v22.13.0 (release candidate). This build has no evident need for it.",
+    "TypeScript 7.0, the native Go port, was released around 8 July 2026 and shipped without a programmatic API; 7.1 adds a new, different one under `typescript/unstable/...` [uncertain: search extracts only].",
+    "TypeScript 7.1 stable is reported as released on 17 December 2026 [uncertain: third-party search extract; the official announcement refused the connection].",
+    "Access failures, which are not evidence of absence: the proxy refused typescriptlang.org/download and the devblogs.microsoft.com index and 7.0 and 7.1 posts. GitHub releases and npmjs.com returned 403. The TypeScript-Website 7.0 release-notes path tried returned 404."
+  ],
+  "recommendations": [
+    "In the spec, state the runtime floor as Node >=22.18.0, not just 'Node 22', so `.ts` files run with no flag.",
+    "Use only erasable syntax: union types or `as const` objects instead of `enum`, explicit class fields instead of parameter properties, `import type` for types, and `.ts` extensions on relative imports.",
+    "Set `\"type\": \"module\"` in the nearest package.json, or name files `.mts`.",
+    "If a type check is wanted, make it a development-only `tsc --noEmit` with the Node-recommended options plus `\"types\": [\"node\"]` (needs the free `@types/node` package, major version 22). Keep whatever version the repository already pins rather than upgrading for this build.",
+    "Keep the guard and estimator free of run-time dependencies, including `typescript`, so a hook can start with plain `node path/to/hook.ts`.",
+    "Validate hook input JSON and transcript records with plain run-time checks, since TypeScript types are not checked when Node runs the file.",
+    "Do not ship the hook scripts as `.ts` inside a `node_modules` path. If the later build is distributed as an npm package, run it from a plugin or repository directory outside `node_modules`, or publish compiled JavaScript.",
+    "Do not build on the TypeScript compiler API: it is new and under an `unstable` path in 7.x [uncertain]."
+  ],
+  "as_of": "2026-12-26: TypeScript 7.1.2 (npm dist-tags); Node.js 22 documentation, newest listed release 22.24.0",
+  "sources": [
+    {
+      "title": "npm registry: typescript, latest version metadata",
+      "url": "https://registry.npmjs.org/typescript/latest",
+      "type": "other",
+      "quote": "\"version\": \"7.1.2\" ... \"license\": \"Apache-2.0\""
+    },
+    {
+      "title": "npm registry: typescript dist-tags",
+      "url": "https://registry.npmjs.org/-/package/typescript/dist-tags",
+      "type": "other",
+      "quote": "latest: 7.1.2 ... next: 7.2.0-dev.20261217.1"
+    },
+    {
+      "title": "microsoft/TypeScript README",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript/main/README.md",
+      "type": "official-docs",
+      "quote": "For the latest stable version: npm install -D typescript"
+    },
+    {
+      "title": "TypeScript documentation source: TypeScript 6.0 release notes",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript-Website/v2/packages/documentation/copy/en/release-notes/TypeScript%206.0.md",
+      "type": "official-docs",
+      "quote": "In TypeScript 6.0, the default `types` value will be `[]` (an empty array)."
+    },
+    {
+      "title": "TypeScript documentation source: TypeScript 5.8 release notes",
+      "url": "https://raw.githubusercontent.com/microsoft/TypeScript-Website/v2/packages/documentation/copy/en/release-notes/TypeScript%205.8.md",
+      "type": "official-docs",
+      "quote": "When this flag is enabled, TypeScript will error on most TypeScript-specific constructs that have runtime behavior."
+    },
+    {
+      "title": "Node.js v22 documentation: Modules: TypeScript",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/typescript.html",
+      "type": "official-docs",
+      "quote": "Node.js does not read `tsconfig.json` files ... we recommend version 5.8 or newer."
+    },
+    {
+      "title": "Node.js v22 documentation: Test runner",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/test.html",
+      "type": "official-docs",
+      "quote": "**/*.test.{cts,mts,ts}"
+    },
+    {
+      "title": "Node.js v22 documentation: node:module API",
+      "url": "https://nodejs.org/docs/latest-v22.x/api/module.html",
+      "type": "official-docs",
+      "quote": "module.stripTypeScriptTypes(code[, options]) ... Added in: v22.13.0"
+    },
+    {
+      "title": "Node.js 22 changelog",
+      "url": "https://raw.githubusercontent.com/nodejs/node/main/doc/changelogs/CHANGELOG_V22.md",
+      "type": "official-docs",
+      "quote": "22.24.0"
+    }
+  ],
+  "current_version": "7.1.2",
+  "api_surface": [
+    "`node file.ts`: runs erasable TypeScript directly on Node >=22.18.0",
+    "`node --test`: discovers `*.test.ts` and the other default TypeScript patterns",
+    "`npm install -D typescript`: optional, development-only type checker",
+    "`tsc --noEmit`: optional type check; `tsc` reads tsconfig.json, Node does not",
+    "tsconfig `compilerOptions`: `target: esnext`, `module: nodenext`, `noEmit`, `erasableSyntaxOnly`, `verbatimModuleSyntax`, `rewriteRelativeImportExtensions`, `types: [\"node\"]`",
+    "`import type { X } from './x.ts'` and `import { y } from './y.ts'`",
+    "package.json `\"type\": \"module\"`"
+  ],
+  "pitfalls": [
+    "Type errors do not stop execution under Node, so a wrongly typed hook payload fails only at run time or silently.",
+    "Node 22.6 to 22.17 needs `--experimental-strip-types`; without it a `.ts` hook does not start.",
+    "`enum`, runtime namespaces, parameter properties, import aliases and decorators fail under plain type stripping.",
+    "A type imported without `type` causes a run-time error.",
+    "Extensionless imports fail, and tsconfig `paths` do not work under Node.",
+    "`.ts` files under `node_modules` are refused.",
+    "TypeScript syntax is not supported in the Node REPL, `--check` or `inspect`, so `node --check file.ts` is not a valid syntax gate.",
+    "6.0 and 7.x defaults can break an older tsconfig: `types: []` hides Node globals unless listed, and `rootDir` now defaults to the tsconfig folder.",
+    "Under 6.0 and later, naming files on the `tsc` command line while a tsconfig.json is present is an error unless `--ignoreConfig` is passed.",
+    "`ignoreDeprecations: \"6.0\"` is only a temporary 6.0 workaround; 7.0 does not support the deprecated options.",
+    "Tools that import the compiler API may not work with 7.x and may need TypeScript 6 installed alongside [uncertain].",
+    "Node 22 LTS is scheduled to reach end of life on 30 April 2027 [uncertain: from prior knowledge, not opened in this run]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations",
+    "pitfalls"
+  ]
+}

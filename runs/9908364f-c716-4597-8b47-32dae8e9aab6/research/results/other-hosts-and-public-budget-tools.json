@@ -1,0 +1,352 @@
+{
+  "summary": "All four agents expose token counts somewhere, but none of the material I read shows a stable, default-on, hard per-job token limit. Codex has a stable goal token budget that asks the model to wrap up, plus an under-development rollout budget; Copilot CLI has a soft limit in AI credits; Gemini CLI and OpenCode have turn or step caps. The seven public budget tools I partly read all act only between calls, and several may count wrongly. For this build, the main risk is that Claude Code documents per-step output_tokens as a placeholder, so a guard cannot assume the transcript gives the true output or thinking spend during a run.",
+  "key_findings": [
+    "CLAUDE CODE, COUNTING: the cost-tracking docs say deduplicated per-step usage is accurate for input and cache tokens, but per-step output_tokens is a placeholder taken at message_start. The real total arrives in the result message. That statement is about SDK assistant messages; whether the transcript file on disk ever holds final output counts is [uncertain].",
+    "TRANSCRIPT REPORTS (search extracts only, pages not opened; github.com returned 403) [uncertain]: ccusage issue 938 reports that keeping the first row per message id undercounts output about 2.7x (https://github.com/ccusage/ccusage/issues/938). anthropics/claude-code issue 100154 reports that subagent transcripts never get the final output count (https://github.com/anthropics/claude-code/issues/100154). The reports disagree on whether taking the last or largest row fixes it.",
+    "CLAUDE CODE HOOKS: transcript_path is written asynchronously and may lag. For a foreground Agent call, PostToolUse tool_response.usage and totalTokens cover only the subagent's final API request, not the whole run. A background launch carries no usage fields.",
+    "CODEX HOOKS (openai/codex main): 14 events, including PreModelRequest and PostModelRequest. The hooks feature is Stable and on by default. The PreToolUse and Stop input schemas have no token fields. Exit 2 with stderr or permissionDecision deny blocks a tool; hook errors fail open unless the handler sets a block failure policy.",
+    "CODEX MODEL-REQUEST HOOK: PostModelRequest carries token_usage for each request. Synchronous MCP post-hooks can add charge through extra_codex_rollout_budget_units. Whether this is in a released build is [uncertain].",
+    "CODEX ROLLOUT BUDGET: feature 'rollout_budget' is UnderDevelopment and off by default. Set limit_tokens or limit_budget; enforce_limit defaults to true. Local charge is output x sampling_token_weight + non-cached input x prefill_token_weight, plus hook units. The check runs after a charge is posted, so the crossing response is already spent, and then new work stops. Reminders can be set at remaining-token values.",
+    "CODEX GOAL BUDGET: 'goals' is Stable and on by default, with config max_goal_token_budget. The charge is (input - cached input) + output; subagent usage goes into a shared counter. At the limit the goal becomes budget_limited and the model is told to start no new substantive work and to report progress, remaining work and a next step. This is an instruction, not a block, as far as the prompt shows.",
+    "CODEX COUNTS: the codex exec turn.completed event reports input, cached_input, cache_write_input, output and reasoning_output tokens. The latest release 0.180.0, dated 2026-12-23, is from a search extract of https://developers.openai.com/codex/changelog, which refused the fetch [uncertain].",
+    "GEMINI CLI (v0.74.0, 2026-12-15): the hooks reference lists 11 events. AfterModel fires for every streamed chunk, and its usageMetadata can carry prompt, candidates, total, thoughts, cached and tool-use-prompt counts. Exit 2 blocks a call in BeforeTool, aborts before the request in BeforeModel, and discards output in AfterModel. The changelog mentions a SubagentStop mapping in v0.68.0 that the reference does not list [uncertain].",
+    "GEMINI LIMITS: the configuration pages I read (all but the last 3,515 characters) show no token spend limit. There is model.maxSessionTurns (default -1), per-tool output budgets and compression settings. Headless exit code 53 means turn limit; subagents default to max_turns 30 and 10 minutes. The README says free and Google AI Pro/Ultra access moved to Antigravity CLI on 2026-06-18.",
+    "OPENCODE 1.x (v1 branch): the agent 'steps' option caps iterations. On the last step a max-steps message is appended telling the model to reply in text with what was done and what remains. Plugin hooks include tool.execute.before, tool.execute.after, chat.params (can set maxOutputTokens), system-prompt transform and a general event hook. Assistant messages and step-finish parts carry input, output, reasoning, cache read/write and cost. The agents page describes no token limit.",
+    "OPENCODE 2: ships as @opencode/cli. Search extracts say its plugin API changed and that the final step removes tools [uncertain]; the v2 pages refused or returned 404. Feature requests for per-session budgets (issues 11138, 59674, 64733 in anomalyco/opencode) were seen as search extracts only, so their status is [uncertain].",
+    "COPILOT CLI (changelog top 1.0.129, 2026-12-18): /limits set max-ai-credits N, or --max-ai-credits with -p; minimum 30 credits; soft, so a response in progress finishes. At 90% used, the next call is a final response without tools. A non-interactive run ends at the limit. Since 1.0.110 subagents respect the session-wide credit limit. The unit is AI credits, not tokens.",
+    "COPILOT HOOKS AND COUNTS: none of the documented hook inputs has token, usage or credit fields. preToolUse can deny by JSON or exit 2; command-hook crashes deny, but timeouts fail open. The SDK assistant.usage event gives per-call input, output, reasoning (a subset of output), cache read and cache write tokens. The SDK also has execution.maxToolTurns, with independent turn budgets for local subagents.",
+    "TOOL tanvoid0 governor (governor.js): PreToolUse; warns, then denies tool calls at 100%. The code defaults to a weighted budget of 1,500,000 (output 1, input 0.2, cache write 0.25, cache read 0.02), ceiling 4,000,000. My README fetch described output-only with 200k, so README and code appear to differ. It counts the first row per message id, adds subagent_tokens scraped by regex at input weight, fails open and never names thinking tokens.",
+    "TOOL levelupprintsolutions-eng spendguard 0.1.0 (Node >=20, MIT): at the cap PreToolUse returns deny plus continue:false, and it never sends decision:block on Stop. It counts input + output + cache read + both cache writes, keeps the last row per message id and, per its README, includes subagent transcripts. PreToolUse fails closed. The decision code has no reserve for in-flight calls, and the README says the hook can be one billed model call behind.",
+    "TOOL karhuzin-lgtm claude-budget-guard: PreToolUse; sums input, output, cache write and cache read for one session transcript. It keeps the FIRST row per requestId or message id, fails open and has no limit unless set. TOOL outbit claude-code-tokenbudget: blocks only new prompts (UserPromptSubmit). Its Stop hook records only the LAST usage object, with no dedup, so it misses the other calls in a turn and can count one twice.",
+    "TOOL hahahahahahahahah6 subagent-budget: only blocks new subagent launches (matcher Task) and never stops a running one. Its post path reads top-level data['usage'], while Claude Code documents Agent usage under tool_response, so by reading both it would record 0 unless --tokens is supplied (inference, not run). Whether matcher 'Task' still matches the Agent tool is [uncertain].",
+    "TOOL klars-ai agentobs 0.17.1 (Node >=22.5, one dependency): PreToolUse denies when a daily, weekly, monthly or 5-hour budget has spent >= limit, and fails open. Its hook file attaches transcript usage at SessionEnd, so a token budget may not see the running session's own spend [uncertain]. TOOL mdislamair SpendGuard (Python >=3.11): UserPromptSubmit exit 2 on day, week, month or project limits, so it cannot stop a job mid-turn.",
+    "ACROSS THE TOOLS: in the parts I read, I saw no per-job limit set from an estimate, no hold on a single long response, no check-off of requested items and no controlled cost-at-equal-quality comparison. These repositories were read file by file through a summarising fetch tool, not exhaustively and not run.",
+    "FAILED CONNECTIONS (failures, not absence of material): developers.openai.com, geminicli.com, docs.github.com, blog.github.com, opencode.ai, v2.opencode.ai, unpkg.com and data.jsdelivr.com were refused by the proxy. github.com and api.github.com returned 403. Raw GitHub files and code.claude.com loaded."
+  ],
+  "recommendations": [
+    "Do not let the guard rely on per-step output_tokens from the transcript. Treat the running output count as a lower bound, take the largest value per message id rather than the first, and verify after the run against the result message or modelUsage. Before the paid test, compare transcript sums with result totals on one real run, including thinking and a subagent.",
+    "State for each rule whether thinking is counted. During a run on Claude Code, say 'not reliably known' until that comparison shows otherwise.",
+    "Keep the host-independent core to: a normalised usage record (input, cache write, cache read, output, reasoning, a flag for final or provisional) and a decision of allow, warn, wrap-up or deny. Each host adapter must normalise reasoning, because Copilot counts it inside output while other hosts report it separately.",
+    "If the limit is cost-weighted, derive weights from the owner's list prices: output 1, input 0.2, one-hour cache write 0.4, cache read 0.01 (the same ratios for Sonnet 5.6 and Opus 5.6). Do not copy the governor's weights.",
+    "Reserve room for a final report before the hard stop, as Copilot does with a tool-less final call. At the stop, deny further tool calls but keep all written files and allow a text report listing done and not-done items, as OpenCode's step cap and Codex's budget-limit prompt do.",
+    "Never return decision:block on Stop because of the budget, since that makes the agent continue.",
+    "Choose fail-open or fail-closed per rule and test it, including hook timeouts and a lagging transcript. Set the margin to cover at least one unseen model call.",
+    "Count helpers from their own transcripts, not from PostToolUse totalTokens or usage, which cover only the final request. Treat background and second-session spend as outside the guard unless it is read separately.",
+    "Do not describe the limit as hard. No tool read here can stop a single response already in flight.",
+    "Do not adopt any of the seven tools as is or as evidence that a limit saves money. Borrow only ideas: last-row dedup, deny plus continue:false, and a wrap-up reserve.",
+    "For later hosts, Codex's PostModelRequest hook and Gemini's AfterModel give usage inside hooks, OpenCode gives it through events, and Copilot's documented hooks give none. Do not promise the Claude Code adapter's behaviour on other hosts."
+  ],
+  "as_of": "2026-12-26. openai/codex, google-gemini/gemini-cli, github/docs and github/copilot-sdk default branches and anomalyco/opencode v1 branch as read that day; Copilot CLI changelog 1.0.129 (2026-12-18); Gemini CLI v0.74.0 (2026-12-15); Codex release 0.180.0 (2026-12-23) from a search extract only [uncertain]. Pages were read through a fetch tool that summarises, and long files only in part.",
+  "sources": [
+    {
+      "title": "Claude Code docs: Track cost and usage (opened)",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "The deduplicated per-step values are accurate for input and cache tokens. Per-step `output_tokens` is a placeholder"
+    },
+    {
+      "title": "Claude Code docs: Hooks reference (opened in part)",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "The transcript file is written asynchronously and may lag the in-memory conversation"
+    },
+    {
+      "title": "openai/codex hooks/src/lib.rs (opened)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/lib.rs",
+      "type": "repo",
+      "quote": "HOOK_EVENT_NAMES: PreModelRequest, PostModelRequest, PreToolUse, ... (14 events)"
+    },
+    {
+      "title": "openai/codex hooks/src/events/model_request.rs (opened)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/events/model_request.rs",
+      "type": "repo",
+      "quote": "token_usage: Option<TokenUsage>,"
+    },
+    {
+      "title": "openai/codex hooks/src/events/pre_tool_use.rs (opened)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/src/events/pre_tool_use.rs",
+      "type": "repo",
+      "quote": "unsupported_permission_decision_fails_open"
+    },
+    {
+      "title": "openai/codex PreToolUse input schema (opened)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/schema/generated/pre-tool-use.command.input.schema.json",
+      "type": "repo",
+      "quote": "pre-tool-use.command.input"
+    },
+    {
+      "title": "openai/codex Stop input schema (opened)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/hooks/schema/generated/stop.command.input.schema.json",
+      "type": "repo",
+      "quote": "stop_hook_active"
+    },
+    {
+      "title": "openai/codex config.schema.json (opened in part)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/config.schema.json",
+      "type": "repo",
+      "quote": "Stop when the shared budget is exhausted. Defaults to true."
+    },
+    {
+      "title": "openai/codex features/src/lib.rs (opened in part)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/features/src/lib.rs",
+      "type": "repo",
+      "quote": "stage: Stage::UnderDevelopment,"
+    },
+    {
+      "title": "openai/codex core/src/rollout_budget.rs (opened)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/rollout_budget.rs",
+      "type": "repo",
+      "quote": "usage.non_cached_input() as f64 * state.config.prefill_token_weight"
+    },
+    {
+      "title": "openai/codex core/src/session/rollout_budget.rs (opened)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/core/src/session/rollout_budget.rs",
+      "type": "repo",
+      "quote": "All threads consult the same work gate, even when a host owns one thread's bill."
+    },
+    {
+      "title": "openai/codex ext/goal/src/accounting.rs (opened)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/ext/goal/src/accounting.rs",
+      "type": "repo",
+      "quote": ".saturating_sub(usage.cached_input_tokens)"
+    },
+    {
+      "title": "openai/codex goal budget_limit.md prompt (opened)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/ext/goal/templates/goals/budget_limit.md",
+      "type": "repo",
+      "quote": "do not start new substantive work for this goal"
+    },
+    {
+      "title": "openai/codex exec_events.rs (opened)",
+      "url": "https://raw.githubusercontent.com/openai/codex/main/codex-rs/exec/src/exec_events.rs",
+      "type": "repo",
+      "quote": "The number of reasoning output tokens used during the turn."
+    },
+    {
+      "title": "Gemini CLI hooks reference (opened)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/reference.md",
+      "type": "official-docs",
+      "quote": "Fired for **every chunk** generated by the model."
+    },
+    {
+      "title": "Gemini CLI hookTranslator.ts (opened)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/hooks/hookTranslator.ts",
+      "type": "repo",
+      "quote": "thoughtsTokenCount?: number;"
+    },
+    {
+      "title": "Gemini CLI configuration reference (opened in part)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/configuration.md",
+      "type": "official-docs",
+      "quote": "Maximum number of user/model/tool turns to keep in a session. -1 means unlimited."
+    },
+    {
+      "title": "Gemini CLI headless mode (opened)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/headless.md",
+      "type": "official-docs",
+      "quote": "Turn limit exceeded."
+    },
+    {
+      "title": "Gemini CLI subagents (opened)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/core/subagents.md",
+      "type": "official-docs",
+      "quote": "Maximum number of conversation turns allowed for this agent before it must return. Defaults to `30`."
+    },
+    {
+      "title": "Gemini CLI README (opened)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/README.md",
+      "type": "repo",
+      "quote": "moved to Antigravity CLI on June 18, 2026."
+    },
+    {
+      "title": "Gemini CLI latest changelog (opened)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/changelogs/latest.md",
+      "type": "official-docs",
+      "quote": "v0.74.0, released December 15, 2026"
+    },
+    {
+      "title": "Gemini CLI changelog index (opened)",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/changelogs/index.md",
+      "type": "official-docs",
+      "quote": "v0.68.0: Added SubagentStop hook event mapping (fetch summary wording)"
+    },
+    {
+      "title": "OpenCode 1.x agents docs source (opened)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1/packages/web/src/content/docs/agents.mdx",
+      "type": "official-docs",
+      "quote": "before being forced to respond with text only"
+    },
+    {
+      "title": "OpenCode 1.x session/prompt.ts (opened)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1/packages/opencode/src/session/prompt.ts",
+      "type": "repo",
+      "quote": "const maxSteps = agent.steps ?? Infinity"
+    },
+    {
+      "title": "OpenCode 1.x max-steps prompt (opened)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1/packages/core/src/session/runner/max-steps.ts",
+      "type": "repo",
+      "quote": "CRITICAL - MAXIMUM STEPS REACHED"
+    },
+    {
+      "title": "OpenCode 1.x plugin interface (opened)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1/packages/plugin/src/index.ts",
+      "type": "repo",
+      "quote": "\"tool.execute.before\"?: (input: { tool, sessionID, callID }, output: { args: any }) => Promise<void>"
+    },
+    {
+      "title": "OpenCode 1.x SDK types (opened in part)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v1/packages/sdk/js/src/gen/types.gen.ts",
+      "type": "repo",
+      "quote": "[redacted:a credential assignment] output, reasoning, cache { read, write }"
+    },
+    {
+      "title": "OpenCode README (opened)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/README.md",
+      "type": "repo",
+      "quote": "npm i -g @opencode/cli@latest"
+    },
+    {
+      "title": "Copilot CLI session limit how-to (opened)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/how-tos/copilot-cli/use-copilot-cli/set-session-limit.md",
+      "type": "official-docs",
+      "quote": "In non-interactive mode, the run ends when the limit is reached."
+    },
+    {
+      "title": "Copilot hooks reference (opened)",
+      "url": "https://raw.githubusercontent.com/github/docs/main/content/copilot/reference/hooks-reference.md",
+      "type": "official-docs",
+      "quote": "Timeouts are fail-open for every event, including `preToolUse` and admin-deployed policy hooks"
+    },
+    {
+      "title": "Copilot CLI changelog (opened in part)",
+      "url": "https://raw.githubusercontent.com/github/copilot-cli/main/changelog.md",
+      "type": "repo",
+      "quote": "Subagents now respect the session-wide AI credit limit set with --max-ai-credits"
+    },
+    {
+      "title": "Copilot SDK session limits (opened)",
+      "url": "https://raw.githubusercontent.com/github/copilot-sdk/main/docs/features/session-limits.md",
+      "type": "official-docs",
+      "quote": "one response can exceed the configured value"
+    },
+    {
+      "title": "Copilot SDK streaming events (opened)",
+      "url": "https://raw.githubusercontent.com/github/copilot-sdk/main/docs/features/streaming-events.md",
+      "type": "official-docs",
+      "quote": "Output tokens used for reasoning. This is a subset of `outputTokens`."
+    },
+    {
+      "title": "governor.js, tanvoid0/claude-code-plugins (opened)",
+      "url": "https://raw.githubusercontent.com/tanvoid0/claude-code-plugins/main/governor/hooks/governor.js",
+      "type": "repo",
+      "quote": "const hard = Math.min(cfg.budget * cfg.hardRatio, cfg.ceiling);"
+    },
+    {
+      "title": "tanvoid0/claude-code-plugins README (opened)",
+      "url": "https://raw.githubusercontent.com/tanvoid0/claude-code-plugins/main/README.md",
+      "type": "repo",
+      "quote": "about a tenth the price and are ignored on purpose."
+    },
+    {
+      "title": "spendguard README, levelupprintsolutions-eng (opened)",
+      "url": "https://raw.githubusercontent.com/levelupprintsolutions-eng/spendguard/main/README.md",
+      "type": "repo",
+      "quote": "Streaming snapshots of one reply share an id; summing them would multiply the bill."
+    },
+    {
+      "title": "spendguard decide.ts (opened)",
+      "url": "https://raw.githubusercontent.com/levelupprintsolutions-eng/spendguard/main/src/decide.ts",
+      "type": "repo",
+      "quote": "over: limit === 0 ? true : amount >= threshold"
+    },
+    {
+      "title": "spendguard adapters/claude.ts (opened)",
+      "url": "https://raw.githubusercontent.com/levelupprintsolutions-eng/spendguard/main/src/adapters/claude.ts",
+      "type": "repo",
+      "quote": "decision:\"block\" on Stop means \"keep going\". Never send it."
+    },
+    {
+      "title": "spendguard hook.ts (opened)",
+      "url": "https://raw.githubusercontent.com/levelupprintsolutions-eng/spendguard/main/src/hook.ts",
+      "type": "repo",
+      "quote": "if (event === \"PermissionRequest\") {"
+    },
+    {
+      "title": "spendguard package.json (opened)",
+      "url": "https://raw.githubusercontent.com/levelupprintsolutions-eng/spendguard/main/package.json",
+      "type": "repo",
+      "quote": "Hard budget caps and a kill switch for AI coding agents, starting with Claude Code."
+    },
+    {
+      "title": "claude-budget-guard transcript.py (opened)",
+      "url": "https://raw.githubusercontent.com/karhuzin-lgtm/claude-budget-guard/main/budget_guard/transcript.py",
+      "type": "repo",
+      "quote": "Claude Code writes ONE assistant line PER CONTENT BLOCK"
+    },
+    {
+      "title": "claude-budget-guard hook.py (opened)",
+      "url": "https://raw.githubusercontent.com/karhuzin-lgtm/claude-budget-guard/main/budget_guard/hook.py",
+      "type": "repo",
+      "quote": "the one and only way to reach exit 2 is a *confirmed* over-budget or *confirmed* loop."
+    },
+    {
+      "title": "claude-code-tokenbudget track_tokens.py (opened)",
+      "url": "https://raw.githubusercontent.com/outbit/claude-code-tokenbudget/main/hooks/track_tokens.py",
+      "type": "repo",
+      "quote": "for line in reversed(lines):"
+    },
+    {
+      "title": "claude-code-tokenbudget hooks.json (opened)",
+      "url": "https://raw.githubusercontent.com/outbit/claude-code-tokenbudget/main/hooks/hooks.json",
+      "type": "repo",
+      "quote": "\"command\": \"python3 ${CLAUDE_PLUGIN_ROOT}/hooks/enforce_quota.py\""
+    },
+    {
+      "title": "subagent-budget cli.py (opened)",
+      "url": "https://raw.githubusercontent.com/hahahahahahahahah6/subagent-budget/main/src/subagent_budget/cli.py",
+      "type": "repo",
+      "quote": "usage = data.get(\"usage\") or {}"
+    },
+    {
+      "title": "subagent-budget README (opened)",
+      "url": "https://raw.githubusercontent.com/hahahahahahahahah6/subagent-budget/main/README.md",
+      "type": "repo",
+      "quote": "the measured median first-request size (fetch summary of the 47,117 default)"
+    },
+    {
+      "title": "agentobs claude-code-hook.ts (opened)",
+      "url": "https://raw.githubusercontent.com/klars-ai/agentobs/main/src/adapters/claude-code-hook.ts",
+      "type": "repo",
+      "quote": "A budget check must never wedge the agent - fail open, like policy."
+    },
+    {
+      "title": "agentobs core/budget.ts (opened)",
+      "url": "https://raw.githubusercontent.com/klars-ai/agentobs/main/src/core/budget.ts",
+      "type": "repo",
+      "quote": "const exceeded = limit > 0 && spent >= limit;"
+    },
+    {
+      "title": "agentobs package.json (opened)",
+      "url": "https://raw.githubusercontent.com/klars-ai/agentobs/main/package.json",
+      "type": "repo",
+      "quote": "\"version\": \"0.17.1\""
+    },
+    {
+      "title": "SpendGuard cli.py, mdislamair (opened in part)",
+      "url": "https://raw.githubusercontent.com/mdislamair/SpendGuard/main/spendguard/cli.py",
+      "type": "repo",
+      "quote": "EXIT_HOOK_BLOCK = 2  # Claude Code hooks block an action when a hook exits with 2"
+    },
+    {
+      "title": "SpendGuard pyproject.toml, mdislamair (opened)",
+      "url": "https://raw.githubusercontent.com/mdislamair/SpendGuard/main/pyproject.toml",
+      "type": "repo",
+      "quote": "requires-python = \">=3.11\""
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "as_of"
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "summary": "The ratchet appears when the guard records min(true need, limit) and the learner treats that as true need, or drops the cut jobs: the next limit is then built from numbers the old limit already held down. With few samples, the simplest cure for this build is to set the limit's base only from jobs that ran with no limit, let limited jobs only raise it (a cut job is a lower bound), say \"no idea\" below 9 comparable samples, and keep running about 1 job in 10 with no limit. The parts have analogues in opened code (Kubernetes VPA, Linux TCP, SMAC3, lifelines, Envoy, Netflix), but the combined rule is my design and I found nothing that tests it on coding-agent token limits.",
+  "key_findings": [
+    "Mechanism (my derivation, not a sourced result): a hard guard records y = min(x, L), where x is true need and L the limit. If the next limit is m × a quantile of y, then every y ≤ L gives a next limit ≤ m × L, so with m ≤ 1 it can never rise. Dropping cut jobs instead keeps only values below L, so with m = 1 the next limit is below the old one.",
+    "A headroom factor m > 1 does not fully cure it (same derivation). The limit rises only when the chosen quantile lands on cut jobs, meaning the share cut exceeds 1 − q. Otherwise it can still fall, and the cut values still understate need. A guard that lets a job overshoot changes the exact inequality, but a cut job's use is still only a lower bound.",
+    "A second route to the ratchet is specific to prompted limits (my inference, not tested in anything I opened). An agent told the number may shrink its work to fit, so the job finishes under L without being statistically censored. Censoring estimators cannot correct that; only jobs run with no limit show unshaped need.",
+    "lifelines survival documentation: ignoring censored subjects, or treating their recorded times as complete, underestimates the true duration.",
+    "lifelines code: the q-th survival time is returned as np.inf when the survival curve's last value is still above q. In limit terms, when too many samples are cut, the data does not identify the quantile and the honest answer is \"no idea\".",
+    "Kubernetes VPA (master, read 2026-12-26): on an out-of-memory kill the recorded need is raised above what was used, to max(used + minimum bump, used × ratio). Used is the larger of the request and the recent memory peak. The documented defaults are ratio 1.2 and minimum bump 100 MiB.",
+    "VPA defaults in the same docs: target memory percentile 0.9, safety margin 0.15, histogram decay half-life 24h, and 8 aggregation intervals of 24h.",
+    "VPA handles short history by widening bounds with base × (1 + multiplier/confidence)^exponent, where confidence = min(history length in days, sample count expressed in days). In the current composition this applies to the lower and upper bounds, not to the target recommendation, so using it on a token limit would be an adaptation.",
+    "Linux TCP (tcp_timer.c) doubles the retransmission timeout after a timeout, up to a maximum, without raising the round-trip estimate itself. tcp_input.c says its RTT estimator is fed only timestamps or segments known not to have been retransmitted. This is the same split as here: a cut raises the limit but is not learned as a normal sample.",
+    "Envoy adaptive concurrency periodically pins concurrency to a low configured value to re-measure its baseline minRTT. Netflix VegasLimit periodically replaces its no-load RTT baseline with the current sample, even if higher. Both deliberately refresh a baseline that the limiter would otherwise distort.",
+    "SMAC3 v1.4.0 treats timed-out runs as censored: it can impute them, and its docstring says censored runs are skipped when imputation is off. The older v0.13.0 imputer (a pre-2023 source) is an iterative model-based method with a max_iter setting. That is heavier than a few-sample token estimator needs.",
+    "Few-sample arithmetic (standard order statistics, derived here): if jobs are exchangeable and ties are ignored, the next job exceeds the largest of n uncut samples with probability 1/(n+1). A 90% bound therefore needs at least 9 samples and a 95% bound at least 19.",
+    "[uncertain] Search extract only, not opened: the same feasibility condition, n ≥ (1−α)/α, is stated for split conformal prediction, with an infinite threshold below it (https://arxiv.org/pdf/2303.02770).",
+    "[uncertain] Search extract only: RFC 6298 applies Karn's algorithm (no RTT samples from retransmitted segments unless timestamps remove the ambiguity), doubles RTO on timeout and rounds RTO up to at least 1 s (https://www.rfc-editor.org/rfc/rfc6298). The fetch was refused by the proxy.",
+    "[uncertain] Search extract only: Cooper, Homem-de-Mello and Kleywegt, Operations Research 2006, describe a \"spiral-down effect\" in which wrong assumptions about observed sales make protection levels fall systematically over time (https://econpapers.repec.org/RePEc:inm:oropre:v:54:y:2006:i:5:p:968-987). This is an older source and the fetch was refused.",
+    "[uncertain] Search extract only: SurvGL (arXiv 2612.18160, v1 preprint) treats capped or interrupted LLM generations as right-censored when forecasting remaining length (https://arxiv.org/abs/2612.18160). It does not set budgets for coding jobs.",
+    "No candidate papers were supplied for this item. Direct fetches of arXiv, RFC, journal and several PDF hosts were refused by the proxy. These are access failures, not evidence that no work exists."
+  ],
+  "recommendations": [
+    "Store per job: size class, project, tokens used, limit in force or none, whether the guard fired, and items requested versus done. Mark a job \"cut\" when the guard fired and any requested item was left out or deferred. A job that completed every item is a complete observation, even if it overshot.",
+    "Never store a cut job's use as its need, and never drop it silently. Treat it only as \"need is greater than this\".",
+    "Build the base limit only from jobs that ran with no limit in the prompt and no guard. This closes both the censoring route and the shrink-to-fit route. Limited jobs may raise the limit but must never lower it.",
+    "Cold start and new project: with fewer than 9 no-limit samples in the same project and size class, answer \"no idea\" and set no limit. These jobs supply the clean data.",
+    "With n ≥ 9, take the sample at rank ceil(0.9 × (n+1)) from the last 20 no-limit samples. For n = 9 that is the largest. The window of 20 is a design choice that lets the limit fall when work really gets smaller.",
+    "Report the likely error as a range: the smallest to largest sample in the window, plus \"about 1 job in 10 is expected to exceed the limit if jobs are alike\". Say that the guarantee assumes comparable jobs, which coding jobs may not be.",
+    "After a cut, set the next limit for that class to at least 1.5 × the cut limit. 1.5 is a design choice between VPA's 1.2 and TCP's 2. It also exceeds the owner's measured 13% between-session cost spread, though that figure measures cost, not tokens, so it is only a rough guide.",
+    "Expire the raised floor after 10 newer no-limit samples in that class, so one odd job cannot push the limit up for good. The 10 is a design choice.",
+    "After cold start, keep running 1 job in 10 per class with no limit, chosen by a plain counter and not by how hard the job looks. State that these jobs get no saving.",
+    "If 2 of the last 10 limited jobs in a class were cut, switch that class to \"no idea\" until new no-limit samples arrive. This is a design threshold at twice the intended 1-in-10 exceed rate.",
+    "Avoid for the first version: Kaplan-Meier or model-based imputation, a learned regressor, and lowering the limit from the usage of successful limited jobs. Do not claim the 90% figure holds for heterogeneous jobs or that these constants are validated."
+  ],
+  "as_of": "2026-12-26. GitHub master/main files as read that day; SMAC3 tags v1.4.0 and v0.13.0 are older releases.",
+  "sources": [
+    {
+      "title": "Kubernetes VPA recommender: container.go (OOM sample handling)",
+      "url": "https://raw.githubusercontent.com/kubernetes/autoscaler/master/vertical-pod-autoscaler/pkg/recommender/model/container.go",
+      "type": "repo",
+      "quote": "memoryNeeded := ResourceAmountMax(memoryUsed+MemoryAmountFromBytes(container.GetOOMMinBumpUp()),"
+    },
+    {
+      "title": "Kubernetes VPA flags documentation",
+      "url": "https://raw.githubusercontent.com/kubernetes/autoscaler/master/vertical-pod-autoscaler/docs/flags.md",
+      "type": "official-docs",
+      "quote": "Default is 1.2."
+    },
+    {
+      "title": "Kubernetes VPA recommender: estimator.go (confidence multiplier)",
+      "url": "https://raw.githubusercontent.com/kubernetes/autoscaler/master/vertical-pod-autoscaler/pkg/recommender/logic/estimator.go",
+      "type": "repo",
+      "quote": "scaledResource = originalResource * (1 + 1/confidence)^exponent."
+    },
+    {
+      "title": "Kubernetes VPA recommender: recommender.go (which bounds get the multiplier)",
+      "url": "https://raw.githubusercontent.com/kubernetes/autoscaler/master/vertical-pod-autoscaler/pkg/recommender/logic/recommender.go",
+      "type": "repo",
+      "quote": "targetMemory = WithMemoryMargin(config.SafetyMarginFraction, targetMemory)"
+    },
+    {
+      "title": "Linux kernel: net/ipv4/tcp_timer.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/master/net/ipv4/tcp_timer.c",
+      "type": "repo",
+      "quote": "Increase the timeout each time we retransmit.  Note that\n\t * we do not increase the rtt estimate."
+    },
+    {
+      "title": "Linux kernel: net/ipv4/tcp_input.c (first 100,000 characters read)",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/master/net/ipv4/tcp_input.c",
+      "type": "repo",
+      "quote": "The data fed to this routine either comes from timestamps, or from segments that were known _not_ to have been retransmitted"
+    },
+    {
+      "title": "lifelines: Survival Analysis intro",
+      "url": "https://raw.githubusercontent.com/CamDavidsonPilon/lifelines/master/docs/Survival%20Analysis%20intro.rst",
+      "type": "official-docs",
+      "quote": "A common mistake data analysts make is choosing to ignore the right-censored individuals."
+    },
+    {
+      "title": "lifelines: utils/__init__.py (qth survival time)",
+      "url": "https://raw.githubusercontent.com/CamDavidsonPilon/lifelines/master/lifelines/utils/__init__.py",
+      "type": "repo",
+      "quote": "return np.inf"
+    },
+    {
+      "title": "Envoy adaptive concurrency filter documentation",
+      "url": "https://raw.githubusercontent.com/envoyproxy/envoy/main/docs/root/configuration/http/http_filters/adaptive_concurrency_filter.rst",
+      "type": "official-docs",
+      "quote": "The minRTT is periodically measured by pinning the concurrency limit to the configured"
+    },
+    {
+      "title": "Netflix concurrency-limits: VegasLimit.java",
+      "url": "https://raw.githubusercontent.com/Netflix/concurrency-limits/main/concurrency-limits-core/src/main/java/com/netflix/concurrency/limits/limit/VegasLimit.java",
+      "type": "repo",
+      "quote": "The limiter will probe for a new noload RTT every probeMultiplier * current limit"
+    },
+    {
+      "title": "SMAC3 v1.4.0: runhistory2epm.py (censored runs)",
+      "url": "https://raw.githubusercontent.com/automl/SMAC3/v1.4.0/smac/runhistory/runhistory2epm.py",
+      "type": "repo",
+      "quote": "censored (TIMEOUT with time < cutoff) will be skipped."
+    },
+    {
+      "title": "SMAC3 v0.13.0: rfr_imputator.py",
+      "url": "https://raw.githubusercontent.com/automl/SMAC3/v0.13.0/smac/epm/rfr_imputator.py",
+      "type": "repo",
+      "quote": "Stop imputation if change is less than this."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

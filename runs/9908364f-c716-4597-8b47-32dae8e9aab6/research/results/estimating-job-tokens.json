@@ -1,0 +1,114 @@
+{
+  "summary": "No source I opened shows that a coding job's tokens can be predicted tightly before it starts. Search extracts (arXiv refused direct fetches) report that model self-estimates correlate at most 0.39 with actual use and run low, and that repeat runs of one task account for about a quarter of the variance in log tokens, with the dearest run typically about twice the cheapest [uncertain]. For this build, the number should be a loose upper backstop taken from comparable runs that had no limit, with 'no idea, no limit' when there are too few; it should not be treated as a precise savings target.",
+  "key_findings": [
+    "[opened in full] Anthropic task budgets (beta) are advisory, not enforced, and are not available in Claude Code. The minimum is 20,000 tokens. The count covers thinking, tool calls, tool results and output. A clearly too-small budget can cause refusal, scoping down or an early partial stop.",
+    "[opened in full] The same page advises measuring per-task spend first, without a budget, and starting at the 99th percentile. My calculation: a finite distribution-free 99% quantile needs at least 99 runs.",
+    "[opened in full] To measure spend, the same page sums usage.output_tokens (which includes text, thinking and tool calls) across all requests in the loop, plus the tokens of tool results. Output tokens alone and the task-budget count are therefore different quantities.",
+    "[opened in full] Effort is 'a behavioral signal, not a strict token budget' and affects all output tokens, including thinking and tool calls. Sonnet 5.6 and Opus 5.6 default to medium. Effort is a signal known before the work and belongs in the grouping key.",
+    "[opened in full] Claude Code hooks: UserPromptSubmit receives prompt plus session_id, transcript_path, cwd and permission_mode; its section lists no model or effort. SessionStart's model field is optional. effort is documented for tool-use-context events and Stop. model is documented for PreToolUse, PostToolUse, Stop and others on v2.1.345 or later, which covers 2.1.358. The transcript is written asynchronously and may lag.",
+    "[abstract only; Microsoft Research page, read through the fetch tool's summary] Study of eight models on SWE-bench Verified: runs of the same task vary up to 30x in total tokens, expert difficulty ratings track use only loosely, and models predict their own use poorly (correlation up to 0.39) and tend to underestimate. It measures total tokens, which are mostly input, not cost or output alone.",
+    "[search extract only] A later version of that study, with twelve models and two harnesses, splits the variance of log tokens into task 29.8%, repeat run 25.2%, model 22.5% and model-task interaction 22.5% [uncertain]. The dearest run of a task typically uses about 2x the tokens of the cheapest (one extract gives mean 2.39x, median 2.03x; a later search did not confirm 2.03) [uncertain]. The 'up to 30x' figure is a tail value, not the typical spread.",
+    "[search extract only] Predictors compared in that study: historical average, ridge regression on the issue-text embedding, a single LLM call, and agent self-prediction after exploring the repository. Self-prediction was best or tied on median absolute percentage error in most cases, ridge was unbiased but ranked tasks poorly, and the best self-prediction used about 0.32x the task's own cost [uncertain]. I did not obtain a verified percentage error for any pre-run predictor.",
+    "[search extract only] BAGEN (arXiv 2606.00198, May 2026): all 20 model-environment pairs underestimated remaining budget more often than not, and interval coverage reached only about 47% even after training [uncertain]. These are mid-run estimates of remaining budget, not only pre-start ones.",
+    "[search extract only] Budget Guard (NeurIPS 2026): agents' own estimates covered the true remaining need 2% to 52% of the time, while a conformally calibrated interval stayed above 85% coverage in 18 of 19 agent-task combinations [uncertain]. The interval is for remaining need during a run; calibration sample size was not obtained.",
+    "[search extract only] TokenCast (arXiv 2609.35760) states that total consumption is hard to predict before execution and must be revised as the run unfolds; its method forecasts during the run [uncertain].",
+    "[search extract only] Smékal (arXiv 2608.25399; Kimi K3 only, 2,700 runs): reducing a full specification to a bare user story raised token spend 29.7%, and run-to-run variance was not affected by the prompt changes [uncertain]. A separate extract says 10 cheap probe runs brought median cost-prediction error to 25% [uncertain]; a later search did not confirm it.",
+    "[search extract only] Split conformal limits: with n calibration scores the limit is the k-th smallest, k = ceil((n+1)(1-alpha)). Coverage for one fixed calibration set follows Beta(k, n+1-k) for i.i.d. continuous scores, with variance about alpha(1-alpha)/(n+2) [uncertain]. The average guarantee holds at small n, but a particular limit can cover much less.",
+    "My calculation from the formula above (i.i.d. assumed): k exceeds n, so the limit is infinite, below n=4 for 80%, n=9 for 90%, n=19 for 95% and n=99 for 99%. With n=9 and the sample maximum as a 90% limit, there is about a 39% chance its true coverage is under 90% and 13% that it is under 80%. 90% confidence of at least 90% coverage needs n=22 with the maximum; 95% confidence needs n=29.",
+    "[search extract only] Conformal guarantees rest on exchangeability. Under distribution shift, adaptive conformal inference keeps long-run average coverage, not a per-job guarantee [uncertain]. A change of model, effort, harness or project is such a shift.",
+    "Failed fetches, recorded as failures and not as absence of papers: arxiv.org (abs, html, pdf), Stanford Digital Economy Lab, NeurIPS, ResearchGate, OpenReview, PMLR, JMLR, MAPIE docs, Berkeley course and author pages, Wikipedia and several project pages were refused by the proxy; two GitHub pages returned HTTP 403. The supplied candidate-paper list was empty; every paper here was found by my own search."
+  ],
+  "recommendations": [
+    "Treat the limit as a runaway backstop. Do not claim the estimator can set a tight per-job budget, and do not credit it with savings the paid test has not shown.",
+    "Use only signals available to plain code before work: model ID, effort, host and version, project identity, and a coarse job class from the request (for example, the count of listed items). The job class is my proposal; I found no evidence that item count predicts tokens. Do not use human or model difficulty labels, or any percentage of a model's own guess.",
+    "Read the prompt and cwd at UserPromptSubmit. Do not assume model or effort arrive there: take them from configuration or confirm them at the first PreToolUse, and keep these host fields outside the host-independent core.",
+    "Cold start and new project: report 'no idea' and set no limit until there are at least 22 comparable runs without a limit for the same model, effort, job class and project. The project's smallest possible rule would be n=9 for a 90% quantile, but say that it carries a 13% chance of covering under 80%.",
+    "Set the number to the maximum of the last 22 to 50 comparable unlimited runs (a conservative upper bound, with n and the window size fixed in code). Never below 20,000 tokens is only an API task-budget minimum, so do not present it as evidence for the guard's floor; justify any floor from measured runs.",
+    "Report error as a range, not a point: 'n runs, median X, max Y, limit Y', plus the observed share of later runs that exceeded the limit. Do not borrow the owner's 13% session cost spread as an estimator error; it measures cost between sessions, a different quantity from the 2x token spread between repeats [uncertain].",
+    "Avoid a falling ratchet: runs that hit or were shaped by a limit are censored and must not lower the number. Learn only from unlimited runs, for example by leaving every fifth job unlimited (my proposal, not from a source). Treat a run that hit the limit as 'at least this much'.",
+    "Reset to 'no idea' when model, effort or host major behaviour changes, since old runs are no longer exchangeable with new ones.",
+    "Calibrate and enforce in the same unit. Fix whether it is output tokens (including thinking) or a total including tool results and input, and never mix figures from studies of total tokens with an output-only limit.",
+    "For the paid test, derive the number from separate calibration jobs that are not among the eight, and state n openly. Fewer than 9 runs cannot support even a 90% quantile, so any number from them is a hand-set value and should be labelled as such.",
+    "Where the spec cites the arXiv studies, mark them 'search extract only' and do not quote exact values as verified."
+  ],
+  "as_of": "2026-12-26",
+  "sources": [
+    {
+      "title": "Task budgets (Claude Platform docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/task-budgets",
+      "type": "official-docs",
+      "quote": "[opened in full] 'Task budgets are a soft hint, not a hard cap.' / 'Start with a budget at the 99th percentile of your per-task token spend.' / 'Task budgets aren't available in Claude Code'"
+    },
+    {
+      "title": "Effort (Claude Platform docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/effort",
+      "type": "official-docs",
+      "quote": "[opened in full] 'Effort is a behavioral signal, not a strict token budget.'"
+    },
+    {
+      "title": "Hooks reference (Claude Code docs)",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "[opened in full, in four parts through the fetch tool] 'UserPromptSubmit hooks receive the `prompt` field containing the submitted text.' / 'The transcript file is written asynchronously and may lag the in-memory conversation'"
+    },
+    {
+      "title": "How Do AI Agents Spend Your Money? Analyzing and Predicting Token Consumption in Agentic Coding Tasks (Microsoft Research listing)",
+      "url": "https://www.microsoft.com/en-us/research/?p=1170556",
+      "type": "paper",
+      "quote": "[abstract only; fetch tool's summary, not verbatim] 'Runs on the same task can vary up to 30x in total tokens.' / 'Models predicted their token usage poorly (correlations up to 0.39) and tended to underestimate it.'"
+    },
+    {
+      "title": "How Do AI Agents Spend Your Money? (arXiv 2604.22750, later version)",
+      "url": "https://arxiv.org/pdf/2604.22750",
+      "type": "paper",
+      "quote": "[search extract only; direct fetch refused] 'repeated runs of the same task account for 25.2% of the variance, against 29.8% for the task itself'"
+    },
+    {
+      "title": "BAGEN: Are LLM Agents Budget-Aware?",
+      "url": "https://arxiv.org/pdf/2606.00198",
+      "type": "paper",
+      "quote": "[search extract only] 'all twenty model–environment pairs underestimated remaining budget more often than not'"
+    },
+    {
+      "title": "Budget Guard: Calibrated Resource Control for Long-Horizon LLM Agents",
+      "url": "https://neurips.cc/virtual/2026/173092",
+      "type": "paper",
+      "quote": "[search extract only; direct fetch refused] 'the guard's interval stays above 85% coverage on 18 of 19'"
+    },
+    {
+      "title": "TokenCast: Forecasting Token Consumption During LLM Agent Execution",
+      "url": "https://arxiv.org/pdf/2609.35760",
+      "type": "paper",
+      "quote": "[search extract only] 'The total consumption of a task is hard to predict before execution, and the prediction must be revised as the run unfolds.'"
+    },
+    {
+      "title": "Can your AI agent be cheaper? Investigating the effects of task specifications on token spend in agentic coding tasks",
+      "url": "https://arxiv.org/abs/2608.25399",
+      "type": "paper",
+      "quote": "[search extract only; direct fetch refused] 'run-to-run variance is not affected by any prompt changes' (tool summary)"
+    },
+    {
+      "title": "Theoretical Foundations of Conformal Prediction",
+      "url": "https://arxiv.org/pdf/2411.11824",
+      "type": "paper",
+      "quote": "[search extract only; direct fetch refused] 'the Beta distribution has expected value 1-α and variance α(1-α)/(n+2)'"
+    },
+    {
+      "title": "Conformal prediction lecture notes (R. Tibshirani, Spring 2023; older than preferred but within range)",
+      "url": "https://www.stat.berkeley.edu/~ryantibs/statlearn-s23/lectures/conformal.pdf",
+      "type": "other",
+      "quote": "[search extract only; direct fetch refused] coverage given the calibration set follows Beta(k, n+1−k) (tool summary)"
+    },
+    {
+      "title": "Adaptive Conformal Inference Under Distribution Shift (2021, older than the research range)",
+      "url": "https://arxiv.org/pdf/2106.00170",
+      "type": "paper",
+      "quote": "[search extract only] 'provably achieves the desired coverage frequency over long-time intervals irrespective of the true data generating process'"
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations"
+  ]
+}

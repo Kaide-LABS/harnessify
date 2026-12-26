@@ -1,0 +1,172 @@
+{
+  "summary": "None of the built-in controls I checked holds a hard token limit for a whole coding job in Claude Code 2.1.358. Task budgets are advisory and not available there, max_tokens caps one request, effort is a behavioral signal, and Sonnet 5.6 and Opus 5.6 get no context-awareness countdown. A per-job number can be added as appended conversation text (for example hook additionalContext) without rewriting the cached prefix, but any hard limit has to be plain code around the host. The opened effort measurements show lower effort costing less, sometimes with lower scores, and I opened nothing that compares a hard limit with the plain sentence, so this item alone leaves that question not shown either way.",
+  "key_findings": [
+    "TASK BUDGETS (topic 5): beta header task-budgets-2026-03-13, field output_config.task_budget {type:'tokens', total, remaining?}. It is supported on Sonnet 5.6 and Opus 5.6, and the minimum total is 20,000 (smaller values return 400). It counts thinking, tool calls, tool results and output over one agentic turn.",
+    "Task budgets are advisory: 'a soft hint, not a hard cap'. The countdown is visible only to the model, and usage has no task_budget field. A clearly insufficient budget can cause refusal, sharp scope reduction or an early partial result. The docs suggest starting at the 99th percentile of measured per-task spend.",
+    "Task budgets are not available in Claude Code, Cowork or Claude Managed Agents. Changing the value mid-conversation misses cache entries made under the old value.",
+    "MAX_TOKENS (topic 5): a hard cap per request on thinking plus text, not per loop; each request of a tool loop has its own. In Claude Code, CLAUDE_CODE_MAX_OUTPUT_TOKENS sets it 'for most requests' and is clamped to the model cap.",
+    "When a reply hits the output cap, Claude Code can show 'API Error: Claude's response exceeded the ... output token maximum'. Text already written stays in the conversation, and the user can reply 'continue'. A request re-sent without streaming is capped at 64,000.",
+    "[uncertain] Third-party write-ups, seen only as search extracts, say Claude Code retries or continues internally up to about three times before showing that error. If true, a low output cap would not bound job spend.",
+    "CONTEXT AWARENESS (topic 5): only Sonnet 4.5 and Haiku 4.5 receive the token_budget and system_warning tags. 'No other model receives these tags', so Sonnet 5.6 and Opus 5.6 get no native countdown.",
+    "THINKING: adaptive thinking is always on for Sonnet 5.6 and Opus 5.6 and cannot be disabled; effort is the main control. MAX_THINKING_TOKENS applies only to models not using adaptive reasoning. No effort level guarantees a thinking block.",
+    "Thinking is billed as output. usage.output_tokens includes all of it, and usage.output_tokens_details.thinking_tokens is the thinking part. Both leave out compaction summaries, advisor calls and pre-fallback attempts. Kept thinking blocks are billed again as input or cache reads on later requests.",
+    "EFFORT (topics 5, 12): 'a behavioral signal, not a strict token budget'. It affects text, tool calls and thinking, and lower effort means fewer tool calls. Levels are low, medium, high, xhigh and max. The default is medium for Sonnet 5.6 and Opus 5.6, both in the API and in Claude Code. The same level name is calibrated differently per model.",
+    "Claude Code effort precedence: CLAUDE_CODE_EFFORT_LEVEL, then a session choice (/effort, /model), then --effort, then saved settings, then the model default. Skill and subagent frontmatter can override the level while they run, unless the env var is set. ultrathink can raise a turn to xhigh.",
+    "CACHE (topic 7): prefix order is tools, system, messages, and a change at one level invalidates it and everything after. In Claude Code, appended conversation messages keep the prefix cached. Skills, plan mode, output-style changes and plugin hooks all append.",
+    "Hook additionalContext is wrapped in a system reminder and inserted where the hook fired: beside the prompt for UserPromptSubmit, next to the tool result for PreToolUse, PostToolUse and PostToolBatch, and at turn end for Stop. Each string is capped at 10,000 characters.",
+    "The hooks docs say to write additionalContext 'as factual statements rather than imperative system instructions', because text framed as out-of-band commands can trigger prompt-injection defenses. The API docs likewise suggest stating a fact such as 'the remaining token budget is now 20,000 tokens'.",
+    "Hook text is saved in the transcript. On --resume or --continue the old text is replayed and the hook is not re-run for past turns, so an old limit number can reappear.",
+    "CLAUDE.md is read at session start and held in memory. A mid-session edit keeps the cache but does not apply until /clear, /compact or restart, so it cannot carry a per-job number. --append-system-prompt text is part of the system prompt, and changing it changes the prefix.",
+    "On the API, a mid-conversation system message must follow a user turn (including tool_result) and leaves the cached prefix intact. Per-message effort (beta mid-conversation-output-config-2026-07-01) changes effort without breaking the cache. A top-level effort change on 5.6 models keeps tools and system cached but can miss messages.",
+    "In Claude Code, an effort change on Sonnet 5.5+ and Opus 5.5+ keeps the cache by default with an API key or subscription. It misses if CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS is set or under a HIPAA configuration. Bedrock, Google and gateway setups need v2.1.347+. A model switch always starts a new cache.",
+    "CACHE COST DETAIL: by default Claude Code uses the 1-hour TTL only for subscription main conversations within plan usage. With an API key it uses 5 minutes (Sonnet 5.6 write $2.50, Opus 5.6 $5) unless promptCacheTtl or CLAUDE_CODE_PROMPT_CACHE_TTL is 1h ($4, $8). Subagents default to 5 minutes and do not read the parent's cache. Listed input, output and cache-read prices match the brief.",
+    "The Claude Code cache is effectively scoped to machine and directory. Parallel sessions in one directory can read each other's cache; sequential ones share only if the startup git status snapshot matches. This can add cost noise or order effects to a paid test.",
+    "HOOK SIGNALS: the common input fields table has session_id, prompt_id, transcript_path, effort.level, model, context_window and agent_id, but no token-usage field. PostToolUse on the Agent tool gives totalTokens and usage for the subagent's final request only. SubagentStop gives agent_transcript_path.",
+    "The transcript is written asynchronously and may lag. Its 'entry format is internal to Claude Code and changes between versions'. [uncertain] I did not verify whether transcript usage entries include thinking_tokens in 2.1.358.",
+    "Stop hooks can block, but Claude Code overrides after 8 consecutive continuations (CLAUDE_CODE_STOP_HOOK_BLOCK_CAP; the count resets on each tool call). PreToolUse can deny a call.",
+    "EFFORT MEASUREMENTS (topic 12), Anthropic's own figures dated 2026-12-21: on FrontierCode 2.0, Sonnet 5.6 scored 47% at $0.59 (medium) and 42% at $0.48 (low), about 19% cheaper and 5 points lower. A tester (Factory) reported medium matching high with about 45% fewer output tokens per run.",
+    "Anthropic's Sonnet 5.6 guide: at low effort the model uses fewer tokens but checks its work less, and Claude Code cost is about 10% above Sonnet 5.5 at default settings.",
+    "PROMPT-ONLY EVIDENCE from the same guide (vendor testing, not an equal-quality coding test): at low effort, two 'use as few output tokens as you can' style prompts cut output tokens by about 10% and might slightly lower accuracy. That is below the owner's measured 13% session cost spread. A 'minimal thinking' text cut thinking tokens by more than half on chat and coding tasks, with less thorough replies. A 'make the smallest change' paragraph helped less on coding than on office tasks.",
+    "Independent measurement (HumanLayer, SlopCodeBench, 2026-10-15): Opus 5.5 medium to xhigh cost 4.22x ($193.47 to $817.04), strict passes fell 28 to 25 and core passes 145 to 141 of 196. Two GPT models cost 2.11x and 2.91x more, with mixed pass changes. Each setting ran once, low was not tested, and neither 5.6 model was included.",
+    "[uncertain] UNOPENED LEAD, search extract only (arXiv 2611.21614): 5,835 program-repair runs on two open models. An enforced cap cut resolution by 20.0 points while cutting tokens per resolved task about twelvefold, and telling the agent its budget added nothing beyond a placebo sentence. This bears directly on the verdict and should be marked 'search extract only' if used.",
+    "[uncertain] UNOPENED LEAD, search extract only (arXiv 2610.34491): on tasks every effort level solves, the highest level can cost up to 42x the lowest, and higher effort can lose tasks lower effort solves.",
+    "[uncertain] UNOPENED LEADS, search extracts only: arXiv 2608.01347 (small tasks of 4 files or fewer; prompt, effort and harness interact; scope-expanding wording widened diffs) and Ramp Labs (coding agents ignored passive budgets).",
+    "FAILED CONNECTIONS (recorded as failures, not as absence of papers): 'proxy refused the connection' for arxiv.org (2610.34491, 2608.01347), labs.ramp.com, claude.dev, stackness.dev, snorkel.ai and several mirrors; HTTP 403 for two github.com pages (the HumanLayer file was then read from raw.githubusercontent.com)."
+  ],
+  "recommendations": [
+    "State that no native Claude Code control gives a hard per-job token limit, and specify the limit as plain-code accounting plus hook actions. Do not call task_budget, effort or max_tokens a hard limit.",
+    "Keep task_budget out of the Claude Code part. In the host-independent core, treat it as an optional advisory adapter for API hosts: at least 20,000, set once, never decremented client-side on a full-history loop.",
+    "Put the per-job number in UserPromptSubmit additionalContext, a fixed factual sentence with a slot filled by code. Keep it out of CLAUDE.md, the system prompt, tool definitions and --append-system-prompt.",
+    "Send later updates only at a few fixed thresholds through PostToolUse or PostToolBatch additionalContext, since each one stays in history and is re-read on every later request. Include a job identifier and state that an earlier number is void, because resume replays old text.",
+    "Phrase all injected text as facts about state, not as system commands, in the prompts for small, middle and large jobs.",
+    "Make every guard rule say its count is billed output tokens including thinking (usage.output_tokens). Report input and cache tokens separately, because kept thinking returns as input.",
+    "Do not lower CLAUDE_CODE_MAX_OUTPUT_TOKENS as a job limit. It caps single requests and produces an error or cut-off reply, which conflicts with never throwing finished work away. If used at all, treat it as a high runaway ceiling.",
+    "List among the things the guard cannot hold: a single long response before any hook runs, compaction and other uncounted calls, subagents and a second session. Count helpers from agent_transcript_path at SubagentStop or deny the Agent tool; do not rely on the Agent tool's totalTokens.",
+    "Isolate transcript parsing in the Claude Code adapter, pin it to 2.1.358, and set no limit (report 'usage unreadable') if parsing fails.",
+    "Cap Stop-hook blocking well under 8 and check stop_hook_active, so the check-off step cannot loop.",
+    "In the paid test, set the same effort explicitly in all four arms (CLAUDE_CODE_EFFORT_LEVEL=medium), log effort.level from hooks, and forbid ultrathink and effort overrides.",
+    "In the paid test, fix the cache TTL explicitly, cost each run from its recorded cache_creation and cache_read fields at list prices, and rotate arm order in separate fresh directories to limit cache carry-over.",
+    "For criterion 15, write only what is known: vendor figures show low effort about 19% cheaper than medium on one benchmark with a 5-point lower score, so equal quality is not shown. Leave the marked open place for the separate paid test.",
+    "Do not assume a terse sentence or strict prompt saves much: the one vendor figure found for a use-fewer-tokens prompt is about 10% of output, under the 13% spread. Size the test's detectable saving accordingly."
+  ],
+  "as_of": "2026-12-26; Claude Code docs as served that day (latest changelog entry 2.1.358, 2026-12-24); Anthropic 5.6 launch page 2026-12-21; HumanLayer SlopCodeBench write-up 2026-10-15",
+  "sources": [
+    {
+      "title": "Task budgets - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/task-budgets",
+      "type": "official-docs",
+      "quote": "Task budgets are a soft hint, not a hard cap. ... Task budgets aren't available in Claude Code, Cowork, or Claude Managed Agents."
+    },
+    {
+      "title": "Effort - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/effort",
+      "type": "official-docs",
+      "quote": "Effort is a behavioral signal, not a strict token budget."
+    },
+    {
+      "title": "Per-message effort - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/effort-per-message",
+      "type": "official-docs",
+      "quote": "A per-message change leaves everything before it unchanged, so the cached prefix still matches."
+    },
+    {
+      "title": "Adaptive thinking - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/thinking/adaptive",
+      "type": "official-docs",
+      "quote": "Set effort first, because it's the main control. Each level changes how often Claude thinks and how deeply. No level guarantees a thinking block."
+    },
+    {
+      "title": "Thinking pricing - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/thinking/pricing",
+      "type": "official-docs",
+      "quote": "usage.output_tokens is the number that's billed for the response. It includes the full thinking"
+    },
+    {
+      "title": "Thinking context and caching - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching",
+      "type": "official-docs",
+      "quote": "Guidance added to the latest user message | Kept | Kept"
+    },
+    {
+      "title": "Context windows - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/context-windows",
+      "type": "official-docs",
+      "quote": "Only Claude Sonnet 4.5 and Claude Haiku 4.5 have context awareness ... No other model receives these tags."
+    },
+    {
+      "title": "Prompt caching - Claude Platform Docs (first 100,000 characters read)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "type": "official-docs",
+      "quote": "Changes at each level invalidate that level and all subsequent levels."
+    },
+    {
+      "title": "Mid-conversation system messages - Claude Platform Docs",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/mid-conversation-system-messages",
+      "type": "official-docs",
+      "quote": "Give the fact, such as \"the remaining token budget is now 20,000 tokens,\" and let Claude act on it."
+    },
+    {
+      "title": "Prompting Claude Sonnet 5.6",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6",
+      "type": "official-docs",
+      "quote": "In Anthropic's testing at low effort, the two prompts cut output tokens by about 10 percent. They might slightly lower accuracy in some settings"
+    },
+    {
+      "title": "How Claude Code uses prompt caching",
+      "url": "https://code.claude.com/docs/en/prompt-caching",
+      "type": "official-docs",
+      "quote": "An addition to the conversation layer leaves the system prompt and project context cached."
+    },
+    {
+      "title": "Claude Code hooks reference (read in parts)",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "Write the text as factual statements rather than imperative system instructions."
+    },
+    {
+      "title": "Claude Code model configuration",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "medium: Fable 5.2, Opus 5.5 and later, Sonnet 5.5 and later, and Haiku 5.5"
+    },
+    {
+      "title": "Claude Code environment variables",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "CLAUDE_CODE_MAX_OUTPUT_TOKENS: Set the maximum number of output tokens for most requests."
+    },
+    {
+      "title": "Claude Code error reference",
+      "url": "https://code.claude.com/docs/en/errors",
+      "type": "official-docs",
+      "quote": "Claude's reply reached the largest number of output tokens the request allowed and was cut off there"
+    },
+    {
+      "title": "Claude Code: Manage sessions",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions, so scripts that parse these files directly can break on any release."
+    },
+    {
+      "title": "Claude Code changelog",
+      "url": "https://code.claude.com/docs/en/changelog",
+      "type": "official-docs",
+      "quote": "Latest version 2.1.358, December 24, 2026; 2.1.354 changed effort to start at medium on Opus 5.6 and Sonnet 5.6."
+    },
+    {
+      "title": "Introducing Claude Opus 5.6 and Claude Sonnet 5.6",
+      "url": "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6",
+      "type": "article",
+      "quote": "Sonnet 5.6 scores 47% vs. Sonnet 5.5's 15%, at $0.59 vs. $0.37. Sonnet 5.6 at Low scores 42% for $0.48."
+    },
+    {
+      "title": "HumanLayer: Benchmarking new models on SlopCodeBench (2026-10-15)",
+      "url": "https://raw.githubusercontent.com/humanlayer/advanced-context-engineering-for-coding-agents/main/benchmarking-new-models-on-slop-code-bench.md",
+      "type": "repo",
+      "quote": "Opus 5.5 Medium 28/196 strict, $193.47; XHigh 25/196, $817.04; each setting run once."
+    }
+  ],
+  "uncertain": [
+    "key_findings"
+  ]
+}

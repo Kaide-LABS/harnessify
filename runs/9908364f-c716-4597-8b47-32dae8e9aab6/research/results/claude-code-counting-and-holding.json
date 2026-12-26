@@ -1,0 +1,171 @@
+{
+  "summary": "In the pages read, Claude Code 2.1.358 has no setting that caps the cumulative tokens of one job: its limits are dollars or turns (both print mode only) and output per single response, and API task budgets are not available in it. No tool, Stop or prompt hook is given a running token count, so plain code must get it from OpenTelemetry `api_request` events, the headless stream and result JSON, or the transcript, whose format is internal and can change. Thinking is billed inside `output_tokens`, but hooks can act only between responses, so the guard can warn and hold later work but cannot stop one response already being generated.",
+  "key_findings": [
+    "Hook common inputs include `session_id`, `transcript_path`, `effort.level` and `context_window.context_window_size` (a window size, not usage). In the hooks-page sections read, no token count is listed for PreToolUse, PostToolBatch, Stop or SubagentStop.",
+    "The hook token figures found are `context_tokens` on SessionStart (resume or fork only) and on PreModelSwitch and PostModelSwitch. Neither is a cumulative count for the job.",
+    "A PostToolUse hook on a completed foreground Agent call gets `totalTokens` and `usage`, but both cover only the subagent's final API request, not its whole run.",
+    "`transcript_path` is written asynchronously and may lag. The sessions doc says the entry format is internal, changes between versions, and scripts that parse it can break on any release.",
+    "Agent SDK doc: the `output_tokens` on each assistant message is a placeholder taken at `message_start`. Real totals are on the result message: `usage` covers the main loop only, while `modelUsage` and `total_cost_usd` include subagents.",
+    "[uncertain] GitHub lookup, search extract only: issue #100381 (https://github.com/anthropics/claude-code/issues/100381) reports that in 2.1.293 subagent transcripts record output_tokens far too low, while 2.1.289 recorded final usage and the main transcript was not affected the same way. Direct fetch failed, and whether 2.1.358 is fixed is not known.",
+    "[uncertain] GitHub lookup, search extracts only: requests to expose usage to hooks (#11008, #50883 reported closed as not planned), a runtime spend circuit breaker (#85422) and hard token budgets for /goal (#115344). github.com and api.github.com returned HTTP 403 and claudeissues.com was refused by the proxy; these are access failures, not absence of reports. The Stack Overflow search returned no Stack Overflow pages.",
+    "`additionalContext` is wrapped in a system reminder and inserted where the hook fired, capped at 10,000 characters (larger text is saved to a file with a 2,000-character preview). On PostToolBatch it is injected once before the next model call.",
+    "PreToolUse runs after Claude has created the tool parameters and can return `permissionDecision: \"deny\"`. A timed-out command, http or mcp_tool PreToolUse hook does not block the call, so it fails open.",
+    "`continue: false` ends the turn. On PostToolBatch, `decision: \"block\"` or `continue: false` stops the loop before the next model call.",
+    "A Stop hook can block or add context. Claude Code overrides after 8 consecutive continuations (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`); the count resets on each tool call. StopFailure has a `max_output_tokens` error type, and its output and exit code are ignored apart from `terminalSequence`.",
+    "`--max-turns` is print mode only with no default limit; `CLAUDE_CODE_MAX_TURNS` is its equivalent. A run that hits it ends as `error_max_turns` with no `result` text.",
+    "`--max-budget-usd` is print mode only and uses a client-side dollar estimate that includes subagents (cap enforcement on subagents needs 2.1.217+). It is checked after each response, so spend can pass it by that response plus running subagents. It ends as `error_max_budget_usd` with no `result` text, and spend restored by `--resume` or `--continue` does not count toward the cap.",
+    "`CLAUDE_CODE_MAX_OUTPUT_TOKENS` caps output for most requests, per request, not per job. API `max_tokens` covers thinking and text together (128K maximum for Sonnet 5.6 and Opus 5.6). Passing it cuts the reply off with the error \"response exceeded the ... output token maximum\".",
+    "Sonnet 5.6 and Opus 5.6 always think: disabling thinking returns a 400 error, and Claude Code says nonzero `MAX_THINKING_TOKENS` budgets are ignored on adaptive models.",
+    "`--effort` accepts low, medium, high, xhigh and max (also ultracode); the default for Sonnet 5.5 and later is medium. `CLAUDE_CODE_EFFORT_LEVEL` overrides `--effort`, and a `maxEffortLevel` cap still applies. Effort changes how much is used; it is not a limit.",
+    "`usage.output_tokens` is the billed number and includes full thinking; `output_tokens_details.thinking_tokens` is the thinking part and arrives only in the final `message_delta`.",
+    "[uncertain] Claude Code's OTel, status line and result-JSON output counts include thinking. This is inferred from their being API usage figures; the telemetry text read does not say so. The spinner count is documented to include thinking, tool calls and foreground subagents, per turn.",
+    "The status line gets `cost.total_cost_usd` and, for the most recent response only, `context_window.total_output_tokens` and `current_usage.output_tokens`. Despite the name, `total_output_tokens` is not a job total.",
+    "OpenTelemetry `claude_code.api_request` carries input, output, cache read and cache creation tokens, `cost_usd`, `query_source` and `effort`, and `agent_id` identifies subagent events (2.1.310+). Logs export every 5000 ms by default, and OTLP `http/json` is supported. It needs `CLAUDE_CODE_ENABLE_TELEMETRY=1` and exporter settings.",
+    "With `claude -p --output-format stream-json --verbose --include-partial-messages`, raw `message_delta` events carry usage. Agent SDK doc: stream events are emitted for the main session only, not subagents, and `message_delta` can be missing on a cut-off stream.",
+    "API task budgets are advisory (not a hard cap), have a 20,000-token minimum, count thinking and tool results, and the docs state they are not available in Claude Code.",
+    "The CLI records the system prompt on a conversation's first request; different `--append-system-prompt` text on a later resume takes effect only after compaction or in a new conversation.",
+    "The changelog's newest listed version at access time was 2.1.358, the target host."
+  ],
+  "recommendations": [
+    "Define the limit as cumulative billed `output_tokens` (thinking included) summed over all requests of the job, main and subagents. State that it does not limit input or cache cost.",
+    "Keep the core host-independent: it takes per-request usage records (request id, output tokens, agent id) and returns a state. The Claude Code adapter only feeds those records and applies the decisions.",
+    "For the smallest host adapter, prefer a documented source: a small Node OTLP `http/json` logs receiver on localhost reading `api_request` events. It needs no paid dependency. Allow for export lag and setup, and test on 2.1.358 that events arrive before the next hook decision.",
+    "[uncertain] If the transcript is read instead, dedupe by message id, check the sum against result `modelUsage` on 2.1.358 (main and subagent runs), and report \"count unavailable, no limit held\" when the two disagree or parsing fails. Do not treat it as a stable interface.",
+    "Deliver the in-run warning through PostToolBatch `additionalContext`. Set the starting number at launch in the prompt, through `--append-system-prompt` or UserPromptSubmit `additionalContext`, and do not rewrite earlier context.",
+    "[uncertain] Placing the warning after the existing context should keep the prompt cache prefix intact. This follows from where the text is inserted; confirm it from cache-read counts.",
+    "At the hard line, deny only what starts new work (for example Agent calls). Do not deny edits, tests or the final report, and do not use `continue: false` or a blocking Stop hook as the budget control, so finished work is kept and unfinished items are reported.",
+    "Treat `--max-budget-usd` and `--max-turns` as spend safety for the paid test, not as the guard under test. Leave headroom, keep the whole-test sum under 30 dollars, and record any run they end.",
+    "Do not set `CLAUDE_CODE_MAX_OUTPUT_TOKENS` to the job budget. If used at all, set it well above normal responses as a runaway backstop, since it truncates work.",
+    "In the paid test, pin the model and effort identically in all four arms, unset `CLAUDE_CODE_EFFORT_LEVEL` or set it on purpose, and read cost and tokens from `total_cost_usd` and `modelUsage`, not `usage` or per-message counts.",
+    "In the first phase, deny the Agent tool (`permissions.deny`) and set `CLAUDE_CODE_DISABLE_WORKFLOWS=1`, or count helpers explicitly. List second and resumed sessions as not held unless the core keeps its own per-job ledger across session ids.",
+    "In the guard section, list what cannot be held: one long response, subagents already running, export or transcript lag, a timed-out hook, and a second session.",
+    "Do not rely on API task budgets, `MAX_THINKING_TOKENS`, disabling thinking, or status line fields to hold the limit on this host and these models."
+  ],
+  "as_of": "2026-12-26; live Claude Code and Claude Platform docs as opened that day; Claude Code changelog newest entry 2.1.358.",
+  "sources": [
+    {
+      "title": "Claude Code hooks reference",
+      "url": "https://code.claude.com/docs/en/hooks",
+      "type": "official-docs",
+      "quote": "The transcript file is written asynchronously and may lag the in-memory conversation"
+    },
+    {
+      "title": "Claude Code CLI reference",
+      "url": "https://code.claude.com/docs/en/cli-reference",
+      "type": "official-docs",
+      "quote": "Stop the run once estimated spend on API calls reaches this amount (print mode only)."
+    },
+    {
+      "title": "Claude Code environment variables",
+      "url": "https://code.claude.com/docs/en/env-vars",
+      "type": "official-docs",
+      "quote": "Set the maximum number of output tokens for most requests."
+    },
+    {
+      "title": "Claude Code status line",
+      "url": "https://code.claude.com/docs/en/statusline",
+      "type": "official-docs",
+      "quote": "`total_output_tokens` is the output tokens from the most recent response."
+    },
+    {
+      "title": "Claude Code monitoring (OpenTelemetry)",
+      "url": "https://code.claude.com/docs/en/monitoring-usage",
+      "type": "official-docs",
+      "quote": "`output_tokens`: \"Number of output tokens\""
+    },
+    {
+      "title": "Claude Code sessions and transcripts",
+      "url": "https://code.claude.com/docs/en/sessions",
+      "type": "official-docs",
+      "quote": "The entry format is internal to Claude Code and changes between versions, so scripts that parse these files directly can break on any release."
+    },
+    {
+      "title": "Claude Code costs",
+      "url": "https://code.claude.com/docs/en/costs",
+      "type": "official-docs",
+      "quote": "Thinking tokens are billed as output tokens"
+    },
+    {
+      "title": "Claude Code model configuration",
+      "url": "https://code.claude.com/docs/en/model-config",
+      "type": "official-docs",
+      "quote": "`medium`: Fable 5.2, Opus 5.5 and later, Sonnet 5.5 and later, and Haiku 5.5"
+    },
+    {
+      "title": "Claude Code errors",
+      "url": "https://code.claude.com/docs/en/errors",
+      "type": "official-docs",
+      "quote": "API Error: Claude's response exceeded the ... output token maximum."
+    },
+    {
+      "title": "Run Claude Code programmatically",
+      "url": "https://code.claude.com/docs/en/headless",
+      "type": "official-docs",
+      "quote": "With `--output-format json`, the response payload includes `total_cost_usd` and a per-model cost breakdown"
+    },
+    {
+      "title": "Claude Code subagents",
+      "url": "https://code.claude.com/docs/en/sub-agents",
+      "type": "official-docs",
+      "quote": "add `Agent` to `permissions.deny` in your settings"
+    },
+    {
+      "title": "Claude Code dynamic workflows",
+      "url": "https://code.claude.com/docs/en/workflows",
+      "type": "official-docs",
+      "quote": "The warning is advisory: it doesn't pause or limit the run."
+    },
+    {
+      "title": "Agent SDK: track cost and usage",
+      "url": "https://code.claude.com/docs/en/agent-sdk/cost-tracking",
+      "type": "official-docs",
+      "quote": "Per-step `output_tokens` is a placeholder"
+    },
+    {
+      "title": "Agent SDK: how the agent loop works",
+      "url": "https://code.claude.com/docs/en/agent-sdk/agent-loop",
+      "type": "official-docs",
+      "quote": "Spend can therefore pass the cap by up to the cost of that one response, plus anything that subagents still running at that moment spend before they stop."
+    },
+    {
+      "title": "Agent SDK: stream responses",
+      "url": "https://code.claude.com/docs/en/agent-sdk/streaming-output",
+      "type": "official-docs",
+      "quote": "Stream events are emitted for the main session only; token-level deltas from subagents aren't forwarded."
+    },
+    {
+      "title": "Claude API task budgets",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/task-budgets",
+      "type": "official-docs",
+      "quote": "Task budgets aren't available in Claude Code"
+    },
+    {
+      "title": "Claude API thinking pricing",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/thinking/pricing",
+      "type": "official-docs",
+      "quote": "`usage.output_tokens` is the number that's billed for the response. It includes the full thinking"
+    },
+    {
+      "title": "Claude API thinking configuration",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration",
+      "type": "official-docs",
+      "quote": "`max_tokens` covers thinking and text together, and Claude doesn't write past it."
+    },
+    {
+      "title": "Claude API streaming",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/streaming",
+      "type": "official-docs",
+      "quote": "\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":89}"
+    },
+    {
+      "title": "Claude Code CHANGELOG (first part read)",
+      "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+      "type": "repo",
+      "quote": "Fixed `SubagentStop` hooks being unable to block a subagent that reports through `SubagentHandback`"
+    }
+  ],
+  "uncertain": [
+    "key_findings",
+    "recommendations"
+  ]
+}

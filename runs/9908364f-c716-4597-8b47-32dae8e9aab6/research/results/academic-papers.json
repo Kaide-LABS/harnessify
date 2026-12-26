@@ -1,0 +1,165 @@
+{
+  "queries": [
+    {
+      "query": "token-budget-aware LLM reasoning TALE token elasticity",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "length instruction following large language models benchmark",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "budget-aware agents tool call budget remaining tokens",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "LLM self-knowledge of own token usage prediction",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "underthinking early stopping reasoning models budget forcing",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "concise chain of thought prompt accuracy cost trade-off",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "concise code generation prompt output tokens reduction",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "predicting token consumption of coding agents before execution",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "variance of token usage across runs coding agent SWE-bench",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "conformal prediction small sample quantile upper bound",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "censored demand learning newsvendor downward spiral",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "reward hacking coding agents special-casing tests",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    },
+    {
+      "query": "reasoning effort levels coding benchmark cost quality",
+      "arxiv": 0,
+      "openalex": 0,
+      "semanticScholar": "skipped",
+      "merged": 0,
+      "relevant": 0,
+      "problems": [
+        "fetch failed",
+        "fetch failed"
+      ]
+    }
+  ],
+  "papers": [],
+  "noneRelevant": true,
+  "notes": [
+    "No relevant academic papers were found; this is a valid result, not a failure."
+  ]
+}

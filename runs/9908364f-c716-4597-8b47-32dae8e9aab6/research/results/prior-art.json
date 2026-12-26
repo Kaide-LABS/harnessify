@@ -1,0 +1,53 @@
+{
+  "queries": [
+    "claude code token budget hook",
+    "coding agent token limit enforcement",
+    "claude code cost guard hook transcript usage",
+    "LLM agent budget guard max tokens per task",
+    "opencode plugin token budget"
+  ],
+  "repos": [
+    {
+      "fullName": "Rylaa/fable5.2-opus5.5-orchestrator",
+      "description": "Keep Claude Fable 5 in the chair all day without draining your usage limit — token-frugal multi-agent orchestration plugin for Claude Code: tier routing (Sonnet 5 does the work), Requirements Ledger, enforced guard hooks, automatic teammate reaping",
+      "stars": 88,
+      "language": "Python",
+      "url": "https://github.com/Rylaa/fable5.2-opus5.5-orchestrator",
+      "updatedAt": "2026-12-20T05:23:24Z",
+      "license": "MIT",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    },
+    {
+      "fullName": "Luxuzhou/skill-monitor-plugin",
+      "description": "Claude Code skill health dashboard - security scan, token cost, budget analysis, hook conflicts, usage tracking. ~225ms full scan.",
+      "stars": 11,
+      "language": "Shell",
+      "url": "https://github.com/Luxuzhou/skill-monitor-plugin",
+      "updatedAt": "2026-07-24T04:51:55Z",
+      "license": "MIT",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    },
+    {
+      "fullName": "getagentseal/codeburn",
+      "description": "Free, local tool to track AI coding token usage and cost across 37 tools and agents (Claude Code, Cursor, Codex, Gemini and more), by model, project, and task. npx codeburn",
+      "stars": 12191,
+      "language": "TypeScript",
+      "url": "https://github.com/getagentseal/codeburn",
+      "updatedAt": "2026-12-26T09:03:22Z",
+      "license": "MIT",
+      "readmeExcerpt": null,
+      "keyFiles": []
+    }
+  ],
+  "summary": "**Prior-art review: thin evidence.** All three READMEs were unavailable, and I saw no code. Everything below comes from the one-line descriptions, so mark each source **search extract only**. None supports a verdict on a hard limit versus the plain sentence.\n\n**Ideas worth checking**\n\n- **`Rylaa/fable5.2-opus5.5-orchestrator`** (Python)\n  - Enforce limits in guard hooks, not only in prompt text.\n  - A \"Requirements Ledger\" suggests a way to check off each requested item and report what didn't fit.\n- **`getagentseal/codeburn`** (TypeScript)\n  - Local usage records by model, project and task could inform the estimator's history.\n  - Its multi-tool support suggests keeping host-specific usage readers separate from a host-independent core. Its actual structure is unknown.\n- **`Luxuzhou/skill-monitor-plugin`** (Shell)\n  - Check for conflicts with existing hooks.\n  - Measure guard latency. Its \"~225ms full scan\" is its own claim, not a per-hook benchmark.\n\n**What not to copy**\n\n- **Orchestrator:** tier routing and multi-agent teams are outside a smallest first version. Helpers can escape a per-job count, and \"reaping\" them could discard finished work.\n- **codeburn:** don't treat after-the-fact tracking as enforcement, or assume its totals include thinking tokens.\n- **skill-monitor:** skip the dashboard and security scan.\n\n**Libraries, testing and pitfalls:** no libraries or tests were visible. The pitfalls above are risks I infer, not observed bugs. Star counts don't show that any approach saves tokens.\n\n**Licences:** all three are listed as MIT, which is compatible with use in an Apache-2.0 project. Any copied code must keep its copyright and permission notice. I recommend borrowing ideas only and writing the Node 22 TypeScript fresh.",
+  "notes": [
+    "The GitHub token (OSA_GITHUB_TOKEN or GITHUB_TOKEN) was rejected (HTTP 401 Bad credentials), so the lookup continued unauthenticated with the lower limits. Replace or unset the token.",
+    "Only weak matches for \"claude code token budget hook\"; also tried \"claude code token\".",
+    "No repositories matched \"claude code cost guard hook transcript usage\"; retried as \"claude code cost\".",
+    "No repositories matched \"LLM agent budget guard max tokens per task\"; retried as \"llm agent budget\".",
+    "Only weak matches for \"opencode plugin token budget\"; also tried \"opencode plugin token\"."
+  ],
+  "problems": []
+}

@@ -1,0 +1,150 @@
+{
+  "summary": "The current stable Git is 2.98.0. The official source tree has a v2.98.0 ref and release notes, although the jump from 2.56 looks odd. This build needs only long-standing read-only commands (rev-parse, diff, status, ls-files), run as subprocesses, so it needs no npm dependency and no 2.98 feature. The main trap is that `git diff <start-commit>` alone is not a complete change check, because it does not list untracked files (my inference from the docs). git-scm.com refused connections, so the documentation was read from the official git/git repository.",
+  "key_findings": [
+    "GIT-VERSION-GEN at the v2.98.0 ref sets DEF_VER=v2.98.0, and master sets v2.98.GIT (read 2026-12-26).",
+    "The v2.98 release notes call it the antepenultimate release before Git 3.0, so the jump from the 2.56 series is not a typo.",
+    "2.98.0 was released on 2026-12-21 according to web search summaries only; no dated announcement page could be opened [uncertain].",
+    "`git diff [--merge-base] <commit> [-- <path>...]` compares the working tree with the named commit. The git-diff page, as fetched, does not mention untracked files.",
+    "`--numstat` prints added and deleted line counts in a machine-friendly form and shows `-` `-` for binary files. With `-z`, pathnames are not quoted and fields end in NUL.",
+    "`git status` porcelain format version 1 is guaranteed not to change incompatibly between Git versions or with user configuration.",
+    "`git ls-files --others --exclude-standard -z` lists untracked files while applying .git/info/exclude, .gitignore files and the user's global exclusion file.",
+    "INSTALL documents building from source with `make` and `make install`. zlib is required, and a POSIX shell is needed for some scripts.",
+    "Git 2.50.1 fixes seven CVEs, including CVE-2025-48384 and CVE-2025-48385, and merges fixes also released on the 2.43 to 2.49 maintenance lines.",
+    "Git 2.54 added hooks defined in configuration files, not only as files in the hooks directory.",
+    "The planned Git 3.0 changes include SHA-256 and reftable as defaults for new repositories, `main` as the default branch, mandatory Rust in the build, and `safe.bareRepository=explicit`. The release is expected in spring 2027 according to search summaries only [uncertain]."
+  ],
+  "recommendations": [
+    "Record the starting commit once, before the job begins, with `git rev-parse --verify HEAD`. Compare against that hash, not against HEAD, so commits made during the job stay in view.",
+    "For the docs-only check (acceptance criterion 1), combine `git diff --name-status --no-renames -z <start>` with `git ls-files --others --exclude-standard -z`. The first alone would miss a new, uncommitted source or test file.",
+    "Ignored files appear in neither command under those options. If the check must cover them, say so in the spec and list them separately.",
+    "Record the working tree state at job start with `git status --porcelain=v1 -z`, so earlier uncommitted changes are not counted as the job's work.",
+    "In guard or bench code, call git with an argument array and no shell. Use `--no-pager` and `--no-optional-locks`, plus `--no-ext-diff --no-textconv --no-renames --no-relative` on diff.",
+    "Parse only NUL-terminated output (`-z`). Do not parse the human-readable `git status` or `--stat` text.",
+    "Do not use diff line counts as a measure of token use. They describe the final change, not what the agent spent, including reading, thinking and rewrites.",
+    "Keep the host-independent core free of 2.98-only features. Accept any maintained Git that includes the July 2025 security fixes.",
+    "Do not assume 40-character object IDs or a default branch name; Git 3.0 changes both defaults for new repositories.",
+    "Do not let a guard use git to reset, stash, checkout or clean the user's work. The build requires that finished work is never thrown away."
+  ],
+  "as_of": "2026-12-26; Git 2.98.0. Command documentation was read from the git/git master branch, which may be slightly ahead of the 2.98.0 release.",
+  "sources": [
+    {
+      "title": "git/git GIT-VERSION-GEN at v2.98.0",
+      "url": "https://raw.githubusercontent.com/git/git/v2.98.0/GIT-VERSION-GEN",
+      "type": "repo",
+      "quote": "DEF_VER=v2.98.0"
+    },
+    {
+      "title": "git/git GIT-VERSION-GEN on master",
+      "url": "https://raw.githubusercontent.com/git/git/master/GIT-VERSION-GEN",
+      "type": "repo",
+      "quote": "v2.98.GIT"
+    },
+    {
+      "title": "Git v2.98 Release Notes",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/RelNotes/2.98.0.adoc",
+      "type": "official-docs",
+      "quote": "the long anticipated Git 3.0 which has been vaporware for so long"
+    },
+    {
+      "title": "git-diff documentation",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/git-diff.adoc",
+      "type": "official-docs",
+      "quote": "This form is to view the changes you have in your working tree relative to the named <commit>."
+    },
+    {
+      "title": "Git diff options documentation",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/diff-options.adoc",
+      "type": "official-docs",
+      "quote": "For binary files, outputs two `-` instead of saying `0 0`."
+    },
+    {
+      "title": "git-status documentation",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/git-status.adoc",
+      "type": "official-docs",
+      "quote": "is guaranteed not to change in a backwards-incompatible way between Git versions or based on user configuration."
+    },
+    {
+      "title": "git-ls-files documentation",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/git-ls-files.adoc",
+      "type": "official-docs",
+      "quote": "Add the standard Git exclusions: .git/info/exclude, .gitignore in each directory, and the user's global exclusion file."
+    },
+    {
+      "title": "git-rev-parse documentation",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/git-rev-parse.adoc",
+      "type": "official-docs",
+      "quote": "Show the (by default, absolute) path of the top-level directory of the working tree."
+    },
+    {
+      "title": "git command documentation",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/git.adoc",
+      "type": "official-docs",
+      "quote": "Do not perform optional operations that require locks."
+    },
+    {
+      "title": "githooks documentation",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/githooks.adoc",
+      "type": "official-docs",
+      "quote": "that can be changed via the `core.hooksPath` configuration variable."
+    },
+    {
+      "title": "Git INSTALL",
+      "url": "https://raw.githubusercontent.com/git/git/master/INSTALL",
+      "type": "official-docs",
+      "quote": "zlib, the compression library. Git won't build without it."
+    },
+    {
+      "title": "Git 2.50.1 Release Notes",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/RelNotes/2.50.1.adoc",
+      "type": "official-docs",
+      "quote": "CVE-2025-48384"
+    },
+    {
+      "title": "Git 2.54 Release Notes",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/RelNotes/2.54.0.adoc",
+      "type": "official-docs",
+      "quote": "Hook commands are now allowed to be defined (possibly centrally) in the configuration files"
+    },
+    {
+      "title": "Git 2.56 Release Notes",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/RelNotes/2.56.0.adoc",
+      "type": "official-docs",
+      "quote": "to exit with 0 (instead of 129) when the help option ('-h' or '--help') is requested directly by the user"
+    },
+    {
+      "title": "Git BreakingChanges",
+      "url": "https://raw.githubusercontent.com/git/git/master/Documentation/BreakingChanges.adoc",
+      "type": "official-docs",
+      "quote": "safe.bareRepository"
+    }
+  ],
+  "current_version": "2.98.0",
+  "api_surface": [
+    "git --no-pager --no-optional-locks -C <repo> <command>",
+    "git rev-parse --is-inside-work-tree",
+    "git rev-parse --show-toplevel",
+    "git rev-parse --verify HEAD (records the starting commit)",
+    "git diff --name-status --no-renames --no-relative -z <start-commit> (changed tracked files)",
+    "git diff --numstat --no-renames --no-relative --no-ext-diff --no-textconv -z <start-commit> (line counts per file)",
+    "git status --porcelain=v1 -z --untracked-files=all (working tree state)",
+    "git ls-files --others --exclude-standard -z (untracked files)"
+  ],
+  "pitfalls": [
+    "`git diff <commit>` covers tracked content and does not list new untracked files (inferred: the git-diff page does not mention them). A docs-only or work-completed check based on diff alone can pass wrongly.",
+    "Diffing against HEAD hides anything the agent has already committed. Compare against the recorded starting hash.",
+    "A diff against the starting commit also includes uncommitted changes that existed before the job.",
+    "Rename detection and `diff.relative` can follow user configuration. Pass `--no-renames` and `--no-relative` for stable parsing.",
+    "Without `-z`, pathnames with unusual characters are quoted according to `core.quotePath`.",
+    "External diff drivers and textconv filters can run during `git diff`. Pass `--no-ext-diff --no-textconv`.",
+    "`git status` may take a lock to refresh the index and collide with the agent's own git commands. Use `--no-optional-locks`.",
+    "July 2025 security fixes (2.50.1 and the matching maintenance releases) matter when a job touches untrusted repositories, especially with submodules.",
+    "Since 2.54, hooks can also be defined in configuration, so inspecting only .git/hooks does not show every hook that can run.",
+    "Since 2.56, a directly requested `-h` or `--help` exits 0 instead of 129. Do not rely on that exit code to probe commands.",
+    "Git 3.0 will change new-repository defaults (SHA-256, reftable, `main`, `safe.bareRepository=explicit`). Test fixtures should set what they depend on.",
+    "Distribution packages may ship a much older Git than 2.98.0 or carry backported security fixes, so a version number alone may not show whether a fix is present [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

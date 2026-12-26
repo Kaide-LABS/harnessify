@@ -1,0 +1,75 @@
+{
+  "summary": "Showing a count has not been shown to cut a coding agent's cost at equal quality. The nearest leads, a placebo-controlled coding study and a Ramp Labs experiment, report that telling the agent its token budget changed nothing beyond a placebo, or nothing measurable [uncertain: search extracts only]; a positive result for web-search agents counted tool calls, not tokens [uncertain]. Models forecast their own token use poorly and tend to underestimate it, and Anthropic's docs say Claude Sonnet 5.6 and Opus 5.6 get no automatic token count, while task budgets (the API's countdown) are not available in Claude Code. For this build, treat a live count as an unproven extra and base the limit on usage measured by plain code.",
+  "key_findings": [
+    "OPENED, official docs as of 2026-12-26: only Claude Sonnet 4.5 and Haiku 4.5 have context awareness, an injected 'Token usage: 35000/200000; 165000 remaining' line after each tool call. 'No other model receives these tags.' This is a context-window count, not a per-job budget.",
+    "OPENED: API task budgets (beta header task-budgets-2026-03-13; Sonnet 5.6 and Opus 5.6 supported) give the model a running countdown that includes thinking, tool calls, tool results and output. The budget is advisory ('a soft hint, not a hard cap'), the minimum is 20,000 tokens, and the countdown is visible only to the model. The docs say 'Task budgets aren't available in Claude Code'.",
+    "OPENED: the task-budget page warns that a clearly insufficient budget can make the model decline the task, scope it down aggressively or stop early with a partial result. It suggests starting at the 99th percentile of measured per-task spend. That is a runaway ceiling, not a savings target. The page reports no measured cost or quality effect.",
+    "OPENED: the task-budget countdown counts newly seen content once and not the cached history that is resent. It therefore differs from billed usage, so a countdown figure is not a cost figure.",
+    "OPENED (abstract-level page only): Bai et al., 'How Do AI Agents Spend Your Money?' (April 2026, eight models, SWE-bench Verified). Agentic coding token use varies widely across runs of the same task, more tokens do not reliably give better accuracy, input tokens drive most cost, and models tend to underestimate their own token usage.",
+    "SEARCH EXTRACT ONLY, same paper: self-prediction correlation is at most about 0.39, and runs of one task differ by up to 30x. A later version says self-predictions made after exploring the repository were the best predictor compared [uncertain]. These are forecasts made before execution, not a mid-task reading of tokens already used. https://arxiv.org/html/2604.22750v3",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (agent-lure)]",
+    "SEARCH EXTRACT ONLY: Ramp Labs, 'Coding agents ignore their own budgets' (about April 2026). With a 50,000-token budget and an injected spend counter, the budget was never referenced in over 14,000 agent messages, and success, spend and turn counts did not meaningfully change. When asked to approve its own overage, the agent usually did. Models tested are unknown, and this is a vendor blog, not peer reviewed [uncertain]. https://labs.ramp.com/research/coding-agents-ignore-spend/",
+    "SEARCH EXTRACT ONLY: Liu et al., 'Budget-Aware Tool-Use' (arXiv 2511.17006, Nov 2025). A prompt-level tracker of remaining TOOL CALLS in web-search agents gave comparable accuracy with 40.4% fewer search calls, about 20% fewer browse calls and 31.3% lower cost (figures from the authors as quoted by VentureBeat). Not a coding task and not a token count [uncertain]. https://arxiv.org/abs/2511.17006",
+    "SEARCH EXTRACT ONLY: BAGEN (arXiv 2606.00198, 2026) asked agents to estimate remaining budget mid-task. It found frontier agents over-optimistic and budget awareness only loosely tied to task skill (r=0.35). Early stopping saved 28-64% of tokens on failed trajectories [uncertain]. https://arxiv.org/abs/2606.00198",
+    "OPENED, Claude Code hooks docs: a PostToolUse hook can return hookSpecificOutput.additionalContext, which is inserted as a system reminder at the point the hook fired and read on the next model request. This is a way to show a live count in Claude Code. Inference, not stated in the excerpt: because it is added at the current point rather than in the system prompt, the earlier cached prefix stays unchanged, while each added line itself costs tokens.",
+    "OPENED, hooks docs: the transcript at transcript_path 'is written asynchronously and may lag the in-memory conversation'. The quoted Stop fields and PostToolUse example carry no usage field for the main conversation. Tool hooks also fire inside subagents, with agent_id. The Agent tool_response totalTokens and usage cover only the subagent's final API request, and background launches return no usage fields.",
+    "OPENED: usage.output_tokens is the billed number and includes all thinking; usage.output_tokens_details.thinking_tokens is the thinking part. Whether Claude Code 2.1.358 writes that sub-field into its transcript was not checked [uncertain].",
+    "OPENED, Sonnet 5.6 prompting guide: lower effort uses fewer tokens but checks less; medium is the default. At low effort, an 'as few output tokens as you can' prompt plus a companion line cut output tokens about 10% in Anthropic's testing, with possibly slightly lower accuracy. A time limit in the system prompt can make the model stop early. A 10% effect is smaller than the owner's measured 13% cost spread between sessions.",
+    "FAILED FETCHES (not 'nothing found'): the proxy refused arxiv.org (2611.21614, 2511.17006, 2604.22750), arxivsignals.io, pith.science, labs.ramp.com, venturebeat.com, neurips.cc, ragen-ai.github.io, claudeissues.com, research.google, digitaleconomy.stanford.edu and longjubai.github.io. github.com/Ragen-AI/BAGEN returned HTTP 403. No candidate papers were supplied for this topic.",
+    "Not found in the searches run: a controlled test of how accurately a model reports the tokens it has already used mid-job, and a test of a live token count on Claude models in coding with a cost-at-equal-quality measure."
+  ],
+  "recommendations": [
+    "Do not claim that a live count saves money. In the verdict, record this topic as 'no support for a saving from disclosure in coding; the positive result is for tool-call counts in web search'. Mark the negative studies 'search extract only'.",
+    "Keep the two mechanisms separate in the spec: the number shown to the model (soft, unproven) and the guard enforced by plain code. Do not let the guard depend on the model reading or obeying the count.",
+    "Never ask the model how many tokens it has used or will use, to set or check the limit. Read usage from the host.",
+    "Do not build on API task budgets for the Claude Code adapter, since they are not available there. A host-independent core may list them as an optional advisory signal for API hosts, with the 20,000 minimum.",
+    "If a count is shown at all, inject it through hook additionalContext, never by editing the system prompt. As a design judgement not tested by any source, prefer one or two threshold messages over a line after every tool call.",
+    "Do not announce a tight budget on small jobs: the vendor warns of refusal, scope cuts and partial results. The guard rules should make a too-low number report what is left rather than drop requested items or discard finished work.",
+    "In the paid test, state that the plain sentence is an active comparator and not a placebo. With four locked arms, the test cannot separate the effect of the budget content from the effect of adding any prompt text. The strict-prompt-with-guard against strict-prompt-alone comparison shows what the guard adds.",
+    "Count output tokens with thinking included, and say so in every guard rule. Before the later build, check locally which usage fields the 2.1.358 transcript holds, how late they appear, and whether repeated records for one response must be de-duplicated.",
+    "State in 'what the guard can not hold' that the hook transcript can lag and that subagent usage in tool_response is only the final request."
+  ],
+  "as_of": "2026-12-26",
+  "sources": [
+    {
+      "title": "Task budgets (Claude Platform Docs, beta)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/task-budgets",
+      "type": "official-docs",
+      "quote": "Task budgets are a soft hint, not a hard cap. ... Task budgets aren't available in Claude Code"
+    },
+    {
+      "title": "Context windows: context awareness (Claude Platform Docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/context-windows",
+      "type": "official-docs",
+      "quote": "Only Claude Sonnet 4.5 and Claude Haiku 4.5 have context awareness ... No other model receives these tags."
+    },
+    {
+      "title": "Hooks reference (Claude Code Docs)",
+      "url": "https://code.claude.com/docs/en/hooks.md",
+      "type": "official-docs",
+      "quote": "The transcript file is written asynchronously and may lag the in-memory conversation"
+    },
+    {
+      "title": "Thinking pricing (Claude Platform Docs)",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/thinking/pricing",
+      "type": "official-docs",
+      "quote": "`usage.output_tokens` is the number that's billed for the response. It includes the full thinking"
+    },
+    {
+      "title": "Prompting Claude Sonnet 5.6",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6",
+      "type": "official-docs",
+      "quote": "In Anthropic's testing at `low` effort, the two prompts cut output tokens by about 10 percent."
+    },
+    {
+      "title": "How Do AI Agents Spend Your Money? Analyzing and Predicting Token Consumption in Agentic Coding Tasks (Microsoft Research publication page; abstract only, April 2026)",
+      "url": "https://www.microsoft.com/en-us/research/?p=1170556",
+      "type": "paper",
+      "quote": "The wide adoption of AI agents in complex human workflows is driving rapid growth in LLM token consumption."
+    }
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings"
+  ]
+}

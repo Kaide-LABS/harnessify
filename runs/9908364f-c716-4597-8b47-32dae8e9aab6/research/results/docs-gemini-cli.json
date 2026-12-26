@@ -1,0 +1,159 @@
+{
+  "summary": "Gemini CLI's npm `latest` is 0.74.1 (Node >=20, Apache-2.0), so it fits Node 22. It is a plausible second host for testing a host-independent core: its command hooks can stop tools, and BeforeModel/AfterModel see each model call, but I found no documented per-job token limit. Its README says free and Google AI Pro/Ultra access moved to Antigravity CLI on June 18, 2026, leaving Gemini CLI for organisation Code Assist licences and legacy paid API or Vertex keys. Keep it out of the first phase; Claude Code remains the first host.",
+  "key_findings": [
+    "Version: the npm registry gives 0.74.1, engines node >=20, license Apache-2.0, no deprecation field. The repository's changelog page lists v0.74.0 as latest stable, released 2026-12-15, so it trails the registry by one patch.",
+    "Install: `npm install -g @google/gemini-cli`, Homebrew, MacPorts or `npx @google/gemini-cli`. Channels are stable (weekly, `latest` tag), preview (weekly) and nightly (daily). The installation page lists Node.js 20.0.0+.",
+    "The source on main defines 11 hook events: BeforeTool, AfterTool, BeforeAgent, Notification, AfterAgent, SessionStart, SessionEnd, PreCompress, BeforeModel, AfterModel, BeforeToolSelection. There is no SubagentStop event, although the v0.68.0 changelog mentions a SubagentStop event mapping.",
+    "Hooks are `command` type only, set in settings.json (project, user, system, extensions), with a default timeout of 60000 ms. `hooksConfig` is enabled by default. Exit code 2 blocks; other non-zero codes only warn and the action proceeds.",
+    "Every hook gets session_id, transcript_path, cwd, hook_event_name and timestamp on stdin.",
+    "AfterModel fires once per streamed chunk. The hooks reference documents only `usageMetadata.totalTokenCount`. The source also passes promptTokenCount and candidatesTokenCount, plus cachedContentTokenCount, thoughtsTokenCount and toolUsePromptTokenCount when the API supplies them.",
+    "Thinking tokens are a separate field (thoughtsTokenCount) in the hook payload, and `thoughts` is an optional field in the recorded per-message token summary. A guard must read it explicitly and cope with it being absent.",
+    "The session recording is append-only JSONL with patch, rewind and metadata-update records. In the response loop, the last chunk's usageMetadata wins and is recorded after the stream ends.",
+    "BeforeModel can override the request, and the source maps `config.maxOutputTokens` in both directions, so a hook can cap one model call. The hooks reference does not document this field.",
+    "No per-job token limit appeared in the configuration reference [uncertain: the last 3,515 of 103,515 characters were not read]. The nearest control is `model.maxSessionTurns` (default -1, unlimited). Headless exit code 53 means the turn limit was exceeded.",
+    "Subagents are enabled by default, run in a separate context loop, and default to max_turns 30 and timeout_mins 10. The subagents page states no token limit and does not mention hooks.",
+    "Headless mode uses `-p`/`--prompt` or a non-TTY environment. `--output-format` supports JSON (response, stats, error) and streaming JSONL. Exit codes are 0, 1, 42 and 53.",
+    "Token caching is available to Gemini API key and Vertex AI users, not OAuth users.",
+    "GEMINI.md files from global, workspace and parent directories are combined and sent with every prompt. Further files are picked up just in time when tools touch directories."
+  ],
+  "recommendations": [
+    "Do not add Gemini CLI to the first phase. Keep the core free of host types and use Gemini CLI only as a check that the host boundary is portable.",
+    "If an adapter is built later, take usage from AfterModel `llm_response.usageMetadata`. Keep only the latest value per model call and add it once, never summing per chunk.",
+    "Count thinking tokens explicitly from thoughtsTokenCount. Treat a missing field as unknown rather than zero, and verify on the pinned version and model whether totalTokenCount includes it.",
+    "Enforce at BeforeTool (decision deny with a reason) or BeforeModel. Avoid AfterModel deny for stopping on budget, because it discards a response chunk that has already been generated, which conflicts with never throwing away finished work.",
+    "Avoid AfterAgent deny as a budget control, since it forces a retry and so spends more tokens.",
+    "Do not rely on a crashing hook to enforce anything: exit codes other than 0 and 2 let the action proceed. Make the guard return an explicit decision.",
+    "Pin the CLI version in any test, because stable releases are weekly and token fields are documented only partly.",
+    "State in the plan that subagent work and second sessions are not shown to be covered by these hooks."
+  ],
+  "as_of": "2026-12-26 (npm latest 0.74.1; changelog v0.74.0 of 2026-12-15; docs and source read from the main branch, which may be ahead of the released package)",
+  "sources": [
+    {
+      "title": "npm registry: @google/gemini-cli latest",
+      "url": "https://registry.npmjs.org/@google/gemini-cli/latest",
+      "type": "other",
+      "quote": "version 0.74.1; engines node >=20; license Apache-2.0"
+    },
+    {
+      "title": "Gemini CLI changelog: latest stable release",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/changelogs/latest.md",
+      "type": "official-docs",
+      "quote": "Latest stable release: v0.74.0 ... Released: December 15, 2026"
+    },
+    {
+      "title": "Gemini CLI README",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/README.md",
+      "type": "official-docs",
+      "quote": "Free individual access and Google AI Pro / Ultra (Google One) moved to Antigravity CLI on June 18, 2026"
+    },
+    {
+      "title": "Gemini CLI installation",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/get-started/installation.mdx",
+      "type": "official-docs",
+      "quote": "Node.js 20.0.0+; npm install -g @google/gemini-cli"
+    },
+    {
+      "title": "Gemini CLI hooks overview",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/index.md",
+      "type": "official-docs",
+      "quote": "Hooks execute arbitrary code with your user privileges."
+    },
+    {
+      "title": "Gemini CLI hooks reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/hooks/reference.md",
+      "type": "official-docs",
+      "quote": "\"usageMetadata\": { \"totalTokenCount\": number }"
+    },
+    {
+      "title": "hookTranslator.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/hooks/hookTranslator.ts",
+      "type": "repo",
+      "quote": "thoughtsTokenCount: sdkResponse.usageMetadata.thoughtsTokenCount"
+    },
+    {
+      "title": "hooks/types.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/hooks/types.ts",
+      "type": "repo",
+      "quote": "if (this.hookSpecificOutput && 'llm_request' in this.hookSpecificOutput) {"
+    },
+    {
+      "title": "geminiChat.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/core/geminiChat.ts",
+      "type": "repo",
+      "quote": "Object.assign(config, beforeModelResult.modifiedConfig);"
+    },
+    {
+      "title": "chatRecordingTypes.ts",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/core/src/services/chatRecordingTypes.ts",
+      "type": "repo",
+      "quote": "Loads a ConversationRecord from a JSONL session file."
+    },
+    {
+      "title": "Gemini CLI configuration reference",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/reference/configuration.md",
+      "type": "official-docs",
+      "quote": "Maximum number of user/model/tool turns to keep in a session. -1 means unlimited."
+    },
+    {
+      "title": "Gemini CLI headless mode",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/headless.md",
+      "type": "official-docs",
+      "quote": "53: Turn limit exceeded"
+    },
+    {
+      "title": "Gemini CLI subagents",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/core/subagents.md",
+      "type": "official-docs",
+      "quote": "Subagents are enabled by default"
+    },
+    {
+      "title": "Gemini CLI token caching",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/token-caching.md",
+      "type": "official-docs",
+      "quote": "does not support cached content creation at this time."
+    },
+    {
+      "title": "Gemini CLI GEMINI.md context files",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/gemini-md.md",
+      "type": "official-docs",
+      "quote": "for GEMINI.md files in your configured workspace directories and their parent directories."
+    },
+    {
+      "title": "Gemini CLI changelog index",
+      "url": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/changelogs/index.md",
+      "type": "official-docs",
+      "quote": "deprecated `--allowed-tools` in favor of the policy engine."
+    }
+  ],
+  "current_version": "0.74.1 (npm `latest`); the documented stable changelog entry is v0.74.0, released 2026-12-15",
+  "api_surface": [
+    "Install: npm install -g @google/gemini-cli@<pinned version> (Node >=20)",
+    "Config: .gemini/settings.json or ~/.gemini/settings.json, hooks of type \"command\" with command, matcher, timeout (ms), name, description",
+    "Hook stdin: session_id, transcript_path, cwd, hook_event_name, timestamp; environment includes GEMINI_PROJECT_DIR, GEMINI_SESSION_ID, GEMINI_CWD and the alias CLAUDE_PROJECT_DIR",
+    "BeforeTool: input tool_name, tool_input; output decision \"deny\" with reason, hookSpecificOutput.tool_input, continue:false",
+    "AfterTool: output hookSpecificOutput.additionalContext for telling the model the remaining budget",
+    "BeforeModel: output hookSpecificOutput.llm_request (config.maxOutputTokens is mapped in source, not documented), synthetic llm_response, decision \"deny\"",
+    "AfterModel: input llm_request, llm_response.usageMetadata (promptTokenCount, candidatesTokenCount, totalTokenCount, optional thoughtsTokenCount and cachedContentTokenCount)",
+    "AfterAgent: input prompt, prompt_response, stop_hook_active; output decision, reason, continue",
+    "Headless: gemini -p <prompt> --output-format json or streaming JSON; exit codes 0, 1, 42, 53",
+    "Setting model.maxSessionTurns (default -1)"
+  ],
+  "pitfalls": [
+    "2026-06-18: free and Google AI Pro/Ultra access moved to Antigravity CLI. A tester without an organisation licence or paid API/Vertex key should not expect Gemini CLI to work.",
+    "Google's announcement post (developers.googleblog.com) could not be opened because the proxy refused the connection. Its reported date of 2026-05-19 and its statement that Antigravity CLI keeps hooks come from search extracts only [uncertain].",
+    "The README says Gemini CLI is not tuned for the Gemini 4 series and produces unrepresentative benchmark scores, so it is a poor place to measure savings on the newest Gemini models.",
+    "The hooks reference documents far fewer usage fields than the source passes through, so the extra fields may change without a documented notice.",
+    "AfterModel runs per chunk, so summing usage across calls of the hook overcounts.",
+    "The hooks reference calls transcript_path a session transcript JSON, while the recording types in source describe JSONL with patch and rewind records. Parse the real file from the pinned version.",
+    "Hook exit codes other than 0 and 2 are non-fatal and the action proceeds, so a broken guard fails open.",
+    "Project hooks are fingerprinted and a changed name or command is treated as new and untrusted. Folder trust has defaulted to untrusted since v0.24.0, and workspace trust has been fail-closed since v0.59.0.",
+    "`--allowed-tools` was deprecated in v0.30.0 in favour of the policy engine.",
+    "v0.74.0 requires HTTPS for Google credential providers and blocks workspace .env files from overriding proxy and TLS settings.",
+    "Whether Gemini's maxOutputTokens cap includes thinking tokens was not verified from an opened page [uncertain].",
+    "geminicli.com refused the connection, so the documentation was read from the official repository's main branch; the GitHub releases page returned HTTP 403, and the release date of 0.74.1 was not established [uncertain]."
+  ],
+  "uncertain": [
+    "key_findings",
+    "pitfalls"
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "summary": "OpenCode's current stable line is V2: npm `@opencode/cli` and `@opencode/plugin` are at 2.6.7 (changelog date 2026-12-22), while the V1 package `opencode-ai` still resolves to 1.19.6. It is not this build's first host, so it matters only as a check that the core stays host-independent: V2 reports per-step tokens with `reasoning` separate from `output`, has tool and session hooks, and has a per-request `maxTokens` option and an agent `steps` cap. None of the sources I opened shows a built-in cumulative token limit for one job [uncertain]. opencode.ai was refused by the proxy, so these facts come from the official repository and npm registry, not the rendered documentation site.",
+  "key_findings": [
+    "Versions, checked 2026-12-26: npm `@opencode/cli` latest is 2.6.7 (MIT; binaries `opencode` and `opencode2`), `@opencode/plugin` latest is 2.6.7 (MIT), and V1 `opencode-ai` and `@opencode-ai/plugin` latest are 1.19.6 (MIT). The repository changelog dates v2.6.7 to 2026-12-22.",
+    "[removed by OSA: this line looked like an instruction aimed at an AI (remote-exec)]",
+    "A V2 plugin default-exports `Plugin.define({ id, setup: async (ctx) => {...} })` from `@opencode/plugin`. Setup registers hooks through each domain's `hook` or `transform`, may return a cleanup function, and reads its options from `ctx.options`.",
+    "`SessionHooks` on `dev` has 16 entries: fork, prompt, context, compaction, generate, title, experimental.model.resolve, model.request, http.request, http.response, three experimental.ws hooks, retry, experimental.step and experimental.idle.",
+    "The `context` hook runs just before provider dispatch and can edit `system`, `messages`, `tools` and `options`. The portable generation options include `maxTokens`, `temperature`, `topP`, `topK`, `seed` and `stop`. `maxTokens` caps a request, not a job; whether it includes thinking tokens is not stated in what I opened [uncertain].",
+    "`TokenUsage.Info` has `input`, `output`, `reasoning`, `cache.read` and `cache.write`. The `session.step.ended` event carries required `tokens` and `cost`; `session.step.failed` carries them optionally; `session.execution.succeeded` carries neither.",
+    "`experimental.step` runs before each model step and can add messages. `experimental.idle` can admit input so the same execution continues. Neither carries token usage or has a direct stop control, and `experimental.idle` does not run after interruption or failure.",
+    "The agent definition has an optional positive integer `steps`. The older (V1-shaped) agent docs say it caps agentic iterations, after which the agent is forced to answer in text and told to summarize its work and list remaining tasks; `maxSteps` is deprecated. That V2 behaves the same way is unverified [uncertain].",
+    "Tool hooks are `execute.before` (tool name and input are mutable) and `execute.after` (result or error is mutable), registered with `ctx.tool.hook`. Both carry session, agent, message and call IDs.",
+    "V1 plugins are different: an exported async function receives `{ project, client, $, directory, worktree }` and returns a hooks object (`event`, `tool.execute.before`, `tool.execute.after`, `shell.env`, `experimental.session.compacting`, `tool`). They load from `.opencode/plugins/`, `~/.config/opencode/plugins/` or the `plugin` array in `opencode.json`.",
+    "GitHub lookup, search extracts only (the issue page I tried returned 403): anomalyco/opencode issue #11138 (per-session token budget) is reported closed as not planned, #59674 (spend limit) as under consideration, and #64733 says sessions and subagents have no default step, time or cost bound [uncertain]."
+  ],
+  "recommendations": [
+    "Keep the core free of host code. It should take a plain usage record (input, output, reasoning, cache read, cache write) and a limit, and return a decision. Claude Code gets the first adapter; no OpenCode adapter belongs in the first phase.",
+    "Make the reasoning or thinking count an explicit field in the core's usage record. OpenCode reports it separately, so a later adapter must not assume it is inside `output` [uncertain whether any provider also folds it into `output`].",
+    "If an OpenCode adapter is built later, target V2 (`@opencode/plugin`), sum `tokens` from `session.step.ended` and `session.step.failed`, include child sessions, and check the result against a pinned release.",
+    "Do not treat `steps` or `maxTokens` as the job limit: one counts iterations and the other caps a single request.",
+    "Do not import `@opencode/plugin` or `effect` into the core. Both belong only in an optional adapter, which keeps the no-paid-dependency and Node 22 constraints independent of OpenCode's runtime.",
+    "Avoid editing `system` or `tools` through the `context` hook mid-job: this is likely to invalidate the provider's prompt cache (my inference, not verified in OpenCode docs) [uncertain].",
+    "Before any adapter work, open the rendered V2 plugin and migration docs on opencode.ai from a network that allows it. Record the refusal here as a failed connection, not as missing documentation."
+  ],
+  "as_of": "2026-12-26; OpenCode 2.6.7 (changelog date 2026-12-22); V1 1.19.6",
+  "sources": [
+    {
+      "title": "OpenCode README, dev branch (opened through web fetch)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/README.md",
+      "type": "official-docs",
+      "quote": "npm i -g @opencode/cli@latest      # or bun/pnpm/yarn"
+    },
+    {
+      "title": "npm registry: @opencode/cli latest",
+      "url": "https://registry.npmjs.org/@opencode%2Fcli/latest",
+      "type": "other",
+      "quote": "version 2.6.7; bin: opencode, opencode2"
+    },
+    {
+      "title": "npm registry: @opencode/plugin latest",
+      "url": "https://registry.npmjs.org/@opencode%2Fplugin/latest",
+      "type": "other",
+      "quote": "Authoring interfaces and runtime loader support for OpenCode V2 plugins"
+    },
+    {
+      "title": "npm registry: opencode-ai latest (V1)",
+      "url": "https://registry.npmjs.org/opencode-ai/latest",
+      "type": "other",
+      "quote": "version 1.19.6; license MIT"
+    },
+    {
+      "title": "npm registry: @opencode-ai/plugin latest (V1)",
+      "url": "https://registry.npmjs.org/@opencode-ai%2Fplugin/latest",
+      "type": "other",
+      "quote": "version 1.19.6"
+    },
+    {
+      "title": "OpenCode CHANGELOG.md, dev branch (opened in parts, not in full)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/CHANGELOG.md",
+      "type": "official-docs",
+      "quote": "v2.6.0 (2026-12-17): new experimental.step session hook; subagent nesting default rises from 1 to 2"
+    },
+    {
+      "title": "@opencode/plugin source README (Promise API)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/plugin/src/README.md",
+      "type": "official-docs",
+      "quote": "export default Plugin.define({ id: \"example\", setup: async (ctx) => {"
+    },
+    {
+      "title": "@opencode/plugin session hook types, dev branch",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/plugin/src/promise/session.ts",
+      "type": "repo",
+      "quote": "Runs before each model step, ahead of the input that step delivers"
+    },
+    {
+      "title": "@opencode/plugin tool hook types, v2 branch (may lag dev)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2/packages/plugin/src/promise/tool.ts",
+      "type": "repo",
+      "quote": "\"execute.before\" and \"execute.after\""
+    },
+    {
+      "title": "GenerationOptions schema",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/ai/src/schema/options.ts",
+      "type": "repo",
+      "quote": "maxTokens: Schema.optionalKey(Schema.Number)"
+    },
+    {
+      "title": "TokenUsage schema",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/schema/src/token-usage.ts",
+      "type": "repo",
+      "quote": "input, output, reasoning, cache.read, cache.write"
+    },
+    {
+      "title": "Session event schema",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/schema/src/session-event.ts",
+      "type": "repo",
+      "quote": "session.step.ended"
+    },
+    {
+      "title": "Agent schema",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/dev/packages/schema/src/agent.ts",
+      "type": "repo",
+      "quote": "steps: optional PositiveInt"
+    },
+    {
+      "title": "OpenCode agents documentation source (V1-shaped, v2 branch)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2/packages/web/src/content/docs/agents.mdx",
+      "type": "official-docs",
+      "quote": "Control the maximum number of agentic iterations an agent can perform before being forced to respond with text only."
+    },
+    {
+      "title": "OpenCode plugins documentation source (V1-shaped, v2 branch)",
+      "url": "https://raw.githubusercontent.com/anomalyco/opencode/v2/packages/web/src/content/docs/plugins.mdx",
+      "type": "official-docs",
+      "quote": "Project-level: .opencode/plugins/; Global: ~/.config/opencode/plugins/"
+    }
+  ],
+  "current_version": "2.6.7 (V2: `@opencode/cli` and `@opencode/plugin`); the V1 package `opencode-ai` is at 1.19.6",
+  "api_surface": [
+    "First phase: none. The first host is Claude Code and the core must not call OpenCode.",
+    "Later adapter: `Plugin.define({ id, setup })` from `@opencode/plugin`, options via `ctx.options`",
+    "Usage: `session.step.ended` and `session.step.failed` with `tokens {input, output, reasoning, cache.read, cache.write}` and `cost`; subscribing through `ctx.event.subscribe()` is known from a search extract only [uncertain]",
+    "Guard points: `ctx.tool.hook(\"execute.before\" | \"execute.after\", ...)`; how a hook blocks a call was not verified [uncertain]",
+    "Per-request cap: `ctx.session.hook(\"context\", ...)` setting `event.options.maxTokens`",
+    "Per-step injection: `ctx.session.hook(\"experimental.step\", ...)` (experimental, added in 2.6.0)",
+    "Built-in agent setting: `steps` (iteration cap, not a token cap)"
+  ],
+  "pitfalls": [
+    "V2 is a breaking plugin API change: V1 hook-map plugins need a port, and the config key changes from `plugin` to `plugins` (search extracts of the official migration guide, which I could not open) [uncertain].",
+    "Reports say a V1 plugin or a wrong hook name can fail silently in V2, so a guard might never run; an adapter needs a check that it loaded and fired [uncertain].",
+    "v2.6.0 (2026-12-17) raised default subagent nesting from 1 to 2, so more spend can happen in helper sessions.",
+    "v2.1.0 (2026-10-20) removed the `session.compacted` event.",
+    "v2.6.0 (2026-12-17) capped Claude models with more than 432k context at 432,000 tokens. This is a context cap, not a job limit.",
+    "`experimental.*` hooks, including step and idle, may change between releases [uncertain].",
+    "`experimental.idle` does not run after an interruption or failure, so final accounting cannot rely on it.",
+    "The V1-shaped docs in the repository's `v2` branch do not describe the V2 plugin API, and its `@opencode/plugin` package.json reads 2.0.26, older than the current 2.6.7.",
+    "Failed connections, not evidence of absence: opencode.ai, dev.opencode.ai, cdn.jsdelivr.net and data.jsdelivr.com were refused by the proxy; the GitHub releases page and issue #56630 returned 403; several guessed raw file paths returned 404.",
+    "The V2.0.0 release date and its full breaking-change list were not found in the parts of the changelog I read [uncertain]."
+  ],
+  "uncertain": [
+    "summary",
+    "key_findings",
+    "recommendations",
+    "api_surface",
+    "pitfalls"
+  ]
+}
