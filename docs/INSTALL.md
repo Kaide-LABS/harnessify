@@ -69,6 +69,7 @@ hfy remove --data
 - the records of the writing limit, which can hold copies of project files;
 - the search index, which holds words and names from your projects;
 - the log of the search, which holds numbers only;
+- the history of `hfy job`, which holds figures only;
 - what the scout keeps: your questions, pointers into your projects, outputs of checks;
 - the record of `adapt check-skills`.
 

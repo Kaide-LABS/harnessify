@@ -74,6 +74,10 @@ adapt forget everything      # removes all that adapt keeps
 
 Without installing: `node --no-warnings src/adapt/main.ts` in place of `adapt`, in the folder of this repository. `npm link` there makes the command.
 
+## One job, counted: `hfy job`
+
+`hfy job run REQUEST_FILE` gives Claude Code one job with a short text that asks for few tokens, and says at the end what the job really used. It has not been shown that the text saves anything. See [JOB.md](docs/JOB.md).
+
 ## Cheap helpers that look and run: `hfy scout`
 
 `hfy scout on` gives one project of Claude Code two helpers on a cheap model: a `reader` that answers with pointers into the code, and a `checker` that runs one test or build command and reports what failed. `hfy scout on` shows what it will do and asks first. `hfy scout off` puts back what was there, `status` says what it can promise. What the two helpers cost is not counted and not limited: the $1 a day holds only for questions to `find`. It is off by default, and it has not been shown that it saves anything. See `docs/results/SCOUT_BUILD.md`.
