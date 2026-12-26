@@ -12,8 +12,10 @@ import { readChanges } from "./tree.ts";
 export type Files = Record<string, string | Buffer | null>;
 export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
+/** git's automatic cleanup runs on after the command that started it, and then removing the folder fails now and then (ENOTEMPTY). */
+const NO_CLEANUP = ["-c", "gc.auto=0", "-c", "maintenance.auto=false"];
 export const git = (dir: string, ...args: string[]): string =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  execFileSync("git", [...NO_CLEANUP, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 const made: string[] = [];
 process.on("exit", () => {
