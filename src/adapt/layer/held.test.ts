@@ -97,7 +97,7 @@ const WORDS: Record<string, string[][]> = {
   undo: [["undo"], ["undo", "chg_0001"], ["undo", "chg_0099"]],
 };
 const HELP = spawnSync(process.execPath, ["--no-warnings", CLI, "--help"], { encoding: "utf8" }).stdout;
-const COMMANDS = [...new Set([...HELP.matchAll(/^ {2}adapt (\w+)/gm)].map((m) => m[1] as string))];
+const COMMANDS = [...new Set([...HELP.matchAll(/^ {2}adapt (\w+)(?![\w-])/gm)].map((m) => m[1] as string))];
 
 test("the command table names every command that the program knows", () => {
   const source = readFileSync(CLI, "utf8");

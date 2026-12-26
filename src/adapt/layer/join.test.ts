@@ -65,6 +65,29 @@ test("forget in a worktree beside a hidden bare repository covers the folder tha
   assert.equal(f.calls().length, 0);
 });
 
+// ---- one command for all of it
+
+test("package.json names one `adapt`, and it reaches every part", () => {
+  const top = join(import.meta.dirname, "../../..");
+  const bin = (JSON.parse(readFileSync(join(top, "package.json"), "utf8")) as { bin: Record<string, string> }).bin.adapt as string;
+  const d = new Desk();
+  const adapt = (...args: string[]): string => {
+    const r = spawnSync(process.execPath, ["--no-warnings", join(top, bin), ...args], { env: d.env, cwd: d.project, encoding: "utf8", input: "" });
+    return r.stdout + r.stderr;
+  };
+  const help = adapt("--help");
+  for (const command of ["on", "status", "forget", "start", "undo", "read", "sizes", "check-skills"]) assert.match(help, new RegExp(`^ {2}adapt ${command}\\b`, "m"));
+  assert.equal(adapt(), help);
+  assert.match(adapt("check-skills", "--help"), /what Claude Code loads here/);
+  assert.match(adapt("status"), /No source is switched on/);
+  assert.match(adapt("start", "--numbers"), /^adapt numbers 1/);
+  assert.match(adapt("sizes"), /asks you which projects take part/);
+  assert.match(adapt("read", "--once"), /only after your own yes/);
+  assert.match(adapt("nonsense"), /Unknown command "nonsense"/);
+  // nothing was switched on or written by any of these
+  assert.equal(existsSync(join(d.store, "..")), false);
+});
+
 // ---- the mirror and the recorder's screens
 
 /** A project with three answers about the person, whose settings are lost. */

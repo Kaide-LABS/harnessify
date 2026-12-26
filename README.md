@@ -30,6 +30,21 @@ The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was chec
 
 `hfy-limit on` switches it on for a folder, `hfy-limit off` off again: Claude states how large a larger job will be, is told a budget, and is refused what goes above its own estimate, but never below about 150 lines. After an update of this repository `on` is typed again. It is off by default, and it has not been shown yet that it saves anything. The guide is `docs/writing-limit/USE.md`; how it was built and tried is in `docs/writing-limit/BUILD_5.md` and `docs/writing-limit/FIXES_REVIEW_5.md`.
 
+## `adapt`: how you work with Claude Code
+
+One command for all of it. Everything is off until you switch it on, and only `adapt read` sends anything, after your own yes. On Windows, or if you do not program, begin with [docs/adapt/START.md](docs/adapt/START.md).
+
+```
+adapt check-skills           # what Claude Code loads here, and what of it runs by itself (docs/CHECK_SKILLS.md)
+adapt on history             # the recorder: then `adapt count` says how often you correct Claude (docs/adapt/USE.md)
+adapt start --numbers        # the mirror: what each request costs before your first word
+adapt read --once            # the reader: what you keep saying; asks a small model, at most 1.00 dollar in all
+adapt sizes                  # how big your jobs were, in numbers
+adapt forget everything      # removes all that is kept
+```
+
+Without installing: `node --no-warnings src/adapt/main.ts` in place of `adapt`, in the folder of this repository. `npm link` there makes the command.
+
 ## The retrieval core
 
 Deterministic code only. No model calls, no paid dependencies. Node 22.18+ (`node:sqlite` with FTS5). Run the TypeScript files directly, no build step.

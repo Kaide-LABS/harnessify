@@ -46,6 +46,8 @@ It changes nothing about how Claude Code behaves. Only "adapt read" sends anythi
   adapt read --once        ask a small model what you keep saying; shows everything first, sends after your yes
   adapt sends [N]          what was sent
 
+  adapt check-skills       what Claude Code loads here, and what of it runs by itself (check-skills --help)
+
   adapt sizes              how big your jobs of the last 30 days were: numbers only, nothing is sent or changed
 
   --project DIR            another folder than the one you are in; for off and forget also the old

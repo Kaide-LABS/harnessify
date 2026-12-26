@@ -1,8 +1,10 @@
 # Adapt, the collector: guide
 
+New here, or on Windows? Begin with [START.md](START.md).
+
 It records how you work with Claude Code, **on this computer only**, and counts how often you correct Claude. It suggests nothing and changes nothing about how Claude Code behaves. Only `adapt read` sends anything or asks an AI model, and only after your own yes (below).
 
-`adapt` below stands for `node --no-warnings src/adapt/collect/cli.ts` in the folder of this repository. It works on the project you are in, or on the one named with `--project DIR`.
+`adapt` below stands for `node --no-warnings src/adapt/main.ts` in the folder of this repository. It works on the project you are in, or on the one named with `--project DIR`.
 
 ## Switch it on
 
@@ -30,7 +32,7 @@ Everything is off at first. You switch on one source at a time, for one project 
 
 ## Ask what you keep saying
 
-`adapt read --once` needs nothing switched on. It reads the prompts that Claude Code kept of the last 30 days, in the projects you pick by number. It shows how many turns it would send, what it leaves out and why, the estimate, the destination and the account; `p` shows the text. Only `yes` with the number that the question shows sends it (`yes 4821`), to Claude Haiku through your own Claude Code. Run it in a terminal of its own (on Windows: PowerShell or Windows Terminal), not inside Claude Code. It prints what you said more than once or for good, asks of the first ten "is this real?", and ends with a measurement in numbers only. **It places no rule.** All sends together cost at most 1.00 dollar. `adapt sends` shows what was sent; that log is kept 30 days in `.adapt/sends.jsonl`, the offers in `.adapt/offers.txt`, and any `adapt forget` removes both.
+`adapt read --once` needs nothing switched on. It reads the prompts that Claude Code kept of the last 30 days, in the projects you pick by number. It shows how many turns it would send, what it leaves out and why, the estimate, the destination and the account; `p` shows the text. Only `yes` with the number that the question shows sends it (`yes 4821`), to Claude Haiku through your own Claude Code. Run it in a terminal of its own (on Windows: PowerShell or Windows Terminal), not inside Claude Code. It prints what you said more than once or for good, asks of the first ten "is this real?", and ends with a measurement in numbers only. A message with a line that begins with a tag is left out and counted, because a program may have put it there. Only four kinds of blocks that Claude Code is known to add (such as `<system-reminder>...</system-reminder>`) are taken off, and the rest is sent; if you type such a block yourself, on lines of its own at the start or end, it is taken off too. **It places no rule.** All sends together cost at most 1.00 dollar. `adapt sends` shows what was sent; that log is kept 30 days in `.adapt/sends.jsonl`, the offers in `.adapt/offers.txt`, and any `adapt forget` removes both.
 
 ## Switch it off, and forget
 
@@ -45,7 +47,7 @@ Everything is off at first. You switch on one source at a time, for one project 
 
 In `.adapt/collect` in your home folder, or in `collect` below the folder named by `ADAPT_HOME`. Only your user can read it (an administrator of the computer always can). While `hooks` or `git` is on, there is also a folder `skills/harnessify-adapt` in Claude Code's own folder. No settings file of Claude Code is touched.
 
-Each event is deleted after 90 days, your answers about yourself after a year. That happens the next time you use `adapt count`, or start a session while `hooks` or `git` is on. **The file of your answers that you can edit** is emptied only at the next `adapt count` or `adapt ask` while `about` is on, a year after its last change; after `adapt off about` it stays until you forget the project.
+Each event is deleted after 90 days, your answers about yourself after a year. That happens the next time you use `adapt count`, or start a session while `hooks` or `git` is on; if our settings were lost, at any `adapt` command. **The file of your answers that you can edit** is emptied only at the next `adapt count` or `adapt ask` while `about` is on, a year after its last change; after `adapt off about` it stays until you forget the project.
 
 ## Every field that is stored
 
@@ -72,11 +74,11 @@ Contents of files, results of tools, commands, Claude's answers, names of files 
 
 ## The filter, and what still comes through
 
-Before anything is stored, what looks like one of these is replaced with a label such as `[[KEY_1]]`: keys and tokens; passwords, PINs and codes beside a telling word (in about 25 languages), in a tag such as `<password>...</password>`, in a table cell or behind an arrow next to such a word; logins and tokens in web addresses; passwords on the command lines of common tools (`curl`, `mysql`, `zip`, `7z`, `sqlcmd`, `redis-cli`, `ldapsearch`, `mosquitto`, `smbclient`, `net use`, `http`, `openssl`, `sshpass`, `docker login`, `echo ... | sudo -S`); e-mail addresses in any alphabet, phone and network addresses; card, account, tax and identity numbers; birth dates and coordinates; paths in home folders (`/home/...`, `~/...`, `$HOME/...`, `C:\Users\...`), network folders and Windows drives; and the words on your own list. The list is the file `never-store.txt` in the folder above, one entry in a line; it works for what is recorded after that. If the filter fails, the event is not stored. What you answer to `adapt ask` goes through it as well, before it is written anywhere.
+Before anything is stored, what looks like one of these is replaced with a label such as `[[KEY_1]]`: keys and tokens; passwords, PINs and codes beside a telling word (in about 25 languages), in a tag such as `<password>...</password>`, in a table cell or behind an arrow next to such a word; logins and tokens in web addresses; passwords on the command lines of common tools (`curl`, `mysql`, `zip`, `7z`, `sqlcmd`, `redis-cli`, `ldapsearch`, `mosquitto`, `smbclient`, `net use`, `http`, `openssl`, `sshpass`, `docker login`, `echo ... | sudo -S`); e-mail addresses in any alphabet, phone and network addresses; card, account, tax and identity numbers; birth dates and coordinates; paths in home folders (`/home/...`, `~/...`, `$HOME/...`, `C:\Users\...`), network folders and Windows drives; and the words on your own list. The list is the file `never-store.txt` in the folder above, one entry in a line; it works for what is recorded after that. A name on it is found in any case, with or without accents, and **anywhere in a word**: `acme` also hides `AcmeCorp2024`, and `mark` also hides `markdown`. Only a name of up to three letters needs a word of its own, or `Ed` would hide every `edit`. For a name of several words it does not matter what joins them (`jane doe`, `jane.doe`, `JaneDoe`). What is in doubt is hidden; no prompt is dropped for it. What you answer to `adapt ask` goes through it as well, before it is written anywhere.
 
 **After "password is", more than the password can go.** Which word is the password can not be known. A word that looks like one (letters with digits, or a sign) is taken. A plain word takes the rest of its sentence with it, so that the real one does not stay beside a label. If more than half of a prompt goes, none of its words are kept.
 
-**A label takes its whole word.** Where part of a word is found, all of it goes, up to the next blank (in Chinese, Japanese and Thai writing, up to the next sign of those). So `PGPASSWORD=...` or a web address with a login becomes one label, name and host included, and so does what hangs on a value without a blank, as in `password=...,timeout=30`. Only one or two signs at either end can stay, such as `),`.
+**A label takes its whole word.** Where part of a word is found, all of it goes, up to the next blank or full-width punctuation. Chinese, Japanese and Thai put no blanks between words, so there the letters of these writings at the two ends of such a "word" stay: they are the sentence around it. So `PGPASSWORD=...` or a web address with a login becomes one label, name and host included, and so does what hangs on a value without a blank, as in `password=...,timeout=30`. Only one or two signs at either end can stay, such as `),`.
 
 **It knows shapes, not meaning, and it is not a guarantee.** Made-up secrets that came through word for word:
 
