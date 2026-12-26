@@ -20,6 +20,7 @@ import { foldersOf, staying } from "../layer/forget.ts";
 import { damaged, markForgotten } from "../layer/forgotten.ts";
 import { fromHost } from "../layer/hosts/claude.ts";
 import { forgetLayer, layerHome, readerStatus, run as layer } from "../layer/screens.ts";
+import { sizes } from "../layer/size.ts";
 
 
 const USAGE = `adapt records how you work with Claude Code, on this computer only, and counts how often you correct it.
@@ -40,6 +41,8 @@ It changes nothing about how Claude Code behaves. Only "adapt read" sends anythi
 
   adapt read --once        ask a small model what you keep saying; shows everything first, sends after your yes
   adapt sends [N]          what was sent
+
+  adapt sizes              how big your jobs of the last 30 days were: numbers only, nothing is sent or changed
 
   --project DIR            another folder than the one you are in; for off and forget also the old
                            path of a project that was moved or deleted
@@ -655,7 +658,9 @@ async function main(): Promise<void> {
   if (command === "ask") return ask();
   // after it, so that a "no" removes nothing: the log of what was sent holds typed words of every project
   if (command === "forget") return forget(word).then(() => forgetLayer(process.env, false));
-  if (command === "read" || command === "sends") return layer(command, word, flags, { say, question, env: process.env, keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && !fromHost() });
+  const desk = () => ({ say, question, env: process.env, keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && !fromHost() });
+  if (command === "read" || command === "sends") return layer(command, word, flags, desk());
+  if (command === "sizes") return sizes(word, desk());
   throw new Problem(`Unknown command "${command.slice(0, 40)}". adapt --help shows what there is.`);
 }
 
