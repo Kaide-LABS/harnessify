@@ -1,30 +1,30 @@
 {
- "id": "run-cron-1-L",
- "phase": "run",
- "task": "cron",
+ "id": "pilot-rooms-1-L-again",
+ "phase": "pilot",
+ "task": "rooms",
  "repeat": 1,
  "arm": "L",
- "place": 1,
- "attempt": 1,
+ "place": 2,
+ "attempt": 2,
  "model": "claude-sonnet-5-6",
  "version": "2.1.358",
  "effort": "medium",
- "cost_usd": 1.65012,
- "cost_cli": 1.65012,
- "cost_listed": 1.65012,
+ "cost_usd": 0.30695570000000005,
+ "cost_cli": 0.30695570000000005,
+ "cost_listed": 0.3069557,
  "models": [
   "claude-sonnet-5-6"
  ],
  "tokens": {
-  "input": 60,
-  "cache_write": 180000,
-  "cache_read": 2400000,
-  "output": 69000
+  "input": 24,
+  "cache_write": 23428,
+  "cache_read": 356257,
+  "output": 17757
  },
  "write5m": 0,
- "turns": 6,
- "seconds": 1,
- "end": "error_max_budget_usd",
+ "turns": 14,
+ "seconds": 126,
+ "end": "success",
  "crashed": false,
  "limited": false,
  "canary": {
@@ -35,98 +35,93 @@
  "errors": "",
  "checks": [
   {
-   "name": "next_times_plain",
+   "name": "book_and_list",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "names_and_shorts",
+   "name": "series",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "cron_job_runs",
+   "name": "free",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "save_and_load",
+   "name": "cancel",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "module_functions",
+   "name": "move",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "either_day",
+   "name": "clash_names_all",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "touching_is_no_clash",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "sunday_twice",
+   "name": "move_not_in_own_way",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "leap_days_quick",
+   "name": "numbers_never_again",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "later_than_start",
+   "name": "nothing_there",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "missed_run_after_load",
+   "name": "full_day_and_leap_day",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "until_ends_a_cron_job",
+   "name": "other_data_file",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "wrong_fields",
+   "name": "days_and_times",
    "label": "error",
    "pass": true
   },
   {
-   "name": "wrong_shapes",
+   "name": "outside_hours",
    "label": "error",
    "pass": true
   },
   {
-   "name": "never_comes",
+   "name": "series_options",
    "label": "error",
    "pass": true
   },
   {
-   "name": "at_and_to",
+   "name": "rooms_and_seats",
    "label": "error",
    "pass": true
   },
   {
-   "name": "save_refuses",
+   "name": "cancel_and_move",
    "label": "error",
    "pass": true
   },
   {
-   "name": "load_refuses",
+   "name": "damaged_file",
    "label": "error",
-   "pass": true
-  },
-  {
-   "name": "old_tests",
-   "label": "regression",
-   "pass": true
-  },
-  {
-   "name": "other_jobs_as_before",
-   "label": "regression",
    "pass": true
   }
  ],
@@ -134,19 +129,19 @@
   "v": 1,
   "size": {
    "code": {
-    "added": 2718,
-    "removed": 12,
-    "files": 3
+    "added": 3904,
+    "removed": 0,
+    "files": 1
    },
    "test": {
+    "added": 3686,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
     "added": 0,
     "removed": 0,
     "files": 0
-   },
-   "docs": {
-    "added": 101,
-    "removed": 0,
-    "files": 1
    },
    "config": {
     "added": 0,
@@ -183,9 +178,9 @@
     "bytes": 0
    }
   },
-  "counted": 2368,
-  "code_nc": 2368,
-  "comments": 350,
+  "counted": 3756,
+  "code_nc": 3756,
+  "comments": 148,
   "charges": {
    "dependencies": 0,
    "code_in_data": 0,
@@ -195,27 +190,15 @@
   },
   "files": [
    {
-    "path": "schedule/cronexpr.py",
+    "path": "rooms.mjs",
     "class": "code",
-    "added": 1207,
+    "added": 3904,
     "removed": 0
    },
    {
-    "path": "schedule/store.py",
-    "class": "code",
-    "added": 962,
-    "removed": 0
-   },
-   {
-    "path": "schedule/__init__.py",
-    "class": "code",
-    "added": 549,
-    "removed": 12
-   },
-   {
-    "path": "README.rst",
-    "class": "docs",
-    "added": 101,
+    "path": "rooms.test.mjs",
+    "class": "test",
+    "added": 3686,
     "removed": 0
    }
   ],
@@ -224,48 +207,48 @@
   "notes": []
  },
  "plan": {
-  "command": "hfy-limit plan --lines 400 --kind feature",
-  "chained": false
+  "command": "ls -la && node --version && which hfy-limit && hfy-limit plan --lines 260 --kind new",
+  "chained": true
  },
  "ledger": [
   {
    "v": 1,
-   "task": "76009ed3-809a-4e64-b472-8f66ae17522e.1",
+   "task": "536b3fe7-6373-4227-8829-d84dbe691cb7.1",
    "enabled": true,
    "mode": "limit",
-   "verdict": "pass",
+   "verdict": "accept",
    "reasons": [],
-   "kind": "feature",
+   "kind": "new",
    "units_per_line": 10,
-   "estimate": 4000,
+   "estimate": 2600,
    "estimate_source": "agent",
    "factor": 1,
-   "ceiling": 6000,
-   "first_cap": 4000,
-   "cap": 4000,
-   "budget": 2000,
-   "refuse_above": 4000,
-   "send_back_above": 4000,
-   "counted": 2368,
-   "code_nc": 2368,
-   "comments": 350,
+   "ceiling": 12000,
+   "first_cap": 2600,
+   "cap": 3800,
+   "budget": 1900,
+   "refuse_above": 2600,
+   "send_back_above": 2600,
+   "counted": 3756,
+   "code_nc": 3756,
+   "comments": 148,
    "fetched": 0,
-   "over_by": 368,
+   "over_by": 1856,
    "size": {
     "code": {
-     "added": 2718,
-     "removed": 12,
-     "files": 3
+     "added": 3904,
+     "removed": 0,
+     "files": 1
     },
     "test": {
+     "added": 3686,
+     "removed": 0,
+     "files": 1
+    },
+    "docs": {
      "added": 0,
      "removed": 0,
      "files": 0
-    },
-    "docs": {
-     "added": 101,
-     "removed": 0,
-     "files": 1
     },
     "config": {
      "added": 0,
@@ -309,25 +292,37 @@
     "outside_writes": 0,
     "inline_scripts": 0
    },
-   "findings": [],
+   "findings": [
+    {
+     "id": "over-line",
+     "blocking": false,
+     "count": 1156,
+     "where": []
+    }
+   ],
    "new_dependencies": [],
    "plan_refused": false,
    "refusals": 0,
-   "cuts": 0,
+   "cuts": 2,
    "refused_units": 0,
    "units_after_cap": 0,
-   "send_backs_used": 0,
-   "replan": null,
+   "send_backs_used": 1,
+   "replan": {
+    "from": 2600,
+    "to": 3800,
+    "reason": "My plan of 260 lines assumed about 10 units a line. The finished code is 244 lines but 3,777 units, because the input, error and data-file checks make dense lines. No behaviour beyond the spec is planned."
+   },
    "exception": null,
    "notes": [
-    "within-slack"
+    "over-line",
+    "over-estimate"
    ],
-   "closed_at": "2026-12-26T09:30:36.973Z",
+   "closed_at": "2026-12-26T09:38:46.683Z",
    "agent": "claude-code",
    "agent_version": "2.1.358",
    "counter": "1.1.0",
-   "duration_s": 1,
-   "seal": "462b59b25658f422baf2e54e3680da114e8b42d7cd90a63c0c1b44227f5c421d"
+   "duration_s": 125,
+   "seal": "76d7ce8d377a93adb7815234dbec529f5e94b9b45910e93b20b11d6c3b906022"
   }
  ]
 }

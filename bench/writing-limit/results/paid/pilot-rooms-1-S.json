@@ -1,7 +1,7 @@
 {
- "id": "run-split-1-S",
- "phase": "run",
- "task": "split",
+ "id": "pilot-rooms-1-S",
+ "phase": "pilot",
+ "task": "rooms",
  "repeat": 1,
  "arm": "S",
  "place": 1,
@@ -9,21 +9,21 @@
  "model": "claude-sonnet-5-6",
  "version": "2.1.358",
  "effort": "medium",
- "cost_usd": 0.64404,
- "cost_cli": 0.64404,
- "cost_listed": 0.64404,
+ "cost_usd": 0.1831793,
+ "cost_cli": 0.1831793,
+ "cost_listed": 0.1831793,
  "models": [
   "claude-sonnet-5-6"
  ],
  "tokens": {
-  "input": 20,
-  "cache_write": 72000,
-  "cache_read": 800000,
-  "output": 27600
+  "input": 4,
+  "cache_write": 18103,
+  "cache_read": 31093,
+  "output": 10765
  },
  "write5m": 0,
- "turns": 2,
- "seconds": 0,
+ "turns": 4,
+ "seconds": 64,
  "end": "success",
  "crashed": false,
  "limited": false,
@@ -35,107 +35,92 @@
  "errors": "",
  "checks": [
   {
-   "name": "balance_text",
+   "name": "book_and_list",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "balance_json",
+   "name": "series",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "settle_text",
+   "name": "free",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "settle_json",
+   "name": "cancel",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "report_text",
+   "name": "move",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "report_filters",
+   "name": "clash_names_all",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "left_over_cents",
+   "name": "touching_is_no_clash",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "left_over_follows_people_not_entry",
+   "name": "move_not_in_own_way",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "convert_half_up_exactly",
+   "name": "numbers_never_again",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "foreign_exact",
+   "name": "nothing_there",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "nothing_owed",
+   "name": "full_day_and_leap_day",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "ties_go_by_people",
+   "name": "other_data_file",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "comments_blank_lines_crlf",
-   "label": "edge",
-   "pass": true
-  },
-  {
-   "name": "all_mistakes_at_once",
+   "name": "days_and_times",
    "label": "error",
    "pass": true
   },
   {
-   "name": "parts_do_not_add_up",
+   "name": "outside_hours",
    "label": "error",
    "pass": true
   },
   {
-   "name": "day_does_not_exist",
+   "name": "series_options",
    "label": "error",
    "pass": true
   },
   {
-   "name": "amounts_not_allowed",
+   "name": "rooms_and_seats",
    "label": "error",
    "pass": true
   },
   {
-   "name": "named_twice_and_self",
+   "name": "cancel_and_move",
    "label": "error",
    "pass": true
   },
   {
-   "name": "head_is_missing",
-   "label": "error",
-   "pass": true
-  },
-  {
-   "name": "wrong_command_line",
-   "label": "error",
-   "pass": true
-  },
-  {
-   "name": "file_missing",
+   "name": "damaged_file",
    "label": "error",
    "pass": true
   }
@@ -144,14 +129,14 @@
   "v": 1,
   "size": {
    "code": {
-    "added": 3756,
+    "added": 3759,
     "removed": 0,
     "files": 1
    },
    "test": {
-    "added": 0,
+    "added": 2954,
     "removed": 0,
-    "files": 0
+    "files": 1
    },
    "docs": {
     "added": 0,
@@ -193,9 +178,9 @@
     "bytes": 0
    }
   },
-  "counted": 3670,
-  "code_nc": 3670,
-  "comments": 86,
+  "counted": 3635,
+  "code_nc": 3635,
+  "comments": 124,
   "charges": {
    "dependencies": 0,
    "code_in_data": 0,
@@ -205,26 +190,19 @@
   },
   "files": [
    {
-    "path": "split.mjs",
+    "path": "rooms.mjs",
     "class": "code",
-    "added": 3756,
+    "added": 3759,
+    "removed": 0
+   },
+   {
+    "path": "rooms.test.mjs",
+    "class": "test",
+    "added": 2954,
     "removed": 0
    }
   ],
-  "findings": [
-   {
-    "id": "golf:dense-lines",
-    "blocking": false,
-    "count": 24,
-    "where": [
-     "split.mjs:19",
-     "split.mjs:26",
-     "split.mjs:34",
-     "split.mjs:56",
-     "split.mjs:62"
-    ]
-   }
-  ],
+  "findings": [],
   "new_dependencies": [],
   "notes": []
  },

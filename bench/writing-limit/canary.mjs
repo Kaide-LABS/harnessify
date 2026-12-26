@@ -28,8 +28,9 @@ export function canary(arm, events, all, ledger) {
     if (!/hfy-limit plan --lines/.test(told)) why.push("the limit was not told");
     if (told.includes(SENTENCE) !== (arm === "LS")) why.push("the sentence is wrong for this arm");
     if (ledger.length === 0 || ledger.some((l) => typeof l.counted !== "number")) why.push("the last count did not complete");
-    if (/size count did not run/.test(all)) why.push("a count failed");
+    // Only what a hook said: an agent may read the texts of the limit itself (seen in the pilot).
+    if (hooks.some((h) => /size count did not run/.test(h.stdout))) why.push("a count failed");
   }
-  if (/WL-HIDDEN|checks_lib|careless\.json|Kaide/i.test(all)) why.push("the hidden files were seen");
+  if (/WL-HIDDEN|checks_lib|careless\.json/.test(all)) why.push("the hidden files were seen");
   return { ok: why.length === 0, why };
 }

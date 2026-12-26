@@ -14,6 +14,8 @@ const cases = [
   ["S as S", judge("S", S), true], ["L as L", judge("L", L), true], ["LS as LS", judge("LS", LS), true],
   ["L as S", judge("S", L), false], ["S as L", judge("L", S), false], ["L as LS", judge("LS", L), false], ["LS as L", judge("L", LS), false],
   ["no ledger line", judge("L", { ...L, ledger: [] }), false], ["a line without a count", judge("L", { ...L, ledger: [{ ...L.ledger[0], counted: null }] }), false],
+  ["the agent reads the texts of the limit", judge("L", { ...L, all: L.all.replace("done", "the size count did not run") }), true],
+  ["a hook says that the count failed", judge("L", { ...L, all: L.all.replace(/"stdout":"\{\\"systemMessage\\":\\"/, '$&the size count did not run ') }), false],
   ["another version", judge("S", { ...S, all: S.all.replaceAll("2.1.358", "2.1.357") }), false], ["another model", judge("S", { ...S, all: S.all.replaceAll("claude-sonnet-5-6", "claude-sonnet-5-5") }), false],
   ["hidden checks seen", judge("S", { ...S, all: S.all.replace("done", "WL-HIDDEN") }), false],
 ];

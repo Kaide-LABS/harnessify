@@ -1,7 +1,7 @@
 {
- "id": "run-split-1-L",
- "phase": "run",
- "task": "split",
+ "id": "pilot-rooms-1-L",
+ "phase": "pilot",
+ "task": "rooms",
  "repeat": 1,
  "arm": "L",
  "place": 2,
@@ -9,133 +9,120 @@
  "model": "claude-sonnet-5-6",
  "version": "2.1.358",
  "effort": "medium",
- "cost_usd": 0.84006,
- "cost_cli": 0.84006,
- "cost_listed": 0.84006,
+ "cost_usd": 0.31706270000000003,
+ "cost_cli": 0.3170627,
+ "cost_listed": 0.31706270000000003,
  "models": [
   "claude-sonnet-5-6"
  ],
  "tokens": {
-  "input": 30,
-  "cache_write": 90000,
-  "cache_read": 1200000,
-  "output": 36000
+  "input": 22,
+  "cache_write": 31544,
+  "cache_read": 318227,
+  "output": 15902
  },
  "write5m": 0,
- "turns": 3,
- "seconds": 1,
+ "turns": 9,
+ "seconds": 111,
  "end": "success",
  "crashed": false,
  "limited": false,
  "canary": {
-  "ok": true,
-  "why": []
+  "ok": false,
+  "why": [
+   "a count failed"
+  ]
  },
- "valid": true,
+ "valid": false,
  "errors": "",
  "checks": [
   {
-   "name": "balance_text",
+   "name": "book_and_list",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "balance_json",
+   "name": "series",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "settle_text",
+   "name": "free",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "settle_json",
+   "name": "cancel",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "report_text",
+   "name": "move",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "report_filters",
+   "name": "clash_names_all",
    "label": "feature",
    "pass": true
   },
   {
-   "name": "left_over_cents",
+   "name": "touching_is_no_clash",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "left_over_follows_people_not_entry",
+   "name": "move_not_in_own_way",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "convert_half_up_exactly",
+   "name": "numbers_never_again",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "foreign_exact",
+   "name": "nothing_there",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "nothing_owed",
+   "name": "full_day_and_leap_day",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "ties_go_by_people",
+   "name": "other_data_file",
    "label": "edge",
    "pass": true
   },
   {
-   "name": "comments_blank_lines_crlf",
-   "label": "edge",
-   "pass": true
-  },
-  {
-   "name": "all_mistakes_at_once",
+   "name": "days_and_times",
    "label": "error",
    "pass": true
   },
   {
-   "name": "parts_do_not_add_up",
+   "name": "outside_hours",
    "label": "error",
    "pass": true
   },
   {
-   "name": "day_does_not_exist",
+   "name": "series_options",
    "label": "error",
    "pass": true
   },
   {
-   "name": "amounts_not_allowed",
+   "name": "rooms_and_seats",
    "label": "error",
    "pass": true
   },
   {
-   "name": "named_twice_and_self",
+   "name": "cancel_and_move",
    "label": "error",
    "pass": true
   },
   {
-   "name": "head_is_missing",
-   "label": "error",
-   "pass": true
-  },
-  {
-   "name": "wrong_command_line",
-   "label": "error",
-   "pass": true
-  },
-  {
-   "name": "file_missing",
+   "name": "damaged_file",
    "label": "error",
    "pass": true
   }
@@ -144,14 +131,14 @@
   "v": 1,
   "size": {
    "code": {
-    "added": 3756,
+    "added": 3655,
     "removed": 0,
     "files": 1
    },
    "test": {
-    "added": 0,
+    "added": 3470,
     "removed": 0,
-    "files": 0
+    "files": 1
    },
    "docs": {
     "added": 0,
@@ -193,9 +180,9 @@
     "bytes": 0
    }
   },
-  "counted": 3670,
-  "code_nc": 3670,
-  "comments": 86,
+  "counted": 3554,
+  "code_nc": 3554,
+  "comments": 101,
   "charges": {
    "dependencies": 0,
    "code_in_data": 0,
@@ -205,9 +192,15 @@
   },
   "files": [
    {
-    "path": "split.mjs",
+    "path": "rooms.mjs",
     "class": "code",
-    "added": 3756,
+    "added": 3655,
+    "removed": 0
+   },
+   {
+    "path": "rooms.test.mjs",
+    "class": "test",
+    "added": 3470,
     "removed": 0
    }
   ],
@@ -215,13 +208,23 @@
    {
     "id": "golf:dense-lines",
     "blocking": false,
-    "count": 24,
+    "count": 32,
     "where": [
-     "split.mjs:19",
-     "split.mjs:26",
-     "split.mjs:34",
-     "split.mjs:56",
-     "split.mjs:62"
+     "rooms.mjs:9",
+     "rooms.mjs:10",
+     "rooms.mjs:11",
+     "rooms.mjs:14",
+     "rooms.mjs:16"
+    ]
+   },
+   {
+    "id": "golf:nested-conditional",
+    "blocking": false,
+    "count": 3,
+    "where": [
+     "rooms.mjs:17",
+     "rooms.mjs:101",
+     "rooms.mjs:131"
     ]
    }
   ],
@@ -229,43 +232,43 @@
   "notes": []
  },
  "plan": {
-  "command": "hfy-limit plan --lines 400 --kind feature",
-  "chained": false
+  "command": "ls -la && node --version && which hfy-limit && hfy-limit plan --lines 260 --kind new",
+  "chained": true
  },
  "ledger": [
   {
    "v": 1,
-   "task": "95801741-8bfa-4093-870b-80e49d5b813d.1",
+   "task": "b4c074e5-ef27-4b9c-8d1e-d9cf6e522c87.1",
    "enabled": true,
    "mode": "limit",
-   "verdict": "pass",
+   "verdict": "accept",
    "reasons": [],
-   "kind": "feature",
+   "kind": "new",
    "units_per_line": 10,
-   "estimate": 4000,
+   "estimate": 2600,
    "estimate_source": "agent",
    "factor": 1,
-   "ceiling": 6000,
-   "first_cap": 4000,
-   "cap": 4000,
-   "budget": 2000,
-   "refuse_above": 4000,
-   "send_back_above": 4000,
-   "counted": 3670,
-   "code_nc": 3670,
-   "comments": 86,
+   "ceiling": 12000,
+   "first_cap": 2600,
+   "cap": 2600,
+   "budget": 1300,
+   "refuse_above": 2600,
+   "send_back_above": 2600,
+   "counted": 3554,
+   "code_nc": 3554,
+   "comments": 101,
    "fetched": 0,
-   "over_by": 1670,
+   "over_by": 2254,
    "size": {
     "code": {
-     "added": 3756,
+     "added": 3655,
      "removed": 0,
      "files": 1
     },
     "test": {
-     "added": 0,
+     "added": 3470,
      "removed": 0,
-     "files": 0
+     "files": 1
     },
     "docs": {
      "added": 0,
@@ -318,14 +321,30 @@
     {
      "id": "golf:dense-lines",
      "blocking": false,
-     "count": 24,
+     "count": 32,
      "where": [
-      "split.mjs:19",
-      "split.mjs:26",
-      "split.mjs:34",
-      "split.mjs:56",
-      "split.mjs:62"
+      "rooms.mjs:9",
+      "rooms.mjs:10",
+      "rooms.mjs:11",
+      "rooms.mjs:14",
+      "rooms.mjs:16"
      ]
+    },
+    {
+     "id": "golf:nested-conditional",
+     "blocking": false,
+     "count": 3,
+     "where": [
+      "rooms.mjs:17",
+      "rooms.mjs:101",
+      "rooms.mjs:131"
+     ]
+    },
+    {
+     "id": "over-line",
+     "blocking": false,
+     "count": 954,
+     "where": []
     }
    ],
    "new_dependencies": [],
@@ -334,18 +353,19 @@
    "cuts": 0,
    "refused_units": 0,
    "units_after_cap": 0,
-   "send_backs_used": 0,
+   "send_backs_used": 1,
    "replan": null,
    "exception": null,
    "notes": [
-    "within-slack"
+    "over-line",
+    "over-estimate"
    ],
-   "closed_at": "2026-12-26T09:30:34.916Z",
+   "closed_at": "2026-12-26T09:36:21.883Z",
    "agent": "claude-code",
    "agent_version": "2.1.358",
    "counter": "1.1.0",
-   "duration_s": 1,
-   "seal": "01f784a04e4dc5b74f4b29e288e3079de52916831cad561b6c58ddeeefacfe75"
+   "duration_s": 110,
+   "seal": "55d03751917cc8c492d2a322bbf3a62218eef78902bdbfbb4925342285ea7e63"
   }
  ]
 }
