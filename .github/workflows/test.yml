@@ -71,6 +71,7 @@ jobs:
         with:
           node-version: 22
       - run: npm run test:check-skills
+      - run: node --no-warnings --test --test-reporter=spec "src/adapt/layer/pack/*.test.ts"
   # the same samples against the real SkillSpector (static, no AI), with package lookups allowed for the made-up samples
   check-skills-live:
     strategy:

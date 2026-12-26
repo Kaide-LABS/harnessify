@@ -12,3 +12,22 @@ Chosen on 2026-12-26, before any code was written. The three unseen ones were ch
 | **trailofbits/skills** | `c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5` | **unseen** |
 | **SuperClaude-Org/SuperClaude_Framework** | `7fa81ae2d3f2166dd3235882de6fb92f15297c65` | **unseen** |
 | **instructa/ai-prompts** | `bc79c5c2211ab7fc5a0cba2d823891a71a611a94` | **unseen** |
+
+## 2. How the lot is drawn (written before the unseen packs were opened)
+
+A thing is a file that git tracks in the pack. The list comes from `git ls-files`, not from the tool, so a file the tool does not see counts as a miss. Left out: pictures, fonts, sound, archives. 100 things: 17 from each pack, 16 from the two largest. In each pack half of them from all files and half from its texts and settings only (`.md .mdc .mdx .txt .json .toml .yaml .yml .csv` and names without an ending), because programs are easy and would fill the lot. Seed 20261226, script below. Each is judged by reading the file and its surroundings, and the judgement is written down before the tool's answer is looked at. Starters are counted apart, by a search of my own over all files.
+
+```python
+import random, re, subprocess, sys
+packs = sys.argv[1:]  # folders, in the order of section 1
+rnd = random.Random(20261226)
+lists = [sorted(f for f in subprocess.run(["git", "-C", p, "ls-files", "-z", "."], capture_output=True, text=True).stdout.split("\0")
+         if f and not re.search(r"\.(png|jpe?g|gif|webp|ico|icns|svg|woff2?|ttf|otf|mp[34]|webm|mov|pdf|zip|gz)$", f, re.I)) for p in packs]
+largest = sorted(range(len(packs)), key=lambda i: -len(lists[i]))[:2]
+for i, (p, fs) in enumerate(zip(packs, lists)):
+    n = 16 if i in largest else 17
+    texts = [f for f in fs if re.search(r"\.(md|mdc|mdx|txt|json|toml|ya?ml|csv)$|(^|/)\.?[^./]+$", f, re.I)]
+    a = rnd.sample(fs, n // 2)
+    b = rnd.sample([f for f in texts if f not in a], n - n // 2)
+    for f in a + b: print(f"{p}\t{f}")
+```
