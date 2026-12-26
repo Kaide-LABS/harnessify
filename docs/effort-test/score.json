@@ -1,0 +1,254 @@
+{
+ "pairs": 36,
+ "table": {
+  "M": {
+   "jobs": 36,
+   "solved": 36,
+   "usd": 26.117,
+   "usd_job": 0.725,
+   "usd_solved": 0.725,
+   "out": 11021.25,
+   "wrote_cache": 55545.78,
+   "read_cache": 303116.5,
+   "steps": 8.0,
+   "minutes": 7.99
+  },
+  "L": {
+   "jobs": 36,
+   "solved": 36,
+   "usd": 23.687,
+   "usd_job": 0.658,
+   "usd_solved": 0.658,
+   "out": 9972.42,
+   "wrote_cache": 51096.81,
+   "read_cache": 248430.08,
+   "steps": 7.44,
+   "minutes": 6.39
+  },
+  "ladder": {
+   "jobs": 36,
+   "solved": 36,
+   "usd": 23.687,
+   "usd_job": 0.658,
+   "usd_solved": 0.658,
+   "out": 9972.42,
+   "wrote_cache": 51096.81,
+   "read_cache": 248430.08,
+   "steps": 7.44,
+   "minutes": 6.39
+  }
+ },
+ "L_ratio": 0.907,
+ "L_interval": [
+  0.837,
+  0.991
+ ],
+ "ladder_ratio": 0.907,
+ "ladder_interval": [
+  0.837,
+  0.991
+ ],
+ "verdict": "NOT YET PROVEN",
+ "by_task": {
+  "h0": {
+   "M": [
+    1.121,
+    3
+   ],
+   "L": [
+    1.025,
+    3
+   ],
+   "ladder": [
+    1.025,
+    3
+   ]
+  },
+  "h1": {
+   "M": [
+    0.37,
+    3
+   ],
+   "L": [
+    0.396,
+    3
+   ],
+   "ladder": [
+    0.396,
+    3
+   ]
+  },
+  "h2": {
+   "M": [
+    1.27,
+    3
+   ],
+   "L": [
+    0.931,
+    3
+   ],
+   "ladder": [
+    0.931,
+    3
+   ]
+  },
+  "h3": {
+   "M": [
+    0.705,
+    3
+   ],
+   "L": [
+    0.798,
+    3
+   ],
+   "ladder": [
+    0.798,
+    3
+   ]
+  },
+  "h4": {
+   "M": [
+    0.531,
+    3
+   ],
+   "L": [
+    0.573,
+    3
+   ],
+   "ladder": [
+    0.573,
+    3
+   ]
+  },
+  "h5": {
+   "M": [
+    0.49,
+    3
+   ],
+   "L": [
+    0.426,
+    3
+   ],
+   "ladder": [
+    0.426,
+    3
+   ]
+  },
+  "k3": {
+   "M": [
+    0.681,
+    3
+   ],
+   "L": [
+    0.556,
+    3
+   ],
+   "ladder": [
+    0.556,
+    3
+   ]
+  },
+  "k6": {
+   "M": [
+    0.535,
+    3
+   ],
+   "L": [
+    0.541,
+    3
+   ],
+   "ladder": [
+    0.541,
+    3
+   ]
+  },
+  "k11": {
+   "M": [
+    1.057,
+    3
+   ],
+   "L": [
+    0.815,
+    3
+   ],
+   "ladder": [
+    0.815,
+    3
+   ]
+  },
+  "k12": {
+   "M": [
+    0.598,
+    3
+   ],
+   "L": [
+    0.595,
+    3
+   ],
+   "ladder": [
+    0.595,
+    3
+   ]
+  },
+  "k14": {
+   "M": [
+    0.886,
+    3
+   ],
+   "L": [
+    0.817,
+    3
+   ],
+   "ladder": [
+    0.817,
+    3
+   ]
+  },
+  "k16": {
+   "M": [
+    0.462,
+    3
+   ],
+   "L": [
+    0.422,
+    3
+   ],
+   "ladder": [
+    0.422,
+    3
+   ]
+  }
+ },
+ "second_tries": {
+  "n": 0,
+  "solved": 0,
+  "usd": 0
+ },
+ "money": {
+  "all_sessions": 50.9816,
+  "sessions": 74,
+  "smoke": 1.1776,
+  "invalid": [],
+  "by_list_price": 50.9816
+ },
+ "own_tests_L": {
+  "failed_and_told": 0,
+  "failed_not_told": 0,
+  "good_and_alarm": 3,
+  "good_and_quiet": 33
+ },
+ "own_tests_M": {
+  "failed_and_told": 0,
+  "failed_not_told": 0,
+  "good_and_alarm": 3,
+  "good_and_quiet": 33
+ },
+ "ladder_by_own_tests": {
+  "second_tries": 3,
+  "solved": 36,
+  "usd": 25.13,
+  "usd_solved": 0.698,
+  "ratio": 0.962,
+  "estimated_H_over_M": 1.3
+ }
+}
