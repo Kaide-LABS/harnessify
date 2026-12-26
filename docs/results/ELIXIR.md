@@ -1,6 +1,6 @@
 # hfy reads Elixir (.ex, .exs)
 
-Code commit `03af400` (from main `499465e`). Online run: https://github.com/Kaide-LABS/harnessify/actions/runs/51970468886 . All Linux and Windows jobs are green. The two macOS jobs (`scout`, `check-skills`) got no machine and were cancelled, so the run as a whole says "cancelled": nothing is red, but nothing of this was run on macOS.
+Code commit `03af400` (from main `499465e`). Online run: https://github.com/Kaide-LABS/harnessify/actions/runs/51970468886 . All Linux and Windows jobs are green. The two macOS jobs (`scout`, `check-skills`) got no machine ("not acquired by Runner", no step ran). The run as a whole says "failure" for that reason only: no test is red, but nothing of this was run on macOS.
 
 ## What works
 - Named places: modules (nested, dotted), `def`, `defp`, macros, guards, `defdelegate`, `defprotocol`, `defimpl`, `@callback`, `@type`, `defstruct` and `defexception` (listed as `%Module{}`). Clauses of one function with the same name and arity are one definition.
