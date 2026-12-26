@@ -17,12 +17,11 @@ hfy scout off       # puts back what was there
 ## Example (real output, shortened)
 
 ```
-$ hfy scout keep --question "where is the default session lifetime?" session.js:1-3 session.js:9-12 --say "3600 seconds"
+$ hfy scout keep --question "where is the default session lifetime?" session.js:1-3 session.js:9-12
 REFUSED session.js:9-12: range is outside the file (3 lines)
 kept Q47ea5135673c: Eef95bf06 session.js:1-3
 $ hfy pack "Where is the default session lifetime"      # later: no model
 finding Q47ea5135673c, ...
-the helper's own words, NOT CHECKED: 3600 seconds
 OK Eef95bf06 session.js:1-3 ...   (the three lines, read from disk now)
 $ hfy scout check 'node --test'
 hfy check R239a671ada86 verdict=FAIL exit=1 tests_passed=1 failures_seen=1
@@ -38,7 +37,7 @@ Enforced, **while the hooks run**:
 - A model given for one call of `reader` or `checker` is removed, so the file's model is used. Without this a call with `model: "opus"` ran the helper on Opus (seen in Claude Code 2.1.356).
 - Helpers have no edit tool. The reader's shell takes only `hfy pack`, `fetch`, `scout keep`, `scout get`. The checker's takes only `hfy scout check` and `log`, and only a command the leader wrote in backticks or on a line of its own.
 - Every id, path and line in a reader's answer is checked against the disk, and the result is put beside the answer. The same question, ignoring case, spacing, closing marks and "a, an, the", is answered without a model, but not after the cited code or what the search finds for it has changed.
-- PASS needs exit code 0, tests seen to pass, none seen to fail, and no pipe or second command. The leader gets this verdict beside the checker's words.
+- PASS needs exit code 0, tests seen to pass, none seen to fail, and a command that is one plain call of a known test runner (`npm test`, `pytest a.py`): no `cd`, pipe, second command, shell or script around it. Anything else is at best UNSURE. The leader gets this verdict beside the checker's words.
 
 **Not enforced:**
 
@@ -48,7 +47,7 @@ Enforced, **while the hooks run**:
 - If the hooks cannot run (disabled, node or this folder moved), the helpers still exist and nothing holds them.
 - `hfy pack`, `fetch`, `scout get`, `log` and `status` by the leader run without a permission question.
 
-**PASS can still be wrong:** a runner that prints a pass summary it did not earn; Go without `-v` when every test was skipped; Node's runner started from another folder than its test paths are relative to; a command that hides its exit code inside a script. Secrets are removed by a list of common patterns, not all.
+**PASS can still be wrong:** output that forges a runner's summary and result lines; a test with an empty body; an npm script that hides its exit code or adds `--dry-run`. Secrets are removed by a list of common patterns, not all.
 
 ## Tests
 

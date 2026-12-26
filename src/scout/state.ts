@@ -38,7 +38,7 @@ export function project(folder: string): Project {
 
 const TABLES = `
 CREATE TABLE IF NOT EXISTS evidence(eid TEXT PRIMARY KEY, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, twins TEXT);
-CREATE TABLE IF NOT EXISTS finding(qid TEXT PRIMARY KEY, question TEXT, eids TEXT, said TEXT, digest TEXT, created INTEGER, used INTEGER);
+CREATE TABLE IF NOT EXISTS finding(qid TEXT PRIMARY KEY, question TEXT, eids TEXT, digest TEXT, created INTEGER, used INTEGER);
 CREATE TABLE IF NOT EXISTS run(id TEXT PRIMARY KEY, created INTEGER, command TEXT, exit INTEGER, signal TEXT, verdict TEXT, report TEXT);
 CREATE TABLE IF NOT EXISTS agent_run(agent TEXT, run TEXT, PRIMARY KEY(agent, run));
 CREATE TABLE IF NOT EXISTS asked(session TEXT, prompt TEXT, created INTEGER);

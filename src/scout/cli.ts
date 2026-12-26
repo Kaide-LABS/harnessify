@@ -8,11 +8,11 @@ import { keep, served } from "./layer.ts";
 import { check, log } from "./run.ts";
 import { layer, project } from "./state.ts";
 
-const USAGE = "usage: hfy scout on [--model M] [--min-files N] [--min-tokens N] | off | status | keep --question Q REF... [--say TEXT] | get Q | check 'COMMAND' [--timeout SECONDS] | log R [--lines A-B] [--grep TEXT]   (all take --repo DIR)";
+const USAGE = "usage: hfy scout on [--model M] [--min-files N] [--min-tokens N] | off | status | keep --question Q REF... | get Q | check 'COMMAND' [--timeout SECONDS] | log R [--lines A-B] [--grep TEXT]   (all take --repo DIR)";
 
 export async function main(argv: string[]): Promise<number> {
   try {
-    const { values: o, positionals } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(["repo", "model", "min-files", "min-tokens", "question", "say", "timeout", "lines", "grep"].map((n) => [n, { type: "string" as const }])) });
+    const { values: o, positionals } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(["repo", "model", "min-files", "min-tokens", "question", "timeout", "lines", "grep"].map((n) => [n, { type: "string" as const }])) });
     const [command = "", ...rest] = positionals;
     const text = o as Record<string, string | undefined>;
     const p = project(text.repo ?? process.cwd());
@@ -40,7 +40,7 @@ export async function main(argv: string[]): Promise<number> {
       try {
         ix.update();
         if (command === "keep") {
-          const kept = keep(ix, db, text.question as string, rest, text.say ?? "");
+          const kept = keep(ix, db, text.question as string, rest);
           process.stdout.write(kept.text);
           return kept.id === "" ? 1 : 0;
         }
