@@ -121,7 +121,7 @@ test("an apostrophe in a comment hides no commit, and a comment is none", () => 
 });
 
 test("a hostile command of 200,000 letters takes no time, here and in the recorder", () => {
-  for (const command of ["a/".repeat(100_000), "git x ".repeat(33_000), `git${" ".repeat(200_000)}`]) {
+  for (const command of ["a/".repeat(100_000), "git x ".repeat(33_000), `git${" ".repeat(200_000)}`, `x${"\n".repeat(199_000)}`]) {
     const desk = made();
     bash(session(desk), command);
     const from = performance.now();

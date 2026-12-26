@@ -11,7 +11,7 @@ const NAME = "harnessify-adapt";
 export const MARK = "Made by `adapt on`, removed by `adapt off`.";
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 /** The program that a hook starts, and what it needs. */
-const PARTS = ["hook", "core", "seal", "filter", "store", "claude", "transcript", "gitrun"];
+const PARTS = ["hook", "core", "seal", "filter", "names", "store", "claude", "transcript", "gitrun"];
 /** Without it Claude Code does not take the folder for a plugin: written last and removed first, so that nothing half made ever runs. */
 const MANIFEST = join(".claude-plugin", "plugin.json");
 const FOLDERS = [join("lib", "sources"), "lib", "hooks", ".claude-plugin", ""];

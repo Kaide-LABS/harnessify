@@ -4,6 +4,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { filter } from "./filter.ts";
+import { list as understood } from "./names.ts";
+import { fromHost } from "../layer/hosts/claude.ts";
 import { fake } from "../layer/reader-testkit.ts";
 import { run } from "../layer/screens.ts";
 import { Desk, tmp } from "./testkit.ts";
@@ -12,6 +15,8 @@ import type { Ran } from "./testkit.ts";
 const NAME = "Zoë Winter";
 const SAID = `please write to ${NAME} and to Acme about the garden`;
 const HIDDEN = "please write to [[LISTED_1]] and to [[LISTED_2]] about the garden";
+/** A message with no name in it: something is sent, so what is not in it was left out. */
+const PLAIN = "please water the young plants behind the shed tomorrow";
 const LINES = `${NAME}\r\nAcme\r\n`;
 const wide = (text: string): Buffer => Buffer.from(text, "utf16le");
 const turned = (text: string): Buffer => wide(text).swap16();
@@ -19,7 +24,7 @@ const turned = (text: string): Buffer => wide(text).swap16();
 /** A desk with one session that names both, and this list. */
 function desk(list: Buffer | string | null, name = "never-store.txt"): Desk {
   const d = new Desk();
-  d.session().prompt(SAID).answer();
+  d.session().prompt(SAID).answer().prompt(PLAIN).answer();
   mkdirSync(d.store, { recursive: true });
   if (list !== null) writeFileSync(join(d.store, name), list);
   return d;
@@ -50,11 +55,12 @@ async function works(d: Desk): Promise<void> {
   const r = d.adapt(["on", "history"]);
   assert.equal(r.status, 0, r.out + r.err);
   assert.match(r.out, /^Words on your list never-store\.txt: 2 \(/m);
-  assert.deepEqual(typed(d), [HIDDEN]);
+  assert.deepEqual(typed(d), [HIDDEN, PLAIN]);
   assert.match(d.ok("status"), /^Words on your list never-store\.txt: 2 \(/m);
   const sent = await read(d);
   assert.match(sent.out, /Words on your list never-store\.txt: 2 \(/);
   assert.equal(sent.error, "");
+  assert.ok(sent.sent.includes(PLAIN), sent.out);
   assert.doesNotMatch(sent.sent, /Zo|Winter|Acme/i);
 }
 /** Nothing is switched on, stored, asked or sent, and both say why. */
@@ -102,7 +108,7 @@ test("no list and an empty one: the number is 0, and which of the two it is", as
   for (const [list, why] of [[null, /never-store\.txt: 0 \(There is no such file: /], ["", /never-store\.txt: 0 \(The file is there and holds no word: /], ["\ufeff\r\n# nobody\r\n", /never-store\.txt: 0 \(The file is there and holds no word: /]] as const) {
     const d = desk(list);
     assert.match(d.ok("on", "history"), why);
-    assert.deepEqual(typed(d), [SAID]);
+    assert.deepEqual(typed(d), [SAID, PLAIN]);
     assert.match((await read(d)).out, why);
   }
 });
@@ -124,6 +130,115 @@ test("`forget everything` takes the list with the double ending as well", () => 
   assert.equal(existsSync(d.store), false);
 });
 
+// ---- the list as an ordinary person writes one
+
+const each = (put: (name: string, i: number) => string): string => `${[NAME, "Acme"].map(put).join("\r\n")}\r\n`;
+const AS_WRITTEN: [string, string][] = [
+  ["with bullets of Word", each((n) => `\u2022 ${n}`)],
+  ["with stars in front", each((n) => `* ${n}`)],
+  ["with other bullets and tabs", each((n, i) => `${i === 0 ? "\u00b7" : "o"}\t${n}`)],
+  ["with numbers and dots", each((n, i) => `${i + 1}. ${n}`)],
+  ["with numbers and brackets, or letters", each((n, i) => (i === 0 ? `(1) ${n}` : `b) ${n}`))],
+  ["in quotes", each((n) => `"${n}"`)],
+  ["in single quotes", each((n) => `'${n}'`)],
+  ["in the quotes of Word", each((n) => `\u201c${n}\u201d`)],
+  ["in German quotes", each((n) => `\u201e${n}\u201c`)],
+  ["with a comma behind", each((n) => `${n},`)],
+  ["with a semicolon behind", each((n) => `${n};`)],
+  ["as bullets, quotes and commas at once", each((n) => `\u2022 "${n}",`)],
+  ["as quoted names in one line", `"${NAME}", "Acme"\r\n`],
+  ["as quoted names in one line without a comma", `"${NAME}" "Acme"\r\n`],
+  ["as names in single quotes in one line", `'${NAME}', 'Acme'\r\n`],
+  ["as names in one line with a comma", `${NAME}, Acme\r\n`],
+  ["as names in one line with a semicolon", `${NAME}; Acme;\r\n`],
+  ["as the cells of one row", `${NAME}\tAcme\r\n`],
+  ["with signs that nobody sees", `Zo\u00eb Win\u00adter\r\n\ufeffAc\u200bme\u2060\r\n`],
+];
+for (const [name, content] of AS_WRITTEN)
+  test(`a list ${name}: both names are hidden in what is stored and sent`, () => works(desk(content)));
+
+/** What is typed is stored and sent without any of `gone`. */
+async function hides(content: string, said: string, gone: RegExp, stored: string): Promise<void> {
+  const d = new Desk();
+  d.session().prompt(said).answer().prompt(PLAIN).answer();
+  mkdirSync(d.store, { recursive: true });
+  writeFileSync(join(d.store, "never-store.txt"), content);
+  d.ok("on", "history");
+  assert.deepEqual(typed(d), [stored, PLAIN]);
+  const r = await read(d);
+  assert.equal(r.error, "");
+  assert.ok(r.sent.includes(PLAIN), r.out);
+  assert.doesNotMatch(r.sent, gone);
+}
+
+const WRITTEN: [string, string, string, RegExp, string][] = [
+  ["a straight apostrophe for a curly one", "O\u2019Brien", "when you have time this week, please ask O'Brien about the garden and the new fence behind the house", /Brien/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
+  ["a curly apostrophe for a straight one", "O'Brien", "when you have time this week, please ask O\u2019Brien about the garden and the new fence behind the house", /Brien/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
+  ["a name that begins with a number, in quotes", '"1. FC Koblenz"', "when you have time this week, please ask 1. FC Koblenz about the garden and the new fence behind the house", /1\. FC|Koblenz/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
+  ["such a name in a numbered list", "7. 1. FC Koblenz", "when you have time this week, please ask 1. FC Koblenz about the garden and the new fence behind the house", /1\. FC|Koblenz/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
+  ["a name with a comma, in quotes", '"Winter, Zo\u00eb"', "when you have time this week, please ask Winter, Zo\u00eb about the garden and the new fence behind the house", /Winter|Zo/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
+  ["a name with quotes in it", 'Joe "Tiny" Marsh', "when you have time this week, please ask Joe \u201cTiny\u201d Marsh about the garden and the new fence behind the house", /Joe|Tiny|Marsh/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
+  ["a name with the long dash of Word", "Smith\u2013Jones", "when you have time this week, please ask Smith-Jones about the garden and the new fence behind the house", /Smith|Jones/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house"],
+  ["a firm with its form behind a comma", "Acme, Inc.", "when you have time this week, please ask Acme about the garden and the new fence behind the house, not Other Inc. today", /Acme/, "when you have time this week, please ask [[LISTED_1]] about the garden and the new fence behind the house, not Other Inc. today"],
+];
+for (const [name, content, said, gone, stored] of WRITTEN) test(`${name}: hidden in what is stored and sent`, () => hides(`${content}\r\n`, said, gone, stored));
+
+test("a short name stays a word of its own in a list with numbers, and a lone bullet hides nothing", () => {
+  const { names, hide } = understood('1. Al\r\n"Ed",\r\n\u2022\r\n""\r\n# - Juniper\r\n');
+  assert.deepEqual(names, ["Al", "Ed"]);
+  const said = "version 1 also edits \u2022 every \"Juniper\" list";
+  assert.equal(filter(said, hide).text, said);
+  assert.equal(filter("ask Al and Ed", hide).text, "ask [[LISTED_1]] and [[LISTED_2]]");
+});
+
+test("a list of 5,000 names stays quick", () => {
+  const { names, hide } = understood(Array.from({ length: 5000 }, (_, i) => `${i + 1}. "Customer${i}, Inc.",`).join("\r\n"));
+  assert.equal(names.length, 5000);
+  const from = performance.now();
+  for (let i = 0; i < 200; i++) assert.doesNotMatch(filter(`please write to Customer${i * 25} about the garden`, hide).text, /Customer/);
+  assert.ok(performance.now() - from < 5000, `${performance.now() - from} ms`);
+  // and one long line of quoted names with something else behind them
+  assert.ok(understood(`${'"Customer"    '.repeat(60)}and others`).names.length > 0);
+});
+
+/** A command as on the person's own screen: what it writes is taken for read by them. */
+function onScreen(d: Desk, args: string[], more: NodeJS.ProcessEnv = {}): string {
+  const r = spawnSync(process.execPath, ["--no-warnings", "--import", "data:text/javascript,process.stdout.isTTY=true", join(import.meta.dirname, "../main.ts"), ...args, "--project", d.project], { encoding: "utf8", cwd: d.home, env: { ...d.env, CLAUDECODE: undefined, ...more } });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+}
+const SEVEN = ["Juniper", "Larkspur", "Marigold", "Nettle", "Oleander", "Primrose", "Quince"];
+const AS = /never-store\.txt: 7 \(.+\)\. Write one name per line\.\n {2}Understood as:\n {4}Juniper\n {4}Larkspur\n {4}Marigold\n {4}Nettle\n {4}Oleander\n {4}and 2 more\n/;
+
+test("`on`, `read` and `status` show how the names were understood, on the person's own screen only", async () => {
+  const d = desk(SEVEN.map((n) => `\u2022 "${n}",`).join("\r\n"));
+  // not for Claude Code, which would send it on, and not into a file or a pipe
+  const piped = d.ok("on", "history");
+  assert.match(piped, /never-store\.txt: 7 \(.+\)\. Write one name per line\.\n {2}How they were understood is shown only/);
+  const unseen = [piped, d.ok("status"), onScreen(d, ["status"], { CLAUDECODE: "1" })];
+  for (const out of unseen) assert.doesNotMatch(out, /Juniper|Larkspur/);
+  // started from Claude Code, as these tests can be, the program knows it and shows no name
+  const own = fromHost() ? /How they were understood is shown only/ : AS;
+  assert.match(onScreen(d, ["on", "history"]), own);
+  assert.match(onScreen(d, ["status"]), own);
+  const r = await read(d);
+  assert.match(r.out, AS);
+  assert.doesNotMatch(r.sent, new RegExp(SEVEN.join("|")));
+  // in no file but the person's list itself
+  rmSync(join(d.store, "never-store.txt"));
+  assert.doesNotMatch(d.kept(), new RegExp(SEVEN.join("|")));
+  assert.doesNotMatch(readFileSync(join(d.env.ADAPT_HOME as string, "sends.jsonl"), "utf8"), new RegExp(SEVEN.join("|")));
+});
+
+test("`forget project` does not say that what was recorded is still there", () => {
+  const d = desk(null);
+  d.ok("on", "history");
+  const r = d.adapt(["forget", "project"], "yes\n");
+  assert.equal(r.status, 0, r.out + r.err);
+  assert.match(r.out, /Off for .+: history\./);
+  assert.doesNotMatch(r.out, /still there; `adapt forget project`/);
+});
+
 // ---- the line that START.md gives, in the real shells
 
 const START = readFileSync(join(import.meta.dirname, "../../../docs/adapt/START.md"), "utf8");
@@ -143,7 +258,7 @@ for (const shell of ["powershell.exe", "pwsh"])
       mkdirSync(user);
       Object.assign(d.env, { USERPROFILE: user, ADAPT_HOME: join(user, ".adapt") });
       Object.defineProperty(d, "store", { get: () => join(user, ".adapt", "collect") });
-      d.session().prompt(SAID).answer();
+      d.session().prompt(SAID).answer().prompt(PLAIN).answer();
       return d;
     };
     const type = (d: Desk, line: string): Ran => {
@@ -173,6 +288,14 @@ for (const shell of ["powershell.exe", "pwsh"])
       return o;
     };
     await works(other(`"${NAME}", "Acme" > ${at}`));
+    // a few of the ways above, not all: each costs several starts of a program
+    for (const [, content] of AS_WRITTEN.filter(([way]) => /bullets of Word|numbers and dots|in quotes$|quoted names in one line$|quotes of Word|nobody sees|with a comma$/.test(way))) {
+      // the very bytes of the text reach the shell, whatever it thinks of quotes and dashes
+      const text = `[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("${Buffer.from(content).toString("base64")}"))`;
+      const o = other(`Set-Content -Encoding utf8 ${at} (${text})`);
+      await works(o);
+      rmSync(o.home, { recursive: true, force: true });
+    }
     await works(other(`"${NAME}", "Acme" | Out-File -Encoding unicode ${at}`));
     // without an encoding 5.1 writes "ANSI", which stops; 7 writes UTF-8
     const plain = other(`Set-Content ${at} "${NAME}", "Acme"`);
@@ -184,7 +307,7 @@ for (const shell of ["powershell.exe", "pwsh"])
     const r = added.adapt(["on", "history"]);
     if (r.status === 0) assert.match(r.out, /never-store\.txt: 3 \(/);
     else assert.match(r.out, /could not be read: /);
-    assert.ok(typedOrNone(added).every((t) => t === HIDDEN));
+    assert.ok(typedOrNone(added).every((t) => t === HIDDEN || t === PLAIN));
     rmSync(dirname(added.store), { recursive: true, force: true });
   });
 const typedOrNone = (d: Desk): (string | null)[] => (existsSync(join(d.store, "config.json")) ? typed(d) : []);

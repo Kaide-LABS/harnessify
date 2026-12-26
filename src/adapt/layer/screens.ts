@@ -201,7 +201,7 @@ export async function read(d: Desk): Promise<void> {
   replaceFile(join(home, "lastread.json"), JSON.stringify({ at: new Date().toISOString(), all, sent: turns.length, left, untied }));
   say(`\nPrompts in these projects: ${all}. To be sent: ${turns.length}. Left out: ${count(left)}.`);
   for (const [why, n] of Object.entries(left)) say(`  ${String(n).padStart(6)}  ${why}`);
-  say(`The filter knows common shapes of secrets only; others can get through. ${store.listed()}`);
+  say(`The filter knows common shapes of secrets only; others can get through. ${store.listed(d.keyboard)}`);
   if (turns.length === 0) return say("There is nothing to send.");
   if (turns.length < 40) say("That is little to go on.");
   const price = priceOf(home);

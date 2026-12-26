@@ -254,7 +254,7 @@ const OTHER = [
   /This can not be undone\./g,
   /Claude Code's own session files were not touched\./g,
   /If it was renamed: `adapt off --project ".+?"`, or `forget project` with the same; then switch on at the new place/g,
-  /Off for .+?: [\w, ]+\. What was recorded is still there; `adapt forget project` removes it\./g,
+  /Off for .+?: [\w, ]+\.(?: What was recorded is still there; `adapt forget project` removes it\.)?/g,
   /It did not work: our settings file is damaged or was written by a newer version\./g,
   /Our settings could not be read \(.+?\), so the connection to Claude Code was taken out for all projects\./g,
   /The list of changes could not be read in full: what else .*? could not be looked for\./g,

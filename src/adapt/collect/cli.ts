@@ -128,10 +128,12 @@ function anySettings(): { c: Config | null; why: string } {
     return { c: null, why: reason(e) };
   }
 }
+/** Is what is written read by the person alone: no file, no pipe, and not Claude Code, which would send it on? */
+const ownScreen = (): boolean => process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && !fromHost();
 /** How many words the list has, or why it can not be used: then the sources store nothing. */
 const listState = (): string => {
   try {
-    return store.listed();
+    return store.listed(ownScreen());
   } catch (e) {
     return `${(e as Error).message} Until then no source stores anything.`;
   }
@@ -263,7 +265,7 @@ function switchOn(name: string): void {
   say(`For: ${s.manifest.used_for}`);
   if (s.hooks !== undefined) say(`Sessions of Claude Code that start from now on are seen. One that is already open is seen too if \`hooks\` or \`git\` was on for any project when it began. What it needs lies in ${pluginFolder(claudeHome())}.`);
   say(`Off again: adapt off ${name}`);
-  say(store.listed());
+  say(store.listed(ownScreen()));
   pull(id);
 }
 
@@ -289,7 +291,8 @@ function dropMemory(id: string, names: readonly string[] | null): void {
   if (done === null) say("Names of files that Claude edited may still be there, because a session is writing. Run the command again in ten seconds.");
 }
 
-function switchOff(name: string | undefined): void {
+/** `forgetting`: the records are about to be removed, so nothing is said about them staying. */
+function switchOff(name: string | undefined, forgetting = false): void {
   const { c, why } = anySettings();
   if (c === null) {
     // off has to work, whatever became of our settings
@@ -332,7 +335,7 @@ function switchOff(name: string | undefined): void {
   dropMemory(id, name === undefined ? null : name === "hooks" ? ["hooks", "git"] : [name]);
   if (trouble !== "") return say(`${trouble}${leftAlone(left)}`);
   if (gone.length === 0) return say(name === undefined ? `Nothing was on for ${p.path}.` : `${name} was not on for ${p.path}.`);
-  say(`Off for ${p.path}: ${gone.join(", ")}. What was recorded is still there; \`adapt forget project\` removes it.${leftAlone(left)}`);
+  say(`Off for ${p.path}: ${gone.join(", ")}.${forgetting ? "" : " What was recorded is still there; \`adapt forget project\` removes it."}${leftAlone(left)}`);
   if (gone.some((n) => sources.find((s) => s.manifest.name === n)?.hooks !== undefined)) say("Sessions that are still open record nothing more either, but may report a failed hook until you start them anew.");
 }
 const leftAlone = (left: readonly string[]): string => (left.length === 0 ? "" : ` Left alone, because it did not come from this tool: ${left.join(", ")}.`);
@@ -670,7 +673,7 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
   for (const p of noted) markForgotten(layerDir, p);
   const unplaced = forgetLooks(process.env, noted);
   forgetLayer(process.env, false); // first: these hold words, and what follows can fail
-  if (ids.length > 0 && (c === null || ids.some((id) => Object.keys(c.projects[id]?.on ?? {}).length > 0))) switchOff(undefined);
+  if (ids.length > 0 && (c === null || ids.some((id) => Object.keys(c.projects[id]?.on ?? {}).length > 0))) switchOff(undefined, true);
   // the records first: if somebody holds them, the next try has to find the project again
   const stuck: string[] = [];
   for (const id of ids.filter((id) => existsSync(store.dir(id))))

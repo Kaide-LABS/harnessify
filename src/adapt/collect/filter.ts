@@ -1,7 +1,7 @@
 // Replaces what looks like a secret or a personal detail BEFORE anything is stored. It knows shapes, not meaning; docs/adapt/USE.md says what it can not find.
 // It leans towards taking away: a harmless number that is gone costs little. Nothing is ever put back, so no list of the real values exists.
 
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]|[\u{e0000}-\u{e0fff}]/gu;
+export const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]|[\u{e0000}-\u{e0fff}]/gu;
 /** Longer texts are not stored anyway; the limit keeps every rule below fast, whatever the text. */
 export const LONGEST = 4000;
 
@@ -211,13 +211,40 @@ function luhn(text: string): boolean {
 
 /** Writings without blanks between words: Chinese, Japanese, Thai. The three signs at the end are used in Japanese only, but Unicode counts them to no writing. */
 const DENSE = String.raw`[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\u30fc\u3099\u309a]`;
-/** The person's own list, whatever the case, the accents and what joins the words of a name. It is found anywhere in a word; one of three letters or fewer only with no letter beside it, or "Ed" would take every "edit". */
-const listed = (names: readonly string[]): Rule[] =>
-  names.map((n) => n.normalize("NFD").replace(/\p{M}/gu, "").replace(/[\s_.-]+/g, " ").trim()).filter((n) => n !== "").sort((a, b) => b.length - a.length).map((n) => {
-    const find = [...n].map((c) => (c === " " ? "[\\s_.-]*" : `${c.replace(/[\\^$*+?()[\]{}|/]/g, "\\$&")}\\p{M}*`)).join("");
-    const letter = `(?!${DENSE})[\\p{L}\\p{M}]`;
-    return ["LISTED", new RegExp(n.length > 3 || new RegExp(DENSE, "u").test(n) ? find : `(?<!${letter})${find}(?!${letter})`, "giu")];
-  });
+/** A person types one sign, Word or a phone writes another: every apostrophe is one, and so is every quote. */
+const ALIKE = ["'\u2018\u2019\u02bc\u00b4\u2032\uff07\x60", '"\u201c\u201d\u201e\u201f\u00ab\u00bb\u2033\uff02'];
+/** A blank, or anything else that joins the words of a name. */
+const JOIN = String.raw`[\s_.\p{Pd}-]`;
+const JOINS = new RegExp(`${JOIN}+`, "gu");
+/** A text or a name with all taken out in which the two may differ. A name whose bare letters are not in those of a text can not be in it: so thousands of names cost little. */
+const squashed = (text: string): string =>
+  ALIKE.reduce((t, a) => t.replace(new RegExp(`[${a}]`, "g"), a[0] as string), text.normalize("NFD").replace(/\p{M}/gu, "").replace(JOINS, "")).toLowerCase().toUpperCase().toLowerCase().replaceAll("\u03c2", "\u03c3");
+interface Name { readonly plain: string; readonly key: string; rule?: Rule }
+const namesOf = new WeakMap<readonly string[], Name[]>();
+/**
+ * The person's own list, whatever the case, the accents and what joins the words of a name. It is found anywhere in a word; one of three letters or fewer only with no letter beside it, or "Ed" would take
+ * every "edit". The number or bullet of a list and the quotes around a name do not make a short one long. Only the rules for names that can be in this text are made.
+ */
+function listed(names: readonly string[], text: string): Rule[] {
+  let all = namesOf.get(names);
+  if (all === undefined) {
+    const plain = names.map((n) => n.normalize("NFD").replace(/\p{M}/gu, "").replace(JOINS, " ").trim()).filter((n) => n !== "");
+    all = [...new Set(plain)].sort((a, b) => b.length - a.length).map((n) => ({ plain: n, key: squashed(n) }));
+    namesOf.set(names, all);
+  }
+  const has = all.length === 0 ? "" : squashed(text);
+  return all.filter((n) => has.includes(n.key)).map((n) => (n.rule ??= ruleOf(n.plain)));
+}
+function ruleOf(n: string): Rule {
+  const find = [...n].map((c) => {
+    if (c === " ") return `${JOIN}*`;
+    const alike = ALIKE.find((a) => a.includes(c));
+    return alike === undefined ? `${c.replace(/[\\^$*+?()[\]{}|/]/g, "\\$&")}\\p{M}*` : `[${alike}]`;
+  }).join("");
+  const letter = `(?!${DENSE})[\\p{L}\\p{M}]`;
+  const core = n.replace(/^[^\p{L}]+|["'\s,;]+$/gu, "") || n;
+  return ["LISTED", new RegExp(core.length > 3 || new RegExp(DENSE, "u").test(n) ? find : `(?<!${letter})${find}(?!${letter})`, "giu")];
+}
 
 export interface Filtered { readonly text: string; readonly count: number; /** How many characters were taken away. */ readonly taken: number }
 
@@ -282,12 +309,12 @@ function joined(all: readonly Mark[]): Mark[] {
  */
 export function filter(input: string, names: readonly string[] = [], name = false): Filtered {
   if (input.length > LONGEST) throw new Error("text too long for the filter");
-  const rules = [...listed(names), ...RULES.filter(([label]) => !name || label !== "NUMBER")];
   const seen = new Map<string, string>();
   const numbers = new Map<string, number>();
   let count = 0;
   let taken = 0;
   let text = input.replace(HIDDEN, "").normalize("NFD");
+  const rules = [...listed(names, text), ...RULES.filter(([label]) => !name || label !== "NUMBER")];
   for (let round = 1; ; round++) {
     const found = marks(text, rules);
     for (const m of found) widen(text, m);

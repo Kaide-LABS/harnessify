@@ -6,6 +6,8 @@ import { closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, open
 import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { Envelope } from "./types.ts";
+import { list } from "./names.ts";
+import type { List } from "./names.ts";
 
 export const LARGEST = 50_000_000;
 const PROJECT = /^proj_[0-9a-f]{12}$/;
@@ -161,27 +163,37 @@ export class Store {
   saveConfig(c: Config): void {
     replaceFile(this.configFile, `${JSON.stringify(c, null, 1)}\n`);
   }
-  /** The list has to be readable if it exists: without it the filter can not keep its word. */
+  /** What has to be hidden for the person's list. */
   names(): string[] {
+    return this.list().hide;
+  }
+  /** The list has to be readable if it exists: without it the filter can not keep its word. */
+  private list(): List {
     // Windows hides the ending of a file, so a new text file that is named never-store.txt there is never-store.txt.txt
     const twin = `${this.listFile}.txt`;
     const is = (file: string): boolean => lstatSync(file, { throwIfNoEntry: false }) !== undefined;
     try {
       if (is(twin)) throw new ListProblem(is(this.listFile) ? `there are two of them: put all words into ${this.listFile} and delete ${twin}` : `it has the wrong name: rename ${twin} to never-store.txt`);
-      if (!is(this.listFile)) return [];
+      if (!is(this.listFile)) return list("");
       if (statSync(this.listFile).isDirectory()) throw new ListProblem(`a folder stands in its place: remove ${this.listFile}`);
       const text = lettersOf(readFileSync(this.listFile));
       if (text === null) throw new ListProblem(`its letters are not stored in a way that is known here: open ${this.listFile} in Notepad, choose "Save as", and there the encoding UTF-8`);
-      return text.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
+      return list(text);
     } catch (e) {
       throw e instanceof ListProblem ? e : new ListProblem(`${(e as NodeJS.ErrnoException).code ?? "it did not work"}, ${this.listFile}`);
     }
   }
-  /** For the screen: how many words are on the list, so that the person sees whether theirs were found. */
-  listed(): string {
-    const n = this.names().length;
-    const why = n > 0 ? "" : existsSync(this.listFile) ? "The file is there and holds no word: " : "There is no such file: ";
-    return `Words on your list never-store.txt: ${n} (${why}${this.listFile})`;
+  /**
+   * For the screen: how many words are on the list, so that the person sees whether theirs were found. With `own`, also how they were understood: only for the person's own screen, never for a file,
+   * a log or anything that is sent.
+   */
+  listed(own: boolean): string {
+    const { names } = this.list();
+    const n = names.length;
+    if (n === 0) return `Words on your list never-store.txt: 0 (${existsSync(this.listFile) ? "The file is there and holds no word: " : "There is no such file: "}${this.listFile})`;
+    const shown = names.slice(0, 5).map((x) => `\n    ${x.length > 60 ? `${x.slice(0, 60)}...` : x}`).join("");
+    const as = own ? `\n  Understood as:${shown}${n > 5 ? `\n    and ${n - 5} more` : ""}` : "\n  How they were understood is shown only in a terminal of your own.";
+    return `Words on your list never-store.txt: ${n} (${this.listFile}). Write one name per line.${as}`;
   }
 
   /** One at a time. Gives null when it is not our turn in time. */

@@ -26,7 +26,7 @@ node --no-warnings src\adapt\main.ts on history --project "C:\my project"
   $d = "$env:USERPROFILE\.adapt\collect"; New-Item -ItemType Directory -Force $d | Out-Null; Set-Content -Encoding utf8 "$d\never-store.txt" "Zoë Winter", "Acme"
   ```
 
-  The line writes the whole list anew each time. To change it later, open it with `notepad "$env:USERPROFILE\.adapt\collect\never-store.txt"`: one name in a line. `on history` and `read` say how many words are on your list. **If that is not your number, stop** (`off`, then `forget project`) and look at the file. If the list can not be read, they stop by themselves and say why.
+  The line writes the whole list anew each time. To change it later, open it with `notepad "$env:USERPROFILE\.adapt\collect\never-store.txt"`: one name in a line. `on history` and `read` say how many words are on your list and, in your own terminal, how the first five were understood. **If that is not your number, or not your names, stop** (`off`, then `forget project`) and look at the file. If the list can not be read, they stop by themselves and say why.
 - **Leaves the computer:** nothing. **Costs:** nothing.
 
 ### 2. Mirror: what does each request cost before your first word?

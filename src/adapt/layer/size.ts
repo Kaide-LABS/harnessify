@@ -68,7 +68,7 @@ function changed(before: unknown, after: unknown): number {
   }
   return Math.max(added, [...left.values()].reduce((a, b) => a + b, 0));
 }
-const COMMIT = /(?:^|[;&|({\n])\s*(?:[A-Za-z_]\w*=\S*\s+)*git(?:\.exe)?(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+commit(?![\w-])(?![^;&|\n]*--dry-run)/;
+const COMMIT = /(?:^|[;&|({\n])[^\S\n]*(?:[A-Za-z_]\w*=\S*\s+)*git(?:\.exe)?(?:\s+-[cC]\s+(?:"[^"]*"|'[^']*'|\S+)|\s+--?[\w-]+(?:=\S+)?)*\s+commit(?![\w-])(?![^;&|\n]*--dry-run)/;
 /**
  * The message of a commit can hold anything, so quoted text is not looked at; `git -C "a folder" commit` keeps its folder. A comment goes in the same pass: an apostrophe in it opens
  * no quote, and a `#` in quotes begins no comment.
