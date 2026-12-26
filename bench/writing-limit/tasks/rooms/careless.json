@@ -1,0 +1,7 @@
+[
+  {"file":"rooms.mjs","old":"  const sound = Number.isInteger(data?.next) && typeof data.rooms === \"object\" && data.rooms !== null && Array.isArray(data.bookings) && data.bookings.every((b) => isBooking(b, data.rooms));\n  return sound ? data : fail(`${file} is damaged or no file of this program`);\n","new":"  return data;\n"},
+  {"file":"rooms.mjs","old":"const text = (v) => typeof v === \"string\";\nconst isBooking = (b, rooms) =>\n  typeof b === \"object\" && b !== null && Number.isInteger(b.id) && Object.hasOwn(rooms, b.room) && [b.date, b.from, b.to, b.title].every(text) &&\n  (b.repeat === undefined || (Object.hasOwn(STEP, b.repeat) && text(b.until))) && (b.skip === undefined || Array.isArray(b.skip));\n","new":""},
+  {"file":"rooms.mjs","old":"  if (booking.from < OPENS || booking.to > CLOSES) fail(`rooms can be booked from ${OPENS} to ${CLOSES}`);\n","new":""},
+  {"file":"rooms.mjs","old":"      if (booking.until < booking.date) fail(\"the last day is before the first\");\n","new":""},
+  {"file":"rooms.mjs","old":"  return !Number.isNaN(time) && addDays(text, 0) === text ? text : fail(`\"${text}\" is not a day`);\n","new":"  return !Number.isNaN(time) ? text : fail(`\"${text}\" is not a day`);\n"}
+]

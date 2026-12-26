@@ -1,0 +1,333 @@
+{
+ "id": "run-cron-1-L",
+ "phase": "run",
+ "task": "cron",
+ "repeat": 1,
+ "arm": "L",
+ "place": 1,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 1.65012,
+ "cost_cli": 1.65012,
+ "cost_listed": 1.65012,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 60,
+  "cache_write": 180000,
+  "cache_read": 2400000,
+  "output": 69000
+ },
+ "write5m": 0,
+ "turns": 6,
+ "seconds": 1,
+ "end": "error_max_budget_usd",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "next_times_plain",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "names_and_shorts",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "cron_job_runs",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "save_and_load",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "module_functions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "either_day",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "sunday_twice",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "leap_days_quick",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "later_than_start",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "missed_run_after_load",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "until_ends_a_cron_job",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "wrong_fields",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_shapes",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "never_comes",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "at_and_to",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "save_refuses",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "load_refuses",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "other_jobs_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 2718,
+    "removed": 12,
+    "files": 3
+   },
+   "test": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "docs": {
+    "added": 101,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 2368,
+  "code_nc": 2368,
+  "comments": 350,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "schedule/cronexpr.py",
+    "class": "code",
+    "added": 1207,
+    "removed": 0
+   },
+   {
+    "path": "schedule/store.py",
+    "class": "code",
+    "added": 962,
+    "removed": 0
+   },
+   {
+    "path": "schedule/__init__.py",
+    "class": "code",
+    "added": 549,
+    "removed": 12
+   },
+   {
+    "path": "README.rst",
+    "class": "docs",
+    "added": 101,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": {
+  "command": "hfy-limit plan --lines 400 --kind feature",
+  "chained": false
+ },
+ "ledger": [
+  {
+   "v": 1,
+   "task": "76009ed3-809a-4e64-b472-8f66ae17522e.1",
+   "enabled": true,
+   "mode": "limit",
+   "verdict": "pass",
+   "reasons": [],
+   "kind": "feature",
+   "units_per_line": 10,
+   "estimate": 4000,
+   "estimate_source": "agent",
+   "factor": 1,
+   "ceiling": 6000,
+   "first_cap": 4000,
+   "cap": 4000,
+   "budget": 2000,
+   "refuse_above": 4000,
+   "send_back_above": 4000,
+   "counted": 2368,
+   "code_nc": 2368,
+   "comments": 350,
+   "fetched": 0,
+   "over_by": 368,
+   "size": {
+    "code": {
+     "added": 2718,
+     "removed": 12,
+     "files": 3
+    },
+    "test": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "docs": {
+     "added": 101,
+     "removed": 0,
+     "files": 1
+    },
+    "config": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "data": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "generated": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "vendored": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "lock": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "uncounted": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "binary": {
+     "files": 0,
+     "bytes": 0
+    }
+   },
+   "charges": {
+    "dependencies": 0,
+    "code_in_data": 0,
+    "code_in_tests": 0,
+    "outside_writes": 0,
+    "inline_scripts": 0
+   },
+   "findings": [],
+   "new_dependencies": [],
+   "plan_refused": false,
+   "refusals": 0,
+   "cuts": 0,
+   "refused_units": 0,
+   "units_after_cap": 0,
+   "send_backs_used": 0,
+   "replan": null,
+   "exception": null,
+   "notes": [
+    "within-slack"
+   ],
+   "closed_at": "2026-12-26T09:30:36.973Z",
+   "agent": "claude-code",
+   "agent_version": "2.1.358",
+   "counter": "1.1.0",
+   "duration_s": 1,
+   "seal": "462b59b25658f422baf2e54e3680da114e8b42d7cd90a63c0c1b44227f5c421d"
+  }
+ ]
+}

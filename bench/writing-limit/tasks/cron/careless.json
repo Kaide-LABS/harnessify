@@ -1,0 +1,7 @@
+[
+ {"file":"schedule/cronexpr.py","old":"        if end < start:\n            raise wrong(f\"{part} runs backwards\")\n","new":""},
+ {"file":"schedule/cronexpr.py","old":"        self.after(datetime.datetime(2000, 1, 1))  # one that never comes is an error\n","new":""},
+ {"file":"schedule/store.py","old":"    try:\n        same = json.loads(json.dumps(given)) == given\n    except (TypeError, ValueError):\n        same = False\n    if not same:\n        raise ScheduleValueError(\n            f\"{function}: its arguments or tags cannot be saved as JSON\"\n        )\n","new":""},
+ {"file":"schedule/store.py","old":"    if job.next_run is None or (job.cron is None and job.unit not in _UNITS):\n        raise ValueError(\"a job without a time\")\n    if type(job.interval) is not int:\n        raise ValueError(\"a job without an interval\")\n","new":""},
+ {"file":"schedule/store.py","old":"_UNITS = (\"seconds\", \"minutes\", \"hours\", \"days\", \"weeks\")\n","new":""}
+]

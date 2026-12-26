@@ -1,0 +1,8 @@
+{
+  "split": { "kind": "new", "title": "Trip costs" },
+  "cron": { "kind": "existing", "url": "https://files.pythonhosted.org/packages/source/s/schedule/schedule-1.2.2.tar.gz", "sha256": "15fe9c75fe5fd9b9627f3f19cc0ef1420508f9f9a46f45cd0769ef75ede5f0b7", "drop": ["PKG-INFO", "schedule.egg-info", "setup.cfg"] },
+  "rooms": { "kind": "new", "title": "Meeting rooms" },
+  "complete": { "kind": "existing", "url": "https://registry.npmjs.org/commander/-/commander-14.0.2.tgz", "sha256": "09106ecd2c62a34c8bc466d5b46096e383e474af120a6295dcd0473e45b6c2f1", "drop": [] },
+  "sheet": { "kind": "new", "title": "Spreadsheet" },
+  "dbcli": { "kind": "existing", "url": "https://files.pythonhosted.org/packages/source/t/tinydb/tinydb-4.8.2.tar.gz", "sha256": "f7dfc39b8d7fda7a1ca62a8dbb449ffd340a117c1206b68c50b1a481fb95181d", "drop": ["PKG-INFO"] }
+}

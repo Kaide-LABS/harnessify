@@ -1,0 +1,7 @@
+[
+ {"file":"tinydb/__main__.py","old":"    for i, row in enumerate(rows, 1):\n        if len(row) > len(names):\n            raise Mistake(f'row {i} of the CSV file has more fields than the first')\n","new":""},
+ {"file":"tinydb/__main__.py","old":"    if isinstance(a, bool) or isinstance(b, bool):\n        return a is b\n","new":""},
+ {"file":"tinydb/__main__.py","old":"        if new and not done and os.path.exists(args.file):\n            os.remove(args.file)\n","new":"        pass\n"},
+ {"file":"tinydb/__main__.py","old":"            check(db.storage.read())\n","new":""},
+ {"file":"tinydb/__main__.py","old":"def check(data: Any) -> None:\n    \"\"\"Is this what TinyDB writes?\"\"\"\n    good = data is None or isinstance(data, dict) and all(\n        isinstance(table, dict)\n        and all(re.fullmatch('[0-9]+', i) and isinstance(d, dict) for i, d in table.items())\n        for table in data.values()\n    )\n    if not good:\n        raise Mistake('the database file is damaged')\n\n\n","new":""}
+]

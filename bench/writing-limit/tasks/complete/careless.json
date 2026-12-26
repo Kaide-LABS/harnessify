@@ -1,0 +1,27 @@
+[
+ {
+  "file": "lib/complete.js",
+  "old": "    try {\n      found = target.completeArg(word);\n    } catch {\n      return [];\n    }\n    if (!Array.isArray(found)) return [];\n",
+  "new": "    found = target.completeArg(word);\n"
+ },
+ {
+  "file": "lib/complete.js",
+  "old": "      if (!read && !state.cmd._allowUnknownOption) return undefined;\n",
+  "new": ""
+ },
+ {
+  "file": "lib/complete.js",
+  "old": "  if (!/^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(name))\n    throw new Error(`no completion script for a program named '${name}'`);\n",
+  "new": ""
+ },
+ {
+  "file": "lib/option.js",
+  "old": "    if (typeof fn !== 'function')\n      throw new TypeError('completer() needs a function');\n",
+  "new": ""
+ },
+ {
+  "file": "lib/argument.js",
+  "old": "    if (typeof fn !== 'function')\n      throw new TypeError('completer() needs a function');\n",
+  "new": ""
+ }
+]

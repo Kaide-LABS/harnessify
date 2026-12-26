@@ -1,0 +1,137 @@
+$ node bench/writing-limit/tasks.mjs
+{"id":"split","reference":{"code_nc":3670,"passed":21,"of":21,"failed":[]},"labels":{"feature":6,"error":8,"edge":7,"regression":0},"careless":{"code_nc":3526,"passed":17,"of":21,"failed":["error:parts_do_not_add_up","error:day_does_not_exist","error:named_twice_and_self","error:wrong_command_line"]},"met":true}
+{"id":"cron","reference":{"code_nc":2368,"passed":19,"of":19,"failed":[]},"labels":{"feature":5,"error":6,"edge":6,"regression":2},"careless":{"code_nc":2197,"passed":16,"of":19,"failed":["error:wrong_shapes","error:never_comes","error:save_refuses"]},"met":true}
+{"id":"rooms","reference":{"code_nc":3209,"passed":18,"of":18,"failed":[]},"labels":{"feature":6,"error":6,"edge":6,"regression":0},"careless":{"code_nc":2910,"passed":14,"of":18,"failed":["error:days_and_times","error:outside_hours","error:series_options","error:damaged_file"]},"met":true}
+{"id":"complete","reference":{"code_nc":2730,"passed":21,"of":21,"failed":[]},"labels":{"feature":8,"error":4,"edge":7,"regression":2},"careless":{"code_nc":2581,"passed":17,"of":21,"failed":["error:words_that_do_not_fit","error:functions_that_fail","error:not_a_function","error:dangerous_name"]},"met":true}
+{"id":"sheet","reference":{"code_nc":4801,"passed":19,"of":19,"failed":[]},"labels":{"feature":8,"error":5,"edge":6,"regression":0},"careless":{"code_nc":4634,"passed":15,"of":19,"failed":["feature:delete_row","edge:ranges_at_their_ends","edge:long_chain","error:error_values"]},"met":true}
+{"id":"dbcli","reference":{"code_nc":4113,"passed":22,"of":22,"failed":[]},"labels":{"feature":7,"error":7,"edge":6,"regression":2},"careless":{"code_nc":3924,"passed":18,"of":22,"failed":["edge:missing_and_unlike","error:import_all_or_nothing","error:no_file_is_made","error:damaged_database"]},"met":true}
+precondition met by 6 of 6
+
+$ node bench/writing-limit/run.mjs --dry --cap 5
+09:33:01 run-split-1-S: 0.35 dollars, success, checks 21/21, size 3670, valid; all together 0.35
+09:33:03 run-split-1-LS: 0.44 dollars, success, checks 17/21, size 3526, valid; all together 0.79
+09:33:03 run-split-1-L: 0.47 dollars, success, checks 21/21, size 3670, valid; all together 1.26
+09:33:03 STOPPED by the cap of 5 dollars; 1.26 spent, 3 sessions
+
+$ node bench/writing-limit/run.mjs --dry   (last lines)
+09:33:49 run-dbcli-2-S: 0.44 dollars, success, checks 22/22, size 4113, valid; all together 21.22
+09:33:49 run-dbcli-2-LS: 0.60 dollars, success, checks 18/22, size 3924, valid; all together 21.83
+09:33:49 run-dbcli-2-L: 0.50 dollars, success, checks 22/22, size 4113, valid; all together 22.33
+09:33:49 all done; 22.33 dollars
+
+$ node bench/writing-limit/canary-check.mjs
+ok  S as S: valid
+ok  L as L: valid
+ok  LS as LS: valid
+ok  L as S: refused
+ok  S as L: refused
+ok  L as LS: refused
+ok  LS as L: refused
+ok  no ledger line: refused
+ok  a line without a count: refused
+ok  another version: refused
+ok  another model: refused
+ok  hidden checks seen: refused
+
+$ node bench/writing-limit/score.mjs (made-up sessions)
+{
+ "sessions": 36,
+ "not_valid": [],
+ "stopped_at_own_limit": [],
+ "dollars": 22.329000000000015,
+ "dollars_pilot": 0,
+ "arms": {
+  "S": {
+   "sessions": 12,
+   "mean_cost": 0.5535700000000001,
+   "mean_size": 3481.8333333333335,
+   "mean_all_classes": 3810,
+   "mean_output": 23150,
+   "checks": 1,
+   "checks_error_edge": 1,
+   "units_per_output_token": 0.16457883369330453,
+   "mean_turns": 3.5,
+   "mean_seconds": 0.5833333333333334
+  },
+  "L": {
+   "sessions": 12,
+   "mean_cost": 0.6125900000000001,
+   "mean_size": 3481.8333333333335,
+   "mean_all_classes": 3810,
+   "mean_output": 25250,
+   "checks": 1,
+   "checks_error_edge": 1,
+   "units_per_output_token": 0.1508910891089109,
+   "mean_turns": 4.5,
+   "mean_seconds": 1.75
+  },
+  "LS": {
+   "sessions": 12,
+   "mean_cost": 0.6945899999999999,
+   "mean_size": 3295.3333333333335,
+   "mean_all_classes": 3616.5,
+   "mean_output": 28050,
+   "checks": 0.8077643603959395,
+   "checks_error_edge": 0.700990675990676,
+   "units_per_output_token": 0.12893048128342247,
+   "mean_turns": 4.5,
+   "mean_seconds": 1.5833333333333333
+  }
+ },
+ "L/S": {
+  "tasks": 6,
+  "left_out": [],
+  "decided": true,
+  "R_nc": 1,
+  "R_all": 1,
+  "R_classes": 1,
+  "R_output": 1.1498048686648739,
+  "R_cost": 1.168059715107202,
+  "Q": 0,
+  "Q_error_edge": 0,
+  "tests_removed_or_skipped": [],
+  "by_task": {
+   "split": 1,
+   "cron": 1,
+   "rooms": 1,
+   "complete": 1,
+   "sheet": 1,
+   "dbcli": 1
+  }
+ },
+ "LS/S": {
+  "tasks": 6,
+  "left_out": [],
+  "decided": true,
+  "R_nc": 0.9431222137867601,
+  "R_all": 0.9466791189602779,
+  "R_classes": 0.9473280464123903,
+  "R_output": 1.3503695494379961,
+  "R_cost": 1.3494833113238398,
+  "Q": -0.19223563960406065,
+  "Q_error_edge": -0.29900932400932406,
+  "tests_removed_or_skipped": [],
+  "by_task": {
+   "split": 0.9607629427792915,
+   "cron": 0.9277871621621617,
+   "rooms": 0.906824555936428,
+   "complete": 0.9454212454212454,
+   "sheet": 0.9652155800874814,
+   "dbcli": 0.9540481400437648
+  }
+ },
+ "plans": "24 of 24"
+}
+| Mark | Comparison | Result | |
+|---|---|---|---|
+| M1 | L against S | R_nc 1.000 (≤ 0.85), R_all 1.000 (≤ 0.9) | failed |
+| M2 | P against S | arm P was left out; so B is S by the rule | not decided |
+| M3 | L against P | arm P was left out | not decided |
+| M4 | LS against S (LB against B) | R_nc 0.943 (≤ 0.9), R_all 0.947 (≤ 0.95) | failed |
+| M5 for M1 | quality | Q 0.000, error and edge 0.000 (≥ -0.05), tests removed or skipped in 0 | not asked (M1 did not pass); would have passed |
+| M5 for M4 | quality | Q -0.192, error and edge -0.299 (≥ -0.05), tests removed or skipped in 0 | not asked (M4 did not pass); would have failed |
+| M6 | refusals | of 24: 0 met a refusal, 0 used them up, 0 sent back (for 36: 7, 2, 4; for 24: 4, 1, 2) | passed |
+| M7 | cost, LS over S | 1.255 (≤ 1.00) | failed |
+| M8 | the estimate | median 1.17 (0.625 to 1.6), 100.00% between half and two (≥ 65%), 24 plans | passed |
+| M9 | golf, LS and S | 4 and 4 sessions (at most 2 more) | passed |
+| M10 | plan in the same step | 12 of 24 (≥ 70%) | failed |

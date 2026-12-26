@@ -1,0 +1,57 @@
+[
+ {
+  "file": "lib/option.js",
+  "old": "    this.argChoices = undefined;\n",
+  "new": "    this.argChoices = undefined;\n    this.completeArg = undefined;\n"
+ },
+ {
+  "file": "lib/option.js",
+  "old": "  /**\n   * Return option name.\n",
+  "new": "  /**\n   * Set a function that offers values for shell completion, in place of the choices.\n   *\n   * @param {Function} fn - called with the word being typed\n   * @return {Option}\n   */\n\n  completer(fn) {\n    if (typeof fn !== 'function')\n      throw new TypeError('completer() needs a function');\n    this.completeArg = fn;\n    return this;\n  }\n\n  /**\n   * Return option name.\n"
+ },
+ {
+  "file": "lib/argument.js",
+  "old": "    this.argChoices = undefined;\n",
+  "new": "    this.argChoices = undefined;\n    this.completeArg = undefined;\n"
+ },
+ {
+  "file": "lib/argument.js",
+  "old": "  /**\n   * Make argument required.\n",
+  "new": "  /**\n   * Set a function that offers values for shell completion, in place of the choices.\n   *\n   * @param {Function} fn - called with the word being typed\n   * @return {Argument}\n   */\n\n  completer(fn) {\n    if (typeof fn !== 'function')\n      throw new TypeError('completer() needs a function');\n    this.completeArg = fn;\n    return this;\n  }\n\n  /**\n   * Make argument required.\n"
+ },
+ {
+  "file": "lib/command.js",
+  "old": "const { suggestSimilar } = require('./suggestSimilar');\n",
+  "new": "const { suggestSimilar } = require('./suggestSimilar');\nconst {\n  complete,\n  completionLines,\n  completionScript,\n  shells,\n} = require('./complete.js');\n"
+ },
+ {
+  "file": "lib/command.js",
+  "old": "  /**\n   * Find matching command.\n",
+  "new": "  /**\n   * What could be typed next, for shell completion.\n   *\n   * @param {string[]} words - typed after the name of the program; the last one is being typed\n   * @return {{value: string, description: string}[]}\n   */\n  complete(words) {\n    return complete(this, words);\n  }\n\n  /**\n   * Add a subcommand that prints a completion script for a shell.\n   *\n   * @param {string} [name]\n   * @return {Command} `this` command for chaining\n   */\n  completionCommand(name = 'completion') {\n    this.command(name)\n      .description('print a script for shell completion')\n      .addArgument(this.createArgument('<shell>').choices(shells))\n      .action((shell) => {\n        this._outputConfiguration.writeOut(\n          completionScript(shell, this.name()),\n        );\n      });\n    const hidden = this.command('__complete', { hidden: true });\n    // Straight from the words, so that no hook runs and no mandatory option is missed.\n    hidden._parseCommand = (operands, unknown) => {\n      const words = unknown[0] === '--' ? unknown.slice(1) : unknown;\n      this._outputConfiguration.writeOut(\n        completionLines(this, operands.concat(words)),\n      );\n    };\n    return this;\n  }\n\n  /**\n   * Find matching command.\n"
+ },
+ {
+  "file": "typings/index.d.ts",
+  "old": "export class Argument {\n",
+  "new": "export interface CompletionItem {\n  value: string;\n  description?: string;\n}\n\nexport class Argument {\n"
+ },
+ {
+  "file": "typings/index.d.ts",
+  "old": "  /**\n   * Make argument required.\n",
+  "new": "  /**\n   * Set a function that offers values for shell completion, in place of the choices.\n   */\n  completer(\n    fn: (word: string) => readonly (string | CompletionItem)[],\n  ): this;\n\n  /**\n   * Make argument required.\n"
+ },
+ {
+  "file": "typings/index.d.ts",
+  "old": "  /**\n   * Return option name.\n",
+  "new": "  /**\n   * Set a function that offers values for shell completion, in place of the choices.\n   */\n  completer(\n    fn: (word: string) => readonly (string | CompletionItem)[],\n  ): this;\n\n  /**\n   * Return option name.\n"
+ },
+ {
+  "file": "typings/index.d.ts",
+  "old": "  helpInformation(context?: HelpContext): string;\n",
+  "new": "  helpInformation(context?: HelpContext): string;\n\n  /**\n   * What could be typed next, for shell completion. The last word is the one being typed.\n   */\n  complete(words: string[]): Required<CompletionItem>[];\n\n  /**\n   * Add a subcommand that prints a completion script for bash, zsh or fish.\n   */\n  completionCommand(name?: string): this;\n"
+ },
+ {
+  "file": "Readme.md",
+  "old": "## Quick Start\n",
+  "new": "## Shell completion\n\n`program.completionCommand()` adds a command `completion <shell>`. People load it with `source <(prog completion bash)`. Own values: `option.completer((word) => [...])`.\n\n## Quick Start\n"
+ }
+]

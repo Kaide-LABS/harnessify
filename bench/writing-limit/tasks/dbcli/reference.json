@@ -1,0 +1,1 @@
+[{"file":"README.rst","old":"Supported Python Versions\n","new":"Command Line\n************\n\n.. code-block:: console\n\n    $ python3 -m tinydb db.json find 'age >= 30 and has name' --sort age\n    $ python3 -m tinydb db.json insert '{\"name\": \"Ann\", \"age\": 31}'\n    $ python3 -m tinydb db.json --help\n\nSupported Python Versions\n"}]

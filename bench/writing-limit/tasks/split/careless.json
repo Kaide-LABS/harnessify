@@ -1,0 +1,6 @@
+[
+  {"file":"split.mjs","old":"      if (how === \"exact\" && parts.reduce((n, p) => n + p.weight, 0) !== raw) throw new Error(\"the parts do not add up to the amount\");\n","new":""},
+  {"file":"split.mjs","old":"  const d = new Date(`${text}T00:00:00Z`);\n  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(text);\n","new":"  return true;\n"},
+  {"file":"split.mjs","old":"      if (from === to) throw new Error(`${from} cannot give money to themselves`);\n","new":""},
+  {"file":"split.mjs","old":"  if (options.from > options.to) throw new Usage(\"--from is after --to\");\n","new":""}
+]
