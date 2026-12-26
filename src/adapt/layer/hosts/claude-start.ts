@@ -256,7 +256,8 @@ export function overrides(p: Places): Map<string, string> {
     } catch {
       continue;
     }
-    for (const [k, v] of Object.entries(set ?? {})) all.set(k, String(v));
+    // a value that is no word is still set by somebody: that skill is left alone
+    for (const [k, v] of Object.entries(set ?? {})) all.set(k, typeof v === "string" ? v : "?");
   }
   return all;
 }
@@ -268,12 +269,24 @@ export function ownFile(p: Places, name: string): string | null {
   return null;
 }
 
-/** One value of a header, whichever way it is written: on the line, on the lines below, as a block or in quotes. */
+/**
+ * One value of a header, whichever way it is written: on the line, on the lines below, as a block or in quotes; the key in quotes or with a space before the colon. Of a key that stands
+ * twice the longest value counts: too long claims less.
+ */
 function field(head: string, key: string): string {
   const rows = head.split(/\r?\n/);
-  const at = rows.findIndex((r) => r.startsWith(`${key}:`) && /^(?:[ \t]|$)/.test(r.slice(key.length + 1)));
-  if (at < 0) return "";
-  const first = (rows[at] as string).slice(key.length + 1).trim();
+  const begins = new RegExp(`^(?:${key}|"${key}"|'${key}')[ \\t]*:(?=[ \\t]|$)`);
+  let longest = "";
+  for (const [at, row] of rows.entries()) {
+    const found = begins.exec(row);
+    if (found === null) continue;
+    const value = valueAt(rows, at, found[0].length);
+    if (value.length > longest.length) longest = value;
+  }
+  return longest;
+}
+function valueAt(rows: readonly string[], at: number, from: number): string {
+  const first = (rows[at] as string).slice(from).trim();
   const more: string[] = [];
   for (const row of rows.slice(at + 1)) {
     if (row !== "" && !/^[ \t]/.test(row)) break;
