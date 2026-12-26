@@ -18,7 +18,7 @@ import { searchIndex } from "../search.ts";
 import type { SearchResult } from "../search.ts";
 import { nameKey, tokenize } from "../tokenize.ts";
 import { back, destination, most, settings } from "./back.ts";
-import type { Ask, Config } from "./back.ts";
+import type { Answer, Ask, Config } from "./back.ts";
 import { DEFAULTS, find as whereOn } from "./install.ts";
 import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, keyOf, normal, pieces, pointer, size, store, touch } from "./layer.ts";
 import type { Finding, Piece, Pointer, Thresholds } from "./layer.ts";
@@ -284,6 +284,34 @@ export async function find(t: Tools, asked: string, budget: number, current = tr
   }
 }
 
+/** Where the time went, for the person who wonders why a question takes long. Counted from the start of the program. */
+export interface Time { readonly all: number; readonly plain: number; readonly scout: number; readonly calls: readonly { readonly ms: number; readonly model?: NonNullable<Answer["model"]> }[] }
+/** Notes how long each call takes, one that fails too. */
+export function timed(ask: Ask): { ask: Ask; time(): Time } {
+  const calls: Time["calls"][number][] = [];
+  return {
+    ask: async (prompt, ms) => {
+      const from = performance.now();
+      let a: Answer | null = null;
+      try {
+        return (a = await ask(prompt, ms));
+      } finally {
+        calls.push({ ms: Math.round(performance.now() - from), ...(a?.model === undefined ? {} : { model: a.model }) });
+      }
+    },
+    time() {
+      const all = Math.round(performance.now());
+      const scout = calls.reduce((n, c) => n + c.ms, 0);
+      return { all, plain: all - scout, scout, calls };
+    },
+  };
+}
+const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
+export function timeLine(t: Time): string {
+  const each = t.calls.map((c) => `${seconds(c.ms)}${c.model === undefined ? "" : ` (model ${seconds(c.model.ms)}, start and end ${seconds(Math.max(0, c.ms - c.model.ms))}, ${c.model.out} tokens written, ${c.model.thinking} of them thinking)`}`);
+  return `time: ${seconds(t.all)} in all; plain code ${seconds(t.plain)}; scout ${seconds(t.scout)}, calls: ${t.calls.length}${each.length === 0 ? "" : `: ${each.join("; ")}`}\n`;
+}
+
 const SEARCHED = "checked: these lines are current. not checked: that nothing else decides the answer.";
 /** The answer as text. Every line that is not hfy's own has a line number in front of it. */
 export function render(r: Result): string {
@@ -393,7 +421,7 @@ export function tools(p: Project, ix: HfyIndex, db: DatabaseSync | null, nobody 
   return { ix, db, ask: capped(db, c, back(c, p.root)), why: "", limits, timeout: c.timeout };
 }
 
-const USAGE = 'usage: hfy find "<question or name>" [--budget 500..8000] [--no-scout] [--no-update] [--json] | hfy get <E...|Q...|path:10-40> [--around 0..200]   (both take --repo DIR; -- before a question that starts with -)';
+const USAGE = 'usage: hfy find "<question or name>" [--budget 500..8000] [--no-scout] [--no-update] [--json] [--verbose] | hfy get <E...|Q...|path:10-40> [--around 0..200]   (both take --repo DIR; -- before a question that starts with -)';
 class Usage extends Error {}
 
 export async function main(argv: readonly string[]): Promise<number> {
@@ -401,7 +429,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   let ix: HfyIndex | null = null;
   let db: DatabaseSync | null = null;
   try {
-    const { values: o, positionals } = parseArgs({ args: argv.slice(1), allowPositionals: true, options: { repo: { type: "string" }, budget: { type: "string" }, around: { type: "string" }, "no-scout": { type: "boolean" }, "no-update": { type: "boolean" }, json: { type: "boolean" } } });
+    const { values: o, positionals } = parseArgs({ args: argv.slice(1), allowPositionals: true, options: { repo: { type: "string" }, budget: { type: "string" }, around: { type: "string" }, "no-scout": { type: "boolean" }, "no-update": { type: "boolean" }, json: { type: "boolean" }, verbose: { type: "boolean" } } });
     const whole = (v: string | undefined, name: string, usual: number, least: number, top: number): number => {
       if (v === undefined) return usual;
       if (!/^\d+$/.test(v) || Number(v) < least || Number(v) > top) throw new Usage(`--${name} is a whole number from ${least} to ${top}`);
@@ -433,14 +461,15 @@ export async function main(argv: readonly string[]): Promise<number> {
     }
     const current = o["no-update"] !== true;
     const t = tools(p, ix, db, !current ? "the index was not updated" : o["no-scout"] === true ? "--no-scout" : "");
+    const watch = timed(t.ask ?? (() => Promise.reject(new Error("nobody to ask"))));
     let r: Result;
     try {
-      r = await find(t, asked, budget, current);
+      r = await find(t.ask === null ? t : { ...t, ask: watch.ask }, asked, budget, current);
     } catch (e) {
       throw indexError(p, e);
     }
     const told = current ? r : { ...r, notes: ["layer: not checked", ...r.notes] };
-    process.stdout.write(o.json === true ? `${JSON.stringify(told, null, 1)}\n` : render(told));
+    process.stdout.write(o.json === true ? `${JSON.stringify({ ...told, time: watch.time() }, null, 1)}\n` : `${render(told)}${o.verbose === true ? timeLine(watch.time()) : ""}`);
     return 0;
   } catch (e) {
     return e instanceof Usage || (e as { code?: string }).code?.startsWith("ERR_PARSE_ARGS") === true ? say(e, 1) : say(e, 2);
