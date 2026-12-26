@@ -21,6 +21,21 @@ jobs:
           node-version: 22
       - run: node --version
       - run: npm test
+  # adapt, the reader. No sign-in and no model call: a made-up `claude`. On Linux its tests run in the job `test`.
+  layer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings --test src/adapt/layer/again.test.ts src/adapt/layer/read.test.ts src/adapt/layer/reader.test.ts src/adapt/layer/reader-repair.test.ts src/adapt/layer/whole.test.ts # the mirror's run in mirror.yml
   # adapt, the collector. The unit tests on Linux run in the job `test` above.
   collect-windows:
     strategy:

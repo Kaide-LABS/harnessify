@@ -8,7 +8,7 @@ import { createInterface } from "node:readline";
 import { program } from "../../git.ts";
 import { clear, held, look, off, told } from "../layer/holds.ts";
 import type { Held } from "../layer/holds.ts";
-import { beforeForgetting, forgetLedger, listOfChanges, staying } from "../layer/ledger.ts";
+import { beforeForgetting, forgetLedger, listOfChanges, Refused, staying } from "../layer/ledger.ts";
 import { onlyMine } from "./access.ts";
 import { allSources, Off, room, stillOn, take } from "./core.ts";
 import { countTurns, FEWEST, random, rateOf, shuffle, splitAA } from "./count.ts";
@@ -16,13 +16,16 @@ import type { Case, Said, Sign, Turn } from "./count.ts";
 import { limit } from "./gitrun.ts";
 import { mayPlug, outdated, plug, plugged, pluginFolder, unplug } from "./plugin.ts";
 import { idOf } from "./seal.ts";
-import { full, homeOf, LARGEST, newId, replaceFile, same, Store, WHERE } from "./store.ts";
+import { full, homeOf, LARGEST, newId, replaceFile, same, Store, trim, WHERE } from "./store.ts";
 import type { Config, Project } from "./store.ts";
 import type { Envelope, Source } from "./types.ts";
-
+import { foldersOf } from "../layer/forget.ts";
+import { damaged, markForgotten } from "../layer/forgotten.ts";
+import { fromHost } from "../layer/hosts/claude.ts";
+import { forgetLayer, layerHome, readerStatus, run as layer } from "../layer/screens.ts";
 
 const USAGE = `adapt records how you work with Claude Code, on this computer only, and counts how often you correct it.
-It sends nothing anywhere, asks no AI model, and changes nothing about how Claude Code behaves.
+It changes nothing about how Claude Code behaves. Only "adapt read" sends anything anywhere, and only after your own yes.
 
   adapt on                 the sources there are, and what each one collects
   adapt on SOURCE          switch one source on, for this project
@@ -39,6 +42,9 @@ It sends nothing anywhere, asks no AI model, and changes nothing about how Claud
   adapt start              what a request costs before your first word, and what could go (start --help)
   adapt undo [CHANGE]      put back what adapt start changed
 
+  adapt read --once        ask a small model what you keep saying; shows everything first, sends after your yes
+  adapt sends [N]          what was sent
+
   --project DIR            another folder than the one you are in; for off and forget also the old
                            path of a project that was moved or deleted
 `;
@@ -51,8 +57,8 @@ const words: string[] = [];
 const flags = new Map<string, string>();
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i] as string;
-  if (["--project", "--seed", "--last"].includes(a)) flags.set(a, argv[++i] ?? "");
-  else if (["--list", "--aa", "--settle", "--label", "--compare", "--yes", "--help", "-h"].includes(a)) flags.set(a, "");
+  if (["--project", "--seed", "--last", "--daily"].includes(a)) flags.set(a, argv[++i] ?? "");
+  else if (["--list", "--aa", "--settle", "--label", "--compare", "--once", "--yes", "--help", "-h"].includes(a)) flags.set(a, "");
   else if (a.startsWith("-")) flags.set("unknown", a);
   else words.push(a);
 }
@@ -314,6 +320,7 @@ const orNull = <T>(work: () => T): T | null => {
   }
 };
 function status(): void {
+  for (const line of readerStatus(process.env)) say(line);
   const { c, why } = anySettings();
   const connected = connections().some(plugged);
   const all = heldIn(null);
@@ -368,9 +375,9 @@ const plainWords = (r: Envelope): string => {
     case "outcome.edit_rewritten":
       return `an edit by Claude was ${r.kind === "outcome.edit_reverted" ? "undone" : "mostly rewritten"} after ${one(Number(b.minutes), "minute")}: ${b.surviving} of ${one(Number(b.lines), "line")} left${b.unsure === true ? " (not sure that it was you)" : ""}`;
     case "action.turn":
-      return `the turn took ${b.seconds} seconds, ${b.output} tokens written, with ${b.model}${b.asked === true ? "; it ended with a question" : ""}`;
+      return `a turn: ${b.output} tokens written, with ${b.model}${b.asked === true ? "; it ended with a question" : ""}`;
     case "session.setup":
-      return `the setting: time zone ${b.time_zone}, and fingerprints of branch, commit and instructions`;
+      return `the setting: fingerprints of branch, commit and instructions`;
     default:
       return `${r.kind}, written by ${r.author}: ${r.text === null ? JSON.stringify(b) : JSON.stringify(r.text)}`;
   }
@@ -614,14 +621,21 @@ function forgetEvent(c: Config | null, id: string, what: string): number {
 async function forgetProject(c: Config | null, why: string): Promise<void> {
   const all = known(c);
   const at = orNull(() => store.at(all, meant()));
-  if (at === null) {
-    const none = nothing(c, "Nothing was found that");
-    throw new Problem(`${none.message}${why === "" ? "" : "\nOur settings can not be read and may name the folder."}${none.message.includes("`adapt forget everything`") ? "" : " `adapt forget everything` removes all there is."}`);
-  }
-  const path = (all.projects[at] as Project).path;
-  const ids = Object.keys(all.projects).filter((id) => same((all.projects[id] as Project).path) === same(path));
-  await sure(`All records of ${path} will be removed, and its sources switched off.${heldIn(path).changes.length === 0 ? "" : " Not what ledger.jsonl holds: that is named afterwards."}`);
-  if (c === null || ids.some((id) => Object.keys(c.projects[id]?.on ?? {}).length > 0)) switchOff(undefined);
+  const recorded = at === null ? null : (all.projects[at] as Project).path;
+  const ids = recorded === null ? [] : Object.keys(all.projects).filter((id) => same((all.projects[id] as Project).path) === same(recorded));
+  // with records or without: `read` takes its words from Claude Code's own files, so the folder is noted in any case
+  const noted = recorded === null ? foldersOf(meant(), Object.values(all.projects).map((p) => p.path)) : [recorded];
+  const path = noted.join(" and ");
+  const layerDir = layerHome(process.env);
+  const lost = damaged(layerDir) ? " The note of what was forgotten before is damaged, so from now on nothing typed before now is sent, in any project." : "";
+  const absent = !isThere(meant()) && recorded === null ? " That folder is not there. If you meant another one, its words can still be sent." : "";
+  // without records of the recorder: what is still held, of `adapt start` too, is said before the question
+  if (recorded === null) process.stderr.write(`${nothing(c, "Nothing was found that").message}${why === "" ? "" : "\nOur settings can not be read and may name the folder."}\n`);
+  const first = recorded === null ? "" : `All records of ${recorded} will be removed, and its sources switched off.${heldIn(recorded).changes.length === 0 ? "" : " Not what ledger.jsonl holds: that is named afterwards."} `;
+  await sure(`${first}\`adapt read\` will send nothing typed until now in ${path} or a folder below it. The log of what was sent and the offers, of all projects, go.${lost}${absent}`);
+  for (const p of noted) markForgotten(layerDir, p);
+  forgetLayer(process.env, false); // first: these hold words, and what follows can fail
+  if (ids.length > 0 && (c === null || ids.some((id) => Object.keys(c.projects[id]?.on ?? {}).length > 0))) switchOff(undefined);
   // the records first: if somebody holds them, the next try has to find the project again
   const stuck: string[] = [];
   for (const id of ids.filter((id) => existsSync(store.dir(id))))
@@ -631,14 +645,16 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
       if (e instanceof Problem) throw e;
       stuck.push(id);
     }
-  if (c !== null)
+  if (c !== null && ids.length > 0)
     change(() => {
       const now = settings();
       store.saveConfig({ ...now, projects: Object.fromEntries(Object.entries(now.projects).filter(([k]) => !ids.includes(k) || stuck.includes(k))) });
     });
   if (stuck.length > 0) throw new Problem(`Not all records of ${path} could be removed. These stay: ${stuck.map((id) => store.dir(id)).join(", ")}`);
-  const stays = told(heldIn(path));
-  say(`All records of ${path} are gone from our files${stays === "" ? "" : ", but for what is named below"}. Claude Code's own session files were not touched.${stays}`);
+  say(`\`adapt read\` now sends nothing typed until now in ${path} or a folder below it, and the log of what was sent and the offers are gone. If the folder had another name in the last 30 days, give that one too, with --project.${lost}${absent}`);
+  const stays = told(heldIn(noted[0] as string));
+  const gone = recorded === null ? "The recorder had no records of it." : `All records of ${recorded} are gone from our files${stays === "" ? "" : ", but for what is named below"}.`;
+  say(`${gone} Claude Code's own session files were not touched. They still hold the words.${stays === "" ? "" : "\nWhat is still kept:"}${stays}`);
   if (why !== "") say("Our settings can not be read and may still name the folder. `adapt forget everything` removes them.");
 }
 async function forgetEverything(): Promise<void> {
@@ -647,6 +663,8 @@ async function forgetEverything(): Promise<void> {
   const left = connections().flatMap((claude) => orNull(() => unplug(claude)) ?? [pluginFolder(claude)]);
   // our own folder that can not be looked into: nothing in it can be removed, and the ledger stays until the rest is gone, so that undo still works
   if (look(store.home) === "blind") throw new Problem(`Not everything is gone: ${store.home} can not be looked at. Run the command again when it can.`);
+  markForgotten(layerHome(process.env), null);
+  forgetLayer(process.env, true);
   const ids = store.projects();
   const there = isThere(store.home);
   // first the settings, so that whoever waits for a lock or is still reading finds nothing switched on
@@ -673,7 +691,7 @@ async function forgetEverything(): Promise<void> {
   const but = changes.link === null && list.left.length === 0 && clear(rest) ? "" : ", but for what is named here,";
   const linked = changes.link === null ? "" : ` The link ledger.jsonl is gone; the file it led to stays, with its copies of settings files: ${changes.link}\n`;
   const copies = list.left.length === 0 ? "" : ` Copies of a settings file that a stopped command left may still be in the .git or .claude folder of: ${list.left.join(", ")}\n`;
-  say(`Everything${but} is gone from our files on this computer, and no source is switched on.${linked}${copies}${leftAlone([...left, ...others])}${staying(changes)} Backups and the disk itself may still hold older copies; this program can not reach those.${told(rest)}`);
+  say(`Everything${but} is gone from our files on this computer, and no source is switched on.${linked}${copies}${leftAlone([...left, ...others])}${staying(changes)} Backups and the disk itself may still hold older copies; this program can not reach those.${told(rest)}\nIn ${layerHome(process.env)} stay two notes without words: the time of this, so that \`adapt read\` sends nothing typed before it, and what sends have cost.`);
 }
 
 function list(): void {
@@ -690,6 +708,11 @@ function list(): void {
 async function main(): Promise<void> {
   const [command, word, ...more] = words;
   if (command === undefined || flags.has("--help") || flags.has("-h")) return say(USAGE);
+  try {
+    trim(layerHome(process.env)); // old copies of typed words go, whatever is asked for
+  } catch {
+    // not ours to fail a command for
+  }
   if (flags.has("unknown")) throw new Problem(`Unknown option ${flags.get("unknown")?.slice(0, 40)}. adapt --help shows what there is.`);
   if (more.length > 0) throw new Problem(command === "on" ? "One source at a time." : "Too many words. adapt --help shows what there is.");
   if (command === "on") return word === undefined ? list() : switchOn(word);
@@ -698,7 +721,9 @@ async function main(): Promise<void> {
   if (command === "show") return show(word);
   if (command === "count") return flags.has("--label") ? label() : flags.has("--settle") ? settle() : count();
   if (command === "ask") return ask();
-  if (command === "forget") return forget(word);
+  // after it, so that a "no" removes nothing: the log of what was sent holds typed words of every project
+  if (command === "forget") return forget(word).then(() => forgetLayer(process.env, false));
+  if (command === "read" || command === "sends") return layer(command, word, flags, { say, question, env: process.env, keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && !fromHost() });
   throw new Problem(`Unknown command "${command.slice(0, 40)}". adapt --help shows what there is.`);
 }
 
@@ -707,7 +732,7 @@ if (broken.length > 0) process.stderr.write(`Can not be loaded, and does nothing
 try {
   await main();
 } catch (e) {
-  process.stderr.write(`${e instanceof Problem ? e.message : `It did not work: ${reason(e)}.`}\n`);
+  process.stderr.write(`${e instanceof Problem || e instanceof Refused ? e.message : `It did not work: ${reason(e)}.`}\n`);
   process.exitCode = 1;
 }
 input.close();

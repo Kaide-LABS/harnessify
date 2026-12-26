@@ -163,7 +163,7 @@ test("a session in the window: typed, pasted, stopped, undone, and the count of 
   for (const { body: b } of turns) {
     assert.ok([b.model, b.effort, b.version].every((x) => typeof x === "string" && x !== ""), JSON.stringify(b));
     assert.deepEqual([b.permission_mode, b.asked], ["acceptEdits", false]);
-    assert.ok(Number(b.input) >= 9 && Number(b.output) >= 9 && Number(b.seconds) >= 0, JSON.stringify(b));
+    assert.ok(Number(b.input) >= 9 && Number(b.output) >= 9, JSON.stringify(b));
   }
   const setup = d.all().filter((r) => r.kind === "session.setup");
   assert.ok(setup.length >= 1 && ["branch", "commit", "instructions"].every((f) => /^x[0-9a-f]{12}$/.test(String(setup[0]?.body[f]))), JSON.stringify(setup));

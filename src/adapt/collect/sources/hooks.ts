@@ -25,7 +25,7 @@ function* setup(event: HookEvent, desk: Desk): Generator<Draft> {
     slow = true; // not asked again in this session
   }
   const print = (text: string | undefined): string | null => (text === undefined || text === "" ? null : printOf(desk.key, text));
-  const body = { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone ?? null, branch: print(branch?.replace(/^refs\/heads\//, "")), commit: print(commit), instructions: instructions(desk) };
+  const body = { branch: print(branch?.replace(/^refs\/heads\//, "")), commit: print(commit), instructions: instructions(desk) };
   const now = JSON.stringify(body);
   if (before?.[1] === now) return;
   desk.save("setup.json", [...last.filter((l) => l !== before), [event.session_id, now, slow]].slice(-20));
@@ -36,7 +36,7 @@ function* setup(event: HookEvent, desk: Desk): Generator<Draft> {
 export const source: Source = {
   manifest: {
     name: "hooks", version: "0.1.0", host: "claude-code",
-    collects: "From now on, in this project: what you type to Claude Code (short prompts, through the filter, without what you paste or quote), when you stop it, that it answered, and the names of the tools and skills it uses with success or failure. To know who wrote a prompt it reads the new lines of the session's own file. Also small facts without words: model, effort, version, permission mode, tokens and time of each turn, whether Claude ended with a question, your time zone, and fingerprints of the git branch, the commit and your standing instructions (CLAUDE.md), in place of their names and contents. Never what a tool returned, never a file.",
+    collects: "From now on, in this project: what you type to Claude Code (short prompts, through the filter, without what you paste or quote), when you stop it, that it answered, and the names of the tools and skills it uses with success or failure. To know who wrote a prompt it reads the new lines of the session's own file. Also small facts without words: model, effort, version, permission mode, tokens of each turn, whether Claude ended with a question, and fingerprints of the git branch, the commit and your standing instructions (CLAUDE.md), in place of their names and contents. Never what a tool returned, never a file.",
     used_for: "Counting how often you have to correct Claude, and later which standing instruction would save you that.",
     emits: [...EMITS, SETUP],
   },

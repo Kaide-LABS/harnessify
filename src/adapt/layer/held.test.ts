@@ -182,6 +182,7 @@ const CLAIMS: Claim[] = [
   [/No change by `adapt start` is on record on this computer\./g, (w) => !computer(w).changes],
   [/No change can be listed\./g, (w) => computer(w).unsure],
   [/There is no such change on record on this computer(?: that can be read)?\./g, () => true],
+  [/The recorder had no records of it\./g, (w, f) => truth(w, f).records === 0],
   [/Nothing was on for (.+?)\.$/gm, (w, f) => off(w, f)],
   [/(?:\w+) was not on for (.+?)\.$/gm, (w, f, m) => !truth(w, f).sources.includes(m[0].split(" ")[0] as string)],
   [/No event is shown for (.+?), but:/g, (w, f) => empty(w, f)],
@@ -228,6 +229,10 @@ const OTHER = [
   /If it came from a session file of Claude Code, it is still there: we do not change those\./g,
   /What chg_\d+ set stays in .+? under "skillOverrides"\./g,
   /Backups and the disk itself may still hold older copies; this program can not reach those\./g,
+  /`adapt read` now sends nothing typed until now in .+? and the offers are gone\./g,
+  /In .+? stay two notes without words: .*? what sends have cost\./g,
+  /Nothing was sent in the last 30 days\./g,
+  /`adapt read` sends words that you typed, .*? not through a pipe and not inside Claude Code\./g,
   /Not what ledger\.jsonl holds/g,
   /Not all(?: records)?|Not everything is gone/g,
 ];

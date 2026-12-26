@@ -1,12 +1,12 @@
 # Adapt, the collector: guide
 
-It records how you work with Claude Code, **on this computer only**, and counts how often you correct Claude. It sends nothing anywhere, asks no AI model, suggests nothing, and changes nothing about how Claude Code behaves.
+It records how you work with Claude Code, **on this computer only**, and counts how often you correct Claude. It suggests nothing and changes nothing about how Claude Code behaves. Only `adapt read` sends anything or asks an AI model, and only after your own yes (below).
 
 `adapt` below stands for `node --no-warnings src/adapt/collect/cli.ts` in the folder of this repository. It works on the project you are in, or on the one named with `--project DIR`.
 
 ## Switch it on
 
-Everything is off at first. You switch on one source at a time, for one project at a time. A project is the whole git repository you are in; if your home folder as a whole is in git, it is only the folder you are in. **Only what is typed in a folder of a project that is on is kept.** If a session moves elsewhere, for example with `/cd`, nothing of that is kept, unless that project is on too. Another repository or a submodule inside the project is a project of its own; a git worktree inside it belongs to it. `adapt on` alone shows what each one collects.
+Everything is off at first. You switch on one source at a time, for one project at a time. A project is the whole git repository you are in; if your home folder as a whole is in git, it is only the folder you are in. **Only what is typed in a folder of a project that is on is kept.** If a session moves elsewhere, for example with `/cd`, nothing of that is kept, unless that project is on too. Another repository or a submodule inside the project is a project of its own. **What can not be tied to a project for certain is left out:** a folder that is gone or was moved, a link, and a git worktree. `adapt on` alone shows what each one collects.
 
 | Command | What it does |
 |---|---|
@@ -28,12 +28,17 @@ Everything is off at first. You switch on one source at a time, for one project 
 
 **How to read the count.** The rules are plain and know little: they see a blunt "no, that is wrong". Polite corrections ("could you make it shorter?") and other languages are mostly missed or unclear. So the figure is given as **at least** so many, with the number of unclear answers and the number **you judged yourself** below it. A "no" that may as well agree ("no, that is fine") counts as unclear. "At least" is still not certain: the rules can take a friendly answer for a correction, and `--list` shows each one. A person who only becomes more polite looks like progress. In a test with 80 made-up turns, 54 of 100 were corrections, and the rules alone said 19. Settle the unclear ones before you compare anything, and do not compare two periods in which you judged very unequal parts: your answers usually find more corrections than the rules.
 
+## Ask what you keep saying
+
+`adapt read --once` needs nothing switched on. It reads the prompts that Claude Code kept of the last 30 days, in the projects you pick by number. It shows how many turns it would send, what it leaves out and why, the estimate, the destination and the account; `p` shows the text. Only `yes` with the number that the question shows sends it (`yes 4821`), to Claude Haiku through your own Claude Code. Run it in a terminal of its own (on Windows: PowerShell or Windows Terminal), not inside Claude Code. It prints what you said more than once or for good, asks of the first ten "is this real?", and ends with a measurement in numbers only. **It places no rule.** All sends together cost at most 1.00 dollar. `adapt sends` shows what was sent; that log is kept 30 days in `.adapt/sends.jsonl`, the offers in `.adapt/offers.txt`, and any `adapt forget` removes both.
+
 ## Switch it off, and forget
 
 - `adapt off` ends all sources for this project, `adapt off hooks` only one. What was recorded stays; names of files that a source remembered go at once.
 - `adapt forget EVENT` removes one event. It does not come back when the session files are read again.
 - `adapt forget project` removes all records of this project and switches its sources off. `adapt forget everything` removes all we have, and looks into the folder afterwards.
 - These three and `adapt status` also work if a source is broken or our settings can not be read. **For a project that was renamed or deleted, give the old path:** `adapt off --project OLD`, `adapt forget project --project OLD`.
+- What you forgot is not sent by `adapt read` either, although Claude Code's files still hold it. After `forget everything` two notes without words stay for that: when you did it, and what sends have cost.
 - These remove only our own files. What Claude Code itself keeps stays as it is, and backups may hold older copies.
 
 ## Where it lies
@@ -44,16 +49,16 @@ Each event is deleted after 90 days, your answers about yourself after a year. T
 
 ## Every field that is stored
 
-**Around each event:** `v` (version of the form), `id`, `kind`, `schema` (version of the body), `at` (when), `span` (always empty so far), `recorded_at`, `subject` with `person`, `project`, `session` and `host` (random numbers, Claude Code's number of the session, and the name of the tool), `source` with `adapter`, `adapter_version`, `origin` and `ref` (where it came from, and the turn it belongs to), `basis` (stated or observed), `author` (who wrote it), `confidence`, `body`, `text`, `redactions` (how much the filter replaced), `sensitivity`, `consent` with `grant` and `may_leave` (always "never"), `expires_at`, `derived_from` and `exposure` (always empty so far).
+**Around each event:** `v` (version of the form), `id`, `kind`, `schema` (version of the body), `at` (when), `span` (always empty so far), `recorded_at`, `subject` with `person`, `project`, `session` and `host` (random numbers, Claude Code's number of the session, and the name of the tool), `source` with `adapter`, `adapter_version`, `origin` and `ref` (where it came from, and the turn it belongs to), `basis` (stated or observed), `author` (who wrote it), `confidence`, `body`, `text`, `redactions` (how much the filter replaced), `sensitivity`, `consent` with `grant` and `may_leave` ("same_route" for what you typed to Claude Code, else "never"; nothing is sent but by `adapt read`, after your yes), `expires_at`, `derived_from` and `exposure` (always empty so far).
 
 | Source | Kind | Body |
 |---|---|---|
 | `hooks`, `history` | `prompt.submitted` | `text`: what you typed, through the filter. `chars`, `pasted_spans`, `pasted_chars`, `quoted_chars`, `text_left_out` (why there is no text), `command` (such as `/deploy`), `while_working` |
 | | `action.replied` | nothing: only that Claude answered |
-| | `action.turn` | Small facts of a turn that is over: `model`, `effort`, `version` (of Claude Code), `permission_mode`, `branch` (a fingerprint, not the name), `seconds`, tokens as `input`, `output`, `cache_read`, `cache_write` (without those of sub-agents), and `asked`: whether Claude's last words were a question |
+| | `action.turn` | Small facts of a turn that is over: `model`, `effort`, `version` (of Claude Code), `permission_mode`, `branch` (a fingerprint, not the name), tokens as `input`, `output`, `cache_read`, `cache_write` (without those of sub-agents), and `asked`: whether Claude's last words were a question |
 | | `action.interrupted` | `reason`, as Claude Code names it |
 | | `action.tool` | `tool` (its name), `ok`, `refused_by_person`, `skill` (its name) |
-| `hooks` | `session.setup` | At a prompt, if it has changed: `time_zone` (such as "Europe/Berlin"), and fingerprints of the git `branch`, the `commit` and the `instructions` (your `CLAUDE.md` files and rules; they are read for this, what they import is not) |
+| `hooks` | `session.setup` | At a prompt, if it has changed: fingerprints of the git `branch`, the `commit` and the `instructions` (your `CLAUDE.md` files and rules; they are read for this, what they import is not) |
 | `git` | `outcome.edit_reverted`, `outcome.edit_rewritten` | `lines`, `surviving`, `minutes`, `back_to_commit`, `unsure` |
 | `about` | `identity.role`, `identity.work`, `statement.wish` | your answer, through the filter |
 
