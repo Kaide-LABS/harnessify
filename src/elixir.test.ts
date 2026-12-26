@@ -269,6 +269,13 @@ test("Elixir: a file of secrets stays private, a module about secrets is read", 
   for (const p of ["config/runtime.exs", "lib/secrets.ex", "lib/local.ex"]) assert.equal(looksSecret(p), false, p);
 });
 
+test("Elixir: all of a password in a sigil goes, whatever other brackets it holds, also behind a comma", () => {
+  for (const line of ["password: ~s(ab/cd3fgh)", "password: ~S[Win/ter2024]", "secret_key_base: ~c{k9>x|z(2}", "config :a, :password, ~s|ab/c d3)fgh|", '"api_key" => ~s/a(b)c|d3fgh/', "password: ~s(Winter2024abcdef and/more)", "password: ~s<ab>"]) {
+    for (const out of [redact(line), outgoing([line], 1, 1, "code")[0]!]) assert.match(out, /^(?:config :a, :)?"?(?:password|secret_key_base|api_key)"?(?:,|:| =>) (?:~[sSc].)?\[removed\].?$/, out);
+  }
+  assert.equal(outgoing(["Regex.match?(token, ~r/^[a-z]+$/)"], 1, 1, "code")[0], "Regex.match?(token, ~r/^[a-z]+$/)");
+});
+
 test("Elixir: a password in a sigil does not leave the machine", () => {
   for (const line of ["password: ~s(Winter2024!)", "config :a, secret_key_base: ~c\"Winter2024!\"", "token = ~S[Winter2024!]"]) {
     assert.doesNotMatch(redact(line), /Winter2024/, line);
