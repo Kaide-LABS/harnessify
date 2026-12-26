@@ -9,18 +9,18 @@ const LARGEST = 2_000_000;
 export const inside = (path: string, folder: string): boolean => same(path + sep).startsWith(same(folder.endsWith(sep) ? folder : folder + sep));
 
 /** The text; null: there is no such file; false: it is there and is not read. `within`: the folder that the file must not lead out of. */
-export function readSmall(path: string, within?: string): string | null | false {
+export function readSmall(path: string, within?: string, most = LARGEST): string | null | false {
   try {
     const st = statSync(path, { throwIfNoEntry: false });
     if (st === undefined) return null;
-    if (!st.isFile() || st.size > LARGEST || (within !== undefined && !inside(full(path), full(within)))) return false;
+    if (!st.isFile() || st.size > most || (within !== undefined && !inside(full(path), full(within)))) return false;
     const fd = openSync(path, "r");
     try {
       // no more than the limit is taken, whatever the size of the file claims
-      const held = Buffer.allocUnsafe(LARGEST + 1);
+      const held = Buffer.allocUnsafe(most + 1);
       let n = 0;
-      for (let got = 1; got > 0 && n <= LARGEST; n += got) got = readSync(fd, held, n, held.length - n, null);
-      return n > LARGEST ? false : held.toString("utf8", 0, n);
+      for (let got = 1; got > 0 && n <= most; n += got) got = readSync(fd, held, n, held.length - n, null);
+      return n > most ? false : held.toString("utf8", 0, n);
     } finally {
       closeSync(fd);
     }

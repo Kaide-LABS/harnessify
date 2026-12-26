@@ -8,6 +8,7 @@ import { program } from "../../git.ts";
 import { onlyMine } from "../collect/access.ts";
 import { git } from "../collect/gitrun.ts";
 import { flush, homeOf, replaceFile, Store } from "../collect/store.ts";
+import { maskSecrets, visible } from "../text.ts";
 
 export class Refused extends Error {}
 /** `~/.adapt`, or `ADAPT_HOME`. */
@@ -178,9 +179,9 @@ export function planServer(project: string, s: Server): Plan {
     return { ...all, [s.list]: [...listed(all, s), s.list === "disabledMcpjsonServers" ? s.name : { serverName: s.name }] };
   }) };
 }
-/** The file without this one entry; a list that only Adapt made goes with it. */
-function without(now: Buffer, c: Change, s: Server): string {
-  const had = c.before !== null && (JSON.parse(c.before.replace(/^\uFEFF/, "")) as Settings)[s.list] !== undefined;
+/** The file without this one entry; a list that only Adapt made goes with it, whichever of its entries goes last. `all`: every change on record of this project. */
+function without(now: Buffer, s: Server, all: readonly Change[]): string {
+  const had = !all.some((c) => c.server?.list === s.list && (c.before === null || (JSON.parse(c.before.replace(/^\uFEFF/, "")) as Settings)[s.list] === undefined));
   return rewrite(now, (all) => {
     const rest = listed(all, s).filter((e) => !isEntry(s)(e));
     const next = { ...all, [s.list]: rest };
@@ -255,16 +256,25 @@ export function apply(home: string, p: Plan, skills: Change["skills"], saves: nu
   });
 }
 
+/** The name of a server comes from files that others can write: this is how it is said on a screen. */
+export const spoken = (name: string): string => visible(maskSecrets(name.slice(0, 120)));
+/** What a change left in the file, in words. */
+const leftBy = (c: Change): string => (c.server === undefined ? `the "name-only" lines of ${c.skills.map((s) => `"${s.name}"`).join(", ")} under "skillOverrides"` : `the entry "${spoken(c.server.name)}" under "${c.server.list}"`);
+const byHand = (c: Change): string => `If ${c.server === undefined ? 'it was moved, remove the "name-only" lines from "skillOverrides"' : `it was moved, remove ${leftBy(c)}`} in its settings file by hand.`;
+
 export interface Undone {
   readonly done: boolean;
   /** Form 9, the file was changed since: only Adapt's entry was taken out. */
   readonly entryOnly?: boolean;
+  /** Form 9, the settings file is not there any more: there was nothing to take out. */
+  readonly gone?: boolean;
   /** When not done: what is different from what Adapt wrote. Names of keys only; other values are not ours to show. */
   readonly differs: readonly string[];
 }
 export function undo(home: string, id: string): Undone {
   return alone(home, () => {
-    const c = ledger(home).changes.find((c) => c.id === id);
+    const { changes } = ledger(home);
+    const c = changes.find((c) => c.id === id);
     if (c === undefined) throw new Refused("There is no such change. `adapt undo` lists them.");
     if (c.ended !== null) throw new Refused(c.ended === "undone" ? "That change was undone already." : "That change was never written.");
     // a folder that was moved keeps what was set in it: nothing may then count as put back
@@ -274,12 +284,12 @@ export function undo(home: string, id: string): Undone {
     } catch {
       throw new Refused("The folder of that change can not be looked at, so nothing was changed. The change stays on record.");
     }
-    if (!there) throw new Refused('The folder of that change is not there any more, so nothing was changed. If it was moved, remove the "name-only" lines from "skillOverrides" in its settings file by hand.');
+    if (!there) throw new Refused('The folder of that change is not there any more, so nothing was changed. ' + byHand(c));
     leftovers(c.project);
     const now = read(c.project);
     const before = c.before === null ? null : Buffer.from(c.before);
     // another folder under the old name, without what Adapt wrote: the one that was changed is somewhere else and keeps it
-    if (hash(now) !== hash(Buffer.from(c.wrote)) && moved(c)) throw new Refused('Another folder stands where that change was made, so nothing was changed. If the changed one was moved, remove the "name-only" lines from "skillOverrides" in its settings file by hand.');
+    if (hash(now) !== hash(Buffer.from(c.wrote)) && moved(c)) throw new Refused('Another folder stands where that change was made, so nothing was changed. ' + byHand(c).replace("it was moved", "the changed one was moved"));
     if (hash(now) === hash(Buffer.from(c.wrote))) {
       if (before !== null) put(c.project, before);
       else {
@@ -287,21 +297,37 @@ export function undo(home: string, id: string): Undone {
         flush(join(c.project, ".claude"), true);
       }
     } else if (hash(now) !== hash(before)) {
-      if (c.server === undefined || now === null) return { done: false, differs: differences(c, now) };
+      const here = changes.filter((x) => x.project === c.project);
+      if (c.server === undefined) {
+        const later = here.filter((x) => x.ended === null && x.server !== undefined && x.accepted_at > c.accepted_at).map((x) => x.id);
+        return { done: false, differs: [...differences(c, now), ...(later.length === 0 ? [] : [`changed later by Adapt itself: put back ${later.reverse().join(", then ")} first, then this one`])] };
+      }
       // Claude Code writes into this file too: then only the one entry goes, and everything else stays
-      put(c.project, without(now, c, c.server));
+      if (now !== null) {
+        const text = without(now, c.server, here);
+        // undone in another order than made: the last one gives back the first file, byte for byte, or none
+        const first = here.find((x) => x.before !== null && rewrite(Buffer.from(x.before), (all) => all) === text);
+        if (first === undefined && text.trim() === "{}" && here.some((x) => x.before === null)) {
+          rmSync(settingsOf(c.project), { force: true });
+          flush(join(c.project, ".claude"), true);
+          removeFolder(c.project, here);
+        } else put(c.project, first === undefined ? text : Buffer.from(first.before as string));
+      }
       note(home, { id, event: "undone", at: new Date().toISOString() });
-      return { done: true, entryOnly: true, differs: [] };
+      return { done: true, differs: [], ...(now === null ? { gone: true } : { entryOnly: true }) };
     }
     // the folder that was made for the file goes too, also when the file was deleted by hand
-    const folder = join(c.project, ".claude");
-    if (before === null && c.made_folder && lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() === true && readdirSync(folder).length === 0) {
-      rmdirSync(folder);
-      flush(c.project, true);
-    }
+    if (before === null) removeFolder(c.project, [c]);
     note(home, { id, event: "undone", at: new Date().toISOString() });
     return { done: true, differs: [] };
   });
+}
+/** The folder that Adapt made for the file, when nothing else is in it. */
+function removeFolder(project: string, by: readonly Change[]): void {
+  const folder = join(project, ".claude");
+  if (!by.some((c) => c.made_folder) || lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() !== true || readdirSync(folder).length > 0) return;
+  rmdirSync(folder);
+  flush(project, true);
 }
 function differences(c: Change, now: Buffer | null): string[] {
   if (now === null) return ["the file is not there any more"];
@@ -340,8 +366,6 @@ export function listOfChanges(home: string): Listed {
   }
 }
 const inEffect = (l: Listed): Change[] => l.changes.filter((c) => c.ended === null);
-/** What a change left in the file, in words. */
-const leftBy = (c: Change): string => (c.server === undefined ? `the "name-only" lines of ${c.skills.map((s) => `"${s.name}"`).join(", ")} under "skillOverrides"` : `the entry "${c.server.name}" under "${c.server.list}"`);
 const stays = (l: Listed): string => (l.link === null ? "" : ` ledger.jsonl is a link: only the link goes, and the file it leads to stays, with its copies of settings files: ${l.link}`);
 /** What `adapt forget everything` says before it asks. Paths and names go to the screen of the person only. */
 export function beforeForgetting(l: Listed): string {

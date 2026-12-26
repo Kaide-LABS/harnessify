@@ -44,9 +44,9 @@ test("R41 in Claude Code: a server of .mcp.json, of this project and of the pers
   const script = join(h.root, "made up.js");
   put(h.root, { "made up.js": SERVER });
   const made = (name: string) => ({ command: process.execPath, args: [script, starts, name] });
-  put(h.project, { ".mcp.json": JSON.stringify({ mcpServers: { "shared-one": made("shared-one") } }) });
+  put(h.project, { ".mcp.json": JSON.stringify({ mcpServers: { "shared-one": made("shared-one"), "twin-one": made("twin of the project") } }) });
   const key = "sk-ant-none-0000000000";
-  put(h.claude, { ".claude.json": JSON.stringify({ hasCompletedOnboarding: true, customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] }, projects: { [h.project.replaceAll("\\", "/")]: { hasTrustDialogAccepted: true, mcpServers: { "local-one": made("local-one") } } }, mcpServers: { "user-one": made("user-one"), "stays-one": made("stays-one") } }) });
+  put(h.claude, { ".claude.json": JSON.stringify({ hasCompletedOnboarding: true, customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] }, projects: { [h.project.replaceAll("\\", "/")]: { hasTrustDialogAccepted: true, mcpServers: { "local-one": made("local-one") } } }, mcpServers: { "user-one": made("user-one"), "stays-one": made("stays-one"), "twin-one": made("twin of the person") } }) });
   h.write(JSON.stringify({ enableAllProjectMcpServers: true }));
   const m = await model();
   const keep = Object.entries(process.env).filter(([k]) => /^(path|pathext|systemroot|windir|comspec|temp|tmp|programfiles.*|programdata|os|number_of_processors)$/i.test(k));
@@ -64,15 +64,16 @@ test("R41 in Claude Code: a server of .mcp.json, of this project and of the pers
     return out;
   };
   try {
-    const all = ["local-one", "shared-one", "stays-one", "user-one"];
+    const all = ["local-one", "shared-one", "stays-one", "twin of the project", "user-one"];
     assert.deepEqual(await session(), all);
     const list = await adapt([""]);
-    const picks = ["local-one", "shared-one", "user-one"].map((n) => new RegExp(`^ +(\\d+)  ${n}   \\[`, "m").exec(list)![1]).join(" ");
+    const picks = ["local-one", "shared-one", "user-one", "twin-one"].map((n) => new RegExp(`^ +(\\d+)  ${n}   \\[`, "m").exec(list)![1]).join(" ");
     const taken = await adapt([picks, "yes"]);
-    assert.match(taken, /chg_0003/, taken);
+    assert.match(taken, /chg_0004/, taken);
+    // the person's own twin-one must not start in the place of the project's
     assert.deepEqual(await session(), ["stays-one"]);
     assert.doesNotMatch(await adapt([""]), /still had it/);
-    for (const id of ["chg_0003", "chg_0002", "chg_0001"]) await h.adapt(["undo", id], ["yes"]);
+    for (const id of ["chg_0004", "chg_0003", "chg_0002", "chg_0001"]) await h.adapt(["undo", id], ["yes"]);
     assert.equal(h.read(), JSON.stringify({ enableAllProjectMcpServers: true }));
     assert.deepEqual(await session(), all);
   } finally {

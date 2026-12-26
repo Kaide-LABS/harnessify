@@ -66,10 +66,12 @@ export function* lines(file: string): Generator<string> {
   }
 }
 
-/** The name of a server as it stands in the names of its tools, `mcp__<this>__<tool>` (tried with 2.1.358). */
+/** The name of a server as it can be read back from the names of its tools, `mcp__<this>__<tool>` (tried with 2.1.358). Where the name itself holds or ends in what divides the two
+ * (`a__b`, `fern_`, a name in another script), only the part before it can be: so both sides go through `ofTool`. */
 export const serverKey = (name: string): string => {
   const plain = name.replace(/[^A-Za-z0-9_-]/g, "_");
-  return name.startsWith("claude.ai ") ? plain.replace(/_+/g, "_").replace(/_$/, "") : plain;
+  const written = name.startsWith("claude.ai ") ? plain.replace(/_+/g, "_").replace(/_$/, "") : plain;
+  return ofTool(`mcp__${written}__`) ?? written;
 };
 export const ofTool = (name: string): string | null => /^mcp__(.+?)__/.exec(name)?.[1] ?? null;
 

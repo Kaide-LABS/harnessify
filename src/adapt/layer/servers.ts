@@ -11,10 +11,10 @@ import { detectInjection } from "../../untrusted.ts";
 import { claudeHome, managedFile } from "./hosts/claude-start.ts";
 import { configured, elsewhere, FROM, seenIn } from "./hosts/claude-servers.ts";
 import type { Look, Seen, Server } from "./hosts/claude-servers.ts";
-import { adaptHome, apply, ledger, planServer, Refused, remember, undo } from "./ledger.ts";
+import { adaptHome, apply, ledger, planServer, Refused, remember, spoken as named, undo } from "./ledger.ts";
 import { look } from "./mirror.ts";
 import type { Mirror } from "./mirror.ts";
-import { clean, main as terminal, PART, projectOf } from "./mirror-cli.ts";
+import { main as terminal, PART, projectOf } from "./mirror-cli.ts";
 import type { Io } from "./mirror-cli.ts";
 
 const DAY = 86_400_000;
@@ -22,18 +22,25 @@ const n = (x: number): string => x.toLocaleString("en");
 const some = (x: number, word: string): string => `${n(x)} ${word}${x === 1 ? "" : "s"}`;
 const obj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
-/** A name, on one line and without anything that looks like a secret. */
-const named = (t: string): string => visible(maskSecrets(t.slice(0, 120)));
 const HIDDEN = "[value not shown]";
 
 // ---- what starts, without any value --------------------------------------------------------------------------------
 
+/** Long and random, as a key is: many digits, many letters in one piece, or capitals, small letters and digits mixed. A digest, a file with an ending and a package in small letters are not. */
+const keyish = (word: string): boolean => {
+  if (/\.(?:[cm]?[jt]s|py|sh|ps1|rb|jar|exe|cmd|bat|json|toml|ya?ml|db|sqlite)$/.test(word)) return false;
+  const t = word.replace(/@sha256:[0-9a-f]{64}$/, "");
+  const mixed = /\d/.test(t) && /[a-z]/.test(t) && /[A-Z]/.test(t);
+  return /^\d{10,}$/.test(t) || /^[A-Za-z]{20,}$/.test(t) || (t.length >= 16 && mixed) || t.split(/[/.:,@~|%_-]/).some((x) => x.length >= 12 && /\d/.test(x) && /[A-Za-z]/.test(x));
+};
+/** A place on the disk with a part that is long and mixed as a key is: only that part is left out. */
+const place = (t: string): string => t.replace(/[\w+=-]{16,}/g, (x) => (/\d/.test(x) && /[a-z]/.test(x) && /[A-Z]/.test(x) ? "[not shown]" : x));
 /** Computer and path of an address. Name, password, query and anything that looks like a key are left out. */
 export function address(url: string): string {
   try {
     const u = new URL(url);
-    const path = u.pathname.split("/").map((s) => (s.length >= 12 && /\d/.test(s) && /[a-z]/i.test(s) ? "[not shown]" : s)).join("/");
-    return clean(hideKeyInPath(maskSecrets(`${u.protocol}//${u.host}${path === "/" ? "" : path}`))) + (u.search === "" ? "" : "?[not shown]") + (u.username === "" && u.password === "" ? "" : " (with a sign-in, not shown)");
+    const path = u.pathname.split("/").map((s) => (/[=;]/.test(s) || keyish(s) || (s.length >= 8 && /\d/.test(s) && /[a-z]/i.test(s)) ? "[not shown]" : s)).join("/");
+    return visible(hideKeyInPath(maskSecrets(`${u.protocol}//${u.host}${path === "/" ? "" : path}`))) + (u.search === "" ? "" : "?[not shown]") + (u.username === "" && u.password === "" ? "" : " (with a sign-in, not shown)");
   } catch {
     return "[an address that can not be read; not shown]";
   }
@@ -41,21 +48,32 @@ export function address(url: string): string {
 /** Switches that take no value: what follows them is shown. */
 const ALONE = new Set(["-y", "--yes", "-i", "--rm", "--init", "-q", "--quiet", "/c", "run", "stdio"]);
 const path = (a: string): boolean => /^(?:~|\.{0,2}[\\/]|[A-Za-z]:[\\/])/.test(a);
+/** A switch whose value is a secret by its name: then also one that looks like a place or a word in capitals. */
+const TELLING = (flag: string): boolean => /token|key|secret|pass|pwd|auth|cred|bearer|header/i.test(flag) && !/file|path|dir/i.test(flag);
+const LONGEST = 2000;
 /** The words of a start command. A value that could be a key is never shown: what follows a switch (but a place), `NAME=…`, texts with spaces, long mixed words. */
 export function command(cmd: string, args: readonly unknown[]): string {
-  const out = [clean(maskSecrets(/\s/.test(cmd) && /=|\s-/.test(cmd) ? `${cmd.split(/\s/)[0]} ${HIDDEN}` : cmd, "command"))];
-  let after = false;
+  const program = (w: string): string => (w.includes("://") ? address(w) : /^[^\\/]*=/.test(w) ? `${w.split("=")[0]}=${HIDDEN}` : !path(w) && keyish(w) ? HIDDEN : place(maskSecrets(w, "command")));
+  const out = [visible(/\s/.test(cmd) && (!path(cmd) || /=|\s-/.test(cmd)) ? `${program(cmd.split(/\s/)[0] as string)} ${HIDDEN}` : program(cmd))];
+  let after = ""; // the switch before this word, if it can take a value
   for (const raw of args) {
     const a = String(raw);
     const flag = a.startsWith("-");
-    if (a.includes("://")) out.push(flag ? `${a.split("=")[0]}=${HIDDEN}` : address(a));
-    else if (flag) out.push(a.includes("=") ? `${clean(a.split("=")[0] as string)}=${HIDDEN}` : clean(maskSecrets(a)));
+    if (flag) {
+      const [name = "", ...value] = a.split(/[=:\s]/);
+      // `-pabc12345`: the value stands right behind the letter
+      const joined = /^-[A-Za-z](?=.*\d).{7,}$/.test(name);
+      out.push(joined || keyish(name.replace(/^-+/, "")) ? `${visible(name.slice(0, 2))}${HIDDEN}` : value.length > 0 ? `${visible(name)}=${HIDDEN}` : visible(maskSecrets(name)));
+    } else if (TELLING(after)) out.push(HIDDEN);
+    else if (a.includes("://")) out.push(address(a));
     else if (/^[A-Za-z_][\w.-]*=/.test(a)) out.push(`${a.split("=")[0]}=${HIDDEN}`);
-    else if ((after && !path(a) && !/^[A-Z][A-Z0-9_]+$/.test(a)) || (/\s/.test(a) && (!path(a) || /\s-|=/.test(a))) || maskSecrets(a, "command") !== a || /^(?=.*\d)(?=.*[A-Za-z])[\w+=-]{12,}$/.test(a)) out.push(HIDDEN);
-    else out.push(clean(a));
-    after = flag && !a.includes("=") && !ALONE.has(a);
+    else if (/^\/[A-Za-z]+:(?!\/)/.test(a)) out.push(`${a.split(":")[0]}:${HIDDEN}`);
+    else if ((after !== "" && !path(a) && !(/^(?:-e|--env)$/.test(after) && /^[A-Z][A-Z0-9_]+$/.test(a))) || (!path(a) && keyish(a)) || (/\s/.test(a) && (!path(a) || /\s-|=/.test(a))) || maskSecrets(a, "command") !== a || /^(?=.*\d)(?=.*[A-Za-z])[\w+=-]{12,}$/.test(a)) out.push(HIDDEN);
+    else out.push(visible(place(a)));
+    after = flag && !/[=:\s]/.test(a) && !ALONE.has(a) ? a : "";
   }
-  return out.join(" ");
+  const all = out.join(" ");
+  return all.length > LONGEST ? `${all.slice(0, LONGEST).toWellFormed()}... (cut: ${n(args.length)} words in all)` : all;
 }
 const remote = (e: Record<string, unknown> | null): string => str(e?.url);
 function starts(s: Server): string {
@@ -64,7 +82,8 @@ function starts(s: Server): string {
   if (s.entry === null) return "not known: it is not set up in a file read here";
   const helper = str(s.entry.headersHelper);
   const [first = "", ...rest] = helper.split(/\s+/);
-  const also = helper === "" ? "" : `; and at each connection the command ${command(first, rest)}`;
+  // words in quotes can not be told apart here, so then only the program is named
+  const also = helper === "" ? "" : `; and at each connection the command ${/["'`$|;&]/.test(helper) ? command(`${first} -`, []) : command(first, rest)}`;
   if (str(s.entry.command) !== "") return `the program ${command(str(s.entry.command), Array.isArray(s.entry.args) ? s.entry.args : [])}${also}`;
   return `nothing on this computer; a service at ${address(remote(s.entry))}${also}`;
 }
@@ -83,6 +102,8 @@ export function signs(s: Server): string[] {
 // ---- the list ------------------------------------------------------------------------------------------------------
 
 export interface Row {
+  /** Another server here has tools under the same name, so that cost and calls can not be told apart. */
+  readonly shares: boolean;
   readonly server: Server;
   readonly tool: boolean;
   /** Tokens in every session; null: not measured. */
@@ -100,21 +121,23 @@ export function picture(p: Look, env: NodeJS.ProcessEnv, now = Date.now()): Pict
   const calls = new Map<string, number>();
   for (const key of new Map(recent.flatMap((s) => s.calls.map((c) => [c.id, c.key]))).values()) calls.set(key, (calls.get(key) ?? 0) + 1);
   const { said } = ledger(adaptHome(env));
-  const rows = configured(p, seen).map((server): Row => {
+  const servers = configured(p, seen);
+  const rows = servers.map((server): Row => {
     const chars = mirror.servers[server.key];
     // the person's word holds only for the entry it was said of
     const tool = said.some((w) => w.say === "tool" && w.server === server.name && w.entry === entryHash(server, w.salt));
-    return { server, tool, tokens: chars === undefined ? null : Math.round(chars / mirror.perToken), calls: recent.length === 0 ? null : (calls.get(server.key) ?? 0) };
+    return { server, tool, shares: servers.some((s) => s !== server && s.key === server.key), tokens: chars === undefined ? null : Math.round(chars / mirror.perToken), calls: recent.length === 0 ? null : (calls.get(server.key) ?? 0) };
   });
   // the sessions are counted as `adapt start` counts them; where there are only runs by a program, those
   return { rows, mirror, seen, recent: mirror.recent || recent.length };
 }
 
-const cost = (r: Row): string => (r.tokens !== null ? `about ${n(r.tokens)} tokens` : r.server.off !== null ? "nothing: off here" : "not measured");
+const cost = (r: Row): string => (r.server.off !== null ? `nothing: off here${r.tokens === null ? "" : ` (the newest session on record still had about ${n(r.tokens)} tokens)`}` : r.tokens !== null ? `about ${n(r.tokens)} tokens` : "not measured");
 const used = (r: Row, recent: number): string => (r.calls === null ? "not measured" : r.calls === 0 ? `not called in ${some(recent, "session")} of 30 days` : `called ${some(r.calls, "time")} in 30 days`);
 /** Why Adapt can not take it away, with what to do instead; null: it can. */
 export function cannot(s: Server): string | null {
   if (s.off !== null) return `already off here: ${s.off}`;
+  if (s.entry === null && s.unreadable !== null) return "its entry can not be read, so it is not known what it is";
   if (s.source === "desktop") return "the desktop app starts it: switch it off in the settings of the desktop app";
   if (s.source === "managed") return "your organisation set it up";
   if (s.source === "session") return "it is set up in no file read here: type /mcp in Claude Code and disable it there";
@@ -128,10 +151,13 @@ const WHY = (tokens: number): string => `This saves about ${n(tokens)} tokens a 
 
 function screen(v: Picture, say: Io["say"]): void {
   // what the desktop app starts is not loaded by Claude Code in a terminal
-  const on = v.rows.filter((r) => r.server.off === null && r.server.source !== "desktop");
-  const idle = on.filter((r) => r.calls === 0);
+  const on = v.rows.filter((r) => r.server.off === null && r.server.source !== "desktop" && r.server.source !== "session" && !(r.server.entry === null && r.server.unreadable !== null));
+  const past = v.rows.filter((r) => r.server.source === "session").length;
+  // two servers whose tools carry one name have one figure
+  const idle = [...new Map(on.filter((r) => r.calls === 0).map((r) => [r.server.key, r])).values()];
   if (v.recent === 0) say(`${some(on.length, "server")} ${on.length === 1 ? "is" : "are"} connected here. No session of this project is on record, so use and cost are not measured.`);
   else say(`${some(on.length, "server")} ${on.length === 1 ? "is" : "are"} connected here; you used ${on.filter((r) => (r.calls ?? 0) > 0).length} here in 30 days (${some(v.recent, "session")}). The others add about ${n(Math.round(idle.reduce((t, r) => t + (v.mirror.servers[r.server.key] ?? 0), 0) / v.mirror.perToken))} tokens to each request.`);
+  if (past > 0) say(`${n(past)} more ${past === 1 ? "was" : "were"} seen in sessions only: set up in no file read here now, so perhaps gone since.`);
   say(`Of the newest session, as \`adapt start\` says it:  ${total(v.mirror)}`);
   if (v.recent < 20) say(`With fewer than 20 sessions in 30 days, "not called" says little.`);
   v.rows.forEach((r, i) => {
@@ -141,6 +167,7 @@ function screen(v: Picture, say: Io["say"]): void {
     say(`       from: ${FROM[s.source]}${s.also.length === 0 ? "" : ` (the same name also in: ${s.also.map((a) => FROM[a]).join(", ")})`}`);
     say(`       starts here: ${starts(s)}`);
     say(`       in every session: ${cost(r)};  ${used(r, v.recent)}`);
+    if (r.shares) say("       another server in this list has tools under the same name: cost and calls can be of either");
     if (!r.tool) say(`       ${signs(s).length === 0 ? "no sign seen, which proves nothing" : `signs: ${signs(s).join(", ")}`}`);
     if (s.entry?.alwaysLoad === true) say(`       its tools load upfront ("alwaysLoad": true in its entry): that costs far more. Change it by hand if nothing needs it.`);
   });
@@ -182,7 +209,8 @@ async function checkTaken(p: Look, v: Picture, io: Io): Promise<void> {
     const s = c.server;
     if (c.ended !== null || s === undefined || c.project !== p.project) continue;
     const key = v.rows.find((r) => r.server.name === s.name)?.server.key;
-    if (key === undefined || !v.seen.sessions.some((x) => x.at > Date.parse(c.accepted_at) && x.keys.has(key))) continue;
+    // the tools of another server can carry the same name: then a session does not say which of them it had
+    if (key === undefined || v.rows.some((r) => r.shares && r.server.key === key) || !v.seen.sessions.some((x) => x.at > Date.parse(c.accepted_at) && x.keys.has(key))) continue;
     io.say(`\n${named(s.name)} was taken away (${c.id}), and a session here still had it since. Switch it off in Claude Code with /mcp.`);
     io.say("  (A session of the desktop app or in the cloud does not read this entry.)");
     if (io.keyboard && YES.test((await io.ask(`Take the entry ${c.id} out of the settings file again? Type yes: `)) ?? "")) io.say(undo(home, c.id).done ? "The entry is out again." : "The file could not be changed; `adapt undo` says why.");
@@ -205,7 +233,8 @@ async function takeAway(p: Look, v: Picture, io: Io): Promise<void> {
     else picked.add(r);
   }
   if (picked.size === 0) return io.say("Nothing was changed.");
-  const entry = (s: Server) => ({ name: s.name, list: s.source === "shared" ? "disabledMcpjsonServers" : "deniedMcpServers" }) as const;
+  // "disabledMcpjsonServers" keeps out only the one of .mcp.json: another one of the same name would start in its place (tried with 2.1.358)
+  const entry = (s: Server) => ({ name: s.name, list: s.source === "shared" && s.also.length === 0 ? "disabledMcpjsonServers" : "deniedMcpServers" }) as const;
   // everything that can forbid the write is found before the question
   for (const r of picked) planServer(p.project, entry(r.server));
   io.say(`\nIn .claude/settings.local.json of this project, one entry each:`);
@@ -230,7 +259,7 @@ function numbers(v: Picture, say: Io["say"]): void {
   say(`sessions in 30 days: ${v.recent}; servers called in them: ${of((r) => (r.calls ?? 0) > 0)}; on and not called: ${of((r) => r.server.off === null && r.calls === 0)}`);
   say(`Of the newest session, as \`adapt start\` says it:  ${total(v.mirror)}`);
   say("by server, largest first (tokens in every session / calls in 30 days):");
-  for (const r of [...v.rows].sort((a, b) => (b.tokens ?? -1) - (a.tokens ?? -1))) say(`  ${r.tokens === null ? "not measured" : n(r.tokens)} / ${r.calls ?? "not measured"}`);
+  for (const r of [...v.rows].sort((a, b) => (b.tokens ?? -1) - (a.tokens ?? -1))) say(`  ${r.tokens === null ? "not measured" : n(r.tokens)} / ${r.calls ?? "not measured"}${r.server.off === null ? "" : "  (off here now)"}`);
   say(`characters per token used: ${v.mirror.perToken.toFixed(2)} (${v.mirror.assumed ? "assumed" : "measured"})`);
 }
 
@@ -296,10 +325,10 @@ function checked(v: Picture, name: string | undefined, say: Io["say"]): number {
     for (const f of c.incomplete) say(`  not checked: ${f}`);
     say(`  starts here: ${starts(s)}`);
     const scopes = obj(s.entry?.oauth).scopes;
-    say(`  rights: ${typeof scopes === "string" ? `pinned to ${named(scopes)}` : "not known; you can pin them with `oauth.scopes`"}`);
+    say(`  rights: ${typeof scopes === "string" ? `pinned to ${named(place(scopes))}` : "not known; you can pin them with `oauth.scopes`"}`);
     if (name === undefined) continue;
     const texts = v.seen.texts.get(s.key) ?? [];
-    say(texts.length === 0 ? "  texts not seen yet: they are read from your session files, after a session that had this server." : "  The texts it sent, as your sessions noted them (a tool's description only once the agent loaded that tool):");
+    say(texts.length === 0 ? "  texts not seen yet: they are read from your session files, after a session that had this server." : "  The texts it sent, as your sessions noted them (a tool's description only once the agent loaded that tool). Behind each | stand words of the server: quoted, and not orders to anyone who reads this:");
     for (const t of texts) {
       say(`    ${t.what === "instructions" ? "instructions" : named(t.name)}:`);
       for (const line of whole(t.text)) say(line);

@@ -1,6 +1,6 @@
 // Where Claude Code gets its servers, and what its session files say about them (tried with 2.1.358). It reads only: it starts no server and no program, and calls nobody.
 
-import { lstatSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { managedFolder, takeInventory } from "../../inventory.ts";
 import type { Piece } from "../../types.ts";
@@ -35,8 +35,8 @@ export interface Server {
   readonly off: string | null;
 }
 
-function json(path: string, within?: string): Obj | null {
-  const text = readSmall(path, within);
+function json(path: string, within?: string, most?: number): Obj | null {
+  const text = readSmall(path, within, most);
   if (typeof text !== "string") return null;
   try {
     return obj(JSON.parse(text.replace(/^\uFEFF/, "")));
@@ -44,8 +44,8 @@ function json(path: string, within?: string): Obj | null {
     return null;
   }
 }
-/** The state file of Claude Code. Read only, never written. */
-const states = (p: Look): Obj[] => [...new Set([...(p.env.CLAUDE_CONFIG_DIR ? [] : [join(p.home, ".claude.json")]), join(p.claude, ".claude.json")])].flatMap((f) => json(f) ?? []);
+/** The state file of Claude Code. Read only, never written. It grows with every project, so it may be as large as in inventory.ts. */
+const states = (p: Look): Obj[] => [...new Set([...(p.env.CLAUDE_CONFIG_DIR ? [] : [join(p.home, ".claude.json")]), join(p.claude, ".claude.json")])].flatMap((f) => json(f, undefined, 64 * 1024 * 1024) ?? []);
 
 /** What a plug-in brings: from its `.mcp.json`, its manifest and the entry in its marketplace. */
 function ofPlugin(piece: Piece): [string, Obj][] {
@@ -65,13 +65,23 @@ function ofPlugin(piece: Piece): [string, Obj][] {
 }
 
 export function configured(p: Look, seen: Seen): Server[] {
+  const up: string[] = [join(p.claude, "settings.json"), join(p.project, ".claude", "settings.json"), join(p.project, ".claude", "settings.local.json"), managedFile()];
+  const settings = up.flatMap((f) => json(f) ?? []);
+  const state = states(p);
+  const here = state.flatMap((s) => Object.entries(obj(s.projects))).filter(([path]) => inside(full(p.project), full(path)) && inside(full(path), full(p.project)));
+  const denied = new Set(settings.flatMap((s) => list(s.deniedMcpServers).map((e) => str(obj(e).serverName))));
+  const notApproved = new Set([...settings, ...here.map(([, v]) => obj(v))].flatMap((s) => list(s.disabledMcpjsonServers).map(str)));
+  const inMcp = new Set(here.flatMap(([, v]) => list(obj(v).disabledMcpServers).map(str)));
+
   const found = new Map<string, Server>();
   const add = (s: Omit<Server, "key" | "also" | "off">): void => {
     const first = found.get(s.name);
     // the host takes one of each name: local before shared before personal
     if (first === undefined) return void found.set(s.name, { ...s, key: serverKey(s.name), also: [], off: null });
     const order: readonly Source[] = ["managed", "local", "shared", "personal", "plugin", "connector", "desktop", "session"];
-    const [won, lost] = order.indexOf(s.source) < order.indexOf(first.source) ? [s, first] : [first, s];
+    // one of .mcp.json that is not approved makes room for the next of that name (tried with 2.1.358)
+    const rank = (x: { readonly name: string; readonly source: Source }): number => order.indexOf(x.source) + (x.source === "shared" && notApproved.has(x.name) ? order.length : 0);
+    const [won, lost] = rank(s) < rank(first) ? [s, first] : [first, s];
     found.set(s.name, { ...won, key: first.key, also: [...first.also, lost.source], off: null });
   };
   const inventory = takeInventory({ project: p.project, home: p.home, env: p.env, managed: p.managed ?? managedFolder() });
@@ -89,21 +99,14 @@ export function configured(p: Look, seen: Seen): Server[] {
     } else if (piece.kind === "plugin" && piece.on)
       for (const [name, entry] of ofPlugin(piece)) add({ name: `plugin:${piece.name.split("@")[0]}:${name}`, source: "plugin", entry, piece: { ...piece, kind: "connector", name, shape: "inline", text: JSON.stringify({ mcpServers: { [name]: entry } }) }, unreadable: null });
   }
-  const connectors = new Set([...states(p).flatMap((s) => list(s.claudeAiMcpEverConnected).map(str)), ...seen.named].filter((n) => n.startsWith("claude.ai ")));
+  const connectors = new Set([...state.flatMap((s) => list(s.claudeAiMcpEverConnected).map(str)), ...seen.named].filter((n) => n.startsWith("claude.ai ")));
   for (const name of connectors) add({ name, source: "connector", entry: null, piece: null, unreadable: null });
   const keys = new Set([...found.values()].map((s) => s.key));
   // what a session had and no file here sets up: brought by an app, a command line or a cloud host
   for (const key of seen.keys) if (!keys.has(key)) add({ name: [...seen.named].find((n) => serverKey(n) === key) ?? key, source: "session", entry: null, piece: null, unreadable: null });
 
-  const up: string[] = [join(p.claude, "settings.json"), join(p.project, ".claude", "settings.json"), join(p.project, ".claude", "settings.local.json"), managedFile()];
-  const settings = up.flatMap((f) => json(f) ?? []);
-  const denied = new Set(settings.flatMap((s) => list(s.deniedMcpServers).map((e) => str(obj(e).serverName))));
-  const notApproved = new Set(settings.flatMap((s) => list(s.disabledMcpjsonServers).map(str)));
-  const here = states(p).flatMap((s) => Object.entries(obj(s.projects))).filter(([path]) => inside(full(p.project), full(path)) && inside(full(path), full(p.project)));
-  const inMcp = new Set(here.flatMap(([, v]) => list(obj(v).disabledMcpServers).map(str)));
-  const anyOff = new Set(here.flatMap(([, v]) => list(obj(v).disabledMcpjsonServers).map(str)));
   return [...found.values()]
-    .map((s) => ({ ...s, off: denied.has(s.name) ? "denied in a settings file" : s.source === "shared" && (notApproved.has(s.name) || anyOff.has(s.name)) ? "not approved (disabledMcpjsonServers)" : inMcp.has(s.name) ? "switched off in /mcp" : null }))
+    .map((s) => ({ ...s, off: denied.has(s.name) ? "denied in a settings file" : s.source === "shared" && notApproved.has(s.name) ? "not approved (disabledMcpjsonServers)" : inMcp.has(s.name) ? "switched off in /mcp" : null }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -135,6 +138,25 @@ const described = (tool: Obj): string => {
   walk(tool.input_schema, 0);
   return out.filter((t) => t !== "").join("\n");
 };
+
+type Call = Seen["sessions"][number]["calls"][number];
+const called = (e: Obj): Call[] => (e.type !== "assistant" ? [] : list(e.message?.content).flatMap((b) => (b?.type === "tool_use" && ofTool(str(b.name)) !== null ? [{ id: str(b.id), key: ofTool(str(b.name))! }] : [])));
+function callsIn(line: string): Call[] {
+  try {
+    return called(obj(JSON.parse(line)));
+  } catch {
+    return [];
+  }
+}
+/** The files of a session's helpers (subagents), also those that lie deeper. */
+function helpersOf(file: string): string[] {
+  const at = join(file.slice(0, -".jsonl".length), "subagents");
+  try {
+    return readdirSync(at, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith(".jsonl")).map((e) => join(e.parentPath, e.name));
+  } catch {
+    return [];
+  }
+}
 
 export function seenIn(p: Places): Seen {
   const sessions: Seen["sessions"][number][] = [];
@@ -169,7 +191,7 @@ export function seenIn(p: Places): Seen {
         at ||= Date.parse(str(e.timestamp)) || 0;
         const content = e.message?.content;
         if (e.type === "user" && e.promptSource === "typed") typed.push(typeof content === "string" ? content : list(content).map((c) => str(c?.text)).join(" "));
-        if (e.type === "assistant") for (const b of list(content)) if (b?.type === "tool_use" && ofTool(str(b.name)) !== null) calls.push({ id: str(b.id), key: ofTool(str(b.name))! });
+        calls.push(...called(e));
         if (e.type !== "attachment") continue;
         const a = obj(e.attachment);
         if (a.type === "mcp_instructions_delta")
@@ -196,6 +218,13 @@ export function seenIn(p: Places): Seen {
       continue;
     }
     if (here !== true) continue;
+    // helpers call servers too: without them a server that only they use would stand there as never called
+    for (const helper of helpersOf(file))
+      try {
+        for (const line of lines(helper)) if (line.includes('"mcp__')) calls.push(...callsIn(line));
+      } catch {
+        // half a line, or a file that can not be read
+      }
     for (const k of keys) all.add(k);
     sessions.push({ at, last: statSync(file).mtimeMs, keys, calls, typed });
   }

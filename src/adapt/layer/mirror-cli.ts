@@ -8,7 +8,7 @@ import { full, same } from "../collect/store.ts";
 import { claudeHome, managedFile } from "./hosts/claude-start.ts";
 import type { Places } from "./hosts/claude-start.ts";
 import { held } from "./holds.ts";
-import { adaptHome, apply, ledger, plan, Refused, undo } from "./ledger.ts";
+import { adaptHome, apply, ledger, plan, Refused, spoken, undo } from "./ledger.ts";
 import { deadLines, freed, look, most } from "./mirror.ts";
 import type { Item, Mirror } from "./mirror.ts";
 
@@ -138,7 +138,7 @@ async function start(p: Places, io: Io): Promise<void> {
   io.say(`Done, written down as ${c.id}. To put the file back as it was: adapt undo ${c.id}`);
 }
 
-const what = (c: { readonly skills: readonly unknown[]; readonly server?: { readonly name: string } }): string => (c.server === undefined ? `${some(c.skills.length, "skill")} to name-only` : `server "${c.server.name}" taken away`);
+const what = (c: { readonly skills: readonly unknown[]; readonly server?: { readonly name: string } }): string => (c.server === undefined ? `${some(c.skills.length, "skill")} to name-only` : `server "${spoken(c.server.name)}" taken away`);
 async function back(id: string | undefined, given: string | undefined, io: Io): Promise<void> {
   const home = adaptHome(io.env);
   // a ledger that can not be opened at all is a fault, said as one
@@ -165,6 +165,7 @@ async function back(id: string | undefined, given: string | undefined, io: Io): 
     if (!YES.test((await io.ask(`Put the settings file there back as it was before ${c.id}? Type yes: `)) ?? "")) return io.say("Nothing was changed.");
   }
   const r = undo(home, id);
+  if (r.gone === true) return io.say("The settings file is not there any more, so there was nothing to take out. The change counts as undone.");
   if (r.done) return io.say(r.entryOnly === true ? "Taken out again. The file was changed since, so only Adapt's entry went and the rest stayed. It counts from the next session on." : "Put back as it was. It counts from the next session on.");
   io.say("Nothing was written: .claude/settings.local.json is no longer as Adapt left it.");
   for (const d of r.differs) io.say(clean(`  ${d}`));
