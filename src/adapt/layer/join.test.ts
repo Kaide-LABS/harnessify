@@ -165,7 +165,7 @@ test("labels that can not be read are not taken for none, and are not written ov
   assert.match(d.ok("forget", id, "--yes"), /The event is gone/);
 });
 
-test("a ledger that is a link to nowhere: `undo` does not say that no change is on record", () => {
+test("a ledger that is a link to nowhere: `undo` does not say that no change is on record", { skip: process.platform === "win32" ? "a link to a file needs a right of its own there" : false }, () => {
   const d = new Desk();
   mkdirSync(d.store, { recursive: true });
   symlinkSync(join(tmp(), "not there"), join(d.store, "..", "ledger.jsonl"), "file");
