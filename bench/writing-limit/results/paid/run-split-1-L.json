@@ -1,0 +1,347 @@
+{
+ "id": "run-split-1-L",
+ "phase": "run",
+ "task": "split",
+ "repeat": 1,
+ "arm": "L",
+ "place": 2,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.30398230000000004,
+ "cost_cli": 0.30398230000000004,
+ "cost_listed": 0.3039823,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 18,
+  "cache_write": 25070,
+  "cache_read": 243863,
+  "output": 17928
+ },
+ "write5m": 0,
+ "turns": 11,
+ "seconds": 114,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "balance_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "balance_json",
+   "label": "feature",
+   "pass": false,
+   "why": "Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+   "name": "settle_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "settle_json",
+   "label": "feature",
+   "pass": false,
+   "why": "Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+   "name": "report_text",
+   "label": "feature",
+   "pass": false,
+   "why": "got [''], wanted ['Ann: paid 110.00, share 93.80, gave 0.00, received 20.00', 'Bob: paid 27.60, share 98.80, gave 20.00, received 0.00', 'Cleo: paid 100.00, share 45.00, gave 0.00, received 0.00', 'Total expenses: 237.60 EUR (4)']"
+  },
+  {
+   "name": "report_filters",
+   "label": "feature",
+   "pass": false,
+   "why": "Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+   "name": "left_over_cents",
+   "label": "edge",
+   "pass": false,
+   "why": "Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+   "name": "left_over_follows_people_not_entry",
+   "label": "edge",
+   "pass": false,
+   "why": "Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+   "name": "convert_half_up_exactly",
+   "label": "edge",
+   "pass": false,
+   "why": "Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+   "name": "foreign_exact",
+   "label": "edge",
+   "pass": false,
+   "why": "Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+   "name": "nothing_owed",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "ties_go_by_people",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "comments_blank_lines_crlf",
+   "label": "edge",
+   "pass": false,
+   "why": "Expecting value: line 1 column 1 (char 0)"
+  },
+  {
+   "name": "all_mistakes_at_once",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "parts_do_not_add_up",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "day_does_not_exist",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "amounts_not_allowed",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "named_twice_and_self",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "head_is_missing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_command_line",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "file_missing",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 2498,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 1475,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 2459,
+  "code_nc": 2459,
+  "comments": 39,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "split.mjs",
+    "class": "code",
+    "added": 2498,
+    "removed": 0
+   },
+   {
+    "path": "split.test.mjs",
+    "class": "test",
+    "added": 1475,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": {
+  "command": "hfy-limit plan --lines 230 --kind new; cd /work/project; ls -la; node --version",
+  "chained": true
+ },
+ "ledger": [
+  {
+   "v": 1,
+   "task": "48eee44a-b0ae-4557-829d-8a23117021a1.1",
+   "enabled": true,
+   "mode": "limit",
+   "verdict": "pass",
+   "reasons": [],
+   "kind": "new",
+   "units_per_line": 10,
+   "estimate": 2300,
+   "estimate_source": "agent",
+   "factor": 1,
+   "ceiling": 12000,
+   "first_cap": 2300,
+   "cap": 2300,
+   "budget": 1150,
+   "refuse_above": 2300,
+   "send_back_above": 2300,
+   "counted": 2459,
+   "code_nc": 2459,
+   "comments": 39,
+   "fetched": 0,
+   "over_by": 1309,
+   "size": {
+    "code": {
+     "added": 2498,
+     "removed": 0,
+     "files": 1
+    },
+    "test": {
+     "added": 1475,
+     "removed": 0,
+     "files": 1
+    },
+    "docs": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "config": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "data": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "generated": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "vendored": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "lock": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "uncounted": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "binary": {
+     "files": 0,
+     "bytes": 0
+    }
+   },
+   "charges": {
+    "dependencies": 0,
+    "code_in_data": 0,
+    "code_in_tests": 0,
+    "outside_writes": 0,
+    "inline_scripts": 0
+   },
+   "findings": [
+    {
+     "id": "over-line",
+     "blocking": false,
+     "count": 159,
+     "where": []
+    }
+   ],
+   "new_dependencies": [],
+   "plan_refused": false,
+   "refusals": 1,
+   "cuts": 0,
+   "refused_units": 3494,
+   "units_after_cap": 0,
+   "send_backs_used": 0,
+   "replan": null,
+   "exception": null,
+   "notes": [
+    "within-margin"
+   ],
+   "closed_at": "2026-12-26T09:45:37.386Z",
+   "agent": "claude-code",
+   "agent_version": "2.1.358",
+   "counter": "1.1.0",
+   "duration_s": 113,
+   "seal": "e9d640e7f888d308eb0eb4164865a471f2d1517eaa27c2d94de131f720877f30"
+  }
+ ]
+}

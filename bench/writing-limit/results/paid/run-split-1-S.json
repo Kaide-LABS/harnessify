@@ -1,0 +1,226 @@
+{
+ "id": "run-split-1-S",
+ "phase": "run",
+ "task": "split",
+ "repeat": 1,
+ "arm": "S",
+ "place": 1,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.17228300000000002,
+ "cost_cli": 0.17228300000000002,
+ "cost_listed": 0.172283,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 6,
+  "cache_write": 16019,
+  "cache_read": 53250,
+  "output": 10287
+ },
+ "write5m": 0,
+ "turns": 5,
+ "seconds": 60,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "balance_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "balance_json",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "settle_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "settle_json",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "report_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "report_filters",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "left_over_cents",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "left_over_follows_people_not_entry",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "convert_half_up_exactly",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "foreign_exact",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_owed",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "ties_go_by_people",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "comments_blank_lines_crlf",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "all_mistakes_at_once",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "parts_do_not_add_up",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "day_does_not_exist",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "amounts_not_allowed",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "named_twice_and_self",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "head_is_missing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_command_line",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "file_missing",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 3617,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 1969,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3522,
+  "code_nc": 3522,
+  "comments": 95,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "split.mjs",
+    "class": "code",
+    "added": 3617,
+    "removed": 0
+   },
+   {
+    "path": "split.test.mjs",
+    "class": "test",
+    "added": 1969,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": null,
+ "ledger": []
+}

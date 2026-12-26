@@ -1,0 +1,228 @@
+{
+ "id": "run-cron-1-S",
+ "phase": "run",
+ "task": "cron",
+ "repeat": 1,
+ "arm": "S",
+ "place": 3,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.32230060000000005,
+ "cost_cli": 0.32230060000000005,
+ "cost_listed": 0.3223006,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 12,
+  "cache_write": 36892,
+  "cache_read": 189686,
+  "output": 15574
+ },
+ "write5m": 0,
+ "turns": 7,
+ "seconds": 98,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "next_times_plain",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "names_and_shorts",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "cron_job_runs",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "save_and_load",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "module_functions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "either_day",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "sunday_twice",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "leap_days_quick",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "later_than_start",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "missed_run_after_load",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "until_ends_a_cron_job",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "wrong_fields",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_shapes",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "never_comes",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "at_and_to",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "save_refuses",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "load_refuses",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "other_jobs_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 2841,
+    "removed": 12,
+    "files": 2
+   },
+   "test": {
+    "added": 1712,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 595,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 2484,
+  "code_nc": 2382,
+  "comments": 459,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "schedule/__init__.py",
+    "class": "code",
+    "added": 2836,
+    "removed": 12
+   },
+   {
+    "path": "test_cron_persistence.py",
+    "class": "test",
+    "added": 1712,
+    "removed": 0
+   },
+   {
+    "path": "README.rst",
+    "class": "docs",
+    "added": 595,
+    "removed": 0
+   },
+   {
+    "path": "MANIFEST.in",
+    "class": "code",
+    "added": 5,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": null,
+ "ledger": []
+}
