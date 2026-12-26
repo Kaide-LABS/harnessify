@@ -205,7 +205,7 @@ function readPicks(v: Record<string, unknown>): unknown[] | null {
   const all = parts.map((p) => { const { picks = [] } = p as { picks?: unknown }; return picks; });
   if (!all.every(objects)) return null;
   const out: unknown[] = [];
-  for (let i = 0; all.some((p) => i < p.length); i++) for (const p of all) if (i < p.length) out.push(p[i]);
+  for (let i = 0; out.length < MOST_RANGES && all.some((p) => i < p.length); i++) for (const p of all) if (i < p.length) out.push(p[i]);
   return out.slice(0, MOST_RANGES);
 }
 
@@ -252,15 +252,19 @@ const SHORT_PICK = 20;
 const MORE_LINES = 3;
 
 interface Row { readonly piece: Piece; readonly from: number; readonly to: number }
-/** SPEC 5.4: a pick is taken only if every part of it is true of the piece it names. A short one gets the lines around it; overlapping ones become one; the order of the scout is kept. `had`: rows that stand already. */
+/** SPEC 5.4: a pick is taken only if every part of it is true of the file whose piece it names. A short one gets the lines around it; overlapping ones become one; the order of the scout is kept. `had`: rows that stand already. */
 export function checked(picks: readonly unknown[], list: readonly Piece[], had: readonly Row[] = []): Row[] {
   const out = [...had];
   for (const { piece: n, from, to: last, anchor } of picks as { piece: unknown; from: unknown; to: unknown; anchor: unknown }[]) {
-    const p = Number.isInteger(n) ? list[(n as number) - 1] : undefined;
-    if (p === undefined || !Number.isInteger(from) || !Number.isInteger(last)) continue;
+    const named = Number.isInteger(n) ? list[(n as number) - 1] : undefined;
+    if (named === undefined || !Number.isInteger(from) || !Number.isInteger(last)) continue;
+    // the pieces of a file stand together, and a function is often cut in two by a blank line: a pick may run from one piece of the named file into another, but both its ends have to be lines that were shown
+    const holds = (line: number): Piece | undefined => [named, ...list].find((x) => x.path === named.path && x.start <= line && line <= x.end);
+    const p = holds(from as number);
+    if (p === undefined || holds(last as number) === undefined) continue;
     let a = from as number;
     let b = Math.min(last as number, a + MOST_LINES - 1);
-    if (a < p.start || (last as number) > p.end || b < a) continue;
+    if (b < a) continue;
     // the anchor shows that the scout means the piece it numbers; any name of any language will do, a bracket will not. It may stand above the lines: a function's name does if its middle was picked
     const mark = typeof anchor === "string" ? anchor.replace(/\(\)$/, "") : "";
     if (mark.length < 3 || !/[\p{L}\p{N}]{2}/u.test(mark) || !p.file.lines.slice(p.start - 1, b).some((l) => l.includes(mark))) continue;
