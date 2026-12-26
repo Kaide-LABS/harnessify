@@ -280,7 +280,7 @@ test("on Windows a .cmd file takes both questions too, and nothing of it is left
 });
 
 test("one question starts git three times, however many files its answer names", () => {
-  const d = open("if (prompt.includes('{\"picks\": [{\"piece\": 3')) { const picks = [...prompt.matchAll(/^piece (\\d+): .*\\n(\\d+)\\| \\/\\/ session/gm)].slice(0, 6).map((m) => ({ piece: +m[1], from: +m[2], to: +m[2], anchor: 'session' })); result(JSON.stringify({ picks, none: false })); return; }");
+  const d = open("if (prompt.includes('\"picks\": [{\"piece\": 3')) { const picks = [...prompt.matchAll(/^piece (\\d+): .*\\n(\\d+)\\| \\/\\/ session/gm)].slice(0, 6).map((m) => ({ piece: +m[1], from: +m[2], to: +m[2], anchor: 'session' })); result(JSON.stringify({ picks, none: false })); return; }");
   const trace = join(d.base, "trace");
   d.env.GIT_TRACE = trace;
   const starts = (...args: string[]): number => {

@@ -32,27 +32,52 @@ export interface Piece { readonly path: string; readonly start: number; readonly
 export interface Seen { readonly lines: readonly string[]; readonly sha: string }
 export const MOST_PIECES = 100;
 const PIECE_BYTES = 70_000; // about 17,500 tokens; bytes, because a sign of another script costs as much as several letters
-const PIECE_HEAD = 40;
+const PIECE_HEAD = 22; // and the path, once for each file
+/** How much a long piece has to be better than a short one: its score counts divided by its bytes to this power. For the room of one long piece the list can hold several short ones. */
+const LONG = 0.15;
+const SMALLEST = 200;
 
 /**
- * The pieces for a question in the order of `ordered`, as many as fit. The same list is shown to the scout and kept as a digest, so a finding is current exactly as long
+ * The pieces for a question in the order of `ordered`, short ones a little earlier, as many as fit. The same list is shown to the scout and kept as a digest, so a finding is current exactly as long
  * as the scout would be shown the same code.
  */
 export function pieces(ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[] = []): Piece[] {
   const out: Piece[] = [];
   let room = PIECE_BYTES;
+  const known = new Set<string>();
   const { hits, files } = ordered(ix, question, names, guesses);
-  for (const h of hits) {
-    if (out.length === MOST_PIECES) break;
+  const all = hits.flatMap((h) => {
     const file = files.get(h.path);
-    if (file === null || out.some((p) => p.path === h.path && p.start <= h.start && h.end <= p.end)) continue;
+    if (file === null) return [];
     const end = Math.min(h.end, file.lines.length);
-    const cost = file.lines.slice(h.start - 1, end).reduce((n, l) => n + Buffer.byteLength(l) + 8, h.path.length + PIECE_HEAD);
+    const bytes = file.lines.slice(h.start - 1, end).reduce((n, l) => n + Buffer.byteLength(l) + 8, 0);
+    return [{ h, file, end, bytes, worth: h.score / Math.max(SMALLEST, bytes) ** LONG }];
+  }).sort((x, y) => y.worth - x.worth); // equals stay in their order
+  for (const { h, file, end, bytes } of all) {
+    if (out.length === MOST_PIECES) break;
+    if (out.some((p) => p.path === h.path && p.start <= h.start && h.end <= p.end)) continue;
+    const cost = bytes + PIECE_HEAD + (known.has(h.path) ? 0 : h.path.length);
     if (end < h.start || cost > room) continue;
     room -= cost;
+    known.add(h.path);
     out.push({ path: h.path, start: h.start, end, file });
   }
   return out;
+}
+
+/** The same pieces as the scout reads them: those of one file together and by line, the file with the best piece first; what overlaps or touches is one piece. */
+export function grouped(list: readonly Piece[]): Piece[] {
+  const files = new Map<string, Piece[]>();
+  for (const p of list) files.set(p.path, [...(files.get(p.path) ?? []), p]);
+  return [...files.values()].flatMap((all) => {
+    const out: Piece[] = [];
+    for (const p of all.sort((x, y) => x.start - y.start)) {
+      const before = out.at(-1);
+      if (before !== undefined && p.start <= before.end + 1) out[out.length - 1] = { ...before, end: Math.max(before.end, p.end) };
+      else out.push(p);
+    }
+    return out;
+  });
 }
 
 /** The pieces by content and not by place: it differs when code that the question touches was changed or added, not when it moved. */
