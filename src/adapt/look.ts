@@ -116,7 +116,7 @@ export async function takeLook(options: Options): Promise<Look> {
   const date = (o.now ?? new Date()).toISOString();
   const say = o.progress ?? ((): void => {});
   const everything = o.given === undefined || o.scanner === undefined ? takeInventory(o.places, o.publicNames) : null;
-  const inventory: Inventory = o.given === undefined ? (everything as Inventory) : { pieces: [o.given], notices: [], passedOver: [], roots: parents(o.given.shape === "folder" ? o.given.path : dirname(o.given.path)) };
+  const inventory: Inventory = o.given === undefined ? (everything as Inventory) : { pieces: [o.given], notices: [], passedOver: [], main: null, roots: parents(o.given.shape === "folder" ? o.given.path : dirname(o.given.path)) };
   const notices = [...inventory.notices];
   // also when one folder is named: a program of that name in an installed plug-in is not to be started
   const scannedPlaces = lookedAt(o, [...inventory.pieces, ...(everything?.pieces ?? [])], [...inventory.roots, ...(everything?.roots ?? [])]);

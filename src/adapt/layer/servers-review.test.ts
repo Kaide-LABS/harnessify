@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
-import { print, put } from "../collect/testkit.ts";
+import { git, print, put } from "../collect/testkit.ts";
 import { beforeForgetting, listOfChanges, adaptHome } from "./ledger.ts";
 import { address, command, run } from "./servers.ts";
 import { Home, SETTINGS } from "./testkit.ts";
@@ -22,6 +22,10 @@ class Desk extends Home {
   kept(more: Entry, own: Entry = {}, servers: Entry = {}): this {
     put(this.claude, { "settings.json": JSON.stringify(own) });
     return this.state({ projects: { [this.project]: { hasTrustDialogAccepted: true, ...more } }, mcpServers: servers, claudeAiMcpEverConnected: ["claude.ai Moss Mail"] });
+  }
+  own(settings: Entry): this {
+    put(this.claude, { "settings.json": JSON.stringify(settings) });
+    return this;
   }
   async go(argv: string[], answers: (string | (() => string))[] = [], keyboard = true): Promise<string> {
     let out = "";
@@ -307,4 +311,82 @@ test("a server that only sessions had stands apart, with what that means and whe
   assert.ok(block(out, "gone").includes(`last seen: in a session of ${day(3)}; the newest on record did not have it`), out);
   assert.ok(block(out, "brought").includes(`last seen: in a session of ${day(2)}, the newest on record`), out);
   assert.match(await h.go(["check-servers"], [], false), /gone  \(seen in sessions only; not known whether it is on: no file read here sets it up\)/);
+});
+
+/** As `adapt servers` says it when the person stands in this folder. */
+async function from(h: Desk, folder: string): Promise<Record<string, string[]>> {
+  let out = "";
+  assert.equal(await run(["servers", "--project", folder], { env: h.env, keyboard: false, say: (t = "") => void (out += `${t}\n`), ask: async () => null }, { home: h.root, managed: join(h.root, "managed") }), 0, out);
+  return groups(out);
+}
+const MAIL = "claude.ai Moss Mail";
+
+test("blocker: a server approved or switched on for a subfolder or in the main checkout of a worktree is not called off (as tried in Claude Code: servers.claude.test.ts)", async () => {
+  // a session begun in a subfolder reads settings.json there and not the one at the top, and settings.local.json of both
+  const h = new Desk().state({}, { one: stdio(), two: stdio() });
+  const sub = join(h.project, "sub");
+  put(sub, { ".claude/settings.local.json": '{"enabledMcpjsonServers": ["one"]}' });
+  h.kept({}, {}, { mine: stdio() });
+  put(h.project, { ".claude/settings.json": '{"deniedMcpServers": [{"serverName": "mine"}]}' });
+  assert.deepEqual(await from(h, h.project), { CONNECTED: [MAIL], OFF: ["mine", "one", "two"] });
+  assert.deepEqual(await from(h, sub), { CONNECTED: [MAIL], "NOT KNOWN": ["mine", "one"], OFF: ["two"] });
+
+  // in a second worktree the approvals and settings.local.json of the main checkout count, and more than its own
+  const m = new Desk().state({}, { one: stdio(), two: stdio() });
+  git(m.project, "add", ".mcp.json");
+  git(m.project, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qm", "a");
+  const tree = join(m.root, "tree");
+  git(m.project, "worktree", "add", "-q", tree);
+  const both = (main: Entry, own: Entry = {}): unknown => m.state({ projects: { [m.project]: { hasTrustDialogAccepted: true, ...main }, [tree]: { hasTrustDialogAccepted: true, ...own } }, mcpServers: { mine: stdio() } });
+  both({});
+  assert.deepEqual(await from(m, tree), { CONNECTED: ["mine"], OFF: ["one", "two"] });
+  m.write('{"enabledMcpjsonServers": ["one"]}');
+  assert.deepEqual(await from(m, tree), { CONNECTED: ["mine", "one"], OFF: ["two"] });
+  m.write('{"enableAllProjectMcpServers": true}');
+  put(tree, { [SETTINGS]: '{"enableAllProjectMcpServers": false}' });
+  assert.deepEqual(await from(m, tree), { CONNECTED: ["mine", "one", "two"] });
+  rmSync(join(tree, SETTINGS));
+  m.write("{}");
+  both({ enabledMcpjsonServers: ["two"] }, { disabledMcpServers: ["mine"] }); // a switch under the worktree changes nothing
+  assert.deepEqual(await from(m, tree), { CONNECTED: ["mine", "two"], OFF: ["one"] });
+});
+
+test("blocker: a settings file with a value of a wrong kind is left out whole by Claude Code, so what it denies is on; nothing is written into such a file", async () => {
+  const of = async (own: Entry): Promise<Record<string, string[]>> => groups(await new Desk().kept({}, { deniedMcpServers: [{ serverName: "fern" }], ...own }, { fern: stdio() }).go(["servers"], [], false));
+  for (const wrong of [{ model: 5 }, { cleanupPeriodDays: "x" }, { permissions: 5 }, { permissions: { allow: "x" } }, { env: null }, { enabledPlugins: "x" }, { enableAllProjectMcpServers: "true" }, { disabledMcpjsonServers: ["a", 5] }, { disableClaudeAiConnectors: "true" }]) assert.deepEqual(await of(wrong), { CONNECTED: [MAIL, "fern"] }, JSON.stringify(wrong));
+  for (const fine of [{}, { unknown: 5 }, { allowedMcpServers: "x" }, { enabledMcpjsonServers: "x" }, { hooks: "x" }, { permissions: { allow: ["Bash(", 5] } }]) assert.deepEqual(await of(fine), { CONNECTED: [MAIL], OFF: ["fern"] }, JSON.stringify(fine));
+  // an entry that says two things is dropped, and one name may stand without a list
+  assert.deepEqual(await of({ deniedMcpServers: [{ serverName: "fern", serverUrl: "https://x.invalid" }] }), { CONNECTED: [MAIL, "fern"] });
+  assert.deepEqual((await of({ deniedMcpServers: [], allowedMcpServers: [{ serverName: "fern" }, { serverCommand: [] }] })).CONNECTED, ["fern"]);
+  const h = new Desk().state({}, { one: stdio() });
+  h.write('{"enabledMcpjsonServers": "one"}');
+  h.kept({}, {}, { fern: stdio() });
+  assert.deepEqual(groups(await h.go(["servers"], [], false)).CONNECTED, [MAIL, "fern", "one"]);
+  h.write('{"model": 5}');
+  assert.match(await h.go(["servers"], ["1", "yes"]), /Nothing can be taken away here: a value in \.claude\/settings\.local\.json is of a wrong kind/);
+  assert.equal(h.read(), '{"model": 5}');
+});
+
+test("blocker: what a session that bypasses permissions starts without asking, and a variable that Claude Code does not take from a project, are not called off", async () => {
+  const h = new Desk().state({}, { one: stdio() });
+  h.kept({}, { skipDangerousModePermissionPrompt: true });
+  const out = await h.go(["servers"], [], false);
+  assert.deepEqual(groups(out), { CONNECTED: [MAIL], "NOT KNOWN": ["one"] });
+  assert.match(block(out, "one"), /NOT KNOWN: not approved yet, but a session that bypasses permissions, which you agreed to once, starts it without asking/);
+  await h.take("one");
+  assert.deepEqual(JSON.parse(h.read()!), { disabledMcpjsonServers: ["one"] });
+  assert.deepEqual(groups(await h.go(["servers"], [], false)).OFF, ["one"]);
+  h.write('{"env": {"ENABLE_CLAUDEAI_MCP_SERVERS": "0"}}');
+  assert.ok(groups(await h.go(["servers"], [], false))["NOT KNOWN"]!.includes(MAIL));
+});
+
+test("blocker: an address that an allowed pattern takes in Claude Code is not called off for its port, a sign-in, capitals or a missing path", async () => {
+  const at = (url: string): Entry => ({ type: "http", url });
+  const mine = { bare: at("https://fern.invalid"), cap: at("https://FERN.invalid/mcp"), dots: at("https://fern.invalid/x/../mcp"), low: at("https://fern.invalid/mcp"), odd: at("https://fern.invalid:8443/mcp"), port: at("https://fern.invalid:443/mcp"), user: at("https://a:b@fern.invalid/mcp") };
+  const of = async (serverUrl: string): Promise<Record<string, string[]>> => groups(await new Desk().state({ mcpServers: mine }).own({ allowedMcpServers: [{ serverUrl }] }).go(["servers"], [], false));
+  const all = ["bare", "cap", "dots", "low", "port", "user"];
+  assert.deepEqual(await of("https://fern.invalid/*"), { CONNECTED: all, "NOT KNOWN": ["odd"] });
+  assert.deepEqual(await of("https://FERN.invalid/mcp"), { CONNECTED: all.slice(1), "NOT KNOWN": ["odd"], OFF: ["bare"] });
+  assert.deepEqual(await of("https://fern.invalid:443/mcp"), { "NOT KNOWN": [...all.slice(1, 4), "odd", "port", "user"], OFF: ["bare"] });
+  assert.deepEqual((await of("https://other.invalid/*")).OFF, [...all.slice(0, 4), "odd", ...all.slice(4)]);
 });

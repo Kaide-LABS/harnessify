@@ -4,12 +4,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { checkPiece } from "../check.ts";
 import { canonical } from "../inventory.ts";
 import { hideKeyInPath, maskSecrets, visible } from "../text.ts";
 import { detectInjection } from "../../untrusted.ts";
 import { claudeHome, managedFile } from "./hosts/claude-start.ts";
-import { configured, elsewhere, FROM, PENDING, seenIn } from "./hosts/claude-servers.ts";
+import { configured, elsewhere, FROM, PENDING, seenIn, skipped } from "./hosts/claude-servers.ts";
 import type { Look, Seen, Server } from "./hosts/claude-servers.ts";
 import { adaptHome, apply, ledger, planServer, Refused, remember, spoken as named, undo } from "./ledger.ts";
 import { look } from "./mirror.ts";
@@ -236,6 +237,7 @@ async function checkTaken(p: Look, v: Picture, io: Io): Promise<void> {
 
 async function takeAway(p: Look, v: Picture, io: Io): Promise<void> {
   if (existsSync(managedFile())) return io.say("\nYour organisation manages this agent. Nothing can be taken away here.");
+  if (skipped(join(p.project, ".claude", "settings.local.json"))) return io.say("\nNothing can be taken away here: a value in .claude/settings.local.json is of a wrong kind, and then Claude Code leaves out that file whole. Repair it first.");
   const free = v.rows.filter((r) => cannot(r.server) === null);
   if (free.length === 0) return io.say("\nThere is nothing that can be taken away here.");
   const answer = (await io.ask("\nTake away which? Numbers from the list like `1 3`, or just Enter for none: ")) ?? "";
@@ -381,7 +383,7 @@ export async function run(argv: readonly string[], io: Io, at: Partial<Look> = {
       else words.push(a);
     }
     if (words.length > (cmd === "check-servers" ? 1 : 0)) throw new Refused("Too many words. A name with spaces stands in quotes; adapt servers --help shows what there is.");
-    const p: Look = { project: projectOf(project), claude: claudeHome(io.env), home: homedir(), env: io.env, ...at };
+    const p: Look = { project: projectOf(project), claude: claudeHome(io.env), home: homedir(), env: io.env, start: resolve(project ?? "."), ...at };
     const v = picture(p, io.env);
     if (cmd === "check-servers") return checked(v, words[0], io.say);
     if (numbersOnly) numbers(v, io.say);

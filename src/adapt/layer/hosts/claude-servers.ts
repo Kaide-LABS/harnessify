@@ -9,7 +9,7 @@ import { inside, readSmall } from "../read.ts";
 import { folders, lines, names, ofTool, serverKey } from "./claude-start.ts";
 import type { Places } from "./claude-start.ts";
 
-export interface Look extends Places { readonly home: string; readonly env: NodeJS.ProcessEnv; /** The organisation's folder; a test gives its own. */ readonly managed?: string }
+export interface Look extends Places { readonly home: string; readonly env: NodeJS.ProcessEnv; /** The organisation's folder; a test gives its own. */ readonly managed?: string; /** The folder the person stands in, where a session would begin; without it the project. */ readonly start?: string }
 export type Source = "shared" | "local" | "personal" | "plugin" | "connector" | "managed" | "desktop" | "session";
 export const FROM: Record<Source, string> = {
   shared: ".mcp.json of a project", local: "your own setup of this project", personal: "your own setup, all projects", plugin: "a plug-in", connector: "claude.ai connector",
@@ -38,6 +38,8 @@ export interface Server {
 }
 /** Off for the person's own sessions only (tried with 2.1.358). */
 export const PENDING = "not approved yet: Claude Code asks you before a session of yours starts it. A run by a program (`claude -p`) starts it without asking";
+const BYPASS = "not approved yet, but a session that bypasses permissions, which you agreed to once, starts it without asking";
+const SPLIT = "a session begun in this subfolder and one begun at the top of the project differ in this: each reads settings of its own";
 
 function json(path: string, within?: string, most?: number): Obj | null {
   const text = readSmall(path, within, most);
@@ -50,6 +52,24 @@ function json(path: string, within?: string, most?: number): Obj | null {
 }
 /** The state file of Claude Code. Read only, never written. It grows with every project, so it may be as large as in inventory.ts. */
 const states = (p: Look): Obj[] => [...new Set([...(p.env.CLAUDE_CONFIG_DIR ? [] : [join(p.home, ".claude.json")]), join(p.claude, ".claude.json")])].flatMap((f) => json(f, undefined, 64 * 1024 * 1024) ?? []);
+
+const isText = (v: unknown): boolean => typeof v === "string";
+const isObj = (v: unknown): boolean => typeof v === "object" && v !== null && !Array.isArray(v);
+const isSwitch = (v: unknown): boolean => typeof v === "boolean";
+const isNames = (v: unknown): boolean => isText(v) || (Array.isArray(v) && v.every(isText));
+/** Fields that are in many settings files. With one of a wrong kind Claude Code leaves out the WHOLE file, and what it denies starts (each tried with 2.1.358; an organisation's file loses only that field). */
+const KINDS: Record<string, (v: unknown) => boolean> = {
+  enableAllProjectMcpServers: isSwitch, enabledMcpjsonServers: isNames, disabledMcpjsonServers: isNames, disableClaudeAiConnectors: isSwitch, allowManagedMcpServersOnly: isSwitch, skipDangerousModePermissionPrompt: isSwitch,
+  alwaysThinkingEnabled: isSwitch, includeCoAuthoredBy: isSwitch, model: isText, outputStyle: isText, cleanupPeriodDays: (v) => typeof v === "number", env: isObj, enabledPlugins: isObj, statusLine: isObj,
+  permissions: (v) => isObj(v) && ["allow", "deny", "ask"].every((k) => obj(v)[k] === undefined || Array.isArray(obj(v)[k])),
+};
+/** Does Claude Code leave out this settings file whole? */
+export function skipped(file: string): boolean {
+  const s = json(file) ?? {};
+  return Object.entries(KINDS).some(([k, fine]) => s[k] !== undefined && !fine(s[k]));
+}
+/** The entries of a list of allowed or denied servers that count: one that says more than one of the three things, or an empty command, is dropped (tried with 2.1.358). */
+const rules = (v: unknown): Obj[] => list(v).map(obj).filter((e) => ["serverName", "serverCommand", "serverUrl"].filter((k) => e[k] !== undefined).length === 1 && (e.serverCommand === undefined || (list(e.serverCommand).length > 0 && list(e.serverCommand).every(isText))));
 
 /** What a plug-in brings: from its `.mcp.json`, its manifest and the entry in its marketplace. */
 function ofPlugin(piece: Piece): [string, Obj][] {
@@ -85,11 +105,20 @@ function fits(pattern: string, text: string): boolean {
 /** Does the pattern of a `serverUrl` take this address? The computer and the path are held against each other apart; a pattern without a path takes every path. */
 function takes(pattern: string, url: string): boolean {
   const [p, u] = [pattern, url].map((t) => /^([^/]*\/\/[^/?#]*)(.*)$/s.exec(t));
-  return p != null && u != null && fits(p[1]!, u[1]!) && (p[2] === "" || fits(p[2]!, u[2]!));
+  return p != null && u != null && fits(p[1]!.toLowerCase(), u[1]!) && (p[2] === "" || fits(p[2]!, u[2]!));
 }
-/** The same but for capitals or a `/` at the end, or a pattern of another form: how Claude Code takes that was not tried. */
+/** An address as Claude Code holds it against a pattern (tried with 2.1.358): the computer in small letters, `..` resolved, a path of `/` where there is none, without the usual port and a sign-in. */
+function plain(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return `${u.protocol}//${u.host}${u.pathname}${u.search}`;
+  } catch {
+    return null;
+  }
+}
+/** The same but for capitals or the port, or a pattern of another form: then it is not known. */
 function near(pattern: string, url: string): boolean {
-  const [p, u] = [pattern, url].map((t) => t.toLowerCase().replace(/\/$/, "")) as [string, string];
+  const [p, u] = [pattern, url].map((t) => t.toLowerCase().replace(/^([^/]*\/\/[^/?#]*?):(?:\d+|\*)(?=[/?#]|$)/, "$1")) as [string, string];
   return takes(p, u) || (!pattern.includes("//") && fits(p, u));
 }
 /** What `allowedMcpServers` says of a server: true, false, or null where it can not be told. If the list has any command, a program needs its command there; the same for addresses. Else the
@@ -101,7 +130,8 @@ function allowed(entries: readonly Obj[], s: Pick<Server, "name" | "source" | "e
   const said = [url, str(e.command), ...list(e.args).map(String)].some((t) => t.includes("${")); // filled in when it starts
   if (url !== "") {
     const patterns = entries.map((a) => str(a.serverUrl)).filter((t) => t !== "");
-    if (patterns.length > 0) return patterns.some((t) => takes(t, url)) ? true : said || patterns.some((t) => near(t, url)) ? null : false;
+    const at = plain(url);
+    if (patterns.length > 0) return at === null || said ? null : patterns.some((t) => takes(t, at)) ? true : patterns.some((t) => near(t, at)) ? null : false;
   } else {
     const commands = entries.map((a) => a.serverCommand).filter(Array.isArray);
     if (commands.length > 0) return commands.some((c) => JSON.stringify(c) === JSON.stringify([e.command, ...list(e.args)])) ? true : said ? null : false;
@@ -109,27 +139,47 @@ function allowed(entries: readonly Obj[], s: Pick<Server, "name" | "source" | "e
   return /^[\w-]+$/.test(s.name) && entries.some((a) => a.serverName === s.name);
 }
 
+/** The servers of the project. From a subfolder: what a session begun there and one begun at the top would do; where they differ, it is not known. */
 export function configured(p: Look, seen: Seen): Server[] {
-  const read = (...files: string[]): Obj[] => files.flatMap((f) => json(f) ?? []);
+  const top = begun(p, p.project, seen);
+  const start = full(p.start ?? p.project);
+  if (start === full(p.project)) return top;
+  const below = new Map(begun(p, start, seen).map((s) => [s.name, s]));
+  return top.map((s) => {
+    const b = below.get(s.name) ?? s;
+    return (s.off === null) !== (b.off === null) ? { ...s, off: null, unsure: SPLIT } : s.off !== null || s.unsure !== null ? s : b;
+  });
+}
+
+function begun(p: Look, start: string, seen: Seen): Server[] {
+  const inventory = takeInventory({ project: p.project, home: p.home, env: p.env, managed: p.managed ?? managedFolder() });
+  // of a second worktree Claude Code keeps the approvals under the main checkout, whose settings.local.json counts too, and more than the one here
+  const root = inventory.main ?? p.project;
+  const read = (...files: string[]): Obj[] => [...new Set(files)].filter((f) => !skipped(f)).flatMap((f) => json(f) ?? []);
   const organisation = p.managed ?? managedFolder();
   const own = read(join(p.claude, "settings.json"));
-  const ofProject = read(join(p.project, ".claude", "settings.json"), join(p.project, ".claude", "settings.local.json"));
-  const above = read(join(organisation, "managed-settings.json"), ...names(join(organisation, "managed-settings.d")).filter((n) => /^[^.].*\.json$/i.test(n)).map((n) => join(organisation, "managed-settings.d", n)));
+  const ofProject = read(join(start, ".claude", "settings.json"), join(start, ".claude", "settings.local.json"), join(root, ".claude", "settings.local.json"));
+  const above = [join(organisation, "managed-settings.json"), ...names(join(organisation, "managed-settings.d")).filter((n) => /^[^.].*\.json$/i.test(n)).map((n) => join(organisation, "managed-settings.d", n))].flatMap((f) => json(f) ?? []);
   const settings = [...own, ...ofProject, ...above]; // the later one counts more
   const state = states(p);
-  const here = state.flatMap((s) => Object.entries(obj(s.projects))).filter(([path]) => inside(full(p.project), full(path)) && inside(full(path), full(p.project)));
-  const denied = new Set(settings.flatMap((s) => list(s.deniedMcpServers).map((e) => str(obj(e).serverName))));
-  const notApproved = new Set([...settings, ...here.map(([, v]) => obj(v))].flatMap((s) => list(s.disabledMcpjsonServers).map(str)));
+  const of = (folder: string): [string, unknown][] => state.flatMap((s) => Object.entries(obj(s.projects))).filter(([path]) => inside(full(folder), full(path)) && inside(full(path), full(folder)));
+  const here = of(root);
+  const denied = new Set(settings.flatMap((s) => rules(s.deniedMcpServers).map((e) => str(e.serverName))));
+  const some = (v: unknown): any[] => (isText(v) ? [v] : list(v)); // one name may stand there without a list
+  const notApproved = new Set([...settings, ...here.map(([, v]) => obj(v))].flatMap((s) => some(s.disabledMcpjsonServers).map(str)));
   // approvals in the project's own files count only in a folder that the person said yes to
-  const approves = (from: readonly Obj[]) => (name: string): boolean => (from.map((s) => s.enableAllProjectMcpServers).findLast((v) => typeof v === "boolean") ?? false) || from.some((s) => list(s.enabledMcpjsonServers).includes(name));
+  const approves = (from: readonly Obj[]) => (name: string): boolean => (from.map((s) => s.enableAllProjectMcpServers).findLast((v) => typeof v === "boolean") ?? false) || from.some((s) => some(s.enabledMcpjsonServers).includes(name));
   const projects = here.map(([, v]) => obj(v));
-  const trusted = projects.some((s) => s.hasTrustDialogAccepted === true);
+  const trusted = [...projects, ...of(p.project).map(([, v]) => obj(v))].some((s) => s.hasTrustDialogAccepted === true);
   const [always, ifTrusted] = [approves([...own, ...above]), approves([...projects, ...settings])];
   const pending = (name: string): boolean => (trusted ? !ifTrusted(name) : !always(name) && !ifTrusted(name));
   const lists = (above.some((s) => s.allowManagedMcpServersOnly === true) ? above : settings).filter((s) => Array.isArray(s.allowedMcpServers));
-  const entries = lists.flatMap((s) => list(s.allowedMcpServers).map(obj));
-  const variables: Obj = Object.assign({}, p.env, ...settings.map((s) => obj(s.env)));
-  const connectorsOff = settings.some((s) => s.disableClaudeAiConnectors === true) ? '"disableClaudeAiConnectors" in a settings file' : /^(?:0|false|no|off)$/i.test(String(variables.ENABLE_CLAUDEAI_MCP_SERVERS ?? "").trim()) ? "the variable ENABLE_CLAUDEAI_MCP_SERVERS" : null;
+  const entries = lists.flatMap((s) => rules(s.allowedMcpServers));
+  const shut = (from: readonly unknown[]): boolean => /^(?:0|false|no|off)$/i.test(String(from.map((e) => obj(e).ENABLE_CLAUDEAI_MCP_SERVERS).findLast((v) => v !== undefined) ?? "").trim());
+  // the variable did not count in the project's own files, though they may be meant so (tried with 2.1.358)
+  const connectorsOff = settings.some((s) => s.disableClaudeAiConnectors === true) ? '"disableClaudeAiConnectors" in a settings file' : shut([p.env, ...[...own, ...above].map((s) => s.env)]) ? "the variable ENABLE_CLAUDEAI_MCP_SERVERS" : null;
+  const connectorsUnsure = connectorsOff === null && shut(ofProject.map((s) => s.env));
+  const bypass = settings.some((s) => s.skipDangerousModePermissionPrompt === true);
   const inMcp = new Set(here.flatMap(([, v]) => list(obj(v).disabledMcpServers).map(str)));
 
   const found = new Map<string, Server>();
@@ -143,7 +193,6 @@ export function configured(p: Look, seen: Seen): Server[] {
     const [won, lost] = rank(s) < rank(first) ? [s, first] : [first, s];
     found.set(s.name, { ...won, key: first.key, also: [...first.also, lost.source], off: null, unsure: null });
   };
-  const inventory = takeInventory({ project: p.project, home: p.home, env: p.env, managed: p.managed ?? managedFolder() });
   for (const piece of inventory.pieces) {
     const file = piece.path.replaceAll("\\", "/");
     const source: Source = file.endsWith("/claude_desktop_config.json") ? "desktop" : piece.scope === "managed" ? "managed" : file.endsWith("/.claude.json") ? (piece.scope === "personal" ? "personal" : "local") : "shared";
@@ -172,11 +221,13 @@ export function configured(p: Look, seen: Seen): Server[] {
         : inMcp.has(s.name) ? "switched off in /mcp"
         : s.source === "connector" && connectorsOff !== null ? `claude.ai connectors are switched off by ${connectorsOff}`
         : listed === false ? 'not among the servers that "allowedMcpServers" in a settings file lets start'
-        : s.source === "shared" && s.unreadable === null && pending(s.name) ? PENDING : null;
+        : s.source === "shared" && s.unreadable === null && pending(s.name) && !bypass ? PENDING : null;
       const unsure = off !== null ? null
         : s.unreadable !== null ? "its entry can not be read"
         : s.source === "session" ? "no file read here sets it up"
         : listed === null ? '"allowedMcpServers" in a settings file says which servers may start, and whether it lets this one can not be told from here'
+        : s.source === "shared" && pending(s.name) ? BYPASS
+        : s.source === "connector" && connectorsUnsure ? "a settings file of the project switches off claude.ai connectors by a variable, which Claude Code may not take from there"
         : s.source === "shared" && !trusted && !always(s.name) ? "its approval counts once you tell Claude Code that you trust this folder" : null;
       return { ...s, off, unsure };
     })
