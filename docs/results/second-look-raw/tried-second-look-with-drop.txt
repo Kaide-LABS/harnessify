@@ -1,0 +1,8 @@
+This is a second look at the lines that were chosen for a question about a code base. First stand the chosen lines, as numbered picks. Then follow numbered pieces of the same files that were not shown before; their numbers begin anew.
+First compare the question with the picks: what does it ask that the picks do not show? Write that in "missing", in a few words, or "" if they show everything. Only then look whether a new piece shows just that.
+Answer with only this JSON: {"missing": "what happens when it fails", "add": [{"piece": 2, "from": 10, "to": 24, "anchor": "name"}], "drop": []}
+- "add": the lines of the new pieces that show what is missing: the place that decides or does it, a further step, the other case, or the number or default behind a rule that is picked. If nothing is missing, or no new piece shows it, add nothing. Most of the new pieces do not belong to the answer.
+- Never add imports, declarations of fields, constructors that only store what they get, or code that is only near a pick or used by it.
+- "drop": the numbers of picks that show another mechanism than the one asked about. A pick that is a part of the answer stays, also if it is short or says the same as another. If you are not sure, keep it.
+- Added lines lie inside one new piece and can be understood by themselves: the whole function if it has up to 40 lines, otherwise the whole block that does it. At most 120 lines. "anchor" is a name copied exactly from inside them.
+- Often nothing is to be changed: {"missing": "", "add": [], "drop": []}

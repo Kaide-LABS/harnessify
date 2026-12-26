@@ -1,0 +1,147 @@
+Figures of the trying out, on the used sets only ($0.8658). The answers are not kept here: they paraphrase questions of the used sets.
+"old": feat/find-choose as it is. "+A": the same answers with the second look added. "B": the new instruction (tried-instruction-B.txt). Won/lost: single places.
+
+1. FREE: places shown to the model (list and second look together), 145 stored rounds of sets 1 to 3, no model
+   near: the pieces nearest to the picks. rank: the best of the ranking in the same files. rank/near: in turn (chosen). follow: definitions of names used in the picks. control: a first list longer by as much
+rule                       set1 set2 set3 all% (base) how%  won right/add bytes none
+near 5k                    93.2 78.6 75.3 79.9 (73.8) 98.7 (87.0) 25 36/1530 4426 0 of 145
+rank 5k                    90.5 73.8 74.7 77.2 (73.8) 97.4 (87.0) 14 19/702 3858 4 of 145
+rankNear 5k                90.5 74.4 76.5 78.2 (73.8) 98.7 (87.0) 18 24/1044 4431 0 of 145
+rank/near 5k               91.9 76.2 75.9 78.9 (73.8) 98.7 (87.0) 21 32/1124 4425 0 of 145
+followIn 5k                91.9 75.6 73.5 77.7 (73.8) 97.4 (87.0) 16 26/909 3926 4 of 145
+rank/follow 5k             90.5 73.8 74.7 77.2 (73.8) 94.8 (87.0) 14 16/1089 4754 0 of 145
+rank,follow last 2.5k 5k   90.5 73.8 74.7 77.2 (73.8) 97.4 (87.0) 14 19/702 3858 4 of 145
+follow 5k                  90.5 72.0 71.7 75.2 (73.8) 87.0 (87.0) 6 10/1290 4404 1 of 145
+near 10k                   94.6 80.4 75.3 80.9 (73.8) 98.7 (87.0) 29 44/2600 8411 0 of 145
+rank 10k                   90.5 75.0 74.7 77.7 (73.8) 97.4 (87.0) 16 24/1182 6924 4 of 145
+rankNear 10k               90.5 77.4 76.5 79.4 (73.8) 98.7 (87.0) 23 33/1865 8408 0 of 145
+rank/near 10k              90.5 79.8 76.5 80.4 (73.8) 98.7 (87.0) 27 39/2006 8409 0 of 145
+followIn 10k               91.9 76.8 74.7 78.7 (73.8) 97.4 (87.0) 20 32/1379 7035 4 of 145
+rank/follow 10k            90.5 75.6 75.9 78.4 (73.8) 97.4 (87.0) 19 22/1908 9151 0 of 145
+rank,follow last 2.5k 10k  90.5 75.0 74.7 77.7 (73.8) 97.4 (87.0) 16 24/1182 6924 4 of 145
+follow 10k                 90.5 75.0 71.7 76.5 (73.8) 87.0 (87.0) 11 17/1961 7555 1 of 145
+near 15k                   95.9 80.4 75.3 81.1 (73.8) 98.7 (87.0) 30 47/3493 11904 0 of 145
+rank 15k                   94.6 76.2 74.7 78.9 (73.8) 97.4 (87.0) 21 28/1581 9287 4 of 145
+rankNear 15k               94.6 79.2 76.5 80.9 (73.8) 98.7 (87.0) 29 38/2650 11913 0 of 145
+rank/near 15k              94.6 80.4 76.5 81.4 (73.8) 98.7 (87.0) 31 46/2824 11910 0 of 145
+followIn 15k               93.2 77.4 74.7 79.2 (73.8) 97.4 (87.0) 22 34/1746 9448 4 of 145
+rank/follow 15k            94.6 76.8 75.9 79.7 (73.8) 97.4 (87.0) 24 32/2645 12852 0 of 145
+rank,follow last 2.5k 15k  94.6 76.2 74.7 78.9 (73.8) 97.4 (87.0) 21 28/1581 9287 4 of 145
+follow 15k                 90.5 75.6 72.3 77.0 (73.8) 88.3 (87.0) 13 24/2408 9520 1 of 145
+near 20k                   95.9 80.4 76.5 81.6 (73.8) 98.7 (87.0) 32 50/4348 14963 0 of 145
+rank 20k                   94.6 77.4 74.7 79.4 (73.8) 97.4 (87.0) 23 32/1914 11281 4 of 145
+rankNear 20k               94.6 81.0 76.5 81.6 (73.8) 98.7 (87.0) 32 43/3340 14969 0 of 145
+rank/near 20k              95.9 81.0 76.5 81.9 (73.8) 98.7 (87.0) 33 50/3561 14970 0 of 145
+followIn 20k               94.6 79.2 74.7 80.1 (73.8) 97.4 (87.0) 26 40/2095 11496 4 of 145
+rank/follow 20k            94.6 77.4 75.9 79.9 (73.8) 97.4 (87.0) 25 36/3132 15640 0 of 145
+rank,follow last 2.5k 20k  94.6 77.4 74.7 79.4 (73.8) 97.4 (87.0) 23 32/1914 11281 4 of 145
+follow 20k                 90.5 75.6 72.3 77.0 (73.8) 88.3 (87.0) 13 24/2655 10783 1 of 145
+control 10k                89.2 70.2 72.3 74.5 (73.8) 88.3 (87.0) 3 0/946 0 0 of 145
+
+2. SECOND LOOK ALONE, set 3, 30 questions x 2 stored rounds, the same picks each time. "old": first text, may add and drop. "@A2": asks first what is missing, may add and drop (tried-second-look-with-drop.txt). "@A3": may only add (chosen)
+old@A2   all 60 rows; places 91 -> 89 of 166; precision 55.9 -> 55.3; add 55 drop 43 changed 25 unusable 1 $0.076
+old@A2   how 12 rows; places 16 -> 17 of 28; precision 64.4 -> 63.1; add 13 drop 2 changed 6 unusable 0 $0.014
+old      all 60 rows; places 91 -> 85 of 166; precision 55.9 -> 54.5; add 89 drop 159 changed 47 unusable 3 $0.075
+old      how 12 rows; places 16 -> 18 of 28; precision 64.4 -> 62.6; add 20 drop 38 changed 10 unusable 0 $0.014
+old@A3   all 60 rows; places 91 -> 96 of 166; precision 55.9 -> 53.7; add 81 drop 0 changed 32 unusable 2 $0.074
+old@A3   how 12 rows; places 16 -> 18 of 28; precision 64.4 -> 57.8; add 19 drop 0 changed 10 unusable 0 $0.014
+
+   the answers of the first two counted by other rules, free
+old all
+   none           91/166 54.8  prec 55.9
+   asis           85/166 51.2  prec 54.5
+   nodrop         97/166 58.4  prec 51.7
+   nodrop,max1    95/166 57.2  prec 53.5
+   nodrop,>=4l    97/166 58.4  prec 51.7
+   drop if add    85/166 51.2  prec 54.2
+   drop 1         91/166 54.8  prec 52.3
+old how
+   none           16/28 57.1  prec 64.4
+   asis           18/28 64.3  prec 62.6
+   nodrop         20/28 71.4  prec 59.7
+   nodrop,max1    18/28 64.3  prec 62.1
+   nodrop,>=4l    20/28 71.4  prec 58.8
+   drop if add    18/28 64.3  prec 62.6
+   drop 1         20/28 71.4  prec 63.1
+old other
+   none           75/138 54.3  prec 54.8
+   asis           67/138 48.6  prec 53.0
+   nodrop         77/138 55.8  prec 50.3
+   nodrop,max1    77/138 55.8  prec 52.1
+   nodrop,>=4l    77/138 55.8  prec 50.4
+   drop if add    67/138 48.6  prec 52.6
+   drop 1         71/138 51.4  prec 50.3
+old@A2 all
+   none           91/166 54.8  prec 55.9
+   asis           89/166 53.6  prec 55.3
+   nodrop         93/166 56.0  prec 53.8
+   nodrop,max1    93/166 56.0  prec 53.8
+   nodrop,>=4l    93/166 56.0  prec 53.9
+   drop if add    89/166 53.6  prec 55.2
+   drop 1         89/166 53.6  prec 55.1
+old@A2 how
+   none           16/28 57.1  prec 64.4
+   asis           17/28 60.7  prec 63.1
+   nodrop         18/28 64.3  prec 63.3
+   nodrop,max1    18/28 64.3  prec 63.3
+   nodrop,>=4l    18/28 64.3  prec 63.3
+   drop if add    17/28 60.7  prec 63.1
+   drop 1         17/28 60.7  prec 63.1
+old@A2 other
+   none           75/138 54.3  prec 54.8
+   asis           72/138 52.2  prec 54.2
+   nodrop         75/138 54.3  prec 52.4
+   nodrop,max1    75/138 54.3  prec 52.4
+   nodrop,>=4l    75/138 54.3  prec 52.5
+   drop if add    72/138 52.2  prec 54.0
+   drop 1         72/138 52.2  prec 54.0
+
+3. A, B AND BOTH, sets 1 and 2: 18 how-it-works and 24 other questions, the same first answers; one question is not whole in B, because the money for trying was at its end
+
+all: 41 questions
+  old      places 66/108 61.1%  prec 63.7%  shown 87 picked of these 76%  tok 629 ranges 2.8 failed 1
+  old+A    places 73/108 67.6%  prec 59.8%  shown 97 picked of these 75%  tok 734 ranges 3.4 failed 1
+  B        places 64/108 59.3%  prec 70.4%  shown 87 picked of these 74%  tok 549 ranges 2.5 failed 0
+  B+A      places 70/108 64.8%  prec 63.3%  shown 99 picked of these 71%  tok 656 ranges 3.0 failed 0
+  old+A - old: won 7 lost 0; places 2.6 to 11.2; precision -8.1 to -0.3
+  B - old: won 8 lost 10; places -11.8 to 7.1; precision -3.7 to 19.2
+  B+A - B: won 7 lost 1; places 0.0 to 11.3; precision -12.2 to -2.3
+  B+A - old: won 15 lost 11; places -7.6 to 15.1; precision -12.5 to 12.8
+  B+A - old+A: won 11 lost 14; places -14.5 to 8.7; precision -6.2 to 14.7
+
+how-it-works: 18 questions
+  old      places 26/33 78.8%  prec 72.8%  shown 29 picked of these 90%  tok 590 ranges 2.3 failed 0
+  old+A    places 29/33 87.9%  prec 69.3%  shown 33 picked of these 88%  tok 654 ranges 2.6 failed 0
+  B        places 23/33 69.7%  prec 73.7%  shown 29 picked of these 79%  tok 547 ranges 2.0 failed 0
+  B+A      places 25/33 75.8%  prec 65.8%  shown 32 picked of these 78%  tok 646 ranges 2.5 failed 0
+  old+A - old: won 3 lost 0; places 0.0 to 20.0; precision -9.3 to 1.1
+  B - old: won 1 lost 4; places -27.3 to 7.7; precision -5.5 to 7.3
+  B+A - B: won 2 lost 0; places 0.0 to 16.1; precision -16.1 to -1.6
+  B+A - old: won 3 lost 4; places -23.7 to 18.5; precision -15.8 to 1.5
+  B+A - old+A: won 1 lost 5; places -36.1 to 7.7; precision -10.3 to 2.5
+
+others: 23 questions
+  old      places 40/75 53.3%  prec 57.4%  shown 58 picked of these 69%  tok 660 ranges 3.3 failed 1
+  old+A    places 44/75 58.7%  prec 53.7%  shown 64 picked of these 69%  tok 796 ranges 4.0 failed 1
+  B        places 41/75 54.7%  prec 67.9%  shown 58 picked of these 71%  tok 550 ranges 2.8 failed 0
+  B+A      places 45/75 60.0%  prec 61.5%  shown 67 picked of these 67%  tok 664 ranges 3.3 failed 0
+  old+A - old: won 4 lost 0; places 1.3 to 10.4; precision -9.4 to 1.8
+  B - old: won 7 lost 6; places -9.6 to 11.3; precision -6.1 to 29.1
+  B+A - B: won 5 lost 1; places -1.4 to 12.7; precision -13.0 to -0.3
+  B+A - old: won 12 lost 7; places -6.7 to 19.7; precision -13.8 to 24.0
+  B+A - old+A: won 10 lost 9; places -11.5 to 14.3; precision -6.8 to 24.6
+
+set 1: 21 questions
+  old      places 35/53 66.0%  prec 69.7%  shown 47 picked of these 74%  tok 596 ranges 2.6 failed 1
+  old+A    places 38/53 71.7%  prec 67.2%  shown 51 picked of these 75%  tok 664 ranges 3.0 failed 1
+  B        places 35/53 66.0%  prec 81.2%  shown 47 picked of these 74%  tok 483 ranges 2.2 failed 0
+  B+A      places 39/53 73.6%  prec 72.7%  shown 52 picked of these 75%  tok 588 ranges 2.8 failed 0
+
+set 2: 20 questions
+  old      places 31/55 56.4%  prec 58.1%  shown 40 picked of these 78%  tok 664 ranges 3.0 failed 0
+  old+A    places 35/55 63.6%  prec 53.4%  shown 46 picked of these 76%  tok 806 ranges 3.7 failed 0
+  B        places 29/55 52.7%  prec 61.6%  shown 40 picked of these 73%  tok 618 ranges 2.8 failed 0
+  B+A      places 31/55 56.4%  prec 55.4%  shown 47 picked of these 66%  tok 728 ranges 3.1 failed 0
+
+second look: asked 81, answered 81, unusable 0, errors ; add 74, drop 0; changed 46 of 82
+picks: median 1342 ms, max 2262, cent 0.590, out 221 | again: median 560 ms, max 901, cent 0.136, out 42

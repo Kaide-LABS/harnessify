@@ -1,0 +1,326 @@
+rounds: new 2, choose 1, main 1. "new, first": the same answers without the second look
+
+all 40: 40 questions, 125 places
+                     new      new 1      new 2 new, first     choose       main
+  count              170         86         84        162         77         78
+  places             250        125        125        250        125        125
+  found               68      68.80      67.20      64.80      61.60      62.40
+  precision        55.56      56.06      55.09      62.24      62.30      53.05
+  on list %           75         75         75         75      69.79      69.79
+  picked %         74.31      76.39      72.22      73.61      71.64      76.12
+  only 2nd             9          4          5          0          0          0
+  2nd picked           9          4          5          0          0          0
+  tokens          712.35     690.23     734.47     601.67     574.59     678.64
+  lines            79.03      76.20      81.85      65.94      61.52      70.53
+  ranges            3.54       3.65       3.42       3.06       2.92       4.67
+  cent              0.60       0.60       0.60       0.60       0.49       0.50
+  s median          3.12       3.17       3.05       3.12       2.53       2.52
+  s max             5.05       4.91       5.05       5.05       4.57       3.86
+
+plain: 30 questions, 95 places
+                     new      new 1      new 2 new, first     choose       main
+  count              115         59         56        108         50         51
+  places             190         95         95        190         95         95
+  found            60.53      62.11      58.95      56.84      52.63      53.68
+  precision        48.97      49.54      48.43      55.72      55.47      46.03
+  on list %        74.74      74.74      74.74      74.74      69.47      69.47
+  picked %         74.65      77.46      71.83      74.65      72.73      77.27
+  only 2nd             9          4          5          0          0          0
+  2nd picked           9          4          5          0          0          0
+  tokens          827.14     801.50     852.78     684.05     648.58     785.38
+  lines            92.42      88.87      95.97      75.28      69.50      81.23
+  ranges            3.72       3.87       3.57       3.08       2.90       5.17
+  cent              0.77       0.77       0.77       0.77       0.63       0.64
+  s median          3.29       3.35       3.24       3.29       2.67       2.69
+  s max             5.05       4.91       5.05       5.05       4.57       3.86
+
+direct: 10 questions, 30 places
+                     new      new 1      new 2 new, first     choose       main
+  count               55         27         28         54         27         27
+  places              60         30         30         60         30         30
+  found            91.67         90      93.33         90         90         90
+  precision          100        100        100        100        100      99.19
+  on list %          100        100        100        100        100        100
+  picked %            50          0        100          0          0          0
+  only 2nd             0          0          0          0          0          0
+  2nd picked           0          0          0          0          0          0
+  tokens          367.96     356.40     379.52     354.52     352.65     358.43
+  lines            38.85      38.20      39.50      37.90      37.60      38.40
+  ranges               3          3          3          3          3       3.20
+  cent              0.09       0.09       0.09       0.09       0.07       0.07
+  s median          0.06       0.06       0.06       0.06       0.06       0.06
+  s max             3.06       3.06       3.00       3.06       2.54       2.44
+
+plain, projects no model knows: 13 questions, 40 places
+                     new      new 1      new 2 new, first     choose       main
+  count               64         33         31         59         24         26
+  places              80         40         40         80         40         40
+  found               80      82.50      77.50      73.75         60         65
+  precision        49.05      46.64      51.47      55.48      50.38      42.34
+  on list %        82.50      87.50      77.50      82.50         70         75
+  picked %         86.36      88.57      83.87      86.36      82.14      86.67
+  only 2nd             7          2          5          0          0          0
+  2nd picked           7          2          5          0          0          0
+  tokens          888.27     890.94     885.60     725.89     676.54     747.31
+  lines           106.62     104.85     108.38      85.38      76.62      79.77
+  ranges            4.12       4.38       3.85       3.50       3.15       5.54
+  cent              0.82       0.82       0.83       0.82       0.66       0.66
+  s median          3.27       3.32       3.21       3.27       2.50       2.65
+  s max             4.24       4.24       3.70       4.24       3.56       3.08
+
+plain, other projects: 17 questions, 55 places
+                     new      new 1      new 2 new, first     choose       main
+  count               51         26         25         49         26         25
+  places             110         55         55        110         55         55
+  found            46.36      47.27      45.45      44.55      47.27      45.45
+  precision        48.90      52.24      45.95      55.92      59.66      48.62
+  on list %        69.09      65.45      72.73      69.09      69.09      65.45
+  picked %         64.47      66.67      62.50      64.47      65.79      69.44
+  only 2nd             2          2          0          0          0          0
+  2nd picked           2          2          0          0          0          0
+  tokens          780.40     733.10     827.69     652.06     627.19     814.50
+  lines            81.56      76.65      86.47      67.56      64.06      82.35
+  ranges            3.41       3.47       3.35       2.76       2.71       4.88
+  cent              0.74       0.74       0.73       0.74       0.61       0.63
+  s median          3.33       3.37       3.27       3.33       2.70       2.70
+  s max             5.05       4.91       5.05       5.05       4.57       3.86
+
+kind cross-file: 17 questions, 62 places
+                     new      new 1      new 2 new, first     choose       main
+  count               67         35         32         61         29         27
+  places             124         62         62        124         62         62
+  found            54.03      56.45      51.61      49.19      46.77      43.55
+  precision        46.39      47.97      44.92      51.18      52.67      42.76
+  on list %        66.94      66.13      67.74      66.94      64.52      58.06
+  picked %         71.08      75.61      66.67      71.08         70         75
+  only 2nd             8          4          4          0          0          0
+  2nd picked           8          4          4          0          0          0
+  tokens          805.38     776.72     834.04     659.88     636.07     822.03
+  lines            90.76      86.47      95.06      73.35      68.18      86.24
+  ranges            4.12       4.29       3.94       3.35       3.06       5.65
+  cent              0.80       0.80       0.80       0.80       0.64       0.65
+  s median          3.46       3.60       3.43       3.46       2.70       2.76
+  s max             4.91       4.91       4.39       4.91       3.56       3.08
+
+kind callers: 6 questions, 26 places
+                     new      new 1      new 2 new, first     choose       main
+  count               48         24         24         48         24         24
+  places              52         26         26         52         26         26
+  found            92.31      92.31      92.31      92.31      92.31      92.31
+  precision          100        100        100        100        100        100
+  on list %            -          -          -          -          -          -
+  picked %             -          -          -          -          -          -
+  only 2nd             0          0          0          0          0          0
+  2nd picked           0          0          0          0          0          0
+  tokens          440.25     440.25     440.25     440.25     440.25     440.25
+  lines            45.17      45.17      45.17      45.17      45.17      45.17
+  ranges            4.33       4.33       4.33       4.33       4.33       4.33
+  cent                 0          0          0          0          0          0
+  s median          0.06       0.07       0.06       0.06       0.06       0.07
+  s max             0.07       0.07       0.07       0.07       0.11       0.10
+
+kind how-it-works: 12 questions, 29 places
+                     new      new 1      new 2 new, first     choose       main
+  count               43         21         22         42         20         22
+  places              58         29         29         58         29         29
+  found            74.14      72.41      75.86      72.41      68.97      75.86
+  precision        51.94      52.25      51.67      60.92      60.73      50.77
+  on list %        91.38      93.10      89.66      91.38      86.21      96.55
+  picked %         79.25      77.78      80.77      79.25         76      78.57
+  only 2nd             1          0          1          0          0          0
+  2nd picked           1          0          1          0          0          0
+  tokens          881.69     835.10     928.27     737.28     673.25     762.44
+  lines            96.50      91.08     101.92      79.08      71.33      76.58
+  ranges            3.13       3.08       3.17       2.67       2.58       4.50
+  cent              0.73       0.73       0.74       0.73       0.62       0.62
+  s median          3.04       3.04       3.03       3.04       2.60       2.50
+  s max             5.05       4.41       5.05       5.05       4.57       3.86
+
+kind exact-name: 4 questions, 4 places
+                     new      new 1      new 2 new, first     choose       main
+  count                7          3          4          6          3          3
+  places               8          4          4          8          4          4
+  found            87.50         75        100         75         75         75
+  precision          100        100        100        100        100      96.92
+  on list %          100        100        100        100        100        100
+  picked %            50          0        100          0          0          0
+  only 2nd             0          0          0          0          0          0
+  2nd picked           0          0          0          0          0          0
+  tokens          259.53     230.63     288.44     225.94     221.25     235.69
+  lines            29.38      27.75         31         27      26.25      28.25
+  ranges               1          1          1          1          1       1.50
+  cent              0.22       0.22       0.22       0.22       0.19       0.18
+  s median          0.05       0.04       0.06       0.05       0.06       0.06
+  s max             3.06       3.06       3.00       3.06       2.54       2.44
+
+kind config-default: 1 questions, 4 places
+                     new      new 1      new 2 new, first     choose       main
+  count                5          3          2          5          1          2
+  places               8          4          4          8          4          4
+  found            62.50         75         50      62.50         25         50
+  precision        56.04      41.79        100      66.63      33.58      51.11
+  on list %           75         75         75         75         25         50
+  picked %         83.33        100      66.67      83.33        100        100
+  only 2nd             0          0          0          0          0          0
+  2nd picked           0          0          0          0          0          0
+  tokens          542.50     819.50     265.50     456.25        565     437.75
+  lines            71.50        103         40      62.50         70         52
+  ranges               4          6          2       3.50          4          5
+  cent              0.87       0.87       0.86       0.87       0.70       0.68
+  s median          2.99       2.99       2.98       2.99       2.52       2.45
+  s max             2.99       2.99       2.98       2.99       2.52       2.45
+
+project aspen: 5 questions, 18 places
+                     new      new 1      new 2 new, first     choose       main
+  count               29         14         15         29         14         14
+  places              36         18         18         36         18         18
+  found            80.56      77.78      83.33      80.56      77.78      77.78
+  precision        48.80      44.37      52.69      55.89      48.15      43.04
+  on list %        85.71      85.71      85.71      85.71      85.71      85.71
+  picked %         87.50      83.33      91.67      87.50      83.33      83.33
+  only 2nd             0          0          0          0          0          0
+  2nd picked           0          0          0          0          0          0
+  tokens          901.52     842.75     960.30     775.13     874.10     901.35
+  lines               94         85        103      80.70         87      87.80
+  ranges            5.10          5       5.20       4.40       4.20          6
+  cent              0.66       0.66       0.66       0.66       0.53       0.52
+  s median          3.48       3.70       3.29       3.48       2.70       2.77
+  s max             3.73       3.73       3.50       3.73       3.56       3.08
+
+project omini: 5 questions, 13 places
+                     new      new 1      new 2 new, first     choose       main
+  count               23         12         11         18          6          6
+  places              26         13         13         26         13         13
+  found            88.46      92.31      84.62      69.23      46.15      46.15
+  precision        51.81      51.11      52.52      53.35      59.59      48.17
+  on list %        66.67      83.33         50      66.67      41.67         50
+  picked %         87.50         90      83.33      87.50         80      83.33
+  only 2nd             7          2          5          0          0          0
+  2nd picked           7          2          5          0          0          0
+  tokens          886.70     885.90     887.50     720.83     476.65     539.20
+  lines           110.90     110.60     111.20      87.30      55.80      59.60
+  ranges            3.70       4.20       3.20       3.20       2.20          4
+  cent              0.67       0.66       0.68       0.67       0.54       0.54
+  s median          3.24       3.26       3.21       3.24       2.43       2.65
+  s max             3.62       3.62       3.43       3.62       2.76       2.79
+
+project clash: 5 questions, 14 places
+                     new      new 1      new 2 new, first     choose       main
+  count               22         12         10         22          9         11
+  places              28         14         14         28         14         14
+  found            78.57      85.71      71.43      78.57      64.29      78.57
+  precision        57.49      55.09      60.42      70.40      59.76      50.28
+  on list %        92.86      92.86      92.86      92.86      78.57      85.71
+  picked %         84.62      92.31      76.92      84.62      81.82      91.67
+  only 2nd             0          0          0          0          0          0
+  2nd picked           0          0          0          0          0          0
+  tokens          677.38     743.90     610.85     547.48     564.35     658.55
+  lines            93.70      98.40         89      75.40      77.80      81.40
+  ranges            2.90       3.20       2.60       2.50       2.80       5.40
+  cent              0.81       0.80       0.81       0.81       0.66       0.64
+  s median          3.01       3.02       2.98       3.01       2.43       2.39
+  s max             4.24       4.24       3.70       4.24       2.52       2.57
+
+project traccar: 5 questions, 14 places
+                     new      new 1      new 2 new, first     choose       main
+  count               25         12         13         25         13         13
+  places              28         14         14         28         14         14
+  found            89.29      85.71      92.86      89.29      92.86      92.86
+  precision        81.47      85.36      78.25      82.29      86.98      66.88
+  on list %          100        100        100        100      88.89        100
+  picked %         83.33      77.78      88.89      83.33      87.50      88.89
+  only 2nd             0          0          0          0          0          0
+  2nd picked           0          0          0          0          0          0
+  tokens          543.55     491.80     595.30     538.13     501.75     810.20
+  lines            55.10      49.80      60.40      54.40      49.60      72.40
+  ranges            2.60       2.40       2.80       2.60       2.80       5.20
+  cent              0.45       0.45       0.45       0.45       0.38       0.37
+  s median          2.73       2.72       2.96       2.73       2.54       2.40
+  s max             5.05       3.06       5.05       5.05       2.98       2.66
+
+project plausible: 5 questions, 15 places
+                     new      new 1      new 2 new, first     choose       main
+  count               12          7          5         11          7          6
+  places              30         15         15         30         15         15
+  found               40      46.67      33.33      36.67      46.67         40
+  precision        25.84      33.06      19.39      29.13      34.20      20.55
+  on list %           15         10         20         15         20         10
+  picked %         33.33        100          0      33.33        100        100
+  only 2nd             1          1          0          0          0          0
+  2nd picked           1          1          0          0          0          0
+  tokens          473.45     446.80     500.10     365.70     431.90     573.40
+  lines            62.70      62.60      62.80      48.20      55.40      72.80
+  ranges            3.30       3.60          3       2.70          3       4.60
+  cent              0.46       0.46       0.47       0.46       0.38       0.40
+  s median          2.97       3.19       2.92       2.97       2.70       2.76
+  s max             4.91       4.91       3.58       4.91       3.13       2.96
+
+project freshrss: 5 questions, 19 places
+                     new      new 1      new 2 new, first     choose       main
+  count               20          9         11         18         10         11
+  places              38         19         19         38         19         19
+  found            52.63      47.37      57.89      47.37      52.63      57.89
+  precision        56.64      50.95      62.73      64.88      92.33      62.55
+  on list %        71.43      64.29      78.57      71.43      71.43      64.29
+  picked %            45      33.33      54.55         40         50      66.67
+  only 2nd             1          1          0          0          0          0
+  2nd picked           1          1          0          0          0          0
+  tokens          612.27     633.45     591.10     446.75     345.35     625.20
+  lines            61.10      62.20         60      44.90      34.20         67
+  ranges            3.40       3.60       3.20       2.80       2.40       4.60
+  cent              0.70       0.71       0.70       0.70       0.58       0.57
+  s median          3.28       3.44       3.15       3.28       2.54       2.68
+  s max             4.38       3.95       4.38       4.38       2.73       3.02
+
+project dunst: 5 questions, 20 places
+                     new      new 1      new 2 new, first     choose       main
+  count               18         10          8         18          8          7
+  places              40         20         20         40         20         20
+  found               45         50         40         45         40         35
+  precision        59.76      57.27      62.93      71.31      64.54      90.66
+  on list %           70      66.67      73.33         70      73.33      66.67
+  picked %         47.62         60      36.36      47.62      36.36         30
+  only 2nd             0          0          0          0          0          0
+  2nd picked           0          0          0          0          0          0
+  tokens          628.85     703.75     553.95     510.35     523.50     329.10
+  lines            64.40         70      58.80      52.30      53.20      29.80
+  ranges            3.70          4       3.40          3          3       3.40
+  cent              0.47       0.48       0.46       0.47       0.39       0.46
+  s median          3.21       3.29       3.21       3.21       2.55       2.48
+  s max             4.39       3.66       4.39       4.39       2.75       3.86
+
+project kuma: 5 questions, 12 places
+                     new      new 1      new 2 new, first     choose       main
+  count               21         10         11         21         10         10
+  places              24         12         12         24         12         12
+  found            87.50      83.33      91.67      87.50      83.33      83.33
+  precision        60.48      73.12      52.17      64.87      66.05      55.65
+  on list %          100        100        100        100        100        100
+  picked %         93.75      87.50        100      93.75      87.50      87.50
+  only 2nd             0          0          0          0          0          0
+  2nd picked           0          0          0          0          0          0
+  tokens          975.05     773.45    1176.65     909.02     879.15     992.15
+  lines            90.30         71     109.60      84.30      79.20      93.40
+  ranges            3.60       3.20          4       3.30          3       4.20
+  cent              0.59       0.58       0.59       0.59       0.50       0.47
+  s median          3.25       3.24       3.27       3.25       2.94       2.67
+  s max             4.41       4.41       3.58       4.41       4.57       2.76
+
+95% of 5,000 draws
+all 40: places 56.78 to 78.57, precision 46.80 to 65.33; minus choose: places -0.79 to 14.71, precision -15.72 to 1.18; minus main: places -2.31 to 14.55, precision -5.39 to 9.77; minus new, first: places 0.83 to 6.03, precision -9.33 to -3.85
+plain: places 47.98 to 73.20, precision 39.90 to 58.35; minus choose: places -1.53 to 18.75, precision -16.39 to 2.26; minus main: places -3.41 to 18.18, precision -5.10 to 10.15; minus new, first: places 1.01 to 7.14, precision -9.69 to -3.77
+direct: places 82.86 to 100, precision 100 to 100; minus choose: places 0 to 7.14, precision 0 to 0; minus main: places 0 to 7.14, precision 0 to 3.18; minus new, first: places 0 to 7.14, precision 0 to 0
+plain, projects no model knows: places 68.75 to 90, precision 38.94 to 61.15; minus choose: places 2.86 to 38.37, precision -13.28 to 9.47; minus main: places -2.63 to 35.53, precision -4.53 to 17.51; minus new, first: places 0 to 13.41, precision -10.17 to -2.64
+plain, other projects: places 30.43 to 63.64, precision 34.30 to 63.06; minus choose: places -10.38 to 8.82, precision -26.49 to 1.91; minus main: places -10 to 11.11, precision -11.94 to 10.19; minus new, first: places 0 to 4.31, precision -11.29 to -2.98
+kind cross-file: places 37.12 to 71.77, precision 32.47 to 58.70; minus choose: places -5.07 to 21.55, precision -18.48 to 3.96; minus main: places -3.39 to 26.23, precision -6.72 to 12.42; minus new, first: places 0.82 to 9.84, precision -8.21 to -0.94
+
+new: found 170; on the list, not picked 37; never shown to the model 39; by name, not shown 4
+new 1: found 86; on the list, not picked 17; never shown to the model 20; by name, not shown 2
+new 2: found 84; on the list, not picked 20; never shown to the model 19; by name, not shown 2
+new, first: found 162; on the list, not picked 38; never shown to the model 46; by name, not shown 4
+choose: found 77; on the list, not picked 18; never shown to the model 27; by name, not shown 2; picked, cut by the budget 1
+main: on the list, not picked 16; found 78; never shown to the model 29; by name, not shown 2
+second look: asked in 62 of 62, failed 0, answer changed 36, thinking 0
+
+MARKS: MET (places 170 of 250, 68.00%; precision 55.56%)
+BETTER THAN BEFORE: UNCLEAR

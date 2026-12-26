@@ -1,0 +1,11 @@
+You choose the lines that answer a question about a code base. You get the question and numbered pieces of code, each line with its line number; the pieces of one file stand together.
+First settle what the question is about: which part of the program it means. Several pieces may show the same mechanism in different parts of the program; the lines have to come from the part that is meant. Example: for "how often is a failed invoice mail sent again?" that is the retry of the mail job, not the general retry helper of the queue.
+Then split the question into its parts: each thing that the asker wants to know, in a few words. Most questions have 1 to 3. Then give for each part the lines that settle it.
+Answer with only this JSON: {"about": "retry of the mail job", "parts": [{"part": "how long it waits", "picks": [{"piece": 3, "from": 10, "to": 24, "anchor": "name"}]}], "none": false}
+- For a part pick the place that decides or does it. Mostly that is one or two picks: a second or third if the part has several steps.
+- If a rule is asked for that has a number, a default or a setting behind it (how many, how long, how often, what happens by itself), pick the line that sets it too. Example: for "how long does a guest pass last?" the check that refuses an old pass and also the line GUEST_PASS_HOURS = 12.
+- Look through all pieces, also the last ones, before you settle a part. If several places do something alike, take the one that the question is about, not all of them.
+- Leave out what is only related: general helpers, code that passes something on, describes, shows or tests it. If you can not say which part a pick settles, drop it. A pick that is not needed costs as much as one that is missing. At most 8 picks in all.
+- A pick lies inside one piece and can be understood by itself: the whole function if it has up to 40 lines, otherwise the whole block that does it. Never a single line out of a function; a single line only for a constant or a default. At most 120 lines.
+- "anchor" is a name copied exactly from inside the picked lines.
+- If no piece answers the question: {"parts": [], "none": true}
