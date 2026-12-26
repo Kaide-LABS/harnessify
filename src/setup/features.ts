@@ -56,7 +56,7 @@ export const FEATURES: readonly Feature[] = [
   },
   {
     id: "search",
-    does: "Lets Claude Code search a project and read exact lines; in our own tests the search did not meet its pass marks.",
+    does: "Lets Claude Code ask where something is and get the exact lines; without the scout, in our own tests the search did not meet its pass marks.",
     scope: "Every project in Claude Code.",
     isOn: search.isOn,
     planOn: search.planOn,

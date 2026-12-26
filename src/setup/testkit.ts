@@ -10,7 +10,7 @@ export interface Ran { readonly status: number | null; readonly stdout: string; 
 type Name = "hfy" | "hfy-limit" | "adapt";
 export interface Copy { readonly prefix: string; readonly root: string; run(h: Home, name: Name, ...args: string[]): Ran }
 
-const INHERITED = /^(?:CLAUDECODE$|CLAUDE_CODE_|CLAUDE_PROJECT_DIR$|HFY_|ADAPT_HOME$|NODE_TEST_CONTEXT$|npm_config_)/i;
+const INHERITED = /^(?:CLAUDECODE$|AI_AGENT$|CLAUDE_CODE_|CLAUDE_PROJECT_DIR$|HFY_|ADAPT_HOME$|NODE_TEST_CONTEXT$|npm_config_)/i;
 const TIMEOUT = 120_000;
 
 /** Nothing in it leads to the real home folder. */
@@ -32,7 +32,8 @@ export function launch(h: Home, name: Name, ...args: string[]): Ran {
 
 /** npm pack and npm install -g into a new temporary prefix. */
 export function install(h: Home): Copy {
-  const [prefix, cache, packed] = [tmp(), tmp(), tmp()];
+  const [prefix, cache, packed] = [join(tmp(), "my tools"), tmp(), tmp()]; // with a space, as in many homes on Windows
+  mkdirSync(prefix);
   const npm = { npm_config_prefix: prefix, npm_config_cache: cache, npm_config_offline: "true" };
   const run = (command: string): void => void execSync(command, { cwd: h.dir, env: { ...h.env, ...npm }, stdio: "pipe", timeout: TIMEOUT });
   run(`npm pack "${ROOT.replace(/[\\/]$/, "")}" --pack-destination "${packed}"`);

@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8").replace(/\r\n/g, "\n");
-const [README, INSTALL, MCP, WORKFLOW] = ["README.md", "docs/INSTALL.md", "docs/MCP.md", ".github/workflows/test.yml"].map(read) as [string, string, string, string];
-const DOCS = { "README.md": README, "docs/INSTALL.md": INSTALL, "docs/MCP.md": MCP };
+const [README, INSTALL, MCP, WORKFLOW, START] = ["README.md", "docs/INSTALL.md", "docs/MCP.md", ".github/workflows/test.yml", "docs/START_SEARCH.md"].map(read) as [string, string, string, string, string];
+const DOCS = { "README.md": README, "docs/INSTALL.md": INSTALL, "docs/MCP.md": MCP, "docs/START_SEARCH.md": START };
 const COMMAND = "npm install -g --allow-remote=root https://github.com/Kaide-LABS/harnessify/archive/refs/heads/main.tar.gz";
 
 test("the README says what is not proven and links the guides", () => {
@@ -20,7 +20,7 @@ test("the README says what is not proven and links the guides", () => {
     "The writing limit has **not been shown to save anything**",
     "**No end-to-end saving with a real model has been measured**, and none is promised",
   ]) assert.ok(README.includes(said), said);
-  for (const link of ["docs/INSTALL.md", "docs/MCP.md", "docs/COST.md", "docs/CHECK_SKILLS.md", "docs/writing-limit/USE.md"]) assert.ok(README.includes(`](${link})`), link);
+  for (const link of ["docs/INSTALL.md", "docs/MCP.md", "docs/START_SEARCH.md", "docs/COST.md", "docs/CHECK_SKILLS.md", "docs/writing-limit/USE.md"]) assert.ok(README.includes(`](${link})`), link);
 });
 
 test("every relative link leads to a file", () => {
@@ -56,7 +56,13 @@ test("MCP.md: the Cursor block, marked as not tried, and the size of the tool li
   const block = /\*\*This was not tried\.\*\*[^\n]*\n\n```json\n([\s\S]*?)```/.exec(MCP);
   assert.ok(block);
   assert.deepEqual(JSON.parse(block[1] as string), { mcpServers: { hfy: { command: "hfy", args: ["mcp", "--repo", "${workspaceFolder}"] } } });
-  for (const part of ["about 200 tokens (794 characters / 4)", "up to `budget`", "More than that was not tried", "harnessify/index", "hfy remove --data", "batch", "home folder and the root of a disk", "secrets.py"]) assert.ok(MCP.includes(part), part);
+  for (const part of ["295 tokens in Claude Code 2.1.358", "at most about 2,500 tokens", "no question was asked there", "did **not** meet its pass marks", "after 50 seconds at the latest", "harnessify/log", "harnessify/index", "hfy remove --data", "batch", "home folder and the root of a disk", "secrets.py"]) assert.ok(MCP.includes(part), part);
+});
+
+test("START_SEARCH.md: at most fifteen lines, every command it names exists, and no saving is claimed", () => {
+  assert.ok(START.trimEnd().split("\n").length <= 15);
+  for (const command of ["hfy on search", "hfy scout on", "hfy log", "hfy log off", "hfy scout off", "hfy off search", "hfy remove --data"]) assert.ok(START.includes(`\`${command}\``), command);
+  assert.doesNotMatch(`${START}${README}`, /\bsaves? (?:you|up to|about|\d)/i);
 });
 
 test("one CI job runs the setup and MCP tests on Windows and macOS", () => {
@@ -70,7 +76,7 @@ test("one CI job runs the setup and MCP tests on Windows and macOS", () => {
 });
 
 test("no private path, plan folder or key in the documents and new files", () => {
-  const files = [...Object.keys(DOCS), "src/docs.test.ts", "src/strict.test.ts", "src/mcp/server.ts", "src/mcp/server.test.ts"];
+  const files = [...Object.keys(DOCS), "src/docs.test.ts", "src/strict.test.ts", "src/mcp/server.ts", "src/mcp/server.test.ts", "src/mcp/worker.ts", "src/mcp/daily.test.ts", "src/scout/log.ts"];
   for (const path of files) {
     const text = read(path);
     assert.ok(!text.includes([".", "plan"].join("") + "/"), path);

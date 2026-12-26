@@ -106,6 +106,20 @@ export function find(p: Project): Found | null {
   return null;
 }
 
+/** Every folder where the scout is on, by the records; a folder that is gone or moved away is not among them. */
+export function everywhere(): string[] {
+  const all = existsSync(stateHome()) ? readdirSync(stateHome(), { recursive: true, encoding: "utf8" }).filter((f) => /^[0-9a-f]{16}[\\/]on-[0-9a-f]{16}\.json$/.test(f)) : [];
+  const folders = all.flatMap((f) => {
+    try {
+      const r: unknown = JSON.parse(textOf(join(stateHome(), f)));
+      return whole(r) && existsSync(madeFor(r)) ? [project(madeFor(r))] : [];
+    } catch {
+      return []; // a damaged record names no folder
+    }
+  });
+  return [...new Set(folders.filter((p) => find(p) !== null).map((p) => p.root))];
+}
+
 /** Where a change of the record lies now, or null for one that is not this folder's to undo. */
 function here(p: Project, f: Found, c: Change): string | null {
   if (f.how === "here" || f.how === "lost") return c.path;

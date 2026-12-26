@@ -1,12 +1,12 @@
 # Harnessify
 
-Small tools for people who let an AI coding agent work on their project. The aim is to cut the tokens the agent spends reading and writing without making its work worse. **That aim is not proven**, see below. Harnessify itself calls no model.
+Small tools for people who let an AI coding agent work on their project. The aim is to cut the tokens the agent spends reading and writing without making its work worse. **That aim is not proven**, see below. Harnessify calls no model unless you switch the scout on for a project.
 
 ## What works today
 
 | What | In plain words |
 |---|---|
-| Search | finds places in a project and gives the exact current lines, on the command line (`hfy pack`) or to other AI tools (`hfy mcp`) |
+| Search | finds places in a project and gives the exact current lines, on the command line (`hfy find`) or inside Claude Code and other AI tools (`hfy on search`, [START_SEARCH.md](docs/START_SEARCH.md)) |
 | Writing limit | limits how much code Claude Code may write for a task, switched per folder |
 | `hfy cost` | shows what your Claude Code sessions paid for ([COST.md](docs/COST.md)) |
 | `adapt check-skills` | lists what Claude Code loads and what of it runs by itself ([CHECK_SKILLS.md](docs/CHECK_SKILLS.md)) |
@@ -15,7 +15,7 @@ Small tools for people who let an AI coding agent work on their project. The aim
 
 - Everything here was tested by the people and agents who built it, not by outside users.
 - Installing from GitHub, switching on, switching off and removing were tried by hand on Linux only. On Windows and macOS automatic tests do the same with a packed copy; nobody has tried it there by hand.
-- The search was tried in Claude Code itself with one short question, and OpenCode connects to it. It was not tried in Cursor.
+- The search was tried in real Claude Code sessions, a few dozen short tasks in public projects ([what came out](docs/results/PLUGIN_FIND.md)); that is far too few to say whether it saves anything. OpenCode connects to it. It was not tried in Cursor.
 
 ## What is not proven
 
@@ -63,7 +63,7 @@ The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was chec
 
 `hfy scout on` gives one project of Claude Code two helpers on a cheap model: a `reader` that answers with pointers into the code, and a `checker` that runs one test or build command and reports what failed. `hfy scout off` puts back what was there, `status` says what it can promise. It is off by default, and it has not been shown that it saves anything. See `docs/results/SCOUT_BUILD.md`.
 
-It also lets `hfy find "<question>"` ask a cheap model where to look when the index alone can not answer; plain code checks every place and prints the live lines. `hfy get <key>` prints them again. What is sent where, and how to use another provider: `docs/FIND.md`.
+It also lets `hfy find "<question>"` ask a cheap model where to look when the index alone can not answer; plain code checks every place and prints the live lines. `hfy get <key>` prints them again. What is sent where, and how to use another provider: `docs/FIND.md`. Only a person can switch it on: in a shell that Claude Code started, `hfy scout on` refuses. `hfy log` shows in numbers how the last days' questions were answered.
 
 ## The retrieval core
 

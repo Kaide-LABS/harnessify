@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, parse } from "node:path";
 import { short } from "../hash.ts";
 import { ROOT, git, put, tmp } from "../limit/testkit.ts";
@@ -11,11 +11,11 @@ import type { Home } from "../setup/testkit.ts";
 
 const TIME = { timeout: 120_000 };
 type Message = Record<string, any>;
-interface Server { send(raw: string | Buffer): void; next(): Promise<Message>; ask(method: string, params?: object): Promise<Message>; close(): Promise<{ code: number | null; rest: Message[] }> }
+interface Server { readonly pid: number; kill(signal: NodeJS.Signals): void; send(raw: string | Buffer): void; next(): Promise<Message>; ask(method: string, params?: object): Promise<Message>; close(): Promise<{ code: number | null; rest: Message[] }> }
 
 /** Every line of stdout has to be a JSON-RPC 2.0 message. */
-function start(h: Home, args: readonly string[] = [], cwd = h.project, env: NodeJS.ProcessEnv = {}): Server {
-  const child = spawn(process.execPath, [join(ROOT, "bin/hfy.mjs"), "mcp", ...args], { cwd, env: { ...h.env, ...env }, timeout: 100_000 });
+function start(h: Home, args: readonly string[] = [], cwd = h.project, env: NodeJS.ProcessEnv = {}, program = [join(ROOT, "bin/hfy.mjs"), "mcp"]): Server {
+  const child = spawn(process.execPath, [...program, ...args], { cwd, env: { ...h.env, ...env }, timeout: 100_000 });
   const got: Message[] = [];
   let waiting: (() => void) | null = null;
   let rest = "";
@@ -31,6 +31,8 @@ function start(h: Home, args: readonly string[] = [], cwd = h.project, env: Node
   let over = false;
   const closed = new Promise<number | null>((done) => child.on("close", (code) => ((over = true), waiting?.(), done(code))));
   const server: Server = {
+    pid: child.pid as number,
+    kill: (signal) => void child.kill(signal),
     send: (raw) => void child.stdin.write(raw),
     async next() {
       while (got.length === 0) {
@@ -74,8 +76,8 @@ const state = (h: Home): string => h.env.XDG_STATE_HOME as string;
 const index = (h: Home, project = h.project): string => join(state(h), "harnessify/index", `${short(project)}.db`);
 /** What `hfy` prints for the project, with an index of its own outside it. */
 const hfy = (h: Home, ...args: string[]): string => {
-  const r = launch(h, "hfy", ...args, "--db", join(h.dir, "cli.db"));
-  assert.ok(r.status === 0 || r.status === 3, r.stderr);
+  const r = launch({ ...h, env: { ...h.env, HFY_DB: join(h.dir, "cli.db") } }, "hfy", ...args);
+  assert.ok(r.status === 0 || r.status === 4, r.stderr);
   return r.stdout;
 };
 
@@ -90,19 +92,18 @@ test("the handshake with every version, ping, the list and a call; no file befor
   s.send('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
   await alive(s);
   const listed = await s.ask("tools/list");
-  const word = (description: string) => ({ type: "string", description });
   const schema = (properties: object, required: string[]) => ({ type: "object", properties, required, additionalProperties: false });
-  const annotations = { readOnlyHint: true };
+  const more = { annotations: { readOnlyHint: true }, _meta: { "anthropic/alwaysLoad": true } };
   assert.deepEqual(listed.result, {
     tools: [
-      { name: "search", description: "Search this project and get the exact current lines that fit, each piece with an evidence id.", inputSchema: schema({ query: word("A question, or words and names from the code"), budget: { type: "integer", minimum: 1, maximum: 16000, description: "Most tokens in the answer; 4000 if left out" } }, ["query"]), annotations },
-      { name: "fetch", description: "Get the exact current lines of an evidence id from search, or of a path with a line range.", inputSchema: schema({ ref: word("E1a2b3c4d or path:10-40") }, ["ref"]), annotations },
+      { name: "find", description: "Find code in this project: ask in plain words, by name or \"what calls X\", get the exact current lines. Use it first, before Grep, Glob or Read. Not for a file whose path you know.", inputSchema: schema({ question: { type: "string" } }, ["question"]), ...more },
+      { name: "get", description: "Lines again, by a key from find or path:10-40.", inputSchema: schema({ ref: { type: "string" }, around: { type: "integer", minimum: 0, maximum: 200, description: "more lines on both sides" } }, ["ref"]), ...more },
     ],
   });
-  assert.equal(JSON.stringify(listed.result).length, 794);
   assert.ok(JSON.stringify(listed).length / 4 < 350);
+  assert.doesNotMatch(JSON.stringify(listed), /scout/, "nothing tells the AI of a switch");
   assert.ok(!existsSync(join(state(h), "harnessify")));
-  assert.match((await tool(s, "search", { query: "greet" })).text, /# hfy evidence pack/);
+  assert.match((await tool(s, "find", { question: "greet" })).text, /^find - path=2 [^]*app\.js:1-3 E[0-9a-f]{8}\n1\| export function greet/);
   assert.deepEqual(await s.close(), { code: 0, rest: [] });
 });
 
@@ -133,14 +134,14 @@ test("what is not understood gets its code, and the server goes on (AC26)", TIME
   for (const line of ['{"jsonrpc":"2.0","method":"nothing/known"}', '{"jsonrpc":"2.0","method":"tools/call","params":{"name":"grep"}}', '{"jsonrpc":"2.0","id":9,"result":{}}', '{"jsonrpc":"2.0","id":9,"error":{}}', ""]) s.send(`${line}\n`);
   await alive(s);
   const bad: [string, unknown][] = [
-    ["search", {}], ["search", { query: "  " }], ["search", { query: 5 }], ["search", { query: "greet", more: 1 }], ["search", []],
-    ...[0, 16001, 1.5, "4000", null].map((budget): [string, unknown] => ["search", { query: "greet", budget }]),
-    ["fetch", {}], ["fetch", { ref: "" }], ["fetch", { ref: "a:1-1", budget: 5 }],
+    ["find", {}], ["find", { question: "  " }], ["find", { question: 5 }], ["find", { question: "greet", more: 1 }], ["find", []], ["find", { question: "x".repeat(2001) }],
+    ...[-1, 201, 1.5, "40", null].map((around): [string, unknown] => ["get", { ref: "app.js:1-1", around }]),
+    ["get", {}], ["get", { ref: "" }], ["get", { ref: "a:1-1", budget: 5 }],
   ];
   for (const [name, args] of bad) assert.equal((await tool(s, name, args)).isError, true, JSON.stringify(args));
   assert.ok(!existsSync(join(state(h), "harnessify")));
-  for (const budget of [1, 16000]) assert.equal((await tool(s, "search", { query: "greet", budget })).isError, false);
-  assert.match((await tool(s, "fetch", { ref: "E3" })).text, /is a position, not an id/);
+  for (const around of [0, 200]) assert.equal((await tool(s, "get", { ref: "app.js:1-1", around })).isError, false);
+  for (const ref of ["E3", "Edeadbeef", "Q000000000000"]) assert.deepEqual(await tool(s, "get", { ref }), { text: "This key is not known here. Take one that find gave, or path:10-40.", isError: true });
   assert.deepEqual(await s.close(), { code: 0, rest: [] });
 });
 
@@ -150,7 +151,7 @@ test("lines: two in one chunk, one in two that cut a character, CRLF, U+2028, a 
   const ping = (id: number): string => JSON.stringify({ jsonrpc: "2.0", id, method: "ping" });
   s.send(`${ping(1)}\r\n${ping(2)}\n`);
   assert.deepEqual([(await s.next()).id, (await s.next()).id], [1, 2]);
-  const call = Buffer.from(`${JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "search", arguments: { query: "greet\u2028hello\u2029 é€" } } })}\n`);
+  const call = Buffer.from(`${JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "find", arguments: { question: "what is qqz\u2028qqy\u2029 qqé€" } } })}\n`);
   assert.ok(call.includes(Buffer.from("\u2028")));
   const cut = call.indexOf(Buffer.from("€")) + 1;
   s.send(call.subarray(0, cut));
@@ -158,23 +159,26 @@ test("lines: two in one chunk, one in two that cut a character, CRLF, U+2028, a 
   s.send(call.subarray(cut));
   const m = await s.next();
   assert.equal(m.id, 3);
-  assert.ok(m.result.content[0].text.includes("greet\u2028hello\u2029 é€"));
+  assert.match(m.result.content[0].text, /in no indexed file: .*qqé/);
   s.send(ping(4));
   const { code, rest } = await s.close();
   assert.deepEqual([code, rest.map((r) => r.id)], [0, [4]]);
 });
 
-test("search and fetch give what hfy pack and hfy fetch give, also after a change (AC28, AC29)", TIME, async () => {
+test("find and get give what hfy find and hfy get give, also after a change (AC28, AC29)", TIME, async () => {
   const h = setUp();
   const s = start(h);
-  for (const [args, budget] of [[{ query: "greet" }, "4000"], [{ query: "greet", budget: 200 }, "200"]] as const)
-    assert.deepEqual(await tool(s, "search", args), { text: hfy(h, "pack", "greet", "--budget", budget), isError: false });
+  const plain = (text: string): string => text.replace(/more lines: .*/, "more lines");
+  assert.equal(plain((await tool(s, "find", { question: "greet" })).text), plain(hfy(h, "find", "greet")));
   put(h.project, { "app.js": `${CODE["app.js"]}export const farewell = () => "zzqbye";\n` });
-  const { text } = await tool(s, "search", { query: "farewell" });
-  assert.ok(text.includes("zzqbye"), text);
-  assert.equal(text, hfy(h, "pack", "farewell", "--budget", "4000"));
-  const id = /^## (E[0-9a-f]{8}) /m.exec(text)?.[1] as string;
-  for (const ref of [id, "app.js:2-3", "nothing.js:1-1"]) assert.deepEqual(await tool(s, "fetch", { ref }), { text: hfy(h, "fetch", ref), isError: false });
+  const { text } = await tool(s, "find", { question: "farewell" });
+  assert.ok(text.includes("zzqbye") && /more lines: get with a key/.test(text), text);
+  assert.equal(plain(text), plain(hfy(h, "find", "farewell")));
+  const id = /^app\.js:\S+ (E[0-9a-f]{8})$/m.exec(text)?.[1] as string;
+  for (const ref of [id, "app.js:2-3", "nothing.js:1-1"]) assert.deepEqual(await tool(s, "get", { ref }), { text: hfy(h, "get", ref), isError: false });
+  assert.equal((await tool(s, "get", { ref: "app.js:2-2", around: 1 })).text, hfy(h, "get", "app.js:2-2", "--around", "1"));
+  put(h.project, { "app.js": "gone\n" });
+  assert.match((await tool(s, "get", { ref: id })).text, /^STALE /);
   await s.close();
 });
 
@@ -188,7 +192,7 @@ test("the project is --repo, else CLAUDE_PROJECT_DIR, else the working folder (A
   const env = { CLAUDE_PROJECT_DIR: variable };
   for (const [args, more, wanted] of [[["--repo", flag], env, "const zzqflag"], [[], env, "const zzqvariable"], [[], { CLAUDE_PROJECT_DIR: "" }, "export function greet"]] as const) {
     const s = start(h, args, h.project, more);
-    assert.ok((await tool(s, "search", { query: "zzqflag zzqvariable greet" })).text.includes(wanted), wanted);
+    assert.ok((await tool(s, "find", { question: "zzqflag zzqvariable greet" })).text.includes(wanted), wanted);
     await s.close();
   }
 });
@@ -204,7 +208,7 @@ test("the home folder, the root of the disk and a missing folder get one sentenc
   for (const [place, wanted] of places) {
     const s = start(h, ["--repo", place]);
     assert.equal((await s.ask("tools/list")).result.tools.length, 2);
-    for (const [name, args] of [["search", { query: "a" }], ["fetch", { ref: "a:1-1" }]] as const) {
+    for (const [name, args] of [["find", { question: "a" }], ["get", { ref: "a:1-1" }]] as const) {
       const r = await tool(s, name, args);
       assert.equal(r.isError, true);
       assert.match(r.text, wanted);
@@ -219,14 +223,14 @@ test("the index lies outside the project, is private, ignores HFY_DB and goes wi
   const names = (): string[] => readdirSync(h.project, { recursive: true }).map(String).filter((n) => !n.startsWith(".git")).sort();
   const before = names();
   const s = start(h, [], h.project, { HFY_DB: join(h.project, "mine.db") });
-  assert.equal((await tool(s, "search", { query: "greet" })).isError, false);
+  assert.equal((await tool(s, "find", { question: "greet" })).isError, false);
   assert.deepEqual(names(), before);
   assert.ok(existsSync(index(h)), index(h));
   if (process.platform !== "win32") assert.equal(statSync(join(index(h), "..")).mode & 0o777, 0o700);
   const removed = launch(h, "hfy", "remove", "--data", "--yes"); // while the server is idle
   assert.equal(removed.status, 0, removed.stdout + removed.stderr);
   assert.ok(!existsSync(index(h)));
-  assert.equal((await tool(s, "search", { query: "greet" })).isError, false);
+  assert.equal((await tool(s, "find", { question: "greet" })).isError, false);
   assert.ok(existsSync(index(h)));
   await s.close();
 });
@@ -238,7 +242,7 @@ test("a refusal is whole where a folder has a dot and a space in its name (AC30)
   const env = { HOME: mine, USERPROFILE: mine };
   for (const [place, wanted] of [[mine, /J\. Smith is your home folder, .*--repo\.$/], [join(mine, "no. where"), /^There is no folder ".*no\. where"\.$/]] as const) {
     const s = start(h, ["--repo", place], h.project, env);
-    const r = await tool(s, "search", { query: "a" });
+    const r = await tool(s, "find", { question: "a" });
     assert.equal(r.isError, true);
     assert.match(r.text, wanted);
     await s.close();
@@ -249,7 +253,17 @@ test("a refusal is whole where a folder has a dot and a space in its name (AC30)
   mkdirSync(join(file, ".."), { recursive: true });
   symlinkSync(join(h.dir, "elsewhere"), file);
   const s = start(h, [], h.project, { ...env, XDG_STATE_HOME: states });
-  assert.equal((await tool(s, "search", { query: "a" })).text, `refused: the index path ${file} is a symlink (${file}).`);
+  assert.equal((await tool(s, "find", { question: "a" })).text, `refused: the index path ${file} is a symlink (${file}).`);
+  await s.close();
+});
+
+test("a damaged index: one sentence that says what the person can do", TIME, async () => {
+  const h = setUp();
+  put(h.dir, { [`state/harnessify/index/${short(h.project)}.db`]: "this is no database, and it is long enough to be looked at".repeat(200) });
+  const s = start(h);
+  const r = await tool(s, "find", { question: "greet" });
+  assert.equal(r.isError, true);
+  assert.equal(r.text, `The search index is damaged. The person can delete the folder ${join(state(h), "harnessify/index")}; the index is built anew. Search yourself until then.`);
   await s.close();
 });
 
@@ -258,7 +272,7 @@ test("an index path that is a link is refused in one sentence", { ...TIME, skip:
   mkdirSync(join(index(h), ".."), { recursive: true });
   symlinkSync(join(h.dir, "elsewhere"), index(h));
   const s = start(h);
-  const r = await tool(s, "search", { query: "greet" });
+  const r = await tool(s, "find", { question: "greet" });
   assert.equal(r.isError, true);
   assert.match(r.text, /^refused: the index path .* symlink \(.*\)\.$/);
   assert.ok(!existsSync(join(h.dir, "elsewhere")));
@@ -282,9 +296,9 @@ test("nothing outside the project and no tracked secret is shown (AC32, AC33)", 
   git(h.project, "add", "-A", "-f");
   const s = start(h);
   const refs = ["../outside.txt:1-1", outside + ":1-1", ".env:1-1", "secrets.json:1-1", ...(links ? ["out.md:1-1", "notes.md:1-1", "data.json:1-1"] : [])];
-  for (const ref of refs) assert.match((await tool(s, "fetch", { ref })).text, /^STALE [^\n]*\n\(no text served\) [^\n]*\n$/, ref);
-  for (const query of ["zzqenvword", "zzqjsonword", "what calls zzqenvword", "OUTSIDE77"]) {
-    const { text } = await tool(s, "search", { query });
+  for (const ref of refs) assert.match((await tool(s, "get", { ref })).text, /^STALE [^\n]*\n$/, ref);
+  for (const question of ["zzqenvword", "zzqjsonword", "what calls zzqenvword", "OUTSIDE77"]) {
+    const { text } = await tool(s, "find", { question });
     assert.doesNotMatch(text, /HIDDEN|^\d+\| .*(?:zzq|OUTSIDE)/m, text);
   }
   await s.close();
@@ -296,4 +310,127 @@ test("an option that is not --repo DIR gets one sentence and exit 2", () => {
     const r = launch(h, "hfy", "mcp", ...args);
     assert.deepEqual([r.status, r.stdout, r.stderr.trim().split("\n").length], [2, "", 1], args.join(" "));
   }
+});
+
+// ---- the scout, the time and what is left behind ----------------------------------------------------------------------------------------
+
+const WIDE = "how is a session renewed before it runs out";
+/** Enough code that a question in plain words is worth a scout, and a scout that is a program of ours. */
+function wide(body: string, more: object = {}): Home & { calls: string } {
+  const h = home();
+  git(h.project, "init", "-q");
+  for (let i = 0; i < 12; i++) put(h.project, { [`src/area ${i}/session${i}.js`]: `// session handling, part ${i}\nexport function renewSession${i}(session) {\n  // renewed before it runs out\n  return session.ttl - ${i};\n}\n` });
+  const calls = join(h.dir, "calls.txt");
+  put(h.dir, { "a scout.cjs": `const fs = require("fs"); fs.appendFileSync(${JSON.stringify(calls)}, process.pid + "\\n"); let prompt = ""; process.stdin.on("data", (b) => (prompt += b)).on("end", () => {\n${body}\n});\n` });
+  put(h.env.XDG_CONFIG_HOME as string, { "hfy/config.json": JSON.stringify({ scout: { kind: "command", command: [process.execPath, join(h.dir, "a scout.cjs")], price: { input: 1, output: 1 }, ...more } }) });
+  return { ...h, calls };
+}
+const GOOD = `if (!prompt.includes('{"picks": [{"piece": 3')) return console.log('{"names": []}');
+const m = /^piece (\\d+): .*\\n(\\d+)\\|/m.exec(prompt); console.log(JSON.stringify({ picks: [{ piece: Number(m[1]), from: Number(m[2]), to: Number(m[2]) + 1, anchor: "session" }], none: false }));`;
+const gone = async (pid: number): Promise<boolean> => {
+  for (let i = 0; i < 50; i++) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  return false;
+};
+
+test("the scout is asked only after the person switched it on; without it plain code answers and says so in one line", TIME, async () => {
+  const h = wide(GOOD);
+  const s = start(h);
+  const { text, isError } = await tool(s, "find", { question: WIDE });
+  assert.equal(isError, false);
+  assert.match(text, /^find - path=4 .* scout=off\nscout: off \(not switched on in this folder; plain code searched alone\)\n\n[^]*\d+\| export function renewSession/);
+  assert.doesNotMatch(text, /hfy scout|the person can/, "no hint how to switch it on");
+  assert.ok(!existsSync(h.calls));
+  assert.equal(launch(h, "hfy", "scout", "on").status, 0);
+  const two = await tool(s, "find", { question: WIDE });
+  assert.match(two.text, /^find Q[0-9a-f]{12} path=5 ranges=1 shown=1 scout=used\n/);
+  assert.equal(readFileSync(h.calls, "utf8").trim().split("\n").length, 2);
+  assert.match((await tool(s, "find", { question: WIDE })).text, /path=1 .*scout=none/);
+  assert.equal(launch(h, "hfy", "scout", "off").status, 0);
+  assert.match((await tool(s, "find", { question: `${WIDE} again` })).text, /path=4 .*scout=off/);
+  assert.equal(readFileSync(h.calls, "utf8").trim().split("\n").length, 2);
+  await s.close();
+});
+
+test("whatever keeps the scout from being asked: plain code answers, and no command stands in the answer", TIME, async () => {
+  const h = wide(GOOD, { dailyCap: 0 });
+  const s = start(h);
+  const says = async (why: RegExp): Promise<void> => {
+    const { text, isError } = await tool(s, "find", { question: WIDE });
+    assert.equal(isError, false, text);
+    assert.match(text, why);
+    assert.match(text, /\d+\| export function renewSession/);
+    assert.doesNotMatch(text, /hfy scout|scout on|the person can/);
+  };
+  assert.equal(launch(h, "hfy", "scout", "on").status, 0);
+  await says(/scout: off \(the day's limit of \$0 is reached; plain/);
+  const file = join(h.env.XDG_CONFIG_HOME as string, "hfy/config.json");
+  writeFileSync(file, "{ no");
+  await says(/scout: off \(its settings can not be read; plain/);
+  writeFileSync(file, JSON.stringify({ scout: { kind: "command", command: ["another"], price: { input: 1, output: 1 } } }));
+  await says(/scout: off \(the person has not agreed to where it sends code now; plain/);
+  const kept = join(state(h), "hfy");
+  for (const f of readdirSync(kept, { recursive: true }).map(String).filter((n) => /on-[0-9a-f]+\.json$/.test(n))) writeFileSync(join(kept, f), "{ no");
+  await says(/scout: off \(its record is gone or damaged; plain/);
+  assert.ok(!existsSync(h.calls));
+  await s.close();
+});
+
+test("the handshake and a ping are answered while a call works; what takes too long is said in plain words; nothing is left running", TIME, async () => {
+  const h = wide("setTimeout(() => {}, 60_000);", { timeout: 40 });
+  assert.equal(launch(h, "hfy", "scout", "on").status, 0);
+  for (const end of ["close", ...(process.platform === "win32" ? [] : ["SIGINT", "SIGTERM"])]) {
+    const s = start(h);
+    s.send(`${JSON.stringify({ jsonrpc: "2.0", id: 77, method: "tools/call", params: { name: "find", arguments: { question: WIDE } } })}\n`);
+    const from = Date.now();
+    s.send('{"jsonrpc":"2.0","id":78,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}\n');
+    assert.equal((await s.next()).id, 78, "the handshake does not wait for the search");
+    assert.ok(Date.now() - from < 5000);
+    const before = existsSync(h.calls) ? readFileSync(h.calls, "utf8").length : 0;
+    while (!existsSync(h.calls) || readFileSync(h.calls, "utf8").length === before) await new Promise((done) => setTimeout(done, 50));
+    const scout = Number(readFileSync(h.calls, "utf8").trim().split("\n").pop());
+    if (end === "close") assert.deepEqual(await s.close(), { code: 0, rest: [] });
+    else s.kill(end as NodeJS.Signals);
+    assert.ok(await gone(s.pid), `${end}: the server is gone`);
+    assert.ok(await gone(scout), `${end}: the scout is gone`);
+  }
+});
+
+test("a call ends within the limit: the scout is given up in time, and an index that is not ready is said in one sentence", TIME, async () => {
+  const h = wide("setTimeout(() => {}, 60_000);", { timeout: 40 });
+  assert.equal(launch(h, "hfy", "scout", "on").status, 0);
+  const within = (longest: number): Server => start(h, [], h.project, {}, ["--no-warnings", "--input-type=module", "-e", `const { serve } = await import(${JSON.stringify(new URL("./server.ts", import.meta.url).href)}); await serve(undefined, ${longest}); process.exit();`]);
+  const hasty = within(1);
+  assert.deepEqual(await tool(hasty, "find", { question: WIDE }), { text: "The index of this project is not ready yet; a large project takes a while the first time. It goes on in the background: ask again in a minute, and search yourself until then.", isError: true });
+  await alive(hasty);
+  await hasty.close();
+  const s = within(9000);
+  const from = Date.now();
+  const { text, isError } = await tool(s, "find", { question: WIDE });
+  assert.ok(Date.now() - from < 9000);
+  assert.equal(isError, false, text);
+  assert.match(text, /path=5 .*scout=failed\nscout: failed \(no answer within \d+ s\)[^]*\d+\| export function renewSession/);
+  await s.close();
+});
+
+test("a folder below the project: the answer says where its paths begin; a home that is a repository is not searched whole", TIME, async () => {
+  const h = setUp();
+  put(h.project, { "deep/b.js": "export const zzqdeep = 1;\n" });
+  const s = start(h, ["--repo", join(h.project, "deep")]);
+  const { text } = await tool(s, "find", { question: "zzqdeep" });
+  assert.ok(text.includes(`paths begin at ${h.project}\n`) && text.includes("deep/b.js:1-"), text);
+  await s.close();
+  const mine = h.env.HOME as string;
+  git(mine, "init", "-q");
+  put(mine, { "private.js": "export const zzqprivate = 1;\n", "work/a.js": "export const zzqwork = 1;\n" });
+  const w = start(h, ["--repo", join(mine, "work")]);
+  assert.ok((await tool(w, "find", { question: "zzqwork" })).text.includes("\na.js:1-"));
+  assert.doesNotMatch((await tool(w, "find", { question: "zzqprivate" })).text, /^\d+\| /m);
+  await w.close();
 });

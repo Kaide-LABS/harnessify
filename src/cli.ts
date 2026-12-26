@@ -13,7 +13,7 @@ const words: string[] = [];
 
 function usage(problem = ""): never {
   if (problem !== "") console.error(problem);
-  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | find "<question>" | get <key> | stats | cost --help (see docs/COST.md) | features | on <id> [--yes] | off <id> [--yes] | remove [--data] [--yes] | scout on|off|status | mcp [--repo DIR]');
+  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | find "<question>" | get <key> | stats | cost --help (see docs/COST.md) | features | on <id> [--yes] | off <id> [--yes] | remove [--data] [--yes] | scout on|off|status | log [on|off] | mcp [--repo DIR]');
   process.exit(2);
 }
 
@@ -45,6 +45,11 @@ if (argv[0] === "cost") {
 if (argv[0] === "scout") {
   const { main } = await import("./scout/cli.ts");
   process.exit(await main(argv.slice(1)));
+}
+// The person's own log of the search.
+if (argv[0] === "log") {
+  const { main } = await import("./scout/log.ts");
+  process.exit(main(argv.slice(1)));
 }
 if (argv[0] === "find" || argv[0] === "get") {
   const { main } = await import("./scout/find.ts");

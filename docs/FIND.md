@@ -12,6 +12,8 @@ hfy scout status                # where code goes, and today's cost
 hfy scout off
 ```
 
+Inside Claude Code the same search is a tool: `hfy on search` ([START_SEARCH.md](START_SEARCH.md)). `hfy log` shows how the questions of today and the last seven days were answered, in numbers only.
+
 `path=` in the first line says how it was answered: 1 known answer, 2 a name, 3 little code, 4 the scout is off, 5 the scout was asked.
 
 ## What is sent, and what is not

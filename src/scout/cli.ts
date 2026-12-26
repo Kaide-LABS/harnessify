@@ -9,10 +9,14 @@ import { destination, settings } from "./back.ts";
 import { indexError, spent } from "./find.ts";
 import { listFiles } from "../files.ts";
 import { check, log } from "./run.ts";
+import { summary } from "./log.ts";
 import { layer, project } from "./state.ts";
 import type { Project } from "./state.ts";
 
 const USAGE = "usage: hfy scout on [--model M] [--min-files N] [--min-tokens N] | off | status | keep --question Q REF... | get Q | check 'COMMAND' [--timeout SECONDS] | log R [--lines A-B] [--grep TEXT]   (all take --repo DIR)";
+
+/** What AI tools set in the shells they start. Claude Code is tried; the others are by their own documents. */
+const BY_AI = ["CLAUDECODE", "AI_AGENT", "OPENCODE", "CURSOR_AGENT"];
 
 /** Which files may be sent. Without an answer from git no ignore list counts, a .gitignore neither, and that must not look otherwise. */
 const privately = (p: Project): string =>
@@ -26,6 +30,9 @@ export async function main(argv: string[]): Promise<number> {
     const p = project(text.repo ?? process.cwd());
     const whole = (name: string): number | undefined => (text[name] === undefined ? undefined : /^\d+$/.test(text[name]) ? Number(text[name]) : Number.NaN);
     if (command === "on") {
+      // Only the person decides that code goes to a model. This keeps an AI from doing it by the way; it is no wall against one that sets out to get around it.
+      const by = BY_AI.find((name) => (process.env[name] ?? "") !== "");
+      if (by !== undefined) throw new Error(`only a person switches the scout on, in an ordinary terminal: this one was started by an AI tool ($${by} is set). Nothing was changed`);
       const c = settings();
       const wanted = { find: destination(c), model: text.model, minFiles: whole("min-files"), minTokens: whole("min-tokens") };
       console.log(on(p, Object.fromEntries(Object.entries(wanted).filter(([, v]) => v !== undefined)) as Partial<Settings>));
@@ -37,6 +44,7 @@ export async function main(argv: string[]): Promise<number> {
       const db = layer(p);
       console.log(`hfy find may send code to: ${to}${to === "nowhere" ? "" : to === destination(settings()) ? `. Set aside or spent today: $${spent(db).toFixed(4)}` : ". WARNING: config.json now names another place; hfy find asks nobody until you run `hfy scout on` again"}`);
       db.close();
+      console.log(`\n${summary()}`);
     }
     else if (command === "log" && rest[0] !== undefined) process.stdout.write(log(p, rest[0], { lines: text.lines, grep: text.grep }));
     else if (command === "check" && rest.length === 1) {

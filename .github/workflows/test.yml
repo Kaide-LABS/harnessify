@@ -70,6 +70,7 @@ jobs:
       - run: npm install --no-save --no-package-lock typescript@6.0.3 @types/node@22
       - run: npx tsc -p src/limit
       - run: npx tsc -p src/scout
+      - run: npx tsc -p src/mcp
   # adapt check-skills has to work on the systems people use; the search tests above stay on Linux
   check-skills:
     strategy:
@@ -143,6 +144,8 @@ jobs:
       - run: node --no-warnings --test src/limit/claude.test.ts
       # the scout in the same Claude Code: its hooks and the shell rules of its helpers
       - run: node --no-warnings --test --test-reporter=spec src/scout/claude.test.ts
+      # the search plugin in the same Claude Code
+      - run: node --no-warnings --test --test-reporter=spec src/scout/plugin.test.ts
       - run: node --no-warnings --test --test-reporter=spec --test-name-pattern="Claude Code itself as the scout" src/scout/back.test.ts
   # the install, switch, remove and MCP tests on the systems that are otherwise not covered
   setup-and-mcp:
@@ -160,3 +163,8 @@ jobs:
         with:
           node-version: 22
       - run: node --no-warnings --test "src/setup/*.test.ts" "src/mcp/*.test.ts"
+      # what the owner has: Windows with Node 24
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --no-warnings --test --test-reporter=spec src/mcp/daily.test.ts src/mcp/server.test.ts src/scout/log.test.ts

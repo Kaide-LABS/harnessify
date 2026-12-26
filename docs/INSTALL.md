@@ -63,11 +63,13 @@ hfy remove
 hfy remove --data
 ```
 
-`hfy remove` switches everything off and uninstalls. `--data` deletes the saved data too. Without `--data` these stay:
+`hfy remove` switches everything off and uninstalls. If the scout is on in a project, it stops and names the folder: type `hfy scout off` there first. `--data` deletes the saved data too. Without `--data` these stay:
 
 - the settings of the writing limit and their copies, which can hold the host key;
 - the records of the writing limit, which can hold copies of project files;
 - the search index, which holds words and names from your projects;
+- the log of the search, which holds numbers only;
+- what the scout keeps: your questions, pointers into your projects, outputs of checks;
 - the record of `adapt check-skills`.
 
 `.hfy` folders inside your projects (made by `hfy index` or `hfy pack`) are not tracked; delete them yourself if you want them gone.
@@ -83,4 +85,4 @@ After an update of Node or Harnessify type `hfy on` again for each feature that 
 
 ## What was tried
 
-On Linux: the install from GitHub, `on`, `off` and `remove`, by hand and by automatic tests. On Windows and macOS: automatic tests only, with a packed copy instead of the download; nobody has tried it there by hand. `hfy on search` was tried in Claude Code 2.1.358 on Linux; see [MCP.md](MCP.md).
+On Linux: the install from GitHub, `on`, `off` and `remove`, by hand and by automatic tests. On Windows and macOS: automatic tests only, with a packed copy instead of the download; nobody has tried it there by hand. `hfy on search` was tried in Claude Code 2.1.358 on Linux; see [MCP.md](MCP.md). Only the search, for Windows, in a few lines: [START_SEARCH.md](START_SEARCH.md).

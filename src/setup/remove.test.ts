@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { ROOT, put, repo } from "../limit/testkit.ts";
+import { ROOT, git, put, repo } from "../limit/testkit.ts";
 import type { Io } from "./main.ts";
 import { main } from "./main.ts";
 import { KEY, everything, home, inside, install, launch, matches } from "./testkit.ts";
@@ -171,4 +171,24 @@ test("an installed copy removes itself; a failing npm, another prefix and no ans
     assert.throws(() => lstatSync(path), { code: "ENOENT" });
   }
   assert.ok(!existsSync(join(h.claude, "skills/hfy-limit")) && !existsSync(join(h.claude, "skills/hfy-search")));
+});
+
+test("while the scout is on in a project, remove changes nothing and names the folder; afterwards the log and what the scout kept go with --data", () => {
+  const h = keyed();
+  git(h.project, "init", "-q");
+  put(h.project, { "a.js": "export const one = 1;\n" });
+  both(h);
+  ok(h, "scout", "on");
+  ok(h, "find", "one");
+  const before = everything(h);
+  for (const args of [["remove", "--yes"], ["remove", "--data", "--yes"]]) {
+    const r = launch(h, "hfy", ...args);
+    assert.equal(r.status, 2);
+    assert.ok(r.stderr.includes(`The scout is still on in ${h.project}. Type \`hfy scout off\``), r.stderr);
+  }
+  assert.deepEqual(everything(h), before);
+  ok(h, "scout", "off");
+  assert.match(ok(h, "remove", "--yes"), /Kept: the log of the search[^]*Kept: what the scout keeps/);
+  ok(h, "remove", "--data", "--yes");
+  assert.deepEqual([existsSync(join(h.dir, "state/harnessify")), existsSync(join(h.dir, "state/hfy"))], [false, false]);
 });

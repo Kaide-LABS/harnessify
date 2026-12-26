@@ -4,6 +4,7 @@ import { lstatSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync 
 import { dirname, join } from "node:path";
 import { recordPath } from "../adapt/record.ts";
 import { settingsFile, stateHome } from "../limit/state.ts";
+import { logFolder, stateHome as scoutHome } from "../scout/state.ts";
 
 export interface Saved {
   readonly what: string; // in plain words, for the person
@@ -27,6 +28,14 @@ const RECORDS: Rule = {
 };
 const STATE: Rule = { file: /^(?:errors\.log|hfy-limit-told-[\w-]*)$/, folders: [[/^[0-9a-f]{16}$/, RECORDS]] };
 const INDEX: Rule = { folders: [[/^index$/, { file: /^[0-9a-f]{16}\.db(?:-wal|-shm|-journal)?$/ }]] };
+const LOG: Rule = { file: /^(?:\d{4}-\d\d-\d\d\.jsonl|off)$/ };
+/** What src/scout keeps for each repository. */
+const SCOUT: Rule = {
+  folders: [[/^[0-9a-f]{16}$/, {
+    file: /^(?:(?:layer|index)\.db(?:-wal|-shm|-journal)?|layer\.db\.bad-\d+|on-[0-9a-f]{16}\.json)$/,
+    folders: [[/^runs$/, { file: /^R[0-9a-f]{12}\.log$/, folders: [[/^R[0-9a-f]{12}\.left$/, { file: /^/ }]] }]],
+  }]],
+};
 
 /** `<state folder>/harnessify/index`, by the same XDG rule as src/limit/state.ts. */
 export const indexFolder = (): string => join(dirname(stateHome()), "harnessify", "index");
@@ -72,7 +81,9 @@ export function saved(): readonly Saved[] {
   const all: Saved[] = [
     at("the settings of the writing limit and their copies", dirname(settingsFile()), SETTINGS),
     at("the records of the writing limit", stateHome(), STATE),
+    at("the log of the search (numbers only)", logFolder(), LOG), // before the folder it lies in
     at("the search index", dirname(indexFolder()), INDEX),
+    at("what the scout keeps: questions, pointers into your projects, outputs of checks", scoutHome(), SCOUT),
     { what: "the record of adapt check-skills", at: record.folders[0] ?? record.files[0] ?? dirname(recordPath()), ...record },
   ];
   // Two of these may be one folder, if the person's variables say so: what is ours by one rule is not theirs by another.

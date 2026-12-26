@@ -17,10 +17,13 @@ export interface Project {
   readonly exclude: string | null;
 }
 
-export function stateHome(): string {
+const states = (): string => {
   const xdg = process.env.XDG_STATE_HOME ?? "";
-  return join(isAbsolute(xdg) ? xdg : join(homedir(), ".local/state"), "hfy");
-}
+  return isAbsolute(xdg) ? xdg : join(homedir(), ".local/state");
+};
+export const stateHome = (): string => join(states(), "hfy");
+/** The log of the search, for all projects of the person. */
+export const logFolder = (): string => join(states(), "harnessify", "log");
 
 export function project(folder: string): Project {
   const here = realpathSync.native(folder);

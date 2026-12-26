@@ -4,6 +4,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "
 import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { settingsFile, stateHome } from "../limit/state.ts";
+import { everywhere } from "../scout/install.ts";
 import { FEATURES } from "./features.ts";
 import { agreed, isEmpty, loads, show } from "./main.ts";
 import type { Io } from "./main.ts";
@@ -45,6 +46,11 @@ function dataPlan(all: readonly Saved[], made: readonly string[]): string[] {
 }
 
 export async function remove(data: boolean, yes: boolean, io: Io): Promise<number> {
+  const scouts = everywhere();
+  if (scouts.length > 0) {
+    io.err(`The scout is still on in ${scouts.join(", ")}. Type \`hfy scout off\` in each of these folders first: its hooks there would fail without this program. Nothing was changed.`);
+    return 2;
+  }
   const plans = FEATURES.map((f) => ({ f, plan: f.planOff(null) })); // reads the settings, so a mistake in them stops here
   const all = saved();
   const { here, kind } = installed(io);

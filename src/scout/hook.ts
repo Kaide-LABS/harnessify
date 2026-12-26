@@ -32,7 +32,7 @@ async function main(i: Input): Promise<void> {
   const helper = helperOf(i.agent_type); // whose shell this is
   const called = helperOf(input.subagent_type); // whom an Agent call starts
 
-  if (event === "SessionStart") return say(event, { additionalContext: leader() });
+  if (event === "SessionStart") return say(event, { additionalContext: leader((await import("../setup/search.ts")).isOn()) });
 
   if (event === "PreToolUse" && (tool === "Agent" || tool === "Task")) {
     if (called === null) return;
