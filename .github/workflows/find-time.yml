@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - bench/plain-time.mjs
+      - bin/hook.mjs
       - .github/workflows/find-time.yml
 jobs:
   time:
