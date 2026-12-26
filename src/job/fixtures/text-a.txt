@@ -1,0 +1,8 @@
+Use as few output tokens as you can for this whole job, thinking and tool calls included, and still finish all of it.
+Write the least code that does the job well.
+- Think briefly: decide once and go on.
+- Read only what the job needs, but never guess what a file holds.
+- Write each file once, then change it with small edits. One short test for each behaviour asked for.
+- No plans, no explanations, no summary.
+Everything asked for comes before saving: never leave out a part, an error case or a test to save tokens.
+When the tests pass, go through the request once, point by point, and stop. Last message: what is not done and why, at most 3 lines, or "All done."

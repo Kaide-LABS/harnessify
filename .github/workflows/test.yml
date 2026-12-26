@@ -70,6 +70,7 @@ jobs:
       - run: npm install --no-save --no-package-lock typescript@6.0.3 @types/node@22
       - run: npx tsc -p src/limit
       - run: npx tsc -p src/scout
+      - run: npx tsc -p src/job
   # adapt check-skills has to work on the systems people use; the search tests above stay on Linux
   check-skills:
     strategy:
@@ -143,3 +144,5 @@ jobs:
       - run: node --no-warnings --test src/limit/claude.test.ts
       # the scout in the same Claude Code: its hooks and the shell rules of its helpers
       - run: node --no-warnings --test --test-reporter=spec src/scout/claude.test.ts
+      # the command for one job: its text, its count and its faults
+      - run: node --no-warnings --test --test-reporter=spec "src/job/*.test.ts"

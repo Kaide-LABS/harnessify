@@ -30,6 +30,10 @@ The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was chec
 
 `hfy-limit on` switches it on for a folder, `hfy-limit off` off again: Claude states how large a larger job will be, is told a budget, and is refused what goes above its own estimate, but never below about 150 lines. After an update of this repository `on` is typed again. It is off by default, and it has not been shown yet that it saves anything. The guide is `docs/writing-limit/USE.md`; how it was built and tried is in `docs/writing-limit/BUILD_5.md` and `docs/writing-limit/FIXES_REVIEW_5.md`.
 
+## One job, counted: `src/job`
+
+`node src/job/cli.ts run REQUEST_FILE` gives Claude Code one job with a short text that asks for few tokens, and says at the end what the job really used. Nothing is installed, and it has not been shown that the text saves anything. See `docs/JOB.md`.
+
 ## Cheap helpers that look and run: `hfy scout`
 
 `hfy scout on` gives one project of Claude Code two helpers on a cheap model: a `reader` that answers with pointers into the code, and a `checker` that runs one test or build command and reports what failed. `hfy scout off` puts back what was there, `status` says what it can promise. It is off by default, and it has not been shown that it saves anything. See `docs/results/SCOUT_BUILD.md`.
