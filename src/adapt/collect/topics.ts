@@ -6,8 +6,11 @@ import { NAMES } from "./form.ts";
 
 /** Small letters without accents. */
 const bare = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[\u2018\u2019\u02bc]/g, "'").replace(/\u00df/g, "ss").replace(/\u0142/g, "l").replace(/\u00f8/g, "o");
-/** Whole words; `*` stands for the rest of a word. */
-const any = (words: string): RegExp => new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.trim().split(/\s*\|\s*/).filter((w) => w !== "").map((w) => w.replaceAll("*", "[\\p{L}]*").replaceAll(" ", "\\s+")).join("|")})(?![\\p{L}\\p{N}])`, "u");
+/**
+ * Whole words; `*` stands for the rest of a word. The text has no accents by then, so plain letters do; patterns for the letters of all alphabets take a hook too long to make. A letter that is still
+ * another one counts as the end of a word, which finds more, not less.
+ */
+const any = (words: string): RegExp => new RegExp(`(?<![a-z0-9])(?:${words.trim().split(/\s*\|\s*/).filter((w) => w !== "").map((w) => w.replaceAll("*", "[a-z]*").replaceAll(" ", "\\s+")).join("|")})(?![a-z0-9])`);
 
 const KIN_EN = "wife|husband|spouse|fiancee?|mother|mom|mum|mama|father|dad|papa|son|sons|daughter|daughters|kid|kids|child|children|baby|toddler|brother|sister|siblings?|parents?|family|families|aunt|uncle|cousin|niece|nephew|grand[a-z]+|partner|ex|girlfriend|boyfriend|in-laws|neighbou?rs?";
 const LISTS: readonly RegExp[] = [
@@ -30,9 +33,9 @@ const LISTS: readonly RegExp[] = [
   // law
   any(`lawyer* | summons | the judge | drugs | attorney* | solicitor | sued | sue | suing | lawsuit* | in court | the court | court (?:date|case|hearing|order) | tribunal | police | arrest* | jail* | prison* | criminal* | crime | crimes | convict* | custody | prosecut* | legal (?:trouble|case|action|dispute|advice|fight|problem|problems) | restraining order | charged with | subpoena* | testif* | divorc* | bailiff* | on parole | my will | last will | stole | stolen | assault* | harass* | abus(?:ed|ive) (?:me|him|her|by) | victim* | illegal*`),
   // family
-  any(`(?:my|our|your|his|her|their) (?:[\\p{L}-]+ )?(?:${KIN_EN}) | wife | husband | the kids | mother-in-law | father-in-law | marriage* | married | marry | wedding* | widow* | orphan* | adopted (?:a|son|daughter|child) | nursing home | kindergarten | babysit* | grandma* | grandpa* | grandmother* | grandfather* | separated from | break-?up | broke up | split up | who gets the`),
+  any(`(?:my|our|your|his|her|their) (?:[a-z-]+ )?(?:${KIN_EN}) | wife | husband | the kids | mother-in-law | father-in-law | marriage* | married | marry | wedding* | widow* | orphan* | adopted (?:a|son|daughter|child) | nursing home | kindergarten | babysit* | grandma* | grandpa* | grandmother* | grandfather* | separated from | break-?up | broke up | split up | who gets the`),
   // people one works with, and any one person
-  any(`(?:we|i|they|boss|company) (?:have |had |will |want to |need to |must |are going to )?fired? (?:him|her|them|someone|somebody|two|three|the|[\\p{L}]+ (?:yesterday|today|last|tomorrow|because|from)) | got fired | was fired | been fired | getting fired | let (?:him|her|them|someone|somebody|[\\p{L}]+ (?:people|employees|colleagues)|[\\p{L}]+) go | lay-?offs? | laid off | lay off | laying off | dismissal* | notice period | employee* | employer* | staff | colleague* | co-?worker* | my (?:boss|manager|supervisor|team lead|team|job|career|resignation)
+  any(`(?:we|i|they|boss|company) (?:have |had |will |want to |need to |must |are going to )?fired? (?:him|her|them|someone|somebody|two|three|the|[a-z]+ (?:yesterday|today|last|tomorrow|because|from)) | got fired | was fired | been fired | getting fired | let (?:him|her|them|someone|somebody|[a-z]+ (?:people|employees|colleagues)|[a-z]+) go | lay-?offs? | laid off | lay off | laying off | dismissal* | notice period | employee* | employer* | staff | colleague* | co-?worker* | my (?:boss|manager|supervisor|team lead|team|job|career|resignation)
     | performance (?:review|appraisal|plan) (?:of|for|with) | (?:his|her|annual|yearly|my) performance review | on probation | probation period | warning letter | works council | human resources | hr department | job (?:interview|application|offer)* | applicants? | works? worst | underperform* | resign | resigned | resignation | quit my | quit the job | hiring | recruit* | headcount | severance | gossip | who is (?:lazy|bad) | incompetent
     | he | she | him | his | her | hers | he's | she's | mr | mrs | ms`),
   // plans of a firm that are not public
@@ -46,9 +49,9 @@ const LISTS: readonly RegExp[] = [
     | kirche* | moschee* | synagoge* | muslim* | moslem* | islam* | christlich* | christ | katholi* | evangelisch* | jude | juden | judisch* | gebet* | bete | religio* | ramadan | faste | gott | glaube an
     | (?:ich|wir) (?:wahle|wahlen|habe[n]? .{0,20}gewahlt) | wahlkampf* | wahlplakat* | bundestags* | landtags* | partei* | politi* | afd | cdu | csu | spd | fdp | die grunen | die linke | regierung* | kanzler* | demonstrier* | demonstration* | gewerkschaft* | fluchtling* | asyl* | staatsangehorigkeit
     | schwul* | lesbisch* | homosexuell* | bisexuell* | sex | sexuell* | kondom* | affare | fremdgeh* | verhutung*
-    | anwalt* | rechtsanwalt* | gericht | gerichts* | polizei* | ich wurde angezeigt | strafanzeige* | verklag* | klage | straftat* | straf(?:e|befehl|register) | gefangnis* | scheid(?:ung|en lassen)[\\p{L}]* | scheiden | getrennt, wer | uns getrennt | sorgerecht* | testament
+    | anwalt* | rechtsanwalt* | gericht | gerichts* | polizei* | ich wurde angezeigt | strafanzeige* | verklag* | klage | straftat* | straf(?:e|befehl|register) | gefangnis* | scheid(?:ung|en lassen)[a-z]* | scheiden | getrennt, wer | uns getrennt | sorgerecht* | testament
     | (?:mein|unser|dein|sein|ihr)(?:e|en|em|er|es)? (?:frau|mann|mutter|mama|vater|papa|eltern|sohn|tochter|kind|kinder|kindern|bruder|schwester|oma|opa|familie|partner|partnerin|ex|chef|chefin|kollegen?|kollegin|freund|freundin|nachbar[a-z]*|team|leben|arbeitgeber|vorgesetzte[rn]?) | ehefrau | ehemann | hochzeit* | verheiratet
-    | entlass(?:en|ung|ungen|e) | gekundigt | kundigung* | kundigen | abmahn* | mitarbeiter* | angestellt* | kolleg* | betriebsrat* | bewerb(?:er|ung)[\\p{L}]* | probezeit* | personalabteilung | zeugnis*
+    | entlass(?:en|ung|ungen|e) | gekundigt | kundigung* | kundigen | abmahn* | mitarbeiter* | angestellt* | kolleg* | betriebsrat* | bewerb(?:er|ung)[a-z]* | probezeit* | personalabteilung | zeugnis*
     | geheim* | vertraulich* | ubernahme* | fusion* | investoren | investor | preiserhohung* | noch nicht offentlich | niemand (?:weiss|darf|soll) | darf (?:niemand|keiner) | pressemitteilung* | stellenabbau | standort schliess* | geschaftsplan* | umsatzziel* | ich bin | ich habe (?:seit|keine|angst|schulden)`),
   // French
   any(`medecin* | docteur | malad* | cancer* | depress* | enceinte | grossesse | medicament* | hopital* | douleur* | therap* | grippe | fievre | psych* | diabet* | migraine* | allerg* | handicap* | anxiete | angoisse* | alcool* | mort de | deces | enterrement
@@ -164,7 +167,7 @@ export function known(text: string): boolean {
   const words = wordsOf(plain);
   return !/(?!\p{sc=Latin})\p{L}/u.test(plain) && words.length > 0 && words.filter((w) => COMMON.has(w) || WORK.has(w)).length >= Math.max(1, words.length * 0.3);
 }
-const OUT = new RegExp(HARMLESS, "gu");
+const OUT = new RegExp(HARMLESS, "g");
 /** Does one of the lists find something? */
 export function touches(text: string): boolean {
   const plain = bare(text).replace(OUT, " ");
@@ -176,6 +179,6 @@ const plainly = (text: string): boolean => wordsOf(bare(text)).every((w) => w.le
  * For the recorder: does the message stay without any label? So it does when a list finds something, in a language that can not be judged, and when a word stands in it that is on none of our lists of plain
  * words: the lists miss every hint ("the scan showed something on my lung"), and a label can wait.
  */
-export const mayBePrivate = (text: string): boolean => !known(text) || touches(text) || !plainly(text);
+export const mayBePrivate = (text: string): boolean => !known(text) || !plainly(text) || touches(text);
 /** For the reader, which sends the words: the same, and the message has to say that it is about the work. What is private and said in plain words alone still gets through. */
 export const mayGo = (text: string): boolean => !mayBePrivate(text) && wordsOf(bare(text)).some((w) => w.length > 2 && WORK.has(w));

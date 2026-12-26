@@ -17,7 +17,7 @@ const ALSO: Readonly<Record<string, string>> = {
   electron: "electron app|electron", make: "makefile", black: "black (?:formatter|formatting)|(?:run|with|use) black", uv: "uv (?:run|pip|sync|add)|(?:with|use) uv", pip: "pip3?", poetry: "poetry (?:install|run|add|lock)|(?:with|use) poetry", cargo: "cargo", vite: "vite", vercel: "vercel",
   postgres: "postgres(?:ql)?|psql", mongodb: "mongo(?:db)?", sqlite: "sqlite3?", excel: "excel|xlsx", word: "word (?:document|file|doc)|(?:in|from|to) word(?= (?:document|file)|$)|docx", powerpoint: "powerpoint|pptx", vscode: "vs ?code|visual studio code",
 };
-const FIND: readonly (readonly [string, RegExp])[] = NAMES.map((n) => [n, new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${ALSO[n] ?? n.replace(/[.+#]/g, "\\$&")})(?![\\p{L}\\p{N}_+#-])`, "iu")]);
+const FIND: readonly (readonly [string, RegExp])[] = NAMES.map((n) => [n, new RegExp(`(?<![a-z0-9_-])(?:${ALSO[n] ?? n.replace(/[.+#]/g, "\\$&")})(?![a-z0-9_+#-])`, "i")]);
 export const namesIn = (text: string): string[] => FIND.filter(([, re]) => re.test(text)).map(([n]) => n).slice(0, 8);
 
 const TEST = "(?:tests?|pytest|jest|vitest|cypress|playwright|test suite|specs?)";

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EMITS } from "./claude.ts";
 import { KINDS } from "./form.ts";
@@ -209,7 +209,7 @@ test("THE LIST OF SIGNALS IS OPEN: a source that nobody planned is one more file
   const before = print(join(copy, "src"));
   writeFileSync(join(copy, "src/adapt/collect/sources/calendar.ts"), `import type { Source } from "../types.ts";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 export const source: Source = {
   manifest: { name: "calendar", collects: "How long your meetings are. Never titles or guests.", used_for: "When a suggestion may be shown.", emits: ["context.busy_block"] },
   hooks: ["Stop"],
@@ -240,7 +240,7 @@ export const source: Source = {
   assert.match(run("count"), /nothing to count/);
   assert.match(run("off"), /Off for .*calendar/);
   const after = print(join(copy, "src"));
-  assert.deepEqual(Object.keys(after).filter((f) => before[f] !== after[f]).map((f) => f.slice(-11)), ["ect/form.ts", "calendar.ts"], "no other file was changed");
+  assert.deepEqual(Object.keys(after).filter((f) => before[f] !== after[f]).map((f) => basename(f)), ["form.ts", "calendar.ts"], "no other file was changed");
 });
 
 test("every stored field is in the guide", () => {
