@@ -235,6 +235,8 @@ test("`adapt sizes`: you choose the projects; numbers only, nothing written, and
     return out;
   };
   await assert.rejects(run("all", false), /Run it yourself/);
+  // the command itself, started through a pipe
+  assert.match(desk.adapt(["sizes"]).err, /`adapt sizes` asks you which projects take part\. Run it yourself/);
   assert.match(await run(""), /No project chosen/);
   const listed = await run("all");
   assert.match(listed, /1 {2}1 jobs/);
