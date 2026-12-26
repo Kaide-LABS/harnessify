@@ -41,7 +41,7 @@ In their settings files 57 of 5,245 lines more. Speed: 53 hostile patterns, line
 
 - Full suite, Linux, Claude Code 2.1.358 and the local stand-in, scout and find included: `# tests 905`, `# pass 894`, `# fail 0`, `# skipped 11`. Types of `src/scout` and `src/limit`: exit 0. No test was weakened.
 - Merged in: `feat/scout` with `SCOUT_REPAIR_3.md`, and `main` at `270a61a`. That last merge came after the suite and changed no file.
-- Online, on `e49fa43` (the last code commit): **not finished when this was written.** All 16 jobs had waited for a machine since the push, none had started. So Windows and macOS are not yet shown to be green.
+- Online, on `e49fa43` (the last code commit): all 16 jobs green. One, `check-skills` on macOS, got no machine at the first try and was run again.
 
 ## Not tried
 
