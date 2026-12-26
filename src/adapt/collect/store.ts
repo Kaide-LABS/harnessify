@@ -178,7 +178,14 @@ export class Store {
     for (const f of this.ours()) if (f.endsWith(".tmp") && Date.now() - (statSync(f, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > STALE) rmSync(f, { recursive: true, force: true });
   }
 
-  /** The project that this folder belongs to: the nearest one above it. Another repository in between is another project, and so is a submodule; a worktree of the project itself is not. */
+  /** The project that a prompt typed in this folder belongs to, by the one rule of `tie`; null: none for certain. */
+  owner(c: Config, folder: string): string | null {
+    const of = (path: string): string | undefined => Object.entries(c.projects).find(([, p]) => same(p.path) === same(path))?.[0];
+    const top = tie(folder, (here) => of(here) !== undefined);
+    return top === null || top === "" ? null : (of(top) as string);
+  }
+
+  /** The project that a command is meant for: the nearest one above the folder, which need not be there any more. What was typed there is for `owner` to say. */
   at(c: Config, folder: string): string | null {
     if (!isAbsolute(folder)) return null;
     const trees: string[] = [];
@@ -263,6 +270,40 @@ export class Store {
   ours(): string[] {
     return statSync(this.home, { throwIfNoEntry: false })?.isDirectory() === true ? readdirSync(this.home).filter((f) => /^(?:config\.json|never-store\.txt|last-failure\.json|rest-[\w-]+|proj_[0-9a-f]{12}|[\w-]+\.lock)(?:\.[0-9a-f-]{36}\.tmp)?$/.test(f)).map((f) => join(this.home, f)) : [];
   }
+}
+
+/**
+ * The one rule that says which project a prompt belongs to, for the recorder and the reader alike: walking up from the folder it was typed in, the first one that `claimed` takes.
+ * Null: that can not be told for certain, and the prompt is left out. So it is when the folder is gone or moved, when it or anything above it is a link, and when a `.git` that was
+ * not claimed lies in between: another repository, a submodule or a worktree. "": no link and no repository up to the top, and nobody claimed it.
+ */
+export function tie(folder: string, claimed: (path: string) => boolean): string | null {
+  if (!isAbsolute(folder)) return null;
+  const up = [resolve(folder)];
+  while (dirname(up.at(-1) as string) !== up.at(-1)) up.push(dirname(up.at(-1) as string));
+  try {
+    // a link anywhere above can lead elsewhere today than it did then
+    if (!up.every((here) => lstatSync(here).isDirectory())) return null;
+    for (const here of up) {
+      if (claimed(here)) return here;
+      if (lstatSync(join(here, ".git"), { throwIfNoEntry: false }) !== undefined) return null;
+    }
+    return "";
+  } catch {
+    return null;
+  }
+}
+
+/** Adapt's own copies of typed words beside the records, in the folder above ours. What is older than 30 days goes, whoever comes by: a command, or a session that starts. */
+export function trim(layer: string, now = Date.now()): void {
+  const oldest = now - 30 * 86_400_000;
+  const offers = join(layer, "offers.txt");
+  if ((statSync(offers, { throwIfNoEntry: false })?.mtimeMs ?? now) < oldest) rmSync(offers, { force: true });
+  const file = join(layer, "sends.jsonl");
+  if (!existsSync(file)) return;
+  const lines = readFileSync(file, "utf8").split("\n").filter((l) => l !== "");
+  const kept = lines.filter((l) => Date.parse(/"at":"([^"]+)"/.exec(l)?.[1] ?? "") >= oldest);
+  if (kept.length < lines.length) replaceFile(file, kept.map((l) => `${l}\n`).join(""));
 }
 
 /** The real path, also of a folder that is not there any more: then as far as it is. */

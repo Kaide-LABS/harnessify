@@ -88,7 +88,7 @@ test("2: a session that moves between two projects that are on: each one gets wh
   assert.ok(two?.includes("in the second") && !two.includes("in the first"));
 });
 
-test("2: a repository or a submodule inside the project is another project; a worktree of the project is not", () => {
+test("2: a repository or a submodule inside the project is another project, and a worktree is left out as well", () => {
   const d = new Desk();
   const inner = join(d.project, "inner");
   mkdirSync(inner);
@@ -96,13 +96,13 @@ test("2: a repository or a submodule inside the project is another project; a wo
   put(d.project, { "sub/.git": `gitdir: ${join(d.project, ".git/modules/sub")}\n`, "deep/er/x": "" });
   git(d.project, "worktree", "add", "-q", join(d.project, "tree"));
   const s = d.session();
-  for (const [place, word] of [["inner", "PLANTED one"], ["sub", "PLANTED two"], ["gone", "PLANTED three"], ["deep/er", "below"], ["tree", "in the tree"], [".", "at the top"]] as const) {
+  for (const [place, word] of [["inner", "PLANTED one"], ["sub", "PLANTED two"], ["gone", "PLANTED three"], ["deep/er", "below"], ["tree", "PLANTED in the tree"], [".", "at the top"]] as const) {
     s.place = join(d.project, place);
     s.prompt(word).answer();
   }
   s.line({ type: "user", promptId: "p", cwd: undefined, message: { role: "user", content: "PLANTED four" }, origin: { kind: "human" }, promptSource: "typed" });
   d.ok("on", "history");
-  assert.deepEqual(prompts(d), ["below", "in the tree", "at the top"]);
+  assert.deepEqual(prompts(d), ["below", "at the top"]);
   assert.equal(at(d, inner, "off").status, 1, "off in the inner one does not switch off the outer one");
   assert.match(d.ok("status"), /on: history/);
 });

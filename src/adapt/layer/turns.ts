@@ -2,10 +2,10 @@
 
 import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { loadSources } from "../collect/core.ts";
 import { filter } from "../collect/filter.ts";
-import { full, same, Store } from "../collect/store.ts";
+import { full, same, Store, tie } from "../collect/store.ts";
 import { facts, start } from "../collect/transcript.ts";
 import SHAPES from "./shapes.json" with { type: "json" };
 
@@ -15,7 +15,7 @@ export const NEWEST = 1500;
 export interface Prompt {
   readonly at: string;
   readonly session: string;
-  /** The project of the folder it was typed in, and of the folder its session began in. */
+  /** The project of the folder it was typed in, and of the folder its session began in; "": not certain. */
   readonly project: string;
   readonly began: string;
   readonly shape: string;
@@ -29,32 +29,37 @@ export interface Prompt {
   /** Did the answers of its session come straight from Anthropic? Null: there was no answer. Records of other sources have no such mark. */
   readonly direct: boolean | null;
   readonly source?: string;
+  /** A record of another source in which the filter replaced something. */
+  readonly masked?: boolean;
 }
 
 const under = (folder: string, path: string): boolean => same(path + sep).startsWith(same(folder.endsWith(sep) ? folder : folder + sep));
-const roots = new Map<string, string>();
-/** The project of a folder: its repository; for a worktree the repository it belongs to. A home folder that is in git as a whole is not one project. */
-export function rootOf(folder: string): string {
-  let root = roots.get(folder);
-  if (root !== undefined) return root;
-  const here = full(resolve(folder));
+/**
+ * Which project a prompt typed in a folder belongs to; null: not certain. It is the recorder's rule (`tie`), where the projects are those the recorder knows and every repository.
+ * A folder under no repository is its own project, and so is one in a home folder that is in git as a whole. `known`: the recorder's projects.
+ */
+export function projects(known: readonly string[]): (folder: string) => string | null {
+  const is = new Set(known.map(same));
   const home = full(homedir());
-  root = here;
-  for (let top = here; ; top = dirname(top)) {
-    const git = lstatSync(join(top, ".git"), { throwIfNoEntry: false });
-    if (git !== undefined) {
-      const of = git.isFile() && git.size < 5000 ? /^gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/]/m.exec(readFileSync(join(top, ".git"), "utf8"))?.[1] : undefined;
-      if (!under(top, home)) root = of === undefined ? top : full(resolve(top, of));
-      break;
+  const found = new Map<string, string | null>();
+  const repository = (here: string): boolean => {
+    const git = lstatSync(join(here, ".git"), { throwIfNoEntry: false });
+    // a worktree is not claimed, so `tie` leaves it out
+    return git !== undefined && !(git.isFile() && git.size < 5000 && /^gitdir: .*[\\/]worktrees[\\/][^\\/]+[\\/]?\s*$/m.test(readFileSync(join(here, ".git"), "utf8")));
+  };
+  return (folder) => {
+    let project = found.get(folder);
+    if (project === undefined) {
+      const top = tie(folder, (here) => is.has(same(here)) || repository(here));
+      project = top === null ? null : full(top === "" || (!is.has(same(top)) && under(top, home)) ? resolve(folder) : top);
+      found.set(folder, project);
     }
-    if (dirname(top) === top) break;
-  }
-  roots.set(folder, root);
-  return root;
+    return project;
+  };
 }
 
 /** All prompts of the last 30 days in Claude Code's session files, each once. */
-export function history(claudeHome: string, now = Date.now()): Prompt[] {
+export function history(claudeHome: string, projectOf: (folder: string) => string | null, forgot: (key: string, project: string, at: string) => boolean, now = Date.now()): Prompt[] {
   const since = new Date(now - DAYS * 86_400_000).toISOString();
   const top = join(claudeHome, "projects");
   const isDir = (p: string): boolean => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
@@ -68,13 +73,13 @@ export function history(claudeHome: string, now = Date.now()): Prompt[] {
   const seen = new Set<string>();
   const out: Prompt[] = [];
   for (const { file } of files) {
-    const found: Prompt[] = [];
-    let began = "";
+    const found: (Prompt & { key: string })[] = [];
+    let began: string | null = null;
     let [asked, failed, answered, foreign] = [false, false, false, false];
     try {
       const c = start();
       for (const f of facts(file, c, { damaged: 0, long: 0 }, { go: () => true, print: () => "" })) {
-        if (f.cwd !== "" && began === "") began = rootOf(f.cwd);
+        if (f.cwd !== "" && began === null) began = projectOf(f.cwd) ?? "";
         if (f.type === "foreign") foreign = true;
         else if (f.type === "replied") answered = true;
         else if (f.type === "turn") asked = f.asked;
@@ -82,21 +87,21 @@ export function history(claudeHome: string, now = Date.now()): Prompt[] {
         else if (f.type === "prompt" && !seen.has(f.key)) {
           seen.add(f.key);
           const t = f.typed;
-          found.push({ at: f.at, session: f.session, project: f.cwd === "" ? "" : rootOf(f.cwd), began, shape: f.shape, person: f.author === "person", text: t.text, pasted: t.pasted > 0, command: t.command !== null, asked, failed, direct: null });
+          found.push({ key: f.key, at: f.at, session: f.session, project: projectOf(f.cwd) ?? "", began: began ?? "", shape: f.shape, person: f.author === "person", text: t.text, pasted: t.pasted > 0, command: t.command !== null, asked, failed, direct: null });
           [asked, failed] = [false, false];
         }
       }
     } catch {
       continue; // a file that can not be read gives nothing
     }
-    for (const p of found) if (p.at >= since && p.project !== "") out.push({ ...p, direct: foreign ? false : answered ? true : null });
+    for (const { key, ...p } of found) if (p.at >= since && !forgot(key, p.project || ".", p.at)) out.push({ ...p, direct: foreign ? false : answered ? true : null });
   }
   return out;
 }
 
 export interface Extra { readonly prompts: Prompt[]; /** What each such source says it collects. */ readonly collects: Record<string, string> }
 /** Typed words of other sources (SPEC 3.2): what a source that is switched on stored as the person's own and allows to leave. Prompts to Claude Code are read from its session files. */
-export async function extra(store: Store, now = Date.now()): Promise<Extra> {
+export async function extra(store: Store, projectOf: (folder: string) => string | null, forgot: (key: string, project: string, at: string) => boolean, now = Date.now()): Promise<Extra> {
   const out: Extra = { prompts: [], collects: {} };
   let projects: Readonly<Record<string, { path: string; on: Readonly<Record<string, unknown>> }>> = {};
   try {
@@ -108,10 +113,10 @@ export async function extra(store: Store, now = Date.now()): Promise<Extra> {
     const { sources } = await loadSources(Object.keys(p.on));
     for (const r of store.read(id).records) {
       const s = sources.find((s) => s.manifest.name === r.source.adapter);
-      if (s === undefined || r.kind === "prompt.submitted" || r.text === null || r.author !== "person" || r.consent.may_leave !== "same_route" || !(Date.parse(r.at) >= now - DAYS * 86_400_000) || !(Date.parse(r.expires_at) > now)) continue;
+      if (s === undefined || r.kind === "prompt.submitted" || r.text === null || r.author !== "person" || r.consent.may_leave !== "same_route" || !(Date.parse(r.at) >= now - DAYS * 86_400_000) || !(Date.parse(r.expires_at) > now) || forgot("", p.path, r.at)) continue;
       out.collects[s.manifest.name] = s.manifest.collects;
-      const root = rootOf(p.path);
-      out.prompts.push({ at: r.at, session: r.subject.session ?? r.id, project: root, began: root, shape: "record", person: true, text: r.text, pasted: false, command: false, asked: false, failed: false, direct: true, source: s.manifest.name });
+      const root = projectOf(p.path) ?? "";
+      out.prompts.push({ at: r.at, session: r.subject.session ?? r.id, project: root, began: root, shape: "record", person: true, text: r.text, pasted: false, command: false, asked: false, failed: false, direct: true, source: s.manifest.name, masked: r.redactions > 0 });
     }
   }
   return out;
@@ -125,6 +130,8 @@ export interface Admitted {
   /** Prompts of the chosen projects, and how many of them are not sent, by reason. */
   readonly all: number;
   readonly left: Record<string, number>;
+  /** Prompts that you typed and that belong to no project for certain: none of them is sent, whatever was chosen. */
+  readonly untied: number;
 }
 /** `since`: only sessions under the account in use, so only prompts from that moment on. */
 export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, since: string, names: readonly string[]): Admitted {
@@ -135,7 +142,9 @@ export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, s
   const turns: Turn[] = [];
   const repeatable: Turn[] = [];
   let all = 0;
+  let untied = 0;
   for (const p of [...prompts].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))) {
+    if (p.project === "" && p.person) untied++;
     if (!chosen.has(p.project)) continue;
     all++;
     const session = sessions.get(p.session) ?? sessions.size + 1;
@@ -143,6 +152,7 @@ export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, s
     const pos = (places.get(p.session) ?? 0) + 1;
     places.set(p.session, pos);
     if (p.source === undefined && (!(SHAPES as string[]).includes(p.shape) || !p.person)) out(`not typed by you (shape ${p.shape})`);
+    else if (p.began === "") out("session began in a folder that is not certain (gone or moved, a link, a worktree)");
     else if (p.began !== p.project) out("session began in another project");
     else if (p.at < since) out("before the day you named for this account");
     else if (p.direct === false) out("session answered by another route than Anthropic");
@@ -153,7 +163,7 @@ export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, s
       let clean: string | null = null;
       try {
         const f = filter(p.text, names);
-        if (f.count === 0) clean = f.text;
+        if (f.count === 0 && p.masked !== true) clean = f.text;
       } catch {
         // then it is not sent
       }
@@ -168,5 +178,5 @@ export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, s
     }
   }
   if (turns.length > NEWEST) left[`older than the newest ${NEWEST}`] = turns.length - NEWEST;
-  return { turns: turns.slice(-NEWEST).map((t, i) => ({ ...t, n: i + 1 })), repeatable: repeatable.slice(-NEWEST), all, left };
+  return { turns: turns.slice(-NEWEST).map((t, i) => ({ ...t, n: i + 1 })), repeatable: repeatable.slice(-NEWEST), all, left, untied };
 }

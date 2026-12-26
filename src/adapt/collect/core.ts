@@ -1,6 +1,6 @@
 // Between the sources and the store. It knows no source by name: a source is a file in sources/ that exports `source`.
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { filter } from "./filter.ts";
@@ -37,8 +37,7 @@ export function room(store: Store, c: Config, id: string, source: string, go: ()
   const owned = new Map<string, boolean>();
   const owns = (folder: string): boolean => {
     let is = owned.get(folder);
-    // a folder that is not there any more could have been a project of its own
-    if (is === undefined) owned.set(folder, (is = statSync(folder, { throwIfNoEntry: false })?.isDirectory() === true && store.at(c, folder) === id));
+    if (is === undefined) owned.set(folder, (is = store.owner(c, folder) === id));
     return is;
   };
   const desk: Desk = {
