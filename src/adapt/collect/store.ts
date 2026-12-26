@@ -90,6 +90,29 @@ function alive(pid: number): boolean {
   }
 }
 
+/** The person's list of words is there and can not be used. Its words are for the screen: they name the file. */
+export class ListProblem extends Error {
+  constructor(why: string) {
+    super(`Your list of words that must never be stored could not be read: ${why}.`);
+    this.name = "the list of words can not be used"; // what a hook notes, without a path
+  }
+}
+/** The text of a file that a person made with any program. PowerShell's `>` and Notepad's "Unicode" write two bytes a letter, with a mark in front or without. Null: not certain. */
+export function lettersOf(raw: Buffer): string | null {
+  const [a, b] = raw;
+  // without a mark: the second byte of a Latin letter, a blank or a line end is 0
+  const zeros = [0, 0];
+  for (const [i, x] of raw.entries()) if (x === 0) zeros[i % 2]!++;
+  const [even, odd] = zeros as [number, number];
+  const marked = raw.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]));
+  const low = (a === 0xff && b === 0xfe) || (!marked && !(a === 0xfe && b === 0xff) && odd > even);
+  const wide = low || (a === 0xfe && b === 0xff) || (!marked && even > 0);
+  if (wide && raw.length % 2 !== 0) return null;
+  const text = (!wide ? raw.toString("utf8") : low ? raw.toString("utf16le") : Buffer.from(raw).swap16().toString("utf16le")).replace(/^\ufeff/, "");
+  // half a letter, a letter that UTF-8 does not have (an old "ANSI" file), signs that nobody types, or two ways of writing in one file: guessing would leave names in plain words
+  return /[\0-\x08\x0e-\x1f\x7f-\x9f\ufffd]|\p{Cn}/u.test(text) || !text.isWellFormed() ? null : text;
+}
+
 export class Store {
   readonly home: string;
   constructor(home: string) {
@@ -140,7 +163,25 @@ export class Store {
   }
   /** The list has to be readable if it exists: without it the filter can not keep its word. */
   names(): string[] {
-    return existsSync(this.listFile) ? readFileSync(this.listFile, "utf8").split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#")) : [];
+    // Windows hides the ending of a file, so a new text file that is named never-store.txt there is never-store.txt.txt
+    const twin = `${this.listFile}.txt`;
+    const is = (file: string): boolean => lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+    try {
+      if (is(twin)) throw new ListProblem(is(this.listFile) ? `there are two of them: put all words into ${this.listFile} and delete ${twin}` : `it has the wrong name: rename ${twin} to never-store.txt`);
+      if (!is(this.listFile)) return [];
+      if (statSync(this.listFile).isDirectory()) throw new ListProblem(`a folder stands in its place: remove ${this.listFile}`);
+      const text = lettersOf(readFileSync(this.listFile));
+      if (text === null) throw new ListProblem(`its letters are not stored in a way that is known here: open ${this.listFile} in Notepad, choose "Save as", and there the encoding UTF-8`);
+      return text.split(/\r\n|\r|\n/).map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
+    } catch (e) {
+      throw e instanceof ListProblem ? e : new ListProblem(`${(e as NodeJS.ErrnoException).code ?? "it did not work"}, ${this.listFile}`);
+    }
+  }
+  /** For the screen: how many words are on the list, so that the person sees whether theirs were found. */
+  listed(): string {
+    const n = this.names().length;
+    const why = n > 0 ? "" : existsSync(this.listFile) ? "The file is there and holds no word: " : "There is no such file: ";
+    return `Words on your list never-store.txt: ${n} (${why}${this.listFile})`;
   }
 
   /** One at a time. Gives null when it is not our turn in time. */
@@ -284,7 +325,7 @@ export class Store {
   }
   /** Files of ours in our folder: everything else there is left alone. */
   ours(): string[] {
-    return statSync(this.home, { throwIfNoEntry: false })?.isDirectory() === true ? readdirSync(this.home).filter((f) => /^(?:config\.json|never-store\.txt|last-failure\.json|rest-[\w-]+|proj_[0-9a-f]{12}|[\w-]+\.lock)(?:\.[0-9a-f-]{36}\.tmp)?$/.test(f)).map((f) => join(this.home, f)) : [];
+    return statSync(this.home, { throwIfNoEntry: false })?.isDirectory() === true ? readdirSync(this.home).filter((f) => /^(?:config\.json|never-store\.txt(?:\.txt)?|last-failure\.json|rest-[\w-]+|proj_[0-9a-f]{12}|[\w-]+\.lock)(?:\.[0-9a-f-]{36}\.tmp)?$/.test(f)).map((f) => join(this.home, f)) : [];
   }
 }
 

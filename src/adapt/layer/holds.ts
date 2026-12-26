@@ -3,12 +3,13 @@
 
 import { accessSync, constants, lstatSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { full, same, Store, WHERE } from "../collect/store.ts";
 import type { Config } from "../collect/store.ts";
 import { listOfChanges, moved } from "./ledger.ts";
 import type { Listed } from "./ledger.ts";
 import { readSmall } from "./read.ts";
+import { readRecord } from "../record.ts";
 
 /** One folder under two names: a link, or letters that the disk does not tell apart. */
 function one(a: string, b: string): boolean {
@@ -98,6 +99,10 @@ export interface Held {
   readonly changes: Listed["changes"];
   readonly lost: Listed["changes"];
   readonly ledger: Listed;
+  /** Folders of this scope that `adapt check-skills` looked at. */
+  readonly looks: readonly string[];
+  /** It also noted something that names no project, or its record can not be read. For a folder this counts only in the second case. */
+  readonly looksUnsure: boolean;
   readonly blind: readonly string[];
 }
 
@@ -151,11 +156,15 @@ export function held(home: string, folder: string | null): Held {
     if (inScope(change.project)) changes.push(change);
     else if (is !== "there" || moved(change) || (folder !== null && look(folder) !== "there")) lost.push(change);
   }
-  return { folder, settings, open, on, records: [...records], gone: [...gone], unmatched, changes, lost, ledger, blind: [...blind] };
+  // the words of the person, "user" and "given", stand where a folder can stand
+  const seen = readRecord(join(home, "check-skills.json"));
+  const looks = Object.keys(seen.record.looks).filter((root) => isAbsolute(root) && inScope(root));
+  const looksUnsure = seen.problem !== undefined || (folder === null && Object.keys(seen.record.looks).length > looks.length);
+  return { looks, looksUnsure, folder, settings, open, on, records: [...records], gone: [...gone], unmatched, changes, lost, ledger, blind: [...blind] };
 }
 
 /** Nothing of ours is held in this scope, and all of it could be looked at. Only then may a command say that nothing is there. */
-export const clear = (h: Held): boolean => [h.on, h.records, h.gone, h.unmatched, h.changes, h.lost, h.blind].every((a) => a.length === 0) && !h.ledger.unsure;
+export const clear = (h: Held): boolean => [h.on, h.records, h.gone, h.unmatched, h.changes, h.lost, h.looks, h.blind].every((a) => a.length === 0) && !h.ledger.unsure && !h.looksUnsure;
 
 /** The sentence that nothing is on, or that this can not be seen. `where`: "on this computer" or "for <folder>". */
 export const off = (h: Held, where: string): string => (h.settings && h.open ? `No source is switched on${where.startsWith("on ") ? "," : ""} ${where}.` : `Whether a source is switched on ${where} can not be seen.`);
@@ -172,6 +181,8 @@ export function told(h: Held, records = true): string {
   if (h.changes.length > 0) said += `\nledger.jsonl in your .adapt folder holds what \`adapt start\` changed, with copies of the settings file from before and after:${named(h.changes)}\nIt stays so that \`adapt undo\` can put these back; \`adapt forget everything\` removes it.`;
   if (h.lost.length > 0) said += `\nledger.jsonl in your .adapt folder also holds copies of settings files for these folders:${named(h.lost)}\nIf one of them is this project under an old name or place, its copy is still there; \`adapt forget everything\` removes it.`;
   if (h.ledger.unsure) said += "\nledger.jsonl in your .adapt folder can not be read in full, so it may name any project and hold a copy of its settings. `adapt forget everything` removes it.";
+  if (h.looks.length > 0) said += `\ncheck-skills.json in your .adapt folder holds what \`adapt check-skills\` noted about the skills and settings of:${lines(h.looks)}\n\`adapt forget project\` removes it for one, \`adapt forget everything\` for all.`;
+  else if (h.looksUnsure) said += "\ncheck-skills.json in your .adapt folder holds what `adapt check-skills` noted. `adapt forget everything` removes it.";
   if (h.blind.length > 0) said += `\nThese can not be looked at, so it is not known what they hold:${lines(h.blind)}`;
   return said;
 }

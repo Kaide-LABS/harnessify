@@ -27,7 +27,7 @@ const adapt = (h: Home, args: string[], cwd = h.project, input = "") => {
 const ledgerPath = (h: Home): string => join(h.env.ADAPT_HOME as string, "ledger.jsonl");
 /** Never says that there is nothing; names the list, the folder and how to remove it. */
 function tells(said: string, folder: string): void {
-  assert.doesNotMatch(said, /Nothing (?:was found that )?is recorded|no source was ever|All records of .* are gone from our files\./, said);
+  assert.doesNotMatch(said, /Nothing (?:was found that )?is recorded|no source was ever|All records of .* are gone from Adapt's files\./, said);
   assert.ok(said.includes("ledger.jsonl") && said.includes(folder), said);
   assert.match(said, /`adapt forget everything`/);
 }
@@ -93,7 +93,7 @@ test("forget project with sources on: from a subfolder, with damaged settings, a
   started(h, tree);
   const r = adapt(h, ["forget", "project", "--yes"]);
   assert.equal(r.status, 0, r.out);
-  assert.match(r.out, /are gone from our files, but/);
+  assert.match(r.out, /are gone from Adapt's files, but/);
   assert.ok(r.out.includes(tree), r.out);
   const damaged = on();
   started(damaged);
@@ -102,7 +102,7 @@ test("forget project with sources on: from a subfolder, with damaged settings, a
   mkdirSync(sub);
   const d = adapt(damaged, ["forget", "project", "--yes"], sub);
   assert.equal(d.status, 0, d.out);
-  assert.match(d.out, /are gone from our files, but/);
+  assert.match(d.out, /are gone from Adapt's files, but/);
 });
 
 test("a ledger that can not be read in full is never taken for an empty one", () => {
@@ -151,7 +151,7 @@ test("records that the settings no longer name are found, and removed", () => {
   assert.doesNotMatch(adapt(h, ["show"]).out, /ever switched on/);
   const r = adapt(h, ["forget", "project", "--yes"], sub);
   assert.equal(r.status, 0, r.out);
-  assert.match(r.out, /are gone from our files/);
+  assert.match(r.out, /are gone from Adapt's files/);
 });
 
 test("a record that can not be read is not shown as empty", () => {

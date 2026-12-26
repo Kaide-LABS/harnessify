@@ -32,7 +32,7 @@ The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was chec
 
 ## `adapt`: how you work with Claude Code
 
-One command for all of it. Everything is off until you switch it on, and only `adapt read` sends anything, after your own yes. On Windows, or if you do not program, begin with [docs/adapt/START.md](docs/adapt/START.md).
+One command for all of it. Everything is off until you switch it on, and only `adapt read` sends what you typed, after your own yes (`adapt check-skills` may look up names of packages, if you installed its second checker). On Windows, or if you do not program, begin with [docs/adapt/START.md](docs/adapt/START.md).
 
 ```
 adapt check-skills           # what Claude Code loads here, and what of it runs by itself (docs/CHECK_SKILLS.md)
@@ -40,7 +40,7 @@ adapt on history             # the recorder: then `adapt count` says how often y
 adapt start --numbers        # the mirror: what each request costs before your first word
 adapt read --once            # the reader: what you keep saying; asks a small model, at most 1.00 dollar in all
 adapt sizes                  # how big your jobs were, in numbers
-adapt forget everything      # removes all that is kept
+adapt forget everything      # removes all that adapt keeps
 ```
 
 Without installing: `node --no-warnings src/adapt/main.ts` in place of `adapt`, in the folder of this repository. `npm link` there makes the command.

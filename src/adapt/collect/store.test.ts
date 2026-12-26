@@ -165,7 +165,7 @@ test("forget one event: gone from every file, and it does not come back", () => 
   d.adapt(["count", "--label"], "y\n");
   const id = (text: string): string => d.events().find((r) => r.text === text)?.id as string;
   for (const text of ["second rose", "no lilies", "first tulip"]) {
-    assert.match(d.ok("forget", id(text)), /is gone from our files\. If it came from a session file/);
+    assert.match(d.ok("forget", id(text)), /is gone from Adapt's files\. If it came from a session file/);
     assert.ok(!d.kept().includes(text), text);
   }
   d.ok("count");
@@ -186,7 +186,7 @@ test("forget a project, and everything: only what is ours", () => {
   const folder = d.folder;
   assert.equal(d.adapt(["forget", "project"], "no\n").status, 1);
   assert.ok(existsSync(folder));
-  assert.match(d.adapt(["forget", "project"], "yes\n").out, /are gone from our files/);
+  assert.match(d.adapt(["forget", "project"], "yes\n").out, /are gone from Adapt's files/);
   assert.equal(existsSync(folder), false);
   assert.ok(!d.kept().includes(d.project));
   assert.deepEqual({ ...print(d.claude), ...print(d.project) }, before);

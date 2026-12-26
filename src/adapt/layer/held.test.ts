@@ -5,11 +5,17 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { dirname, join, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { full, Store, WHERE } from "../collect/store.ts";
-import { git, put } from "../collect/testkit.ts";
+import { Desk, git, print, put } from "../collect/testkit.ts";
 import { adaptHome, apply, plan, undo } from "./ledger.ts";
-import { CLI, Home, SETTINGS } from "./testkit.ts";
+import { CLI as RECORDER, Home, SETTINGS } from "./testkit.ts";
+import { readRecord } from "../record.ts";
+import { fake } from "./reader-testkit.ts";
+import { run as reader } from "./screens.ts";
+
+/** The one program that a person starts: it reaches every command, also those that are not the recorder's. */
+const CLI = join(import.meta.dirname, "../main.ts");
 
 const posix = process.platform === "win32" || process.getuid?.() === 0 ? "takes rights away or makes a link loop" : false;
 const PROJ = "proj_000000000001";
@@ -54,6 +60,12 @@ function recorded(w: World, on = true, events = 0): void {
   const event = { v: 1, id: EVENT, kind: "statement.wish", at: now, recorded_at: now, expires_at: "2999-01-01T00:00:00.000Z", author: "person", text: "an invented wish", body: {}, source: { adapter: "about" }, subject: {} };
   if (events > 0) writeFileSync(store.events(PROJ), `${JSON.stringify(event)}\n`);
 }
+/** What `check-skills` leaves. Each piece: the project it lies in, or a word for no project, with the scripts it starts. */
+function looked(at: string, roots: readonly string[], started: Record<string, string> = {}): void {
+  const date = new Date().toISOString();
+  const piece = (root: string) => ({ kind: "skill", name: "an invented skill", root, hash: "a", files: [], started: started[root] === undefined ? [] : [{ path: started[root], sha: "b", kind: "file" }], runs: [], state: "findings", rules: 5, scanner: null, date, accepted: [{ fingerprint: "f", reason: "an invented reason", date }] });
+  put(at, { "check-skills.json": JSON.stringify({ version: 1, looks: Object.fromEntries(roots.map((r) => [r, date])), pieces: Object.fromEntries(roots.map((r, i) => [`p${i}`, piece(r)])) }) });
+}
 const gone = (w: World): void => rmSync(w.other, { recursive: true, force: true });
 const asFolder = (file: string): void => (rmSync(file, { force: true }), void mkdirSync(file, { recursive: true }));
 const locked = (w: World, path: string): void => {
@@ -71,6 +83,10 @@ for (const place of ["here", "elsewhere", "gone", "below"] as const) {
   state(`only a record, ${place}`, place, (w) => recorded(w));
   state(`ledger and record, ${place}`, place, (w) => (changed(w), recorded(w, false, 1)));
 }
+for (const place of ["here", "elsewhere", "gone", "below"] as const) state(`only a look of check-skills, ${place}`, place, (w) => looked(home(w), ["user", w.other]));
+state("only a look at a folder that was named", "here", (w) => looked(home(w), ["given"]));
+state("a damaged record of check-skills", "here", (w) => put(home(w), { "check-skills.json": "{ half" }));
+state("ledger, record and look, here", "here", (w) => (changed(w), recorded(w), looked(home(w), ["user", w.other])));
 state("a record with an event, switched off", "here", (w) => recorded(w, false, 1));
 state("a change that was undone", "elsewhere", (w) => (changed(w), void undo(home(w), "chg_0001")));
 state("records and no settings", "here", (w) => (recorded(w), rmSync(join(collect(w), "config.json"))));
@@ -95,14 +111,16 @@ const WORDS: Record<string, string[][]> = {
   forget: [["forget", EVENT, "--yes"], ["forget", "project", "--yes"], ["forget", "everything", "--yes"]],
   start: [["start"], ["start", "--numbers"]],
   undo: [["undo"], ["undo", "chg_0001"], ["undo", "chg_0099"]],
+  "check-skills": [["check-skills"], ["check-skills", "--help"], ["check-skills", "--details"]],
 };
 const HELP = spawnSync(process.execPath, ["--no-warnings", CLI, "--help"], { encoding: "utf8" }).stdout;
-const COMMANDS = [...new Set([...HELP.matchAll(/^ {2}adapt (\w+)(?![\w-])/gm)].map((m) => m[1] as string))];
+const COMMANDS = [...new Set([...HELP.matchAll(/^ {2}adapt ([\w-]+)/gm)].map((m) => m[1] as string))];
 
 test("the command table names every command that the program knows", () => {
-  const source = readFileSync(CLI, "utf8");
-  const known = [...source.matchAll(/(?:command|argv\[0\]) === "(\w+)"/g)].map((m) => m[1] as string);
-  assert.ok(COMMANDS.length >= 9, HELP);
+  const source = readFileSync(CLI, "utf8") + readFileSync(RECORDER, "utf8");
+  const known = [...source.matchAll(/(?:command|argv\[\d\]) === "([\w-]+)"/g)].map((m) => m[1] as string);
+  assert.ok(COMMANDS.length >= 13, HELP);
+  assert.ok(known.includes("check-skills") && known.includes("forget"));
   assert.deepEqual(known.filter((c) => !COMMANDS.includes(c)), []);
 });
 
@@ -138,14 +156,26 @@ function truth(w: World, folder: string | null) {
   const lines = tried(() => readFileSync(join(home(w), "ledger.jsonl"), "utf8").split("\n").filter((l) => l !== ""), [] as string[]);
   const changes = lines.flatMap((l) => tried(() => [(JSON.parse(l) as { project?: string }).project], []) ?? []).filter((p): p is string => p !== undefined);
   const ledgerUnsure = lines.some((l) => !l.startsWith("{") || !l.endsWith("}")) || (existsSync(join(home(w), "ledger.jsonl")) && tried(() => (readFileSync(join(home(w), "ledger.jsonl")), false), true));
+  let looksUnsure = false;
+  const looks = tried(() => {
+    const text = readFileSync(join(home(w), "check-skills.json"), "utf8");
+    try {
+      return Object.keys((JSON.parse(text) as { looks: Record<string, string> }).looks);
+    } catch {
+      looksUnsure = true;
+      return [];
+    }
+  }, [] as string[]);
+  const look = looksUnsure || looks.some((l) => (folder === null ? true : l.includes(sep) && related(l)));
   // what is at a folder that is not there can be this one's under an old name
   const can = (p: string): boolean => p === "" || related(p) || !there(p);
-  const held = records.some((r) => can(r.path)) || changes.some(can);
+  const held = records.some((r) => can(r.path)) || changes.some(can) || look;
   const on = Object.values(config).filter((p) => Object.keys(p.on).length > 0);
   const mine = records.filter((r) => folder !== null && r.path === folder);
   return {
     held: held || unsure,
     changes: changes.length > 0 || ledgerUnsure,
+    looks,
     hasEvent,
     recordsUnsure,
     records: mine.length,
@@ -177,11 +207,13 @@ const CLAIMS: Claim[] = [
   [/(?<!Nothing is recorded: )[Nn]o source is switched on, on this computer\.|and no source is switched on\./g, (w) => off(w, null)],
   [/(?:Nothing|Nothing was found that) is recorded for (.+?)\.$/gm, (w, f) => !truth(w, f).held],
   [/No source is switched on for (.+?)\. No event can be shown for it\./g, (w, f) => off(w, f)],
-  [/All records of (.+?) are gone from our files(, but)?/g, (w, f, m) => (m[2] === undefined ? !truth(w, f).held : truth(w, f).records === 0)],
-  [/Everything( but for what is named here,|, but for what is named here,)? is gone from our files on this computer/g, (w, _f, m) => (m[1] === undefined ? !computer(w).held : true)],
+  [/All records of (.+?) are gone from Adapt's files(, but)?/g, (w, f, m) => (m[2] === undefined ? !truth(w, f).held : truth(w, f).records === 0)],
+  [/Everything( but for what is named here,|, but for what is named here,)? is gone from Adapt's files on this computer/g, (w, _f, m) => (m[1] === undefined ? !computer(w).held : true)],
   [/No change by `adapt start` is on record on this computer\./g, (w) => !computer(w).changes],
   [/No change can be listed\./g, (w) => computer(w).unsure],
   [/There is no such change on record on this computer(?: that can be read)?\./g, () => true],
+  [/Words on your list never-store\.txt: 0 \(There is no such file: .+?never-store\.txt\)/g, (w) => !existsSync(join(collect(w), "never-store.txt"))],
+  [/Notes of `adapt check-skills` that name no project went as well\./g, (w) => !truth(w, null).looks.includes("given")],
   [/The recorder had no records of it\./g, (w, f) => truth(w, f).records === 0],
   [/Nothing was on for (.+?)\.$/gm, (w, f) => off(w, f)],
   [/(?:\w+) was not on for (.+?)\.$/gm, (w, f, m) => !truth(w, f).sources.includes(m[0].split(" ")[0] as string)],
@@ -193,9 +225,11 @@ const CLAIMS: Claim[] = [
   [/Nothing is labelled yet for (.+?):/g, (w, f) => !truth(w, f).unsure],
   [/There is no such event for (.+?)\.$/gm, (w, f) => !truth(w, f).unsure],
   [/There is no such event in any record on this computer\./g, (w) => !computer(w).hasEvent && !computer(w).recordsUnsure],
-  [/The event is gone from our files\./g, (w) => !computer(w).hasEvent && !computer(w).recordsUnsure],
+  [/The event is gone from Adapt's files\./g, (w) => !computer(w).hasEvent && !computer(w).recordsUnsure],
   [/First switch the source on for (.+?): adapt on about/g, (w, f) => !truth(w, f).on],
 ];
+/** `check-skills` says much with these words, about what Claude Code loads. Only its last sentence is about us. */
+const LOOKING = [/^It only read, and wrote nothing but its own record\. Nothing was switched on or off, installed or removed, and nothing it found was started\.$/m, /^It only reads, and writes only its own record\. It switches nothing on or off/m];
 /** Sentences with such a word that say nothing about what is held: what a command did not do, and what it can not see or find elsewhere. */
 const OTHER = [
   /Our settings can not be read \(.+?\)\. While that is so, nothing is recorded anew by any source, on this computer\./g,
@@ -242,6 +276,7 @@ const SUSPECT = /\b(?:nothing|no|none|not|gone|empty|off|0 events)\b/i;
 
 /** Gives what is false or unknown in what was said. */
 function judge(w: World, args: string[], said: string): string[] {
+  if (args[0] === "check-skills") return LOOKING.some((l) => l.test(said)) ? [] : [`a screen of check-skills that this test does not know: ${said}`];
   const wrong: string[] = [];
   // the help and what a source collects are not about what is held
   let rest = said.replace(/^ {2}(?:Collects|For): .*$/gm, "").replace(/^(?:It collects|For): .*$/gm, "");
@@ -269,7 +304,7 @@ function judge(w: World, args: string[], said: string): string[] {
 
 const run = (w: World, args: string[]): Promise<string> =>
   new Promise((ok, fail) => {
-    const child = spawn(process.execPath, ["--no-warnings", CLI, ...args], { cwd: w.here, env: { ...process.env, ...w.h.env }, timeout: 60_000 });
+    const child = spawn(process.execPath, ["--no-warnings", CLI, ...args], { cwd: w.here, env: { ...process.env, ...w.h.env, ...(args[0] === "check-skills" ? { HOME: w.h.root, USERPROFILE: w.h.root } : {}) }, timeout: 60_000 });
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
@@ -302,6 +337,124 @@ for (const [name, make, skip] of STATES)
     await Promise.all(Array.from({ length: Math.min(4, availableParallelism()) }, worker));
     assert.deepEqual(wrong, []);
   });
+
+// ---- what each command keeps, and whether `forget` reaches it
+
+const PLANTED = "keep the invented heron out of it";
+/** One made-up person who has used everything there is: how each command of the help is brought to keep what it can keep. A new command is not known here and turns the test red. */
+const USED: Record<string, (d: Desk, adapt: (...args: string[]) => void) => unknown> = {
+  on: (_d, adapt) => ["about", "history", "hooks", "git"].forEach((s) => adapt("on", s)),
+  ask: (_d, adapt) => (adapt("on", "about"), adapt("ask", "--yes")),
+  status: (_d, adapt) => adapt("status"),
+  show: (_d, adapt) => adapt("show"),
+  count: (_d, adapt) => (adapt("count"), adapt("count", "--label"), adapt("count", "--settle")),
+  start: (d, adapt) => (adapt("start", "--numbers"), apply(dirname(d.store), plan(d.project, ["heron"]), saved, 1)),
+  undo: (_d, adapt) => adapt("undo"),
+  read: async (d) => {
+    const f = fake(d.env);
+    f.plan({ candidates: [{ do: PLANTED, quotes: [{ find: PLANTED }] }] });
+    const rest = ["all", "all", "YES"];
+    await reader("read", undefined, new Map([["--once", ""]]), { env: f.env, keyboard: true, say: () => {}, question: async (t) => ((a) => (a === "YES" ? (/"(yes[^"]*)"/.exec(t)?.[1] ?? "yes") : a))(rest.shift() ?? null) });
+    assert.ok(f.calls().length > 0, "it was sent, so that there is something to forget");
+  },
+  sends: (_d, adapt) => adapt("sends"),
+  "check-skills": (d, adapt) => (adapt("check-skills"), adapt("check-skills", join(d.project, ".claude/skills/heron"))),
+  sizes: (_d, adapt) => adapt("sizes"),
+  off: (_d, adapt) => adapt("off", "about"),
+  forget: () => {}, // it is what is asked about here
+};
+/** What `forget everything` may leave, as it says itself. */
+const NOTES = /^adapt[\\/](?:forgotten\.json|spent[\w.-]*)$/;
+
+test("what any command keeps is gone after `forget`, or named by it", async () => {
+  assert.deepEqual(COMMANDS.filter((c) => USED[c] === undefined), [], "a new command: say in USED how it is brought to keep what it can keep");
+  assert.deepEqual(Object.keys(USED).filter((c) => !COMMANDS.includes(c)), []);
+  const skill = { ".claude/skills/heron/SKILL.md": "---\nname: heron\ndescription: Counts invented herons.\n---\nBody.\n", ".git/info/exclude": `${SETTINGS.replaceAll("\\", "/")}\n` };
+  const d = new Desk();
+  const other = new Desk();
+  put(d.project, skill);
+  put(other.project, skill);
+  Object.assign(d.env, { HOME: d.home, USERPROFILE: d.home, XDG_STATE_HOME: undefined, XDG_CONFIG_HOME: undefined, CLAUDECODE: undefined, FAKE_DIR: undefined });
+  for (let i = 0; i < 3; i++) d.session().prompt(PLANTED).answer();
+  const files = (): string[] => readdirSync(d.home, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => relative(d.home, join(e.parentPath, e.name))).sort();
+  const before = files();
+  const adapt = (project: string) => (...args: string[]): void => {
+    const r = spawnSync(process.execPath, ["--no-warnings", CLI, ...args, "--project", project], { encoding: "utf8", cwd: d.home, env: d.env, input: args[0] === "ask" ? `${PLANTED}\n${PLANTED}\n${PLANTED}\n\n` : "y\ny\ny\n", timeout: 60_000 });
+    if (r.status === null) throw new Error(`${args.join(" ")} did not end`);
+  };
+  const left: Record<string, string[]> = {};
+  for (const c of COMMANDS) {
+    const there = print(d.home);
+    await USED[c]?.(d, adapt(d.project));
+    left[c] = Object.entries(print(d.home)).filter(([f, sum]) => there[f] !== sum).map(([f]) => relative(d.home, f));
+  }
+  const says = JSON.stringify(left, null, 1);
+  for (const c of ["on", "ask", "start", "read", "check-skills"]) assert.ok((left[c] as string[]).length > 0, `${c} was to keep something here: ${says}`);
+  assert.ok((left.ask as string[]).some((f) => readFileSync(join(d.home, f), "utf8").includes(PLANTED)), says);
+  adapt(other.project)("check-skills");
+
+  adapt(d.project)("forget", "project", "--yes");
+  // neither its folder nor what was typed or named in it, but for the ledger, which `forget project` names
+  const words = [d.project, JSON.stringify(d.project).slice(1, -1), PLANTED];
+  const ours = (): string[] => files().filter((f) => !before.includes(f));
+  assert.deepEqual(ours().filter((f) => f !== join("adapt", "ledger.jsonl") && words.some((w) => readFileSync(join(d.home, f), "utf8").includes(w))), [], says);
+  const { record } = readRecord(join(d.home, "adapt", "check-skills.json"));
+  assert.deepEqual(Object.keys(record.looks).sort(), ["user", full(other.project)].sort(), "the other project's stay, and those for all projects");
+  assert.deepEqual(Object.values(record.pieces).filter((e) => e.name === "heron").map((e) => e.root), [full(other.project)]);
+
+  adapt(d.project)("forget", "everything", "--yes");
+  assert.deepEqual(ours().filter((f) => !NOTES.test(f)), [], says);
+  for (const f of ours()) assert.ok(!words.some((w) => readFileSync(join(d.home, f), "utf8").includes(w)), f);
+});
+
+test("`forget project` takes out of the record of check-skills what belongs to the project, and nothing else", () => {
+  const w = world("elsewhere");
+  const file = join(home(w), "check-skills.json");
+  const script = join(w.here, "tools", "x.sh");
+  const beside = `${w.here} two`;
+  const forget = (...args: string[]) => spawnSync(process.execPath, ["--no-warnings", CLI, "forget", ...args, "--yes"], { encoding: "utf8", cwd: w.here, env: { ...process.env, ...w.h.env } });
+  looked(home(w), ["user", w.here, join(w.here, "below"), beside, w.other, "given"]);
+  put(home(w), { "check-skills.json.damaged": "x", "check-skills.json.77.tmp": "x" });
+  const r = forget("project");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /name no project went as well/);
+  assert.match(r.stdout, /are gone from Adapt's files|The recorder had no records of it/);
+  assert.deepEqual(Object.keys(readRecord(file).record.looks).sort(), ["user", beside, w.other].sort());
+  assert.deepEqual(Object.values(readRecord(file).record.pieces).map((e) => e.root).sort(), ["user", beside, w.other].sort());
+  assert.deepEqual(readdirSync(home(w)).filter((f) => f.startsWith("check-skills")), ["check-skills.json"]);
+  // a hook for all projects that starts a script of this one names it
+  looked(home(w), ["user", w.other], { user: script });
+  assert.doesNotMatch(forget("project").stdout, /name no project went as well/);
+  assert.deepEqual(Object.values(readRecord(file).record.pieces).map((e) => e.root), [w.other]);
+  // a record that can not be read can hold anything
+  writeFileSync(file, `{ "half": ${JSON.stringify(w.here)}`);
+  forget("project");
+  assert.equal(existsSync(file), false);
+  asFolder(file);
+  assert.equal(forget("everything").status, 0);
+  assert.equal(existsSync(file), false);
+});
+
+test("both ways to forget say that `hfy` and `hfy-limit` keep files of their own, and leave them", () => {
+  const w = world("here");
+  const state = join(w.h.root, ".local", "state");
+  put(state, { "hfy/a/layer.db": "invented", "hfy-limit/b.json": "invented" });
+  for (const what of ["project", "everything"]) {
+    const r = spawnSync(process.execPath, ["--no-warnings", CLI, "forget", what, "--yes"], { encoding: "utf8", cwd: w.here, env: { ...process.env, ...w.h.env, HOME: w.h.root, USERPROFILE: w.h.root } });
+    assert.match(r.stdout, /This is about `adapt` alone: if you use `hfy` or `hfy-limit`, their files stay as they are/);
+    assert.doesNotMatch(r.stdout, /our files/);
+  }
+  assert.ok(existsSync(join(state, "hfy/a/layer.db")) && existsSync(join(state, "hfy-limit/b.json")));
+});
+
+test("no page says that only `read` sends anything: check-skills may look up names of packages", () => {
+  const top = join(import.meta.dirname, "../../..");
+  const pages = ["README.md", "docs/adapt/START.md", "docs/adapt/USE.md"].map((f) => readFileSync(join(top, f), "utf8"));
+  for (const page of [HELP, ...pages]) {
+    assert.doesNotMatch(page, /Only [^.]{0,40}read[`"],? (?:ever )?sends anything/i);
+    assert.match(page, /check-skills[`"],? may look up names of packages/);
+  }
+});
 
 test("a change in a folder below the one asked from is this one's", () => {
   const w = world("below");

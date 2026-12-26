@@ -16,17 +16,18 @@ import type { Case, Said, Sign, Turn } from "./count.ts";
 import { limit } from "./gitrun.ts";
 import { mayPlug, outdated, plug, plugged, pluginFolder, unplug } from "./plugin.ts";
 import { idOf } from "./seal.ts";
-import { full, homeOf, LARGEST, newId, replaceFile, same, Store, trim, WHERE } from "./store.ts";
+import { full, homeOf, LARGEST, ListProblem, newId, replaceFile, same, Store, trim, WHERE } from "./store.ts";
 import type { Config, Project } from "./store.ts";
 import type { Envelope, Source } from "./types.ts";
 import { foldersOf } from "../layer/forget.ts";
 import { damaged, markForgotten } from "../layer/forgotten.ts";
 import { fromHost } from "../layer/hosts/claude.ts";
-import { forgetLayer, layerHome, readerStatus, run as layer } from "../layer/screens.ts";
+import { forgetLayer, forgetLooks, layerHome, readerStatus, run as layer } from "../layer/screens.ts";
 import { sizes } from "../layer/size.ts";
 
 const USAGE = `adapt records how you work with Claude Code, on this computer only, and counts how often you correct it.
-It changes nothing about how Claude Code behaves. Only "adapt read" sends anything anywhere, and only after your own yes.
+It changes nothing about how Claude Code behaves. Only "adapt read" sends what you typed, and only after your own yes;
+"adapt check-skills" may look up names of packages on the internet, and only if you installed its second checker.
 
   adapt on                 the sources there are, and what each one collects
   adapt on SOURCE          switch one source on, for this project
@@ -127,6 +128,14 @@ function anySettings(): { c: Config | null; why: string } {
     return { c: null, why: reason(e) };
   }
 }
+/** How many words the list has, or why it can not be used: then the sources store nothing. */
+const listState = (): string => {
+  try {
+    return store.listed();
+  } catch (e) {
+    return `${(e as Error).message} Until then no source stores anything.`;
+  }
+};
 const isThere = (path: string): boolean => look(path) === "there";
 function mine(c = settings()): [string, Project] {
   const id = orNull(() => store.at(c, meant()));
@@ -221,6 +230,12 @@ function switchOn(name: string): void {
   const s = named(name);
   const path = folder();
   let id = "";
+  try {
+    store.names();
+  } catch (e) {
+    say((e as Error).message);
+    throw new Problem("Nothing was switched on, and nothing was stored.");
+  }
   if (s.hooks !== undefined) mayPlug(store.config()?.claude ?? claudeHome());
   onlyMine(store.home);
   change(() => {
@@ -248,6 +263,7 @@ function switchOn(name: string): void {
   say(`For: ${s.manifest.used_for}`);
   if (s.hooks !== undefined) say(`Sessions of Claude Code that start from now on are seen. One that is already open is seen too if \`hooks\` or \`git\` was on for any project when it began. What it needs lies in ${pluginFolder(claudeHome())}.`);
   say(`Off again: adapt off ${name}`);
+  say(store.listed());
   pull(id);
 }
 
@@ -366,7 +382,8 @@ function status(): void {
     } catch {
       say("There was a failure, but its note can not be read.");
     }
-  say(`What the sources record lies in ${store.home}${process.platform === "win32" ? "" : ", readable only by you"}. Words that must never be stored: one in a line in ${store.listFile}${told(all, false)}`);
+  say(`What the sources record lies in ${store.home}${process.platform === "win32" ? "" : ", readable only by you"}. Words that must never be stored: one in a line in ${store.listFile}`);
+  say(`${listState()}${told(all, false)}`);
 }
 
 const plainWords = (r: Envelope): string => {
@@ -614,7 +631,7 @@ async function forget(what: string | undefined): Promise<void> {
   if (look(store.home) === "blind") stuck.push(store.home);
   const unseen = stuck.length === 0 ? "" : `\nThese can not be looked at, and may hold it: ${stuck.join(", ")}`;
   if (removed === 0) return say(`${stuck.length === 0 ? "There is no such event in any record on this computer." : "The event was not found in the records that could be read on this computer."} Nothing was removed.${unseen}`);
-  say(`The event is gone from our files${stuck.length === 0 ? "" : " that could be read"}. If it came from a session file of Claude Code, it is still there: we do not change those.${unseen}`);
+  say(`The event is gone from Adapt's files${stuck.length === 0 ? "" : " that could be read"}. If it came from a session file of Claude Code, it is still there: we do not change those.${unseen}`);
 }
 function forgetEvent(c: Config | null, id: string, what: string): number {
   const event = orNull(() => store.read(id).records.find((r) => r.id === what)) ?? undefined;
@@ -633,6 +650,8 @@ function forgetEvent(c: Config | null, id: string, what: string): number {
     if ((c === null || broken.includes(event?.source.adapter ?? "")) && readFileSync(join(store.dir(id), f), "utf8").includes(text)) rmSync(join(store.dir(id), f), { force: true });
   return n;
 }
+/** The other commands of this repository. Their files are no part of `adapt`, and it does not look at them. */
+const OTHERS = "This is about `adapt` alone: if you use `hfy` or `hfy-limit`, their files stay as they are (docs/adapt/USE.md says where they lie).";
 async function forgetProject(c: Config | null, why: string): Promise<void> {
   const all = known(c);
   const at = orNull(() => store.at(all, meant()));
@@ -647,8 +666,9 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
   // without records of the recorder: what is still held, of `adapt start` too, is said before the question
   if (recorded === null) process.stderr.write(`${nothing(c, "Nothing was found that").message}${why === "" ? "" : "\nOur settings can not be read and may name the folder."}\n`);
   const first = recorded === null ? "" : `All records of ${recorded} will be removed, and its sources switched off.${heldIn(recorded).changes.length === 0 ? "" : " Not what ledger.jsonl holds: that is named afterwards."} `;
-  await sure(`${first}\`adapt read\` will send nothing typed until now in ${path} or a folder below it. The log of what was sent and the offers, of all projects, go.${lost}${absent}`);
+  await sure(`${first}\`adapt read\` will send nothing typed until now in ${path} or a folder below it. The log of what was sent, the offers, and what \`adapt check-skills\` noted about a folder that was named to it, of all projects, go.${lost}${absent}`);
   for (const p of noted) markForgotten(layerDir, p);
+  const unplaced = forgetLooks(process.env, noted);
   forgetLayer(process.env, false); // first: these hold words, and what follows can fail
   if (ids.length > 0 && (c === null || ids.some((id) => Object.keys(c.projects[id]?.on ?? {}).length > 0))) switchOff(undefined);
   // the records first: if somebody holds them, the next try has to find the project again
@@ -668,13 +688,15 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
   if (stuck.length > 0) throw new Problem(`Not all records of ${path} could be removed. These stay: ${stuck.map((id) => store.dir(id)).join(", ")}`);
   say(`\`adapt read\` now sends nothing typed until now in ${path} or a folder below it, and the log of what was sent and the offers are gone. If the folder had another name in the last 30 days, give that one too, with --project.${lost}${absent}`);
   const stays = told(heldIn(noted[0] as string));
-  const gone = recorded === null ? "The recorder had no records of it." : `All records of ${recorded} are gone from our files${stays === "" ? "" : ", but for what is named below"}.`;
+  const gone = recorded === null ? "The recorder had no records of it." : `All records of ${recorded} are gone from Adapt's files${stays === "" ? "" : ", but for what is named below"}.`;
   say(`${gone} Claude Code's own session files were not touched. They still hold the words.${stays === "" ? "" : "\nWhat is still kept:"}${stays}`);
+  if (unplaced) say("Notes of `adapt check-skills` that name no project went as well.");
+  say(OTHERS);
   if (why !== "") say("Our settings can not be read and may still name the folder. `adapt forget everything` removes them.");
 }
 async function forgetEverything(): Promise<void> {
   const changes = listOfChanges(dirname(store.home));
-  await sure(`All records, for all projects, your list of words, and all switches will be removed.${beforeForgetting(changes)}`);
+  await sure(`All records, for all projects, your list of words, what \`adapt check-skills\` noted, and all switches will be removed.${beforeForgetting(changes)}`);
   const left = connections().flatMap((claude) => orNull(() => unplug(claude)) ?? [pluginFolder(claude)]);
   // our own folder that can not be looked into: nothing in it can be removed, and the ledger stays until the rest is gone, so that undo still works
   if (look(store.home) === "blind") throw new Problem(`Not everything is gone: ${store.home} can not be looked at. Run the command again when it can.`);
@@ -706,7 +728,7 @@ async function forgetEverything(): Promise<void> {
   const but = changes.link === null && list.left.length === 0 && clear(rest) ? "" : ", but for what is named here,";
   const linked = changes.link === null ? "" : ` The link ledger.jsonl is gone; the file it led to stays, with its copies of settings files: ${changes.link}\n`;
   const copies = list.left.length === 0 ? "" : ` Copies of a settings file that a stopped command left may still be in the .git or .claude folder of: ${list.left.join(", ")}\n`;
-  say(`Everything${but} is gone from our files on this computer, and no source is switched on.${linked}${copies}${leftAlone([...left, ...others])}${staying(changes)} Backups and the disk itself may still hold older copies; this program can not reach those.${told(rest)}\nIn ${layerHome(process.env)} stay two notes without words: the time of this, so that \`adapt read\` sends nothing typed before it, and what sends have cost.`);
+  say(`Everything${but} is gone from Adapt's files on this computer, and no source is switched on.${linked}${copies}${leftAlone([...left, ...others])}${staying(changes)} Backups and the disk itself may still hold older copies; this program can not reach those.${told(rest)}\nIn ${layerHome(process.env)} stay two notes without words: the time of this, so that \`adapt read\` sends nothing typed before it, and what sends have cost.\n${OTHERS}`);
 }
 
 function list(): void {
@@ -752,7 +774,7 @@ if (broken.length > 0) process.stderr.write(`Can not be loaded, and does nothing
 try {
   await main();
 } catch (e) {
-  process.stderr.write(`${e instanceof Problem || e instanceof Refused ? e.message : `It did not work: ${reason(e)}.`}\n`);
+  process.stderr.write(`${e instanceof Problem || e instanceof Refused || e instanceof ListProblem ? e.message : `It did not work: ${reason(e)}.`}\n`);
   process.exitCode = 1;
 }
 input.close();

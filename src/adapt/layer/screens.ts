@@ -3,12 +3,14 @@
 import { randomInt } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { onlyMine } from "../collect/access.ts";
 import { full, homeOf, replaceFile, same, Store } from "../collect/store.ts";
 import { forgotten, stamp } from "./forgotten.ts";
 import { find, route } from "./hosts/claude.ts";
 import { Refused } from "./ledger.ts";
+import { readRecord } from "../record.ts";
+import { show } from "../text.ts";
 import { batches, CAP, firstPass, MODEL, PER_CALL, priceOf, send, sends, spent, systemOf, TOTAL, worst } from "./reader.ts";
 import type { Price } from "./reader.ts";
 import { admit, DAYS, extra, history, projects as projectsBy } from "./turns.ts";
@@ -29,12 +31,37 @@ export interface Desk {
 export const layerHome = (env: NodeJS.ProcessEnv): string => dirname(homeOf(env));
 /** Typed words stand in these; the others hold numbers. What sends have cost stays for good: the cap is for all of them. */
 const WORDS = ["sends.jsonl", "offers.txt"];
+/** What `check-skills` keeps, see ../record.ts: names of skills with the project they lie in, and the reasons typed with --accept. */
+const LOOKS = "check-skills.json";
+/** The half-made copies of these files that a killed program left. */
+const halves = (home: string, of: readonly string[]): string[] => (existsSync(home) ? readdirSync(home).filter((f) => f.endsWith(".tmp") && of.some((w) => f.startsWith(`${w}.`))) : []);
 /** For `forget`: the log and the offers hold typed words of every project, so they go as a whole. */
 export function forgetLayer(env: NodeJS.ProcessEnv, everything: boolean): void {
   const home = layerHome(env);
-  // also the half-made copies that a killed program left
-  const halves = existsSync(home) ? readdirSync(home).filter((f) => f.endsWith(".tmp") && WORDS.some((w) => f.startsWith(`${w}.`))) : [];
-  for (const f of [...halves, ...(everything ? [...WORDS, "lastread.json", "measurement.txt", "prices.json"] : WORDS)]) rmSync(join(home, f), { force: true });
+  const all = everything ? [...WORDS, LOOKS, `${LOOKS}.damaged`, "lastread.json", "measurement.txt", "prices.json"] : WORDS;
+  for (const f of [...halves(home, all), ...all]) rmSync(join(home, f), { recursive: true, force: true });
+}
+/** For `forget project`: takes out what `check-skills` noted about these folders. Gives whether notes that name no project went too. A record that can not be read goes as a whole. */
+export function forgetLooks(env: NodeJS.ProcessEnv, folders: readonly string[]): boolean {
+  const home = layerHome(env);
+  const file = join(home, LOOKS);
+  for (const f of [...halves(home, [LOOKS]), `${LOOKS}.damaged`]) rmSync(join(home, f), { recursive: true, force: true });
+  if (!existsSync(file)) return false;
+  const { record, problem } = readRecord(file);
+  if (problem !== undefined) {
+    rmSync(file, { recursive: true, force: true });
+    return true;
+  }
+  // the record holds a path as the screen shows it: a part of it can be hidden
+  const names = folders.flatMap((f) => [full(f), show(full(f), undefined, "again")]).map((f) => same(f.endsWith(sep) ? f : f + sep));
+  // "user" is no folder, and must not become one below the folder we are in
+  const gone = (path: string): boolean => isAbsolute(path) && names.some((n) => same(full(path) + sep).startsWith(n) || same(path + sep).startsWith(n));
+  // a folder that was named to it is noted without its place, so it can lie in this project
+  const unplaced = (root: string): boolean => root === "given";
+  const looks = Object.entries(record.looks).filter(([root]) => !unplaced(root) && !gone(root));
+  const pieces = Object.entries(record.pieces).filter(([, e]) => !unplaced(e.root) && !gone(e.root) && !(e.started ?? []).some((f) => gone(f.path)));
+  replaceFile(file, `${JSON.stringify({ ...record, looks: Object.fromEntries(looks), pieces: Object.fromEntries(pieces) }, null, 1)}\n`);
+  return Object.values(record.pieces).some((e) => unplaced(e.root));
 }
 const count = (all: Readonly<Record<string, number>>): number => Object.values(all).reduce((a, b) => a + b, 0);
 const listed = (all: Readonly<Record<string, number>>): string => Object.entries(all).map(([k, v]) => `${k} ${v}`).join(", ");
@@ -122,6 +149,7 @@ export async function read(d: Desk): Promise<void> {
   if (!d.keyboard) throw new Refused("`adapt read` sends words that you typed, and only after your own yes. Run it yourself in a terminal (on Windows: PowerShell or Windows Terminal), not through a pipe and not inside Claude Code.");
   const home = layerHome(env);
   const store = new Store(homeOf(env));
+  store.names(); // a list that can not be used stops it here, before anything is asked
   let settings: { claude: string } | null = null;
   try {
     settings = store.config();
@@ -173,7 +201,7 @@ export async function read(d: Desk): Promise<void> {
   replaceFile(join(home, "lastread.json"), JSON.stringify({ at: new Date().toISOString(), all, sent: turns.length, left, untied }));
   say(`\nPrompts in these projects: ${all}. To be sent: ${turns.length}. Left out: ${count(left)}.`);
   for (const [why, n] of Object.entries(left)) say(`  ${String(n).padStart(6)}  ${why}`);
-  say("The filter knows common shapes of secrets only; others can get through.");
+  say(`The filter knows common shapes of secrets only; others can get through. ${store.listed()}`);
   if (turns.length === 0) return say("There is nothing to send.");
   if (turns.length < 40) say("That is little to go on.");
   const price = priceOf(home);

@@ -1,6 +1,6 @@
 # Adapt: start here (Windows)
 
-Adapt shows you how you work with Claude Code. **Everything is off until you switch it on. Only one command, `read`, ever sends anything, and only after you have seen the text and typed yes.**
+Adapt shows you how you work with Claude Code. **Everything is off until you switch it on. Only one command, `read`, sends what you typed, and only after you have seen the text and typed yes.** Another one, `check-skills`, may look up names of packages on the internet, but only if you have installed its second checker.
 
 ## Once, to get ready
 
@@ -20,7 +20,13 @@ node --no-warnings src\adapt\main.ts on history --project "C:\my project"
 
 - **Does:** reads the sessions that Claude Code has kept of this project (about 30 days) and stores your short prompts and a few facts on this computer. Names, passwords and keys that it recognizes are hidden first. It does not recognize all of them.
 - **Then type** the same line with `count` in place of `on history`. **It shows** how many answers in 100 you corrected at least. With `show` you see what is stored. With `off` it stops.
-- **Names it must never store:** write them in the file `never-store.txt`, one in a line, before you switch it on. It belongs in the folder `.adapt\collect` in your user folder; make both if they are not there.
+- **Names it must never store:** make a list of them before you switch it on. Put your own names between the quotes, as many as you like, with commas between them:
+
+  ```
+  $d = "$env:USERPROFILE\.adapt\collect"; New-Item -ItemType Directory -Force $d | Out-Null; Set-Content -Encoding utf8 "$d\never-store.txt" "Zoë Winter", "Acme"
+  ```
+
+  The line writes the whole list anew each time. To change it later, open it with `notepad "$env:USERPROFILE\.adapt\collect\never-store.txt"`: one name in a line. `on history` and `read` say how many words are on your list. **If that is not your number, stop** (`off`, then `forget project`) and look at the file. If the list can not be read, they stop by themselves and say why.
 - **Leaves the computer:** nothing. **Costs:** nothing.
 
 ### 2. Mirror: what does each request cost before your first word?
@@ -61,7 +67,7 @@ node --no-warnings src\adapt\main.ts sizes
 node --no-warnings src\adapt\main.ts forget everything
 ```
 
-It asks once more, then removes all records, your list of names and all switches. If you let part 2 change a settings file, type the line with `undo` first: it can not be put back afterwards. Two small notes without your words stay in the folder `.adapt` in your user folder: when you did this, so that `read` never sends what you typed before, and what `read` has cost. You can delete that folder too. Then delete the folder you extracted.
+It asks once more, then removes all records, your list of names, what `check-skills` noted, and all switches. If you let part 2 change a settings file, type the line with `undo` first: it can not be put back afterwards. Two small notes without your words stay in the folder `.adapt` in your user folder: when you did this, so that `read` never sends what you typed before, and what `read` has cost. You can delete that folder too. Then delete the folder you extracted. (If you have used `hfy` or `hfy-limit` from it as well: they keep files of their own, see the end of "forget" in [USE.md](USE.md).)
 
 Claude Code's own files are not touched. They still hold what you typed, and so does Anthropic for what `read` sent.
 
