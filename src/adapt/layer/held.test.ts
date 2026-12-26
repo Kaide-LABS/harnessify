@@ -213,6 +213,9 @@ const CLAIMS: Claim[] = [
   [/No change can be listed\./g, (w) => computer(w).unsure],
   [/There is no such change on record on this computer(?: that can be read)?\./g, () => true],
   [/Words on your list never-store\.txt: 0 \(There is no such file: .+?never-store\.txt\)/g, (w) => !existsSync(join(collect(w), "never-store.txt"))],
+  // the list of words may be there: then nothing may be switched on
+  [/Your list of words that must never be stored could not be read: EACCES, .+?never-store\.txt\.(?: Until then no source stores anything\.)?/g, (w) => computer(w).unsure],
+  [/Nothing was switched on, and nothing was stored\./g, (w) => computer(w).unsure],
   [/Notes of `adapt check-skills` that name no project went as well\./g, (w) => !truth(w, null).looks.includes("given")],
   [/The recorder had no records of it\./g, (w, f) => truth(w, f).records === 0],
   [/Nothing was on for (.+?)\.$/gm, (w, f) => off(w, f)],
