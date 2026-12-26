@@ -55,6 +55,7 @@ jobs:
       # Only here: the package itself has no dependencies.
       - run: npm install --no-save --no-package-lock typescript@6.0.3 @types/node@22
       - run: npx tsc -p src/limit
+      - run: npx tsc -p src/scout
   # adapt check-skills has to work on the systems people use; the search tests above stay on Linux
   check-skills:
     strategy:

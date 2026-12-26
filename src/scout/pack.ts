@@ -1,6 +1,6 @@
 // What `hfy pack` and `hfy fetch` add while the scout is on: a finding that answers the same question, the rule for calling a reader, and ids of findings.
 
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import type { FetchResult } from "../fetch.ts";
 import type { HfyIndex } from "../index.ts";
 import type { SearchResult } from "../search.ts";
@@ -18,7 +18,8 @@ export interface Scout {
 
 export function scoutFor(ix: HfyIndex): Scout | null {
   const p = project(ix.repoDir);
-  if (!existsSync(p.record)) return null;
+  // Findings name their files from the top of the work folder. A pack of a folder below it has other paths, so it gets none.
+  if (realpathSync.native(ix.repoDir) !== p.root || !existsSync(p.record)) return null;
   const r = record(p);
   if (r === null) return null;
   const db = layer(p);

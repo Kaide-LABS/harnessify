@@ -3,7 +3,7 @@
 import { HfyIndex } from "./index.ts";
 import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { stateHome } from "./scout/state.ts";
 
 const SWITCHES = new Set(["json", "no-grep", "no-update"]); // --no-grep is accepted and ignored: there is no grep channel any more;
@@ -65,7 +65,7 @@ try {
 const scout = async () => {
   if (!existsSync(stateHome())) return null;
   const { scoutFor } = await import("./scout/pack.ts");
-  return existsSync(repo) && realpathSync(repo) === realpathSync(ix.repoDir) ? scoutFor(ix) : null;
+  return scoutFor(ix);
 };
 try {
   if (cmd === "index" || cmd === "update") {

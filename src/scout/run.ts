@@ -212,7 +212,7 @@ export async function check(p: Project, db: DatabaseSync, command: string, cwd: 
 }
 
 /** The kept output of a run: the last lines, a range, or the lines that hold a text. */
-export function log(p: Project, id: string, want: { lines?: string; grep?: string } = {}): string {
+export function log(p: Project, id: string, want: { lines?: string | undefined; grep?: string | undefined } = {}): string {
   if (!/^R[0-9a-f]{12}$/.test(id)) throw new Error(`not a run id: ${id.slice(0, 40)}`);
   let all: string[];
   try {

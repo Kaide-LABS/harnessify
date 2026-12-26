@@ -28,7 +28,7 @@ export async function main(argv: string[]): Promise<number> {
       try {
         const seconds = whole("timeout");
         if (seconds !== undefined && !(seconds >= 1 && seconds <= 7200)) throw new Error("--timeout is in seconds, from 1 to 7200");
-        const run = await check(p, db, rest[0] as string, process.cwd() === p.root || text.repo === undefined ? process.cwd() : p.root, seconds);
+        const run = await check(p, db, rest[0] as string, text.repo === undefined ? process.cwd() : p.root, seconds);
         console.log(run.report);
         return run.verdict === "PASS" || (run.verdict === "NO_TEST_SEEN" && run.exit === 0) ? 0 : 1;
       } finally {

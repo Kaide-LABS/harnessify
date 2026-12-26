@@ -94,6 +94,12 @@ test("without an update of the index no finding is served; with the scout off pa
   assert.doesNotMatch(off, /finding|reader:/);
 });
 
+test("a pack of a folder below the top gets nothing of the scout", () => {
+  const d = open();
+  keep(d, ["src/session.js:1-4"]);
+  assert.doesNotMatch(d.hfy("pack", Q, "--repo", join(d.dir, "src")).stdout, /finding Q|reader:/);
+});
+
 test("two sessions keeping and asking at once lose nothing, and the layer is private", async () => {
   const d = open();
   d.hfy("index");
