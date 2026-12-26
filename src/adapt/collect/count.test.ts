@@ -100,7 +100,7 @@ test("a forked session copies its beginning: each event counts once", () => {
 
 test("nothing yet, and nothing clear: the command says so", () => {
   const d = new Desk();
-  assert.match(d.adapt(["count"]).err, /no source was ever switched on/);
+  assert.match(d.adapt(["count"]).err, /Nothing is recorded: no source is switched on/);
   d.ok("on", "history");
   assert.match(d.ok("count"), /nothing to count/);
   assert.match(d.ok("count", "--aa"), /Too little to check/);

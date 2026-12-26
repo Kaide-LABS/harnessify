@@ -2,7 +2,7 @@
 // them out, and then the file is written anew without them.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { Envelope } from "./types.ts";
@@ -30,12 +30,28 @@ function patient<T>(work: () => T): T {
       pause(25);
     }
 }
-export function replaceFile(file: string, text: string): void {
+/** Waits until a file, or the names in a folder, are on the disk. Windows gives no way to ask that for a folder, and some disks refuse. */
+export function flush(path: string, folder = false): void {
+  if (folder && process.platform === "win32") return;
+  try {
+    const fd = openSync(path, folder ? "r" : "r+");
+    try {
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  } catch (e) {
+    if (!folder || !["EINVAL", "ENOTSUP", "EPERM", "EACCES", "EISDIR"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
+  }
+}
+/** `durable`: the new text is on the disk before it takes the old one's place, and its name before this returns. */
+export function replaceFile(file: string, text: string, next = `${file}.${randomUUID()}.tmp`, durable = false): void {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const next = `${file}.${randomUUID()}.tmp`;
   try {
     writeFileSync(next, text, { mode: 0o600, flag: "wx" });
+    if (durable) flush(next);
     patient(() => renameSync(next, file));
+    if (durable) flush(dirname(file), true);
   } catch (e) {
     rmSync(next, { force: true });
     throw e;
