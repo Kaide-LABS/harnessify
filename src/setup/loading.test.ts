@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, tmp } from "../limit/testkit.ts";
 import { home } from "./testkit.ts";
@@ -46,4 +46,12 @@ test("the code without types is kept beside the sources and counts only for the 
   writeFileSync(join(copy, ".cache"), "");
   assert.match(run(), /^The search, all of them/);
   assert.equal(existsSync(file), false);
+});
+
+test("nobody else can write the kept code, whatever the umask is", { skip: process.platform === "win32", timeout: 60_000 }, () => {
+  const copy = join(tmp(), "a folder", "harnessify");
+  for (const part of ["bin", "src", "package.json"]) cpSync(join(ROOT, part), join(copy, part), { recursive: true });
+  const r = spawnSync("sh", ["-c", 'umask 0 && exec "$@"', "sh", process.execPath, join(copy, "bin/hfy.mjs"), "log"], { env: home().env, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  for (const path of [".cache", ".cache/stripped.json"]) assert.equal(statSync(join(copy, path)).mode & 0o022, 0, path);
 });

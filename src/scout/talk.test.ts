@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { HfyIndex } from "../index.ts";
+import { HfyIndex, MUCH } from "../index.ts";
 import { secretPath } from "../fetch.ts";
 import { config, forTurns, isOurs, unthinking } from "./back.ts";
 import type { Config } from "./back.ts";
@@ -111,6 +111,38 @@ test("the program is started before the index is brought up to date, and what is
   await findNow(t, `${WIDE} now`, 2500);
   const last = sent.at(-1) as string;
   assert.ok(last.includes("written anew") && last.includes("renewLate") && !last.includes("renewSession3("), last.slice(0, 3000));
+});
+
+test("before many files are read in, the program that was started early is given up: Ctrl+C ends hfy at once then, and the question is asked all the same", async () => {
+  const b = bench();
+  b.ix.update();
+  for (const k of THINKING) delete b.d.env[k];
+  const s = standIn(b.d);
+  const open = talk({ ...config("/none"), command: s.command }, b.d.dir, (ask) => ask);
+  const signals = (): number => process.listenerCount("SIGINT");
+  const [free, held] = [signals(), [] as number[]];
+  const update = b.ix.update.bind(b.ix);
+  b.ix.update = (l, much) => (held.push(signals()), update(l, () => (much?.(), held.push(signals()))));
+  try {
+    const put = (n: number, text: string): void => b.d.put(Object.fromEntries(Array.from({ length: n }, (_, i) => [`src/more/m${i}.js`, `export const more${i} = "${text}";\n`])));
+    put(MUCH, "one");
+    assert.equal((await findNow({ ...b, ask: open.ask, talk: open }, WIDE, 2500)).scout, "used");
+    assert.deepEqual(held, [free + 1, free]);
+  } finally {
+    await open.close();
+  }
+  assert.equal(signals(), free);
+  // a few files are read in at once: the program stays
+  held.length = 0;
+  b.d.put({ "src/more/m0.js": "export const more0 = 2;\n" });
+  const again = talk({ ...config("/none"), command: s.command }, b.d.dir, (ask) => ask);
+  try {
+    assert.equal((await findNow({ ...b, ask: again.ask, talk: again }, `${WIDE} now`, 2500)).scout, "used");
+  } finally {
+    await again.close();
+  }
+  assert.deepEqual(held, [free + 1]);
+  await gone(s.seen());
 });
 
 const FALLS: [string, string, object, number][] = [

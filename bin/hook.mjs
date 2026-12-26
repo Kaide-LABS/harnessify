@@ -45,8 +45,9 @@ process.on("exit", () => {
   if (Object.keys(fresh).length === 0) return;
   const own = new URL(`../.cache/${process.pid}-${Math.random().toString(36).slice(2)}.tmp`, import.meta.url);
   try {
-    mkdirSync(new URL("../.cache/", import.meta.url), { recursive: true });
-    writeFileSync(own, JSON.stringify({ node: process.version, files: { ...kept(), ...fresh } }));
+    // npm keeps the sources from being written by others whatever the umask is; what runs in their place must not be open to more people
+    mkdirSync(new URL("../.cache/", import.meta.url), { recursive: true, mode: 0o755 });
+    writeFileSync(own, JSON.stringify({ node: process.version, files: { ...kept(), ...fresh } }), { mode: 0o644 });
     renameSync(own, KEPT); // whole or not at all: other commands may read it now
   } catch {
     try {

@@ -260,7 +260,8 @@ export async function findNow(t: Tools, asked: string, budget: number, listing?:
       t.talk.begin();
     }
   }
-  ix.update(listing);
+  // while the program is open hfy hears Ctrl+C itself, and it hears nothing during a long update: then the program is given up, and started again when it is asked
+  ix.update(listing, () => void t.talk?.close());
   ready();
   // nothing changed: the same search would find the same
   return find(t, asked, budget, true, ix.generation() === before ? s : undefined);
