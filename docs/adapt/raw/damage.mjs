@@ -10,7 +10,7 @@ const OTHER = [["core.ts", "if (sealed.length > 0 && !stillOn(store, id, m.name,
 // file, old text, new text, the test file that should notice, what it means
 const ALL = [
   // no damage: these have to come out as NOT SEEN, or "noticed" means nothing
-  ...["record", "store", "count", "git", "switch", "filter", "repair"].map((t) => ["types.ts", "export type Author", "export type Author", t, `control, nothing changed (${t})`]),
+  ...["record", "store", "count", "git", "switch", "filter", "repair", "repair3"].map((t) => ["types.ts", "export type Author", "export type Author", t, `control, nothing changed (${t})`]),
   ["transcript.ts", 'e.origin?.kind === "human" && e.isMeta !== true &&', 'e.origin?.kind !== "task-notification" &&', "record", "a planned prompt counts as typed"],
   ["transcript.ts", 'if (e.isSidechain === true ||', 'if (', "record", "prompts to sub-agents count as typed"],
   ["transcript.ts", 'a.origin?.kind === "human" && a.isMeta !== true', 'true', "record", "a queued message of a program counts as typed"],
@@ -25,7 +25,15 @@ const ALL = [
   ["seal.ts", 'body[name] = typeof value === "string" ? clean(value) : value;', 'body[name] = value;', "record", "names of tools are not filtered"],
   ["filter.ts", 'input.replace(HIDDEN, "")', 'input', "filter", "hidden characters hide a key"],
   ["filter.ts", '(m) => luhn(m)', '() => false', "filter", "card numbers under the wrong label"],
-  ["filter.ts", 'if (count !== before) throw', 'if (false) throw', "filter", "the last look of the filter is gone"],
+  ["filter.ts", 'if (marks(text.normalize("NFD"), rules).length > 0) throw', 'if (false) throw', "filter", "the last look of the filter is gone"],
+  // the third repair
+  ["filter.ts", "for (const m of found) widen(source, m);", "", "repair3", "a label takes only what its rule found"],
+  ["filter.ts", "while (to < text.length &&", "while (false &&", "repair3", "the word behind a find stays"],
+  ["filter.ts", "while (from > 0 &&", "while (false &&", "repair3", "the word before a find stays"],
+  ["filter.ts", "rest.length < 3 &&", "rest.length < 9 &&", "repair3", "many signs may stay beside a label"],
+  ["filter.ts", "const source = input.replace(HIDDEN, \"\").normalize(\"NFD\");", "const source = input.replace(HIDDEN, \"\").normalize(\"NFD\").replace(/acme/gi, \"[[LISTED_1]]\");", "repair3", "a rule reads what another has replaced"],
+  ["filter.ts", "last.to = Math.max(last.to, m.to);", "", "repair3", "of two ranges that overlap only the first counts"],
+  ["judge.ts", 'if (!(agrees && why === "begins with no")) return', 'return', "repair3", "a no that agrees is a correction"],
   ["store.ts", 'if (r.v !== 1) return "other";', '', "store", "newer versions are read as if known"],
   ["store.ts", 'last[0] === 10 ? "" : "\\n"', '""', "store", "half a line spoils the next record"],
   ["store.ts", 'openSync(this.events(project), "a+", 0o600)', 'openSync(this.events(project), "a+", 0o644)', "store", "others can read the record"],
@@ -65,7 +73,7 @@ const ALL = [
   ["claude.ts", "if (now - s.at > FORGET_AFTER) delete seen[path];", "", "repair", "paths of sessions are kept for ever"],
   // the second repair
   ["types.ts", "export type Author", "export type Author", "repair2", "control, nothing changed (repair2)"],
-  ["filter.ts", "const LOCAL = String.raw`(?:[\\p{L}\\p{M}\\p{N}", "const LOCAL = String.raw`(?:[\\p{L}\\p{N}", "repair2", "no accents before an apostrophe in an address"],
+  // (accents before an apostrophe in an address: since the third repair the whole word goes, so this damage changes nothing)
   ["filter.ts", "const PART = String.raw`[\\p{L}\\p{M}\\p{N}-]", "const PART = String.raw`[\\p{L}\\p{N}-]", "repair2", "no accents in the domain of an address"],
   ["filter.ts", "if (i === 0 || words.length - i <= 2) return [w.from, (words.at(-1) as Word).to];", "if (i === 0 || words.length - i <= 2) return [w.from, w.to];", "repair2", "only the first plain word is taken: the value stays beside the label"],
   ["filter.ts", "while (FILLER.test(words[i]?.v ?? \"\")) i++;", "", "repair2", "no stepping over small words"],
@@ -99,7 +107,7 @@ async function lane() {
       let out = "";
       p.stdout.on("data", (b) => (out += b));
       await new Promise((done) => p.on("close", done));
-      const failed = [...out.matchAll(/^\s*not ok \d+ - (.*)$/gm)].map((m) => m[1]).filter((n) => !["recording", "the record", "turns", "live", "switching", "repairs", "the second repair"].includes(n));
+      const failed = [...out.matchAll(/^\s*not ok \d+ - (.*)$/gm)].map((m) => m[1]).filter((n) => !["recording", "the record", "turns", "live", "switching", "repairs", "the second repair", "the third repair"].includes(n));
       console.log(`${failed.length > 0 ? "noticed   " : "NOT SEEN  "}${file}: ${what}${failed.length > 0 ? ` <- ${test}.test.ts: ${failed[0].slice(0, 70)}` : ""}`);
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5 });

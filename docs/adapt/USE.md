@@ -26,7 +26,7 @@ Everything is off at first. You switch on one source at a time, for one project 
 | `adapt count --label` | Shows you up to 100 of your prompts to judge yourself, then compares. You can stop with `q` and go on later |
 | `adapt count --aa` | Puts the sessions into two groups by lot. No difference should show |
 
-**How to read the count.** The rules are plain and know little: they see a blunt "no, that is wrong". Polite corrections ("could you make it shorter?") and other languages are mostly missed or unclear. So the figure is given as **at least** so many, with the number of unclear answers and the number **you judged yourself** below it. A person who only becomes more polite looks like progress. In a test with 80 made-up turns, 54 of 100 were corrections, and the rules alone said 19. Settle the unclear ones before you compare anything, and do not compare two periods in which you judged very unequal parts: your answers usually find more corrections than the rules.
+**How to read the count.** The rules are plain and know little: they see a blunt "no, that is wrong". Polite corrections ("could you make it shorter?") and other languages are mostly missed or unclear. So the figure is given as **at least** so many, with the number of unclear answers and the number **you judged yourself** below it. A "no" that may as well agree ("no, that is fine") counts as unclear. "At least" is still not certain: the rules can take a friendly answer for a correction, and `--list` shows each one. A person who only becomes more polite looks like progress. In a test with 80 made-up turns, 54 of 100 were corrections, and the rules alone said 19. Settle the unclear ones before you compare anything, and do not compare two periods in which you judged very unequal parts: your answers usually find more corrections than the rules.
 
 ## Switch it off, and forget
 
@@ -71,6 +71,8 @@ Before anything is stored, what looks like one of these is replaced with a label
 
 **After "password is", more than the password can go.** Which word is the password can not be known. A word that looks like one (letters with digits, or a sign) is taken. A plain word takes the rest of its sentence with it, so that the real one does not stay beside a label. If more than half of a prompt goes, none of its words are kept.
 
+**A label takes its whole word.** Where part of a word is found, all of it goes, up to the next blank (in Chinese, Japanese and Thai writing, up to the next sign of those). So `PGPASSWORD=...` or a web address with a login becomes one label, name and host included, and so does what hangs on a value without a blank, as in `password=...,timeout=30`. Only one or two signs at either end can stay, such as `),`.
+
 **It knows shapes, not meaning, and it is not a guarantee.** Made-up secrets that came through word for word:
 
 | Set | Before the last repair | Now |
@@ -89,9 +91,11 @@ The last three sets were known while the filter was changed, so only the first r
 - **A password without a telling word near it,** or with the word in a language we do not know. Also without "is", ":", "=" or "to" before it (`password actually Ab12cd34`), after "is," with a comma, or a few words before an arrow.
 - **A password that is a plain word**, after "not" and the like, or after a small word such as "now", "still" or "actually" when the sentence goes on for two words or more. In a table cell or behind an arrow, only a password with digits or signs is seen.
 - **Command lines and configuration that are not in the list above,** such as `IDENTIFIED BY '...'` in SQL or `key="SmtpPassword" value="..."`.
+- `the pass for the zip is ...`, and a password before its telling word, as in `enter ... when it asks for the passphrase`.
+- A code in groups of digits after a plain "code", as in `the code is actually 49 3217`.
 - Short phone numbers without an area code; a key cut into pieces; folders such as `/srv/customer/` or `/Volumes/...`; anything written in an unusual way.
 
-**It also takes harmless things away.** Of harmless prompts, 2 of 155 ordinary ones were changed, 20 of 147 written by the helper, and 14 of 81 that aim at the newest rules (before the last repair: 2, 20 and 17). Sentences such as "the password rules are listed in the wiki" lose their end, and some lose all their words (of the 147: 2, before none; of the 81: 6, before 1).
+**It also takes harmless things away.** Of harmless prompts, 2 of 155 ordinary ones were changed, 20 of 147 written by the helper, and 14 of 81 that aim at the newest rules (before the last repair: 2, 20 and 17). Sentences such as "the password rules are listed in the wiki" or "the token count is higher than expected" lose their end, and some lose all their words (of the 147: 2, before none; of the 81: 5, before 1).
 
 **So look yourself:** `adapt show --last 200`. What is wrong there you can `forget`.
 
