@@ -75,6 +75,8 @@ export function mend(store: Store, c: Config, id: string, sources: readonly Sour
   const state = (all: readonly Envelope[]): string => JSON.stringify({ rule: 2, count: all.length, newest: all.reduce((n, r) => (r.recorded_at > n ? r.recorded_at : n), "") });
   const wrong = store.read(id).records.filter(notTheirs);
   if (wrong.length === 0 || (existsSync(mark) && readFileSync(mark, "utf8") === state(wrong))) return 0;
+  // a list of words that can not be read stops all of it here: nothing is marked as looked at
+  const names = store.names();
   const left = new Map(wrong.map((r) => [r.id, r]));
   const right = new Map<string, Envelope>();
   for (const d of again()) {
@@ -82,7 +84,7 @@ export function mend(store: Store, c: Config, id: string, sources: readonly Sour
     const m = sources.find((s) => s.manifest.name === old?.source.adapter)?.manifest;
     if (old === undefined || m === undefined) continue;
     try {
-      right.set(old.id, seal(d, m, { person: old.subject.person, project: id, grant: old.consent.grant, key: c.key, names: store.names() }, Date.parse(old.recorded_at)));
+      right.set(old.id, seal(d, m, { person: old.subject.person, project: id, grant: old.consent.grant, key: c.key, names }, Date.parse(old.recorded_at)));
       left.delete(old.id);
     } catch {
       // the filter or a rule refuses it: the record stays as it is, without words

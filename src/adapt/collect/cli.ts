@@ -466,7 +466,7 @@ function count(): void {
   if (flags.has("--aa")) return aa(turns);
   if (flags.has("--compare")) return compare(id, cases);
   const r = rateOf(turns);
-  if (turns.length === 0 && messages.length === left && read.records.some((r) => r.kind === "prompt.submitted" || r.kind.startsWith("action."))) return say(`Sessions of ${p.path} were read, but no message in them was recognized as yours: ${one(left, "message")} left out, as written by a script or by Claude Code itself. So there is nothing to count.`);
+  if (turns.length === 0 && left > 0 && messages.length === left && read.records.some((r) => r.kind === "prompt.submitted" || r.kind.startsWith("action."))) return say(`Sessions of ${p.path} were read, but no message in them was recognized as yours: ${one(left, "message")} left out, as nothing shows that you typed them (a script or Claude Code itself wrote them, or an earlier version recorded them and their session file is gone). So there is nothing to count.`);
   if (turns.length === 0) return say(`No answer of Claude to a prompt of yours is recorded yet for ${p.path}, so there is nothing to count.`);
   if (flags.has("--list")) {
     for (const t of turns.filter((t) => t.verdict !== "no")) say(`${day(t.at)}  ${t.verdict === "yes" ? "CORRECTION" : "unclear   "}  ${t.signs.map((s) => `${s.why} (${s.event})`).join("; ")}`);

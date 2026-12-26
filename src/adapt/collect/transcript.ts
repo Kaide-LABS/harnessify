@@ -48,7 +48,7 @@ type Entry = Record<string, any>;
 /** The model writes the name of a tool or a skill, so it can be any text. One is believed if the call went through, as only what exists can; or if it is one of Claude Code's own. */
 const OWN = new Set("Agent AskUserQuestion Bash BashOutput Edit EnterPlanMode EnterWorktree ExitPlanMode ExitWorktree Glob Grep KillShell LSP Monitor MultiEdit NotebookEdit NotebookRead PowerShell Read SendMessage Skill Task TaskCreate TaskGet TaskList TaskOutput TaskStop TaskUpdate TodoWrite ToolSearch WebFetch WebSearch Workflow Write".split(" "));
 const word = (n: unknown): string | null => (typeof n === "string" && /^[\w.:@/+[\]-]{1,100}$/.test(n) ? n : null);
-const NAMES = "system-reminder|ide_[a-z_]+|task-notification|local-command-[a-z]+|bash-[a-z]+|command-message|user-prompt-submit-hook";
+const NAMES = "system-reminder|ide_[a-z_]+|terminal(?= name=\")|browser(?= tabGroupId=\")|browser_instruction|uploaded_files|connected_office_files|task-notification|local-command-[a-z]+|bash-[a-z]+|command-message|user-prompt-submit-hook";
 const HOST = new RegExp(String.raw`<(${NAMES})\b[^>]*>[^]*?(?:<\/\1>|$)`, "g");
 
 // What the program itself is known to add to a typed prompt: these blocks, closed, on lines of their own before or after the person's words. Nothing else may be taken off `raw`.
@@ -77,7 +77,18 @@ export function typed(input: string): Typed {
   return { text: long || text === "" ? null : text, chars: text.length, pasted, pasted_chars, quoted_chars: Math.max(0, all - text.length), left_out: long ? "long" : null, command, raw: unadded(input) };
 }
 
-const textOf = (content: unknown): string | null => (typeof content === "string" ? content : Array.isArray(content) && content.every((c) => ["text", "image", "document"].includes(c?.type)) ? content.map((c) => (typeof c.text === "string" ? c.text : "")).join("\n") : null);
+/**
+ * A whole block that a window puts beside the typed words: the editor's selection, or a terminal or browser tab named with `@`. The shapes are those that Claude Code 2.1.358 itself knows
+ * them by. The block goes as a whole, as what it quotes can hold its closing tag.
+ */
+const BESIDE = /^<(?:ide_(?:selection|opened_file)>The user |terminal name="|browser tabGroupId="|browser_instruction>|uploaded_files>|connected_office_files>)/;
+function textOf(content: unknown): string | null {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content) || !content.every((c) => ["text", "image", "document"].includes(c?.type))) return null;
+  const texts = content.map((c) => (typeof c.text === "string" ? c.text : ""));
+  // a text that stands alone is what was typed, however it begins
+  return (content.length > 1 ? texts.filter((t) => !BESIDE.test(t)) : texts).join("\n");
+}
 function typedOf(text: string, content: unknown): Typed {
   const t = typed(text);
   return Array.isArray(content) && content.some((c) => c?.type === "image" || c?.type === "document") ? { ...t, raw: `${t.raw}\n[image or document]` } : t;

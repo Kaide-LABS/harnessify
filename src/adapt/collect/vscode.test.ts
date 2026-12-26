@@ -2,7 +2,7 @@
 // the mark `origin: human` of VS Code is as seen on a real computer. Every word here is made up.
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { admit, history, projects } from "../layer/turns.ts";
 import { readHistory } from "../layer/size.ts";
@@ -135,6 +135,45 @@ test("a long prompt that came three times word for word is no correction, and `c
   two.session().prompt(long).answer().prompt(long).answer();
   two.ok("on", "history");
   assert.deepEqual(countTurns(two.events()).turns.map((t) => t.verdict), ["yes", "no"]);
+});
+
+test("what VS Code puts beside the words for a terminal or a browser tab is not stored", () => {
+  const d = new Desk();
+  const block = (text: string) => ({ type: "text", text });
+  const terminal = '<terminal name="made up">made up output </terminal> and more made up output</terminal>';
+  const tab = '<browser tabGroupId="1">made up page</browser>';
+  const s = d.session();
+  s.prompt("", { ...vscode, message: { role: "user", content: [block(terminal), block("why does it fail")] } }).answer();
+  s.prompt("", { ...vscode, message: { role: "user", content: [block(tab), block("<browser_instruction>made up rules</browser_instruction>"), block("read the page")] } }).answer();
+  s.prompt('<terminal name="x">made up inline output</terminal>\nand this', vscode).answer();
+  d.ok("on", "history");
+  assert.deepEqual(persons(d), ["and this", "read the page", "why does it fail"]);
+  assert.ok(!d.kept().includes("made up output") && !d.kept().includes("made up page") && !d.kept().includes("made up rules") && !d.kept().includes("inline output"));
+  assert.deepEqual(history(d.claude, projects([]), () => false).map((p) => p.raw).sort(), ["<terminal name=\"x\">made up inline output</terminal>\nand this", "read the page", "why does it fail"].sort());
+});
+
+test("a list of words that can not be read does not stop older records from being set right later", () => {
+  const d = new Desk();
+  windows(d);
+  d.ok("on", "history");
+  asBefore(d);
+  const list = join(d.store, "never-store.txt");
+  mkdirSync(list);
+  assert.match(d.adapt(["count"]).out, /Older records could not be set right/);
+  rmSync(list, { recursive: true });
+  assert.match(d.ok("count"), /3 messages recorded as not typed by you are yours/);
+  assert.deepEqual(persons(d), MINE);
+});
+
+test("answers without any message are not said to have had 0 messages left out", () => {
+  const d = new Desk();
+  d.session().prompt("one").answer();
+  d.ok("on", "history");
+  const file = join(d.folder, "events.jsonl");
+  writeFileSync(file, readFileSync(file, "utf8").split("\n").filter((l) => !l.includes('"prompt.submitted"')).join("\n"));
+  rmSync(join(d.folder, "history-read.json"), { force: true });
+  rmSync(join(d.claude, "projects"), { recursive: true });
+  assert.match(d.ok("count"), /No answer of Claude to a prompt of yours is recorded yet/);
 });
 
 });
