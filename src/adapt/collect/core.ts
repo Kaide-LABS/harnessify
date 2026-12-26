@@ -64,6 +64,35 @@ export function room(store: Store, c: Config, id: string, source: string, go: ()
   return { desk, notes, keep: () => later.forEach((value, name) => replaceFile(file(name), JSON.stringify(value))) };
 }
 
+/** A message that is recorded as not the person's. */
+export const notTheirs = (r: Envelope): boolean => r.kind === "prompt.submitted" && r.author === "automation";
+/**
+ * Projects that were recorded while a narrower rule said who wrote a message: what `again` now shows to be the person's takes the place of the record that is there, under the same number,
+ * consent and time of recording. Nothing is added. It looks again only when there are records of that kind that it has not seen. Gives how many it set right.
+ */
+export function mend(store: Store, c: Config, id: string, sources: readonly Source[], again: () => Iterable<Draft>): number {
+  const mark = join(store.dir(id), "all-mend.json");
+  const state = (all: readonly Envelope[]): string => JSON.stringify({ rule: 2, count: all.length, newest: all.reduce((n, r) => (r.recorded_at > n ? r.recorded_at : n), "") });
+  const wrong = store.read(id).records.filter(notTheirs);
+  if (wrong.length === 0 || (existsSync(mark) && readFileSync(mark, "utf8") === state(wrong))) return 0;
+  const left = new Map(wrong.map((r) => [r.id, r]));
+  const right = new Map<string, Envelope>();
+  for (const d of again()) {
+    const old = left.get(idOf(c.key, d.key));
+    const m = sources.find((s) => s.manifest.name === old?.source.adapter)?.manifest;
+    if (old === undefined || m === undefined) continue;
+    try {
+      right.set(old.id, seal(d, m, { person: old.subject.person, project: id, grant: old.consent.grant, key: c.key, names: store.names() }, Date.parse(old.recorded_at)));
+      left.delete(old.id);
+    } catch {
+      // the filter or a rule refuses it: the record stays as it is, without words
+    }
+  }
+  store.replace(id, right);
+  replaceFile(mark, state([...left.values()]));
+  return right.size;
+}
+
 export class Off extends Error {}
 export const stillOn = (store: Store, id: string, source: string, grant: string | undefined): boolean => store.config()?.projects[id]?.on[source]?.grant === grant;
 export interface Taken { stored: number; /** Not stored: the filter could not vouch for them, or they did not fit their manifest. */ refused: number }

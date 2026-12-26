@@ -9,7 +9,17 @@ export interface Sign { readonly event: string; readonly kind: string; readonly 
 export interface Turn { readonly id: string; readonly session: string; readonly at: string; readonly verdict: Verdict; readonly signs: readonly Sign[]; /** The person said yes or no about it. */ readonly judged?: boolean }
 /** A prompt that follows an answer: what a person can label by hand. */
 export interface Case { readonly event: string; readonly text: string; readonly before: string | null; readonly verdict: Verdict; readonly why: string }
-export interface Counted { readonly turns: readonly Turn[]; readonly cases: readonly Case[]; /** Prompts without any answer, for example taken back at once. */ readonly unanswered: number; /** Turns that no person began. */ readonly others: number }
+export interface Counted { readonly turns: readonly Turn[]; readonly cases: readonly Case[]; /** Prompts without any answer, for example taken back at once. */ readonly unanswered: number; /** Turns that no person began. */ readonly others: number; /** Messages that came so often, word for word, that they are taken for scheduled ones. */ readonly repeated: number }
+
+/** A scheduled prompt that its session file does not mark as one can only be known by coming again. */
+export const REPEATS = 3;
+const LONG = 40;
+/** What is the same in every copy of a long prompt; null: short, or a command. One that was too long to keep is known by its lengths only. */
+const wording = (r: Envelope): string | null => {
+  if (r.kind !== "prompt.submitted" || r.author !== "person" || typeof r.body.command === "string") return null;
+  if (r.text !== null) return r.text.length < LONG ? null : r.text;
+  return r.body.text_left_out === "long" ? JSON.stringify([r.body.chars, r.body.pasted_chars, r.body.quoted_chars]) : null;
+};
 
 const turnOf = (r: Envelope): string => /^turn:(.+)$/.exec(r.source.ref ?? "")?.[1] ?? "";
 interface Draft { id: string; session: string; at: string; opener: Envelope | null; replied: boolean; signs: Sign[]; judged: boolean }
@@ -28,6 +38,12 @@ export function countTurns(records: readonly Envelope[], said: Said = {}): Count
     return t;
   };
   const ours = sorted.filter((r) => turnOf(r) !== "");
+  const times = new Map<string, number>();
+  for (const r of ours) {
+    const w = wording(r);
+    if (w !== null) times.set(w, (times.get(w) ?? 0) + 1);
+  }
+  let repeated = 0;
   for (const r of ours) if (r.kind === "action.replied") get(r).replied = true;
   const questions = new Set(ours.filter((r) => r.kind === "action.turn" && r.body.asked === true).map(turnOf));
   for (const r of ours) {
@@ -46,7 +62,9 @@ export function countTurns(records: readonly Envelope[], said: Said = {}): Count
       const during = r.body.while_working === true;
       if (!during && t.opener === null) t.opener = r;
       const about = during ? t : before === undefined ? undefined : turns.get(`${session} ${turnOf(before)}`);
-      if (r.author !== "person" || about === undefined || !about.replied || about.opener?.author !== "person") continue;
+      const scheduled = said[r.id] === undefined && (times.get(wording(r) ?? "") ?? 0) >= REPEATS;
+      if (scheduled) repeated++;
+      if (scheduled || r.author !== "person" || about === undefined || !about.replied || about.opener?.author !== "person") continue;
       const asked = before?.author === "person" ? before.text : null;
       let j = judge(r.text, typeof r.body.command === "string" ? r.body.command : null, asked);
       if (j.why === "begins with no" && questions.has(about.id)) j = { verdict: "unclear", why: "begins with no, but Claude had ended with a question" };
@@ -60,6 +78,7 @@ export function countTurns(records: readonly Envelope[], said: Said = {}): Count
   const mine = all.filter((t) => t.opener?.author === "person");
   return {
     cases,
+    repeated,
     unanswered: mine.filter((t) => !t.replied).length,
     others: all.filter((t) => t.replied && t.opener?.author !== "person").length,
     turns: mine.filter((t) => t.replied).map(({ id, session, at, signs, judged }) => ({ id, session, at, signs, judged, verdict: signs.some((s) => s.verdict === "yes") ? "yes" : signs.length > 0 ? "unclear" : "no" })),

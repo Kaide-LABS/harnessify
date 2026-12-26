@@ -52,13 +52,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --no-warnings --test src/adapt/layer/again.test.ts src/adapt/layer/join.test.ts src/adapt/layer/read.test.ts src/adapt/layer/reader.test.ts src/adapt/layer/reader-repair.test.ts src/adapt/layer/size.test.ts src/adapt/layer/whole.test.ts # the mirror's run in mirror.yml
+      - run: node --no-warnings --test src/adapt/layer/again.test.ts src/adapt/layer/join.test.ts src/adapt/layer/read.test.ts src/adapt/layer/reader.test.ts src/adapt/layer/reader-repair.test.ts src/adapt/layer/size.test.ts src/adapt/layer/whole.test.ts src/adapt/collect/vscode.test.ts # the mirror's run in mirror.yml
   # adapt, the collector. The unit tests on Linux run in the job `test` above.
   collect-windows:
     strategy:
       fail-fast: false
       matrix:
-        part: [record, store, count, git, switch, filter, repair, repair2, repair3, join, list] # side by side: process starts are slow here
+        part: [record, store, count, git, switch, filter, repair, repair2, repair3, join, list, vscode] # side by side: process starts are slow here
     runs-on: windows-latest
     timeout-minutes: 10
     permissions: { contents: read }

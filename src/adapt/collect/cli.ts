@@ -10,8 +10,9 @@ import { clear, held, look, off, told } from "../layer/holds.ts";
 import type { Held } from "../layer/holds.ts";
 import { beforeForgetting, forgetLedger, listOfChanges, Refused, staying } from "../layer/ledger.ts";
 import { onlyMine } from "./access.ts";
-import { allSources, Off, room, stillOn, take } from "./core.ts";
-import { countTurns, FEWEST, random, rateOf, shuffle, splitAA } from "./count.ts";
+import { messagesAgain } from "./claude.ts";
+import { allSources, mend, notTheirs, Off, room, stillOn, take } from "./core.ts";
+import { countTurns, FEWEST, random, rateOf, REPEATS, shuffle, splitAA } from "./count.ts";
 import type { Case, Said, Sign, Turn } from "./count.ts";
 import { limit } from "./gitrun.ts";
 import { mayPlug, outdated, plug, plugged, pluginFolder, unplug } from "./plugin.ts";
@@ -193,6 +194,21 @@ function pull(id: string): void {
   const done = store.alone(id, 5000, () => {
     const c = settings();
     store.expire(id);
+    // either of the two that record messages may set its records right: only what was recorded already is touched
+    const by = ["history", "hooks"].find((name) => c.projects[id]?.on[name] !== undefined);
+    if (by !== undefined)
+      try {
+        const grant = c.projects[id]?.on[by]?.grant;
+        const go = (): boolean => {
+          store.still(id);
+          if (!stillOn(store, id, by, grant)) throw new Off("switched off in the meantime");
+          return true;
+        };
+        const n = mend(store, c, id, sources, () => messagesAgain(room(store, c, id, by, go).desk));
+        if (n > 0) say(`${one(n, "message")} recorded as not typed by you ${n === 1 ? "is" : "are"} yours by the rule of today, and now recorded so.`);
+      } catch (e) {
+        say(`Older records could not be set right (${reason(e)}). They are unchanged.`);
+      }
     for (const s of sources) {
       const name = s.manifest.name;
       const grant = c.projects[id]?.on[name]?.grant;
@@ -440,11 +456,17 @@ function count(): void {
   pull(id);
   const read = store.read(id);
   const said = orNull(() => labels(id));
-  const { turns, cases, unanswered, others } = countTurns(read.records, said?.labels);
+  const { turns, cases, unanswered, others, repeated } = countTurns(read.records, said?.labels);
+  const messages = read.records.filter((r) => r.kind === "prompt.submitted");
+  const left = messages.filter(notTheirs).length;
+  if (left > 0 && p.on.history === undefined && p.on.hooks === undefined) say("If you typed messages in VS Code or the desktop app that an earlier version left out, type `adapt on history`.");
+  const c = settings();
+  if (p.on.hooks !== undefined && orNull(() => outdated(c.claude, store.home, wanted(c))) === true) say("Claude Code runs an older copy of this program: type `adapt on hooks` to renew it.");
   if (read.damaged + read.unknown > 0) say(`Not counted: ${one(read.damaged, "damaged line")}, ${one(read.unknown, "line")} of another version.`);
   if (flags.has("--aa")) return aa(turns);
   if (flags.has("--compare")) return compare(id, cases);
   const r = rateOf(turns);
+  if (turns.length === 0 && messages.length === left && read.records.some((r) => r.kind === "prompt.submitted" || r.kind.startsWith("action."))) return say(`Sessions of ${p.path} were read, but no message in them was recognized as yours: ${one(left, "message")} left out, as written by a script or by Claude Code itself. So there is nothing to count.`);
   if (turns.length === 0) return say(`No answer of Claude to a prompt of yours is recorded yet for ${p.path}, so there is nothing to count.`);
   if (flags.has("--list")) {
     for (const t of turns.filter((t) => t.verdict !== "no")) say(`${day(t.at)}  ${t.verdict === "yes" ? "CORRECTION" : "unclear   "}  ${t.signs.map((s) => `${s.why} (${s.event})`).join("; ")}`);
@@ -465,6 +487,7 @@ function count(): void {
   for (const [w, n] of why) say(`    ${String(n).padStart(4)}  ${w}`);
   if (unanswered > 0) say(`  Left out: ${one(unanswered, "prompt")} without an answer, for example taken back at once.`);
   if (others > 0) say(`  Left out: ${one(others, "answer")} to something that you did not type.`);
+  if (repeated > 0) say(`  Left out: ${one(repeated, "message")} of 40 characters or more that came ${REPEATS} times or more word for word, as a scheduled prompt does: none counts as a correction of yours.`);
 }
 
 function aa(turns: readonly Turn[]): void {

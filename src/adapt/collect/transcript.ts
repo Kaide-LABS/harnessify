@@ -1,7 +1,7 @@
 // Reads the session files that Claude Code writes (tried with 2.1.250, 2.1.328 and 2.1.358). It never writes to them. Only here is known how they look.
 //
-// Who wrote a prompt is taken from Claude Code's own mark on it, `origin: {kind: "human"}`, and from nothing else. The input of a hook does not have that mark: a prompt that the
-// assistant scheduled for later arrives there exactly like a typed one.
+// Who wrote a prompt is taken from Claude Code's own marks on it (`byPerson`, the one rule for every command): `origin: {kind: "human"}`, and no mark that speaks against it. The input of a
+// hook does not have these marks: a prompt that the assistant scheduled for later arrives there exactly like a typed one.
 
 import { closeSync, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 
@@ -115,6 +115,24 @@ function note(e: Entry, c: Cursor, print: (text: string) => string): void {
   }
 }
 
+/**
+ * Windows in which a person types, although Claude Code marks the message `promptSource: "sdk"` there: the window drives the program through the SDK. The names are those of
+ * https://code.claude.com/docs/en/monitoring-usage (`app.entrypoint`). JetBrains needs none: its plugin runs `claude` in the terminal of the IDE.
+ */
+export const TYPING_APPS: ReadonlySet<string> = new Set(["claude-vscode", "claude-desktop", "claude-desktop-3p"]);
+/**
+ * Did the person write this message? `queued`: the attachment of a message that was sent while Claude was at work; else null. A script (`claude -p`, the SDK) has no `origin`, also when
+ * it was started from a window above and carries its name; one that claims an origin still carries an entrypoint of its own.
+ */
+export function byPerson(e: Entry, queued: Entry | null): boolean {
+  const mark = queued ?? e;
+  if (mark.origin?.kind !== "human" || mark.isMeta === true || e.isMeta === true || e.isCompactSummary === true || e.promptSource === "system") return false;
+  // `/loop` and cron
+  if (e.turnOrigin === "scheduled" || e.scheduledTaskId !== undefined || e.scheduledFireId !== undefined) return false;
+  const app = String(e.entrypoint);
+  return e.promptSource === "sdk" || app.startsWith("sdk") ? TYPING_APPS.has(app) : true;
+}
+
 function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator<Fact> {
   if (e.isSidechain === true || typeof e.timestamp !== "string") return;
   if (e.type === "system") return void (e.subtype === "turn_duration" && (yield* close(c, e.durationMs)));
@@ -123,7 +141,7 @@ function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator
     const a = e.attachment ?? {};
     if (a.type !== "queued_command" || a.commandMode !== "prompt") return;
     const text = textOf(a.prompt);
-    const person = a.origin?.kind === "human" && a.isMeta !== true;
+    const person = byPerson(e, a);
     if (text !== null) yield { ...base, key: String(a.source_uuid ?? e.uuid), turn: c.turn, type: "prompt", author: person ? "person" : "automation", typed: typedOf(text, a.prompt), during: true, shape: `queued/${word(a.origin?.kind) ?? "none"}` };
     return;
   }
@@ -158,7 +176,7 @@ function* entry(e: Entry, c: Cursor, print: (text: string) => string): Generator
     yield { ...base, key: `${c.turn}:interrupted`, turn: c.turn, type: "interrupted" };
     return;
   }
-  const person = e.origin?.kind === "human" && e.isMeta !== true && !["system", "sdk"].includes(e.promptSource);
+  const person = byPerson(e, null);
   // what the program adds beside a prompt: the text of a skill, the output of a command
   if (!person && (e.turnCompanion === true || (e.origin === undefined && e.promptSource === undefined))) return;
   note(e, c, print);

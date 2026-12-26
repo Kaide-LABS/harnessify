@@ -314,6 +314,20 @@ export class Store {
     if (kept.length < lines.length) replaceFile(file, kept.map((l) => `${l}\n`).join(""));
     return lines.length - kept.length;
   }
+  /** Writes the file anew with these records in the places of those that have their numbers; a second line with one of those numbers goes. */
+  replace(project: string, records: ReadonlyMap<string, Envelope>): void {
+    if (records.size === 0) return;
+    const done = new Set<string>();
+    const lines = readFileSync(this.events(project), "utf8").split("\n").filter((l) => l !== "").flatMap((l) => {
+      const r = parse(l);
+      const next = r === null || r === "other" ? undefined : records.get(r.id);
+      if (next === undefined) return [l];
+      if (done.has(next.id)) return [];
+      done.add(next.id);
+      return [JSON.stringify(next)];
+    });
+    replaceFile(this.events(project), lines.map((l) => `${l}\n`).join(""));
+  }
   /** Takes out what is past its time, of every version: the date is a promise. A damaged line has lost its date; it goes 90 days after its event, or at once if it does not say when that was. */
   expire(project: string, now = Date.now()): number {
     return this.remove(project, (line, damaged) => (damaged ? !(Date.parse(/"at":"([^"]+)"/.exec(line)?.[1] ?? "") + 90 * 86_400_000 >= now) : Date.parse(String((JSON.parse(line) as Partial<Envelope>).expires_at)) < now));

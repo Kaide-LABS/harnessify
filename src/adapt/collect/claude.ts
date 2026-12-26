@@ -68,6 +68,15 @@ export function instructions(desk: Desk): string | null {
 }
 const rules = (folder: string): string[] => (statSync(folder, { throwIfNoEntry: false })?.isDirectory() === true ? readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".md")).sort().slice(0, 200).map((f) => join(folder, f)) : []);
 
+/** Every message of the person in the session files of this project, from their first line: to set right what an older rule recorded. */
+export function* messagesAgain(desk: Desk): Generator<Draft> {
+  for (const { file } of sessionFiles(desk))
+    for (const f of here(desk, facts(file, start(), { damaged: 0, long: 0 }, reader(desk)))) {
+      const d = f.type === "prompt" && f.author === "person" ? draft(f, "session file") : null;
+      if (d !== null) yield d;
+    }
+}
+
 type Seen = Record<string, { cursor: Cursor; at: number }>;
 const FORGET_AFTER = 3 * 86_400_000;
 /** The facts written since the last time, in every session that was seen at work here. The event may bring a new one. */
