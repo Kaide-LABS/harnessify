@@ -17,7 +17,7 @@ import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
 import { references, tokenize } from "./tokenize.ts";
 import { outdated } from "./words.ts";
 
-export const SCHEMA_VERSION = "13";
+export const SCHEMA_VERSION = "14";
 
 /** A term in at least this many chunks counts as "common": its posting list is not walked unless every query term is common. */
 export const DF_CAP = 3000;
@@ -136,7 +136,11 @@ export class HfyIndex {
       this.db.exec("COMMIT");
       return r;
     } catch (e) {
-      this.db.exec("ROLLBACK");
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {
+        // SQLite has done it itself, as it does on a full disk: then `e` is what the person must read
+      }
       throw e;
     }
   }
@@ -170,25 +174,28 @@ export class HfyIndex {
 
   private createTables(): void {
     const has = this.db.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get();
+    // counted on from the old index: whoever compared its files with that one must see that it is gone
+    let generation = 0;
     if (has !== undefined) {
+      generation = Number((this.db.prepare("SELECT v FROM meta WHERE k='generation'").get() as { v: string } | undefined)?.v ?? 0) + 1;
       this.db.exec("DROP TABLE IF EXISTS fts_v; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS words; DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS meta; DROP TABLE IF EXISTS packs; DROP TABLE IF EXISTS evidence;");
     }
     this.db.exec(`
       CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);
       CREATE TABLE files(id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, size INTEGER, mtime REAL, ctime REAL, sha TEXT, lines INTEGER, nchunks INTEGER);
       CREATE INDEX files_sha ON files(sha);
-      CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL, start INTEGER, "end" INTEGER, symbol TEXT, kind TEXT);
+      CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL, start INTEGER, "end" INTEGER, symbol TEXT, kind TEXT, around TEXT NOT NULL DEFAULT '');
       CREATE INDEX chunks_file ON chunks(file_id, start);
       CREATE TABLE symbols(name TEXT, lname TEXT, file_id INTEGER, chunk_id INTEGER, start INTEGER, "end" INTEGER, unsure INTEGER);
       CREATE INDEX symbols_lname ON symbols(lname);
       CREATE INDEX symbols_file ON symbols(file_id);
       CREATE TABLE words(path TEXT PRIMARY KEY, size INTEGER, mtime REAL, ctime REAL, words BLOB, why TEXT, zeros INTEGER);
-      CREATE VIRTUAL TABLE fts USING fts5(body, sym, path, refs, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
+      CREATE VIRTUAL TABLE fts USING fts5(body, sym, path, refs, around, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
       CREATE TABLE packs(id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT, created TEXT, budget INTEGER, nofound TEXT);
       CREATE TABLE evidence(pack_id INTEGER, eid TEXT, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, twins TEXT, PRIMARY KEY(pack_id, eid));
       CREATE INDEX evidence_eid ON evidence(eid);
       INSERT INTO meta VALUES('schema','${SCHEMA_VERSION}');
-      INSERT INTO meta VALUES('generation','0');
+      INSERT INTO meta VALUES('generation','${Number.isSafeInteger(generation) ? generation : 0}');
     `);
   }
 
@@ -216,9 +223,15 @@ export class HfyIndex {
    * `much` is called before many files are read in, which can take long and hears no signal.
    */
   update(listing?: Listing, much: () => void = () => {}): UpdateStats {
+    let again = 3;
     for (let now = listing; ; now = undefined) {
-      const r = this.tryUpdate(now, much);
-      if (r !== null) return r;
+      try {
+        const r = this.tryUpdate(now, much);
+        if (r !== null) return r;
+      } catch (e) {
+        if (again-- === 0 || this.schemaOk()) throw e;
+      }
+      this.migrate(); // a hfy of another version may have built its own form of the index meanwhile
     }
   }
 
@@ -295,8 +308,8 @@ export class HfyIndex {
     const delSyms = db.prepare("DELETE FROM symbols WHERE file_id = ?");
     const delFile = db.prepare("DELETE FROM files WHERE id = ?");
     const insFile = db.prepare("INSERT INTO files(path,size,mtime,ctime,sha,lines,nchunks) VALUES(?,?,?,?,?,?,?)");
-    const insChunk = db.prepare('INSERT INTO chunks(file_id,start,"end",symbol,kind) VALUES(?,?,?,?,?)');
-    const insFts = db.prepare("INSERT INTO fts(rowid, body, sym, path, refs) VALUES(?,?,?,?,?)");
+    const insChunk = db.prepare('INSERT INTO chunks(file_id,start,"end",symbol,kind,around) VALUES(?,?,?,?,?,?)');
+    const insFts = db.prepare("INSERT INTO fts(rowid, body, sym, path, refs, around) VALUES(?,?,?,?,?,?)");
     const insSym = db.prepare('INSERT INTO symbols(name,lname,file_id,chunk_id,start,"end",unsure) VALUES(?,?,?,?,?,?,?)');
     const updTouch = db.prepare("UPDATE files SET size=?, mtime=?, ctime=? WHERE id=?");
     const goneShas = new Map<string, number>(); // how many vanished files had this content: each explains one rename
@@ -307,7 +320,7 @@ export class HfyIndex {
     let raced = false;
     if (wipe || words.length > 0) db.exec("PRAGMA secure_delete=ON");
     if (touch.length + words.length + todo.length > 0) this.write(() => {
-      if (this.generation() !== generation) {
+      if (!this.schemaOk() || this.generation() !== generation) {
         raced = true;
         return;
       }
@@ -339,8 +352,9 @@ export class HfyIndex {
         const fileId = Number(insFile.run(t.path, t.size, t.mtime, t.ctime, t.sha, lines, chunks.length).lastInsertRowid);
         const pathToks = toks(t.path);
         for (const c of chunks) {
-          const id = Number(insChunk.run(fileId, c.startLine, c.endLine, c.symbol, c.kind).lastInsertRowid);
-          insFts.run(id, toks(c.text), toks(`${c.parent ?? ""} ${c.symbol ?? ""}`), pathToks, [...new Set(references(c.text, c.symbol === null ? null : bare(t.path, c.symbol)))].join(" "));
+          const around = (c.around ?? []).join(" ");
+          const id = Number(insChunk.run(fileId, c.startLine, c.endLine, c.symbol, c.kind, around).lastInsertRowid);
+          insFts.run(id, toks(c.text), toks(c.symbol ?? ""), pathToks, [...new Set(references(c.text, c.symbol === null ? null : bare(t.path, c.symbol)))].join(" "), toks(around));
           if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, keyOf(t.path, c.symbol), fileId, id, c.startLine, c.symbolEnd ?? c.endLine, c.unsure === true ? 1 : 0);
           for (const n of c.inner ?? []) insSym.run(n.symbol, keyOf(t.path, n.symbol), fileId, id, n.line, n.end, n.unsure === true ? 1 : 0);
         }
@@ -397,8 +411,8 @@ export class HfyIndex {
   }
 
   /** Where chunks are, for ranking. */
-  place(id: number): { id: number; path: string; fileId: number; start: number; end: number; symbol: string | null; kind: string } | undefined {
-    return (this._place ??= this.db.prepare('SELECT c.id AS id, f.path AS path, c.file_id AS fileId, c.start AS start, c."end" AS "end", c.symbol AS symbol, c.kind AS kind FROM chunks c JOIN files f ON f.id = c.file_id WHERE c.id = ?')).get(id) as never;
+  place(id: number): { id: number; path: string; fileId: number; start: number; end: number; symbol: string | null; kind: string; around: string } | undefined {
+    return (this._place ??= this.db.prepare('SELECT c.id AS id, f.path AS path, c.file_id AS fileId, c.start AS start, c."end" AS "end", c.symbol AS symbol, c.kind AS kind, c.around AS around FROM chunks c JOIN files f ON f.id = c.file_id WHERE c.id = ?')).get(id) as never;
   }
   private _place: ReturnType<DatabaseSync["prepare"]> | null = null;
 

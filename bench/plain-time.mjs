@@ -1,7 +1,7 @@
 // Where the plain part of `hfy find` spends its time, without a model: a made-up scout needs a second to start and then answers at once. For any system; needs git and Node only.
 //   node bench/plain-time.mjs [checkout of hfy, default this one] [project to search, default this one] [rounds]
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -43,7 +43,7 @@ const say = run(["scout", "on", "--yes"]); if (say.err) console.log(say.err.slic
 const first = run(["find", "update", "--no-scout"]);
 const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 const bare = Array.from({ length: 5 }, () => { const t = performance.now(); spawnSync(process.execPath, ["-e", "0"]); return performance.now() - t; });
-console.log(`${process.platform}, node ${process.version}; ${git("ls-files").stdout.trim().split("\n").length} files; the first question ${first.ms.toFixed(0)} ms; an empty node ${mid(bare).toFixed(0)} ms`);
+console.log(`${process.platform}, node ${process.version}; ${git("ls-files").stdout.trim().split("\n").length} files; the index ${(["", "-wal"].reduce((n, x) => n + (statSync(join(dir, ".hfy", "index.db") + x, { throwIfNoEntry: false })?.size ?? 0), 0) / 1e6).toFixed(1)} MB; the first question ${first.ms.toFixed(0)} ms; an empty node ${mid(bare).toFixed(0)} ms`);
 const kinds = { "with the scout": (i) => ["find", `how does the index notice that a file has changed, round ${i}`, "--json"], "by a name": () => ["find", "tryUpdate", "--json"], "scout off": (i) => ["find", `how does the index notice that a file has changed, round ${i}`, "--no-scout", "--json"] };
 for (const [name, args] of Object.entries(kinds)) {
   const plain = [], whole = [], watched = [];

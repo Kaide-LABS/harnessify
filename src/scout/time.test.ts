@@ -17,26 +17,26 @@ const open = (body: string): ReturnType<typeof desk> => {
   return d;
 };
 
-test("--verbose ends with one line about the time, --json holds it, and without them nothing is said", () => {
+test("--verbose has one line about the time before the last, --json holds it, and without them nothing is said", () => {
   const d = open(wrap(GOOD));
   const usual = d.hfy("find", WIDE);
   assert.match(usual.stdout, /scout=used/);
   assert.doesNotMatch(usual.stdout + usual.stderr, /^time:/m);
   const loud = d.hfy("find", `${WIDE} again`, "--verbose").stdout.trimEnd().split("\n");
   assert.equal(loud.filter((l) => l.startsWith("time: ")).length, 1);
-  assert.match(loud.at(-1) as string, /^time: \d+\.\d s in all; plain code \d+\.\d s; scout \d+\.\d s, calls: 2: \d+\.\d s \(model 0\.0 s, start and end \d+\.\d s, 90 tokens written, 60 of them thinking\); /);
+  assert.match(loud.at(-2) as string, /^time: \d+\.\d s in all; plain code \d+\.\d s; scout \d+\.\d s, calls: 2: \d+\.\d s \(model 0\.0 s, start and end \d+\.\d s, 90 tokens written, 60 of them thinking\); /);
   const { time } = JSON.parse(d.hfy("find", `${WIDE} once more`, "--json").stdout);
   assert.equal(time.calls.length, 2);
   assert.deepEqual(time.calls[0].model, { ms: 40, out: 90, thinking: 60 });
   assert.equal(time.all, time.plain + time.scout);
   assert.equal(time.scout, time.calls[0].ms + time.calls[1].ms);
   assert.ok(time.plain > 0 && time.scout > 0);
-  assert.match(d.hfy("find", WIDE, "--verbose").stdout, /^time: .*; scout 0\.0 s, calls: 0\n$/m, "a known answer asks nobody");
+  assert.match(d.hfy("find", WIDE, "--verbose").stdout, /^time: .*; scout 0\.0 s, calls: 0\nsearched [^\n]*\n$/m, "a known answer asks nobody");
 });
 
 test("a call that fails is counted, and one that tells nothing of its model has no such part", () => {
   const d = open("process.exit(3);");
-  assert.match(d.hfy("find", WIDE, "--verbose").stdout, /scout=failed[^]*\ntime: .* calls: 1: \d+\.\d s\n$/);
+  assert.match(d.hfy("find", WIDE, "--verbose").stdout, /scout=failed[^]*\ntime: .* calls: 1: \d+\.\d s\nsearched [^\n]*\n$/);
   assert.equal(timeLine({ all: 1500, plain: 1500, scout: 0, calls: [] }), "time: 1.5 s in all; plain code 1.5 s; scout 0.0 s, calls: 0\n");
 });
 

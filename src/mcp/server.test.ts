@@ -2,9 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { delimiter, dirname, join, parse } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { basename, delimiter, dirname, join, parse } from "node:path";
 import { short } from "../hash.ts";
+import { SCHEMA_VERSION } from "../index.ts";
 import { config } from "../scout/back.ts";
 import { ROOT, git, put, tmp } from "../limit/testkit.ts";
 import { home, launch } from "../setup/testkit.ts";
@@ -74,7 +75,7 @@ function setUp(): Home {
   return h;
 }
 const state = (h: Home): string => h.env.XDG_STATE_HOME as string;
-const index = (h: Home, project = h.project): string => join(state(h), "harnessify/index", `${short(project)}.db`);
+const index = (h: Home, project = h.project): string => join(state(h), "harnessify/index", `${short(project)}-${SCHEMA_VERSION}.db`);
 /** What `hfy` prints for the project, with an index of its own outside it. */
 const hfy = (h: Home, ...args: string[]): string => {
   const r = launch({ ...h, env: { ...h.env, HFY_DB: join(h.dir, "cli.db") } }, "hfy", ...args);
@@ -97,7 +98,7 @@ test("the handshake with every version, ping, the list and a call; no file befor
   const more = { annotations: { readOnlyHint: true }, _meta: { "anthropic/alwaysLoad": true } };
   assert.deepEqual(listed.result, {
     tools: [
-      { name: "find", description: "Find code in this project: ask in plain words, by name or \"what calls X\", get the exact current lines. Use it first, before Grep, Glob or Read. Not for a file whose path you know.", inputSchema: schema({ question: { type: "string" } }, ["question"]), ...more },
+      { name: "find", description: "Find code in this project: ask in plain words, by name or \"what calls X\", get the exact current lines. Use it first, before Grep, Glob or Read. Not for a file whose path you know. Its last line says what was searched and which words of the question found no place: if the lines answer you, search no further; if a part is missing, ask once more with other words or search for that part yourself. It can miss places.", inputSchema: schema({ question: { type: "string" }, words: { type: "array", items: { type: "string" }, description: "up to 10 words or names that this code may use, if you know some" } }, ["question"]), ...more },
       { name: "get", description: "Lines again, by a key from find or path:10-40.", inputSchema: schema({ ref: { type: "string" }, around: { type: "integer", minimum: 0, maximum: 200, description: "more lines on both sides" } }, ["ref"]), ...more },
     ],
   });
@@ -250,7 +251,7 @@ test("a refusal is whole where a folder has a dot and a space in its name (AC30)
   }
   if (process.platform === "win32") return; // links need rights there
   const states = join(mine, "state");
-  const file = join(states, "harnessify/index", `${short(h.project)}.db`);
+  const file = join(states, "harnessify/index", `${short(h.project)}-${SCHEMA_VERSION}.db`);
   mkdirSync(join(file, ".."), { recursive: true });
   symlinkSync(join(h.dir, "elsewhere"), file);
   const s = start(h, [], h.project, { ...env, XDG_STATE_HOME: states });
@@ -258,9 +259,26 @@ test("a refusal is whole where a folder has a dot and a space in its name (AC30)
   await s.close();
 });
 
+test("the index of another version of hfy is left to its server, which may still run, and goes a week after it was last written", TIME, async () => {
+  const h = setUp();
+  const folder = join(index(h), "..");
+  const [old, other, foreign] = [`${short(h.project)}.db`, `${short(h.project)}-9999.db`, `${"0".repeat(16)}.db`];
+  put(folder, { [old]: "old", [`${old}-wal`]: "x", [other]: "other", [foreign]: "another project" });
+  const s = start(h);
+  const ask = async (): Promise<string[]> => (assert.equal((await tool(s, "find", { question: "greet" })).isError, false), readdirSync(folder).filter((n) => !n.startsWith(basename(index(h)))).sort());
+  assert.deepEqual(await ask(), [foreign, old, `${old}-wal`, other].sort());
+  assert.equal(readFileSync(join(folder, old), "utf8"), "old");
+  const long = new Date(Date.now() - 8 * 86_400_000);
+  for (const n of [old, other, foreign]) utimesSync(join(folder, n), long, long);
+  assert.deepEqual(await ask(), [foreign, old, `${old}-wal`].sort(), "a -wal of today: in use");
+  utimesSync(join(folder, `${old}-wal`), long, long);
+  assert.deepEqual(await ask(), [foreign]);
+  await s.close();
+});
+
 test("a damaged index: one sentence that says what the person can do", TIME, async () => {
   const h = setUp();
-  put(h.dir, { [`state/harnessify/index/${short(h.project)}.db`]: "this is no database, and it is long enough to be looked at".repeat(200) });
+  put(h.dir, { [`state/harnessify/index/${short(h.project)}-${SCHEMA_VERSION}.db`]: "this is no database, and it is long enough to be looked at".repeat(200) });
   const s = start(h);
   const r = await tool(s, "find", { question: "greet" });
   assert.equal(r.isError, true);
@@ -408,6 +426,25 @@ test("the server asks git once where the project lies, and sees that a repositor
   await s.close();
 });
 
+test("find takes words of the asker as an optional field; what is wrong in them is left out, and no answer is refused for it", TIME, async () => {
+  const h = setUp();
+  put(h.project, { "lease.js": "export function prolongLease(ticket) {\n  ticket.deadline += 5;\n  return ticket;\n}\n" });
+  const s = start(h);
+  const question = "how is a session renewed before it runs out";
+  const plain = await tool(s, "find", { question });
+  assert.doesNotMatch(plain.text, /prolongLease/);
+  const { text, isError } = await tool(s, "find", { question, words: ["deadline", "prolongLease", 7, null, "x".repeat(400), "blorp"] });
+  assert.equal(isError, false);
+  assert.match(text, /lease\.js:1-4 [^]*\nmore lines: get with a key\nsearched \d+ files for: session, renewed, runs, out; given: deadline, prolongLease\. [^\n]*\n$/);
+  for (const words of [7, {}, null, [], [[]], ["blorp"], "blorp"]) {
+    const r = await tool(s, "find", { question, words });
+    assert.equal(r.isError, false);
+    assert.equal(r.text.trimEnd().split("\n").at(-1), plain.text.trimEnd().split("\n").at(-1), JSON.stringify(words));
+  }
+  assert.ok((await tool(s, "get", { ref: "lease.js:1-2", words: ["a"] })).isError);
+  await s.close();
+});
+
 test("the server keeps one program open for a question, says where the time went, and leaves nothing running", TIME, async () => {
   const h = wide("");
   const { calls } = h;
@@ -421,7 +458,7 @@ process.stdin.on("data", (b) => { all += b; let i; while ((i = all.indexOf("\\n"
   await off.close();
   assert.equal(launch(h, "hfy", "scout", "on", "--yes").status, 0);
   const s = start(h);
-  for (const q of [WIDE, `${WIDE} later`]) assert.match((await tool(s, "find", { question: q })).text, /path=5 .*scout=used\n[^]*\ntime: [\d.]+ s in all; plain code [\d.]+ s; scout [\d.]+ s, calls: 2: [^\n]*, 0 of them thinking\)\n$/);
+  for (const q of [WIDE, `${WIDE} later`]) assert.match((await tool(s, "find", { question: q })).text, /path=5 .*scout=used\n[^]*\ntime: [\d.]+ s in all; plain code [\d.]+ s; scout [\d.]+ s, calls: 2: [^\n]*, 0 of them thinking\)\nsearched [^\n]*\n$/);
   await s.close();
   const pids = readFileSync(calls, "utf8").trim().split("\n").map(Number);
   assert.equal(pids.length, 2, "one start for a question, not two");

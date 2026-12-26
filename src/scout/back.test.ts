@@ -31,7 +31,7 @@ test("the whole way, in folders with blanks: off, on, find, find again, get, off
   assert.match(on.stdout, /It sends the question, names and pieces of this project's code[^]*to: the program `[^`]*a scout\.cjs[^]*At most \$1 a day/);
   const one = d.hfy("find", WIDE);
   assert.match(one.stdout, /^find Q[0-9a-f]{12} path=5 ranges=1 shown=1 scout=used\n\nsrc\/area3\/session3\.js:\d+-\d+ E[0-9a-f]{8}\n\d+\| /, one.stdout + one.stderr);
-  assert.match(one.stdout, /not checked: that nothing else decides the answer\.\n$/);
+  assert.match(one.stdout, /\nsearched \d+ files for: session, renewed, runs, out; guessed: renewSession3\. The cheap model read \d+ pieces of \d+ files\. The lines are current; other places may exist\.\n$/);
   assert.doesNotMatch(one.stdout, /SCOUT/);
   const key = /Q[0-9a-f]{12}/.exec(one.stdout)![0];
   const eid = /E[0-9a-f]{8}/.exec(one.stdout)![0];

@@ -232,16 +232,16 @@ test("guard: when only the words of a file with the name of a secret go, the ind
   ix.close();
 });
 
-test("guard: an index of any earlier format is built again, also the last one, which kept fewer words", () => {
+test("guard: an index of any earlier format is built again, also the last one, which cut the pieces in another way", () => {
   const d = repo({ "a.php": "<?php\nfunction getDisplayField($x) {\n  return $x;\n}\n", "v.erb": "get-display-field\n" });
-  for (let v = 1; v < 13; v++) {
+  for (let v = 1; v < 14; v++) {
     ask(d, "getDisplayField");
     const db = new DatabaseSync(join(d, ".hfy/index.db"));
     db.exec(`UPDATE meta SET v = '${v}' WHERE k = 'schema'; UPDATE words SET words = x'';`);
     db.close();
     assert.match(ask(d, "getDisplayField").text, /v\.erb:1/, String(v));
   }
-  assert.equal(Number(SCHEMA_VERSION), 13); // whoever changes the format raises both numbers
+  assert.equal(Number(SCHEMA_VERSION), 14); // whoever changes the format raises both numbers
 });
 
 test("guard: words after -- belong to the question", () => {

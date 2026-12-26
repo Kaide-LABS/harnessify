@@ -42,7 +42,7 @@ stop rule off: first 10 ranges~~{"patience":1000000000,"maxRanges":10}
 Stage 1a chunk boundaries~chunker~{}
 Stage 1a stemmer~stemmer~{}
 words in over 30% of chunks dropped~common-words~{}
-imports not marked down~~{"weights":{"preamble":1}}
+imports not marked down~~{"weights":{"imports":1}}
 prose not marked down~~{"weights":{"prose":1}}
 tests not marked down~~{"weights":{"test":1}}
 name and path not weighted~~{"weights":{"sym":0,"path":0}}

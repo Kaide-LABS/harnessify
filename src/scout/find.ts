@@ -1,6 +1,6 @@
 // `hfy find` and `hfy get` (SPEC 5). Plain code decides whether a model is needed at all. If one is, the scout names names and guesses words of the code (call A) and points at numbered pieces
 // (call B); it has no tools, and plain code holds every pick against the piece it was given. What is printed comes from the disk. Of the scout's text nothing is
-// ever printed, kept as text or followed.
+// followed, and nothing is printed or kept but single words of its guesses that stand in the code: the last line of an answer says what was searched.
 
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -15,8 +15,8 @@ import { guardLines } from "../guard.ts";
 import { HfyIndex, defaultDbPath } from "../index.ts";
 import { buildPack } from "../pack.ts";
 import { queryTerms } from "../query-terms.ts";
-import { callerTargets, fileNameIn } from "../question.ts";
-import { searchIndex } from "../search.ts";
+import { callerTargets, fileNameIn, wantsTests } from "../question.ts";
+import { onlyNamed, searchIndex } from "../search.ts";
 import type { SearchResult } from "../search.ts";
 import { nameKey, tokenize } from "../tokenize.ts";
 import { destination, Failed, most, settings } from "./back.ts";
@@ -39,6 +39,8 @@ const WORD_CHARS = 60;
 const WHOLE_MS = 45_000;
 const GET_BYTES = 2 << 20;
 const AROUND = 200;
+/** What the lines around the ranges may take of the budget. */
+const AROUND_TOKENS = 190;
 
 /** One line of hfy's own that holds a path or a word of the project: no line break, no hidden sign, and nothing that reads like an order. */
 const plain = (s: string): string => guardLines([s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "?")]).lines[0] as string;
@@ -69,6 +71,23 @@ export interface Result {
   /** If no range was chosen: where the search would look first. */
   readonly nearest: readonly string[];
   readonly files: number;
+  /** The names in the question that settled it: only their definitions are shown. */
+  readonly named: readonly string[];
+  /** What was searched, for the last line of the answer. */
+  readonly searched: Searched;
+}
+export interface Searched {
+  /** Looked up by name, and nothing else was searched. */
+  readonly names: readonly string[];
+  /** The words of the question; and those that the scout or the one who asked (`given`) added, of which only what stands in the code was searched. */
+  readonly words: readonly string[];
+  readonly guessed: readonly string[];
+  readonly given: boolean;
+  /** What the scout read: so many pieces of so many files. Zero if nobody read anything. */
+  readonly pieces: number;
+  readonly files: number;
+  /** Words of the question without a place: in nothing that the scout read; without a scout, in no indexed file; after a look-up by name, those that were not searched. */
+  readonly missing: readonly string[];
 }
 
 /** What `find` works with. `ask` is null if no model may be asked, and `why` says why. */
@@ -184,6 +203,12 @@ function occurs(ix: HfyIndex, name: string): boolean {
   });
 }
 
+/** Words that the one who asks already knows, from `--words` or the tool: a list, or a text with commas. Held to the same limits as the scout's guesses; whatever is not a word is left out. */
+export function ownWords(given: unknown): string[] {
+  const list: readonly unknown[] = typeof given === "string" ? given.split(",") : Array.isArray(given) ? given : [];
+  return list.filter((w): w is string => typeof w === "string" && w.trim() !== "" && w.length <= WORD_CHARS).slice(0, MOST_WORDS);
+}
+
 /** What of the guessed words stands in the code: a word whole ("maxBackups"), or else those of its parts that do ("backups"). Letters, digits and _ only; nothing else of the text is kept or searched. */
 function inCode(ix: HfyIndex, said: readonly string[]): string[] {
   const parts = said.flatMap((w) => w.match(/[\p{L}\p{M}\p{N}_]+/gu) ?? []);
@@ -218,43 +243,52 @@ export function checked(picks: readonly unknown[], list: readonly Piece[]): { pi
 
 // ---- find -----------------------------------------------------------------------------------------------------------------------------
 
-/** Whether the question holds a name of this code, written as it is written there. */
-function holdsName(ix: HfyIndex, question: string): boolean {
+/** The names of this code that the question holds, written as they are written there. */
+function namesIn(ix: HfyIndex, question: string): string[] {
   const is = ix.db.prepare("SELECT 1 FROM symbols WHERE lname = ? AND name = ? LIMIT 1");
-  return queryTerms(question).identifiers.some((i) => {
-    const last = i.split(/[./]/).pop() as string;
-    return fileNameIn(i)?.certain !== true && is.get(nameKey(last).replaceAll("$", ""), last) !== undefined;
-  });
+  return [...new Set(queryTerms(question).identifiers.filter((i) => fileNameIn(i)?.certain !== true).map((i) => i.split(/[./]/).pop() as string).filter((n) => is.get(nameKey(n).replaceAll("$", ""), n) !== undefined))];
 }
 
 /** The five rules of SPEC 5.1, in their order. The index must have been brought up to date, unless `current` is false. */
-export async function find(t: Tools, asked: string, budget: number, current = true, had?: SearchResult): Promise<Result> {
-  const r = await answer(t, asked, budget, current, had);
+export async function find(t: Tools, asked: string, budget: number, current = true, had?: SearchResult, own: readonly string[] = []): Promise<Result> {
+  const r = await answer(t, asked, budget, current, had, own);
   return t.ix.privacy === "" ? r : { ...r, notes: [`WARNING: ${t.ix.privacy}.`, ...r.notes] };
 }
 /** From here on without secrets: this is what is kept and sent. */
 const cleanly = (asked: string): string => typed(asked.replace(/\s+/g, " ").trim());
-/** The rules 2, 3 and 5: whether plain code can answer alone. */
-function ruled(ix: HfyIndex, question: string, limits: Thresholds, had?: SearchResult): { path: 2 | 3 | 5; s: SearchResult } {
-  const word = /^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(question) && ix.db.prepare("SELECT 1 FROM symbols WHERE lname = ? LIMIT 1").get(nameKey(question).replaceAll("$", "")) !== undefined;
-  const s = had ?? searchIndex(ix, word ? `${question}()` : question);
-  if (s.intent !== "behaviour" || holdsName(ix, question)) return { path: 2, s };
+/** The words of a question beside these names. */
+function beside(question: string, names: readonly string[]): string[] {
+  const parts = new Set(names.flatMap((n) => tokenize(n)));
+  return [...new Set(queryTerms(question).inOrder)].filter((w) => !/^(?:defin|caller|invo)/.test(w) && tokenize(w).some((x) => !parts.has(x)));
+}
+/** The rules 2, 3 and 5: whether plain code can answer alone. `own`: words that came with the question; who gives some wants more than a name settles. */
+function ruled(ix: HfyIndex, question: string, limits: Thresholds, had?: SearchResult, own: readonly string[] = []): { path: 2 | 3 | 5; s: SearchResult; named: readonly string[] } {
+  const word = own.length === 0 && /^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(question) && ix.db.prepare("SELECT 1 FROM symbols WHERE lname = ? LIMIT 1").get(nameKey(question).replaceAll("$", "")) !== undefined;
+  const s = had ?? (own.length > 0 ? searchIndex(ix, `${question} ${own.join(" ")}`, { plain: true, asked: question }) : searchIndex(ix, word ? `${question}()` : question));
+  if (own.length === 0) {
+    // "what does X do" is answered by X; if the question holds more words than that, the answer says that nothing else was looked for
+    const names = s.definitions.map((d) => d.name);
+    if (s.intent !== "behaviour") return { path: 2, s, named: s.intent === "name" && beside(question, names).length > 0 ? names : [] };
+    const held = namesIn(ix, question);
+    const only = held.length === 0 || wantsTests(question) ? null : onlyNamed(ix, s, held); // who asks for the tests of a name wants more than its definition
+    if (held.length > 0) return { path: 2, s: only ?? s, named: only?.definitions.map((d) => d.name) ?? [] };
+  }
   const { files, tokens: long } = size(s);
-  return { path: files < limits.minFiles && long < limits.minTokens ? 3 : 5, s };
+  return { path: files < limits.minFiles && long < limits.minTokens ? 3 : 5, s, named: [] };
 }
 
 /**
  * Brings the index up to date and answers. The scout's program takes seconds to start, so it is started before that if the index as it was last time says that the scout
  * will be needed. What is answered depends on the present index alone; if it says something else, the program ends without a question, and that costs nothing.
  */
-export async function findNow(t: Tools, asked: string, budget: number, listing?: Listing, ready: () => void = () => {}): Promise<Result> {
+export async function findNow(t: Tools, asked: string, budget: number, listing?: Listing, ready: () => void = () => {}, own: readonly string[] = []): Promise<Result> {
   const { ix, db } = t;
   let s: SearchResult | undefined;
   const before = ix.generation();
   const question = cleanly(asked);
   // a question about a name is settled by the name, without a search
-  if (t.talk !== undefined && db !== null && ix.totalFiles() > 0 && /\s/.test(question) && finding(db, keyOf(asked)) === null && !holdsName(ix, question) && callerTargets(question).length === 0) {
-    const r = ruled(ix, question, t.limits);
+  if (t.talk !== undefined && db !== null && ix.totalFiles() > 0 && /\s/.test(question) && (own.length > 0 || (finding(db, keyOf(asked)) === null && namesIn(ix, question).length === 0 && callerTargets(question).length === 0))) {
+    const r = ruled(ix, question, t.limits, undefined, inCode(ix, own));
     if (r.path === 5) {
       s = r.s;
       t.talk.begin();
@@ -264,24 +298,39 @@ export async function findNow(t: Tools, asked: string, budget: number, listing?:
   ix.update(listing, () => void t.talk?.close());
   ready();
   // nothing changed: the same search would find the same
-  return find(t, asked, budget, true, ix.generation() === before ? s : undefined);
+  return find(t, asked, budget, true, ix.generation() === before ? s : undefined, own);
 }
 
-async function answer(t: Tools, asked: string, budget: number, current: boolean, had?: SearchResult): Promise<Result> {
+async function answer(t: Tools, asked: string, budget: number, current: boolean, had: SearchResult | undefined, given: readonly string[]): Promise<Result> {
   const { ix, db } = t;
   const id = keyOf(asked);
   const question = cleanly(asked);
-  const nothing = { key: "", reason: "", ranges: [], cut: [], stale: 0, notes: [], notFound: [], nearest: [], files: ix.totalFiles() };
+  const own = inCode(ix, given);
+  const useless = given.length > 0 && own.length === 0 ? ["none of the given words stands in the code; searched as without them."] : [];
+  const mine = [...new Set(queryTerms(question).inOrder)];
+  /** Words of the question for which `there` knows none of their forms. */
+  const without = (there: (term: string) => boolean): string[] => mine.filter((w) => tokenize(w).length > 0 && !tokenize(w).some(there));
+  /** Puts to an answer what was searched for it. */
+  const told = (r: Omit<Result, "searched">, by: Partial<Searched> = {}): Result => {
+    const extra = [...new Set(by.guessed ?? [])].filter((w) => !mine.includes(w.toLowerCase()));
+    return { ...r, notes: [...useless, ...r.notes], searched: { names: [], words: mine, given: false, pieces: 0, files: 0, missing: by.missing ?? without((x) => ix.df(x, 1) > 0), ...by, guessed: extra } };
+  };
+  const readBy = (list: readonly Piece[]): Partial<Searched> => {
+    const there = new Set(list.flatMap((p) => [...tokenize(p.path), ...tokenize(p.file.lines.slice(p.start - 1, p.end).join("\n"))]));
+    return { pieces: list.length, files: new Set(list.map((p) => p.path)).size, missing: without((x) => there.has(x)) };
+  };
+  const nothing = { named: [], key: "", reason: "", ranges: [], cut: [], stale: 0, notes: [], notFound: [], nearest: [], files: ix.totalFiles() };
 
   /** What today's search finds, cut to the budget. */
-  const candidates = (path: Result["path"], state: Result["scout"], reason: string, s?: SearchResult): Result => {
+  const candidates = (path: Result["path"], state: Result["scout"], reason: string, s?: SearchResult, named: readonly string[] = []): Result => {
     const pack = buildPack(ix, question, { budget, ...(s === undefined ? {} : { search: s }) });
-    return { ...nothing, path, scout: state, reason, notes: [...pack.notes, ...(pack.tooLong.length > 0 ? [`too long for the budget, not shown: ${pack.tooLong.join(", ")}`] : [])], notFound: pack.items.length === 0 ? pack.notFound : [], ranges: pack.items.map((i) => ({ key: i.id, path: i.path, from: i.start, to: i.end, moved: "", lines: i.lines })) };
+    const looked = pack.search.intent === "behaviour" ? [] : [...pack.search.callers.map((c) => c.name), ...pack.search.definitions.map((d) => d.name)];
+    return told({ ...nothing, named, path, scout: state, reason, notes: [...pack.notes, ...(pack.tooLong.length > 0 ? [`too long for the budget, not shown: ${pack.tooLong.join(", ")}`] : [])], notFound: pack.items.length === 0 ? pack.notFound : [], ranges: pack.items.map((i) => ({ key: i.id, path: i.path, from: i.start, to: i.end, moved: "", lines: i.lines })) }, looked.length > 0 ? { names: [...new Set(looked)], missing: beside(question, looked) } : { guessed: own, given: own.length > 0 });
   };
   /** Stored or just chosen ranges, read from the disk now. The first ones have the first right to the budget; they are printed by place. */
-  const chosen = (path: 1 | 5, parts: readonly { eid: string; now: FetchResult }[], s: SearchResult): Result => {
-    if (parts.length === 0) return { ...nothing, key: id, path, scout: path === 5 ? "used" : "none", notFound: s.notFound, nearest: [...new Map(s.hits.map((h) => [h.path, `${place(h.path)}:${h.start}-${h.end}`])).values()].slice(0, 3) };
-    let room = budget - 130; // the lines around the ranges
+  const chosen = (path: 1 | 5, parts: readonly { eid: string; now: FetchResult }[], s: SearchResult, by: Partial<Searched>): Result => {
+    if (parts.length === 0) return told({ ...nothing, key: id, path, scout: path === 5 ? "used" : "none", notFound: s.notFound, nearest: [...new Map(s.hits.map((h) => [h.path, `${place(h.path)}:${h.start}-${h.end}`])).values()].slice(0, 3) }, by);
+    let room = budget - AROUND_TOKENS;
     const good = parts.filter((p) => p.now.lines !== null).map((p) => shown(p.eid, p.now));
     const fits = good.filter((r) => {
       const cost = tokens(block(r));
@@ -298,14 +347,15 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
       if (n > 0) fits.push({ ...top, to: top.from + n - 1, lines: top.lines.slice(0, n) });
     }
     const byPlace = (a: { path: string; from: number }, b: { path: string; from: number }): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.from - b.from);
-    return { ...nothing, key: id, path, scout: path === 5 ? "used" : "none", ranges: fits.sort(byPlace), cut: good.filter((r) => !whole.includes(r)).map(({ key, path: at, from, to }) => ({ key, path: at, from, to })), stale: parts.length - good.length };
+    return told({ ...nothing, key: id, path, scout: path === 5 ? "used" : "none", ranges: fits.sort(byPlace), cut: good.filter((r) => !whole.includes(r)).map(({ key, path: at, from, to }) => ({ key, path: at, from, to })), stale: parts.length - good.length }, by);
   };
 
   // 1. the same question, and the code it touches is unchanged
   let held: Finding | null = null;
-  if (db !== null && current && (held = finding(db, id)) !== null) {
-    const first = searchIndex(ix, held.question);
-    if (digestOf(pieces(ix, held.question, held.names ?? [], held.guesses ?? [], first)) === held.digest) {
+  const same = (f: Finding): boolean => own.length === 0 || own.join() === f.guesses?.join(); // with other words it is another search
+  if (db !== null && current && (held = finding(db, id)) !== null && same(held)) {
+    const list = pieces(ix, held.question, held.names ?? [], held.guesses ?? []);
+    if (digestOf(list) === held.digest) {
       const parts = allowing(ix, pathsOf(db, held.eids), () => (held as Finding).eids.map((eid) => ({ eid, now: evidence(ix, db, eid) })));
       if (parts.every((p) => p.now.lines !== null)) {
         try {
@@ -313,24 +363,25 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
         } catch {
           // another process is writing; reading does not wait for it
         }
-        return chosen(1, parts, first);
+        return chosen(1, parts, searchIndex(ix, held.question), { ...readBy(list), guessed: [...(held.names ?? []), ...(held.guesses ?? [])], given: own.length > 0 });
       }
     }
   }
   // 2. a name, a definition or callers: looked up exactly
   // 3. so little to read that a call does not pay
-  const { path, s } = ruled(ix, question, t.limits, had);
-  if (path !== 5) return candidates(path, "none", "", s);
+  const { path, s, named: settled } = ruled(ix, question, t.limits, had, own);
+  if (path !== 5) return candidates(path, "none", "", s, settled);
   // 4. nobody to ask
   if (t.ask === null || db === null) return candidates(4, "off", t.why, s);
   // 5. the scout
   try {
     const call = scout(t.ask, t.timeout, t.until);
-    const had = held !== null && held.names !== null && held.guesses !== null ? { names: held.names, said: held.guesses } : null;
+    // words that came with the question take the place of the scout's first answer, in both its parts
+    const had = own.length > 0 ? { names: own, said: own } : held !== null && held.names !== null && held.guesses !== null ? { names: held.names, said: held.guesses } : null;
     const named = had ?? (await call(namesPrompt(ix, question, s), '{"names": ["..."], "words": ["..."]}', readNames));
-    const names = [...new Set(named.names)].filter((n) => occurs(ix, n)).sort();
+    const names = inCode(ix, named.names);
     const guesses = inCode(ix, named.said);
-    const list = pieces(ix, question, names, guesses, s);
+    const list = pieces(ix, question, names, guesses);
     if (list.length === 0) throw new Error("the candidates are too long to send");
     const picks = await call(picksPrompt(question, list), '{"picks": [{"piece": 1, "from": 1, "to": 2, "anchor": "name"}], "none": false}', readPicks);
     t.talk?.last();
@@ -338,7 +389,7 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
     if (picks.length > 0 && rows.length === 0) throw new Error("no valid range");
     const parts = allowing(ix, rows.map((row) => row.path), () => rows.map((row) => ({ eid: row.eid, now: serveEvidence(ix, row.eid, row) })));
     if (rows.length > 0 && parts.every((p) => p.now.lines === null)) throw new Error("the files changed meanwhile");
-    let result = chosen(5, parts, s);
+    let result = chosen(5, parts, s, { ...readBy(list), guessed: [...names, ...guesses], given: own.length > 0 });
     try {
       store(db, id, question, rows, names, guesses, digestOf(list)); // of what the scout was shown, not of what is there by now
     } catch {
@@ -347,7 +398,7 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
     return result;
   } catch (e) {
     ix.update(); // the files may have changed while the scout was asked
-    return candidates(5, "failed", (e as Error).message);
+    return candidates(5, "failed", (e as Error).message, own.length > 0 ? ruled(ix, question, t.limits, undefined, own).s : undefined);
   }
 }
 
@@ -379,24 +430,50 @@ export function timeLine(t: Time): string {
   return `time: ${seconds(t.all)} in all; plain code ${seconds(t.plain)}; scout ${seconds(t.scout)}, calls: ${t.calls.length}${each.length === 0 ? "" : `: ${each.join("; ")}`}\n`;
 }
 
-const SEARCHED = "checked: these lines are current. not checked: that nothing else decides the answer.";
-/** The answer as text. Every line that is not hfy's own has a line number in front of it. `more`: how the reader gets more lines. */
-export function render(r: Result, more = "hfy get <key> --around 40"): string {
+/** How the reader gets more lines, and more places. */
+export interface Ways { readonly lines: string; readonly words: string }
+const COMMAND: Ways = { lines: "hfy get <key> --around 40", words: "--words a,b,c" };
+/** As many of these words as fit, and how many do not. */
+function listed(all: readonly string[], room: number): string {
+  let n = 0;
+  while (n < all.length && (room -= (all[n] as string).length + 2) >= 0) n++;
+  const rest = all.length - n;
+  return `${all.slice(0, n).join(", ")}${rest === 0 ? "" : n === 0 ? `${rest} long words` : ` and ${rest} more`}`;
+}
+/**
+ * The last line of every answer: what was searched, how much was read, and which words of the question found no place. Facts only. That a word stands in no line that is
+ * shown is not said: that is so for most words of nearly every question, whether the answer is whole or not.
+ */
+export function closing(r: Result): string {
+  const { names, words: asked, guessed, given, pieces: read, files, missing } = r.searched;
+  const none = missing.length === 0 ? "" : listed(missing, 60);
+  const out = names.length > 0
+    ? [`looked up by name in ${r.files} files: ${listed(names, 120)}.`, ...(none === "" ? [] : [`Not searched for: ${none}.`])]
+    : [
+        `searched ${r.files} files for: ${asked.length === 0 ? "(no word to search)" : listed(asked, 80)}${guessed.length === 0 ? "" : `; ${given ? "given" : "guessed"}: ${listed(guessed, 120)}`}.`,
+        read === 0 ? `Word hits only, no file was read through${none === "" ? "" : `; in no indexed file: ${none}`}.` : `The cheap model read ${read} pieces of ${files} files${none === "" ? "" : `; in none of them: ${none}`}.`,
+      ];
+  if (r.ranges.length > 0) out.push("The lines are current; other places may exist.");
+  return plain(out.join(" "));
+}
+/** The answer as text. Every line that is not hfy's own has a line number in front of it. `time`: a line about the time, if it is wanted. */
+export function render(r: Result, ways: Ways = COMMAND, time = ""): string {
   const out = [`find ${r.key || "-"} path=${r.path} ranges=${new Set([...r.ranges, ...r.cut].map((x) => x.key)).size + r.stale} shown=${r.ranges.length} scout=${r.scout}${r.stale > 0 ? ` stale=${r.stale}` : ""}`];
   if (r.reason !== "") out.push(`scout: ${r.scout} (${plain(r.reason)})`);
+  if (r.named.length > 0) out.push(plain(`the question names ${listed(r.named, 120)}: only what has this name is shown, other places were left out. For them ask again with ${ways.words}: words that the code may use.`));
   out.push(...r.notes.map(plain));
+  const end = [...(time === "" ? [] : [time.trimEnd()]), closing(r)];
   if (r.ranges.length + r.cut.length === 0) {
     out.push("no range chosen. Search yourself: this does not mean that it is not there.");
-    const facts = [...r.nearest.map((n) => `nearest: ${n}`), ...(r.notFound.length > 0 ? [`in no indexed file: ${plain(r.notFound.slice(0, 8).join(", "))}`] : [])];
-    let room = 380;
-    for (const f of facts) if ((room -= f.length + 1) >= 0) out.push(f);
-    out.push(`searched: ${r.files} files.`);
-    return `${out.join("\n")}\n`;
+    const facts = [...r.nearest.map((n) => `nearest: ${n}`), ...(r.notFound.length > 0 ? [`in no indexed file: ${plain(listed(r.notFound.slice(0, 8), 120))}`] : [])];
+    let room = 580 - out.join("\n").length - closing(r).length;
+    for (const f of facts) if (room - f.length - 1 >= 0) (room -= f.length + 1), out.push(f);
+    return `${[...out, ...end].join("\n")}\n`;
   }
   out.push("");
   for (const range of r.ranges) out.push(block(range));
   if (r.cut.length > 0) out.push(`not shown, over the budget: ${r.cut.map((c) => `${place(c.path)}:${c.from}-${c.to} ${c.key}`).join(", ")}`);
-  out.push(`searched: ${r.files} files. more lines: ${more}`, SEARCHED);
+  out.push(`more lines: ${ways.lines}`, ...end);
   return `${out.join("\n")}\n`;
 }
 
@@ -506,7 +583,7 @@ export function tools(p: Project, ix: HfyIndex, db: DatabaseSync | null, nobody 
   return { ix, db, ask: open.ask, why: "", limits, timeout: c.timeout, paid, talk: open };
 }
 
-const USAGE = 'usage: hfy find "<question or name>" [--budget 500..8000] [--no-scout] [--no-update] [--json] [--verbose] | hfy get <E...|Q...|path:10-40> [--around 0..200]   (both take --repo DIR; -- before a question that starts with -)';
+const USAGE = 'usage: hfy find "<question or name>" [--budget 500..8000] [--words a,b,c] [--no-scout] [--no-update] [--json] [--verbose] | hfy get <E...|Q...|path:10-40> [--around 0..200]   (both take --repo DIR; -- before a question that starts with -)';
 class Usage extends Error {}
 
 export async function main(argv: readonly string[]): Promise<number> {
@@ -515,7 +592,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   let db: DatabaseSync | null = null;
   let t: Tools | null = null;
   try {
-    const { values: o, positionals } = parseArgs({ args: argv.slice(1), allowPositionals: true, options: { repo: { type: "string" }, budget: { type: "string" }, around: { type: "string" }, "no-scout": { type: "boolean" }, "no-update": { type: "boolean" }, json: { type: "boolean" }, verbose: { type: "boolean" } } });
+    const { values: o, positionals } = parseArgs({ args: argv.slice(1), allowPositionals: true, options: { repo: { type: "string" }, budget: { type: "string" }, words: { type: "string" }, around: { type: "string" }, "no-scout": { type: "boolean" }, "no-update": { type: "boolean" }, json: { type: "boolean" }, verbose: { type: "boolean" } } });
     const whole = (v: string | undefined, name: string, usual: number, least: number, top: number): number => {
       if (v === undefined) return usual;
       if (!/^\d+$/.test(v) || Number(v) < least || Number(v) > top) throw new Usage(`--${name} is a whole number from ${least} to ${top}`);
@@ -526,6 +603,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     const around = whole(o.around, "around", 0, 0, AROUND);
     if (normal(asked) === "") throw new Usage(USAGE);
     if (asked.length > QUESTION_CHARS) throw new Usage(`a question has at most ${QUESTION_CHARS} characters`);
+    const own = ownWords(o.words);
     const p = project(o.repo ?? process.cwd());
     try {
       if (existsSync(join(p.dir, "layer.db")) || whereOn(p) !== null) db = layer(p);
@@ -562,13 +640,13 @@ export async function main(argv: readonly string[]): Promise<number> {
     const mine = t.ask === null ? t : { ...t, ask: watch.ask };
     let r: Result;
     try {
-      r = current ? await findNow(mine, asked, budget, listing, () => ((updated = true), (from = Date.now()))) : await find(mine, asked, budget, false);
+      r = current ? await findNow(mine, asked, budget, listing, () => ((updated = true), (from = Date.now())), own) : await find(mine, asked, budget, false, undefined, own);
     } catch (e) {
       if (!updated) return say(indexError(p, e), 3);
       throw indexError(p, e);
     }
     const told = current ? r : { ...r, notes: ["layer: not checked", ...r.notes] };
-    const text = o.json === true ? `${JSON.stringify({ ...told, time: watch.time() }, null, 1)}\n` : `${render(told)}${o.verbose === true ? timeLine(watch.time()) : ""}`;
+    const text = o.json === true ? `${JSON.stringify({ ...told, time: watch.time() }, null, 1)}\n` : render(told, undefined, o.verbose === true ? timeLine(watch.time()) : "");
     process.stdout.write(text);
     note({ path: r.path, ms: Date.now() - from, tokens: tokens(text), usd: t.paid?.usd ?? 0 });
     return 0;

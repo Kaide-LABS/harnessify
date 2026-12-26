@@ -22,7 +22,8 @@ test("off: every hook says nothing", () => {
 test("the leading model is told once, briefly, with the full path of hfy", () => {
   const d = open();
   const text = d.hook({ hook_event_name: "SessionStart" }).out.additionalContext as string;
-  assert.ok(text.includes(HFY) && text.length < 1500, `${text.length}`);
+  const own = text.replaceAll(HFY, "HFY").length; // the path is as long as the computer has it
+  assert.ok(text.includes(HFY) && own < 1450, `${own}`);
   assert.doesNotMatch(text, /restart|new conversation/i);
 });
 
