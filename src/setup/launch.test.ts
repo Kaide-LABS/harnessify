@@ -32,6 +32,22 @@ test("an installed copy starts all three commands; hfy index and pack work; adap
   assert.doesNotMatch(r.stdout, /the checks broke off|the checks could not be started/);
   assert.match(r.stdout, /adapt check-skills/);
   assert.doesNotMatch(r.stdout, /node --no-warnings|node_modules/);
+  // `adapt` is one command for all its parts: the recorder, the mirror and the look at a pack too, and what the recorder puts into Claude Code runs.
+  const adapt = (...args: string[]): string => {
+    const r = copy.run(h, "adapt", ...args);
+    quiet(r.stderr);
+    assert.equal(r.status, 0, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
+    return r.stdout;
+  };
+  assert.match(adapt("status"), /No source is switched on/);
+  assert.match(adapt("start", "--numbers"), /adapt numbers/);
+  assert.match(adapt("pack", "look", "."), /WHAT STARTS BY ITSELF/);
+  adapt("on", "hooks");
+  const { command, args } = JSON.parse(readFileSync(join(h.claude, "skills/harnessify-adapt/hooks/hooks.json"), "utf8")).hooks.UserPromptSubmit[0].hooks[0];
+  const hook = spawnSync(command, args, { cwd: h.project, env: h.env, input: JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: "s", cwd: h.project, prompt: "find the needle" }), encoding: "utf8", timeout: 60_000 });
+  assert.deepEqual([hook.status, hook.stderr], [0, ""]);
+  assert.match(adapt("show"), /1 event[^]*session\.setup/);
+  adapt("off");
   // The limit's commands reach switch.ts below node_modules.
   const on = copy.run(h, "hfy-limit", "on");
   quiet(on.stderr);
@@ -66,7 +82,7 @@ test("below Node 22.18, and on 23.0 to 23.4, one sentence and exit 2", () => {
 test("the sources still run directly; no launcher warns of experiments; other warnings get through", () => {
   const h = home();
   put(h.project, { "a.ts": "let a = 1;\n" });
-  for (const file of ["src/cli.ts", "src/limit/cli.ts", "src/adapt/cli.ts"]) {
+  for (const file of ["src/cli.ts", "src/limit/cli.ts", "src/adapt/cli.ts", "src/adapt/main.ts"]) {
     const r = spawnSync(process.execPath, ["--no-warnings", join(ROOT, file), "--help"], { cwd: h.project, env: h.env, encoding: "utf8", timeout: 60_000 });
     assert.match(r.stdout + r.stderr, /usage|adapt check-skills/i, file);
     assert.doesNotMatch(r.stderr, /SyntaxError|ERR_/, file);

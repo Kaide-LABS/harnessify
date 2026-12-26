@@ -1,0 +1,76 @@
+Move the date parser into its own file and keep the exports
+why does the build take four minutes on the second run?
+rename loadUser to fetchUser everywhere, also in the tests
+add a dark mode toggle to the settings page
+the login page flickers when I resize the window
+write a migration that adds an index on created_at
+bump the version to 2.4.0 and update the changelog
+make the button blue, not green
+please revert the last commit but keep the new test
+run npm test and tell me which ones are slow
+use markdown for the summary and a table for the numbers
+the marketing page needs a bookmark icon in the header
+split src/api/handler.ts into smaller files
+the edit button should be disabled while it is saving
+deploy to staging first, then wait for my ok
+Verschiebe den Parser in eine eigene Datei und lass die Exporte gleich
+warum dauert der Build beim zweiten Lauf vier Minuten?
+benenne loadUser überall in fetchUser um, auch in den Tests
+füge der Einstellungsseite einen Umschalter für das dunkle Design hinzu
+der Knopf soll während des Speicherns ausgegraut sein
+bitte nimm den letzten Commit zurück, aber behalte den neuen Test
+Prüfe die Datei src/api/handler.ts und kürze sie um die Hälfte
+schreibe die Zusammenfassung kürzer und ohne Aufzählung
+déplace le parseur de dates dans son propre fichier
+pourquoi la compilation prend-elle quatre minutes la deuxième fois ?
+renomme loadUser en fetchUser partout, même dans les tests
+ajoute un mode sombre à la page des réglages
+le bouton doit être désactivé pendant l'enregistrement
+écris le résumé en français, plus court et sans liste
+mueve el analizador de fechas a su propio archivo
+¿por qué tarda cuatro minutos la compilación la segunda vez?
+añade un modo oscuro a la página de ajustes
+el botón debe estar desactivado mientras se guarda
+escribe el resumen más corto y sin listas
+mova o analisador de datas para um arquivo próprio
+por que a compilação demora quatro minutos na segunda vez?
+adicione um modo escuro à página de configurações
+przenieś parser dat do osobnego pliku i zostaw eksporty
+dlaczego budowanie trwa cztery minuty za drugim razem?
+dodaj tryb ciemny do strony ustawień
+перенеси разбор дат в отдельный файл и оставь экспорт
+почему сборка второй раз идёт четыре минуты?
+добавь тёмную тему на страницу настроек
+кнопка должна быть неактивна во время сохранения
+tarih ayrıştırıcısını kendi dosyasına taşı
+derleme ikinci seferde neden dört dakika sürüyor?
+ayarlar sayfasına karanlık mod ekle
+chuyển bộ phân tích ngày sang tệp riêng và giữ nguyên phần xuất
+tại sao lần build thứ hai mất bốn phút?
+thêm chế độ tối vào trang cài đặt
+把日期解析器移到单独的文件里，保留导出
+为什么第二次构建要花四分钟？
+把 loadUser 全部改名为 fetchUser，测试里也要改
+在设置页面加一个深色模式开关
+请撤销上一次提交，但保留新的测试
+先部署到测试环境，然后等我确认
+用TypeScript重写这个函数，然后运行npm test看看结果
+日付のパーサーを別のファイルに移してください
+二回目のビルドはなぜ四分もかかるのですか？
+設定ページにダークモードの切り替えを追加して
+保存中はボタンを無効にしてください
+ReactのコンポーネントをTypeScriptに書き直して、npm testを実行して
+날짜 파서를 별도의 파일로 옮기고 내보내기는 그대로 두세요
+두 번째 빌드는 왜 4분이나 걸리나요?
+설정 페이지에 다크 모드 전환을 추가해 주세요
+저장하는 동안 버튼을 비활성화해 주세요
+ย้ายตัวแยกวันที่ไปไว้ในไฟล์ของมันเอง
+ทำไมการบิลด์ครั้งที่สองใช้เวลาสี่นาที
+เพิ่มโหมดมืดในหน้าการตั้งค่า
+انقل محلل التاريخ إلى ملف خاص به
+لماذا يستغرق البناء أربع دقائق في المرة الثانية؟
+أضف الوضع الداكن إلى صفحة الإعدادات
+העבר את מנתח התאריכים לקובץ משלו
+למה הבנייה לוקחת ארבע דקות בפעם השנייה?
+तारीख पार्सर को अलग फ़ाइल में ले जाओ
+दूसरी बार बिल्ड में चार मिनट क्यों लगते हैं?

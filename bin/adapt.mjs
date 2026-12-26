@@ -7,6 +7,6 @@ if (version[0] < 22 || (version[0] === 22 && version[1] < 18) || (version[0] ===
   process.exitCode = 2;
 } else {
   import("./hook.mjs").then(function () {
-    return import("../src/adapt/cli.ts");
+    return import("../src/adapt/main.ts");
   });
 }

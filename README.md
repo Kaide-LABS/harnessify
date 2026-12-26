@@ -59,6 +59,21 @@ The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was chec
 
 `hfy on limit` (or `hfy-limit on`) switches it on for a folder, `hfy off limit` off again: Claude states how large a larger job will be, is told a budget, and is refused what goes above its own estimate, but never below about 150 lines. After an update of Node or Harnessify type `hfy on limit` again. It is off by default. The guide is `docs/writing-limit/USE.md`; how it was built and tried is in `docs/writing-limit/BUILD_5.md` and `docs/writing-limit/FIXES_REVIEW_5.md`.
 
+## `adapt`: how you work with Claude Code
+
+One command for all of it. Everything is off until you switch it on, and only `adapt read` sends what you typed, after your own yes (`adapt check-skills` may look up names of packages, if you installed its second checker). On Windows, or if you do not program, begin with [docs/adapt/START.md](docs/adapt/START.md).
+
+```
+adapt check-skills           # what Claude Code loads here, and what of it runs by itself (docs/CHECK_SKILLS.md)
+adapt on history             # the recorder: then `adapt count` says how often you correct Claude (docs/adapt/USE.md)
+adapt start --numbers        # the mirror: what each request costs before your first word
+adapt read --once            # the reader: what you keep saying; asks a small model, at most 1.00 dollar in all
+adapt sizes                  # how big your jobs were, in numbers
+adapt forget everything      # removes all that adapt keeps
+```
+
+Without installing: `node --no-warnings src/adapt/main.ts` in place of `adapt`, in the folder of this repository. `npm link` there makes the command.
+
 ## Cheap helpers that look and run: `hfy scout`
 
 `hfy scout on` gives one project of Claude Code two helpers on a cheap model: a `reader` that answers with pointers into the code, and a `checker` that runs one test or build command and reports what failed. `hfy scout on` shows what it will do and asks first. `hfy scout off` puts back what was there, `status` says what it can promise. What the two helpers cost is not counted and not limited: the $1 a day holds only for questions to `find`. It is off by default, and it has not been shown that it saves anything. See `docs/results/SCOUT_BUILD.md`.
