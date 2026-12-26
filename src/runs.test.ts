@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { availableParallelism } from "node:os";
 
-const LANGUAGES = ["js", "py", "go", "rs", "java", "kt", "swift", "cs", "cpp", "php", "rb"];
+const LANGUAGES = ["js", "py", "go", "rs", "java", "kt", "swift", "cs", "cpp", "php", "rb", "ex"];
 
 /** Runs in a process of its own, because a quadratic scanner does not come back. Prints one line for each sample that is too slow, then the number of samples. */
 const SWEEP = `

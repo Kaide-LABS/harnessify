@@ -8,12 +8,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { chunkFile } from "./chunker.ts";
+import { bare, chunkFile, keyOf } from "./chunker.ts";
 import { MAX_FILE_BYTES, isIndexable, listFiles, looksSecret } from "./files.ts";
 import { secretPath } from "./fetch.ts";
 import { sha256 } from "./hash.ts";
 import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
-import { nameKey, references, tokenize } from "./tokenize.ts";
+import { references, tokenize } from "./tokenize.ts";
 import { outdated } from "./words.ts";
 
 export const SCHEMA_VERSION = "13";
@@ -320,9 +320,9 @@ export class HfyIndex {
         const pathToks = toks(t.path);
         for (const c of chunks) {
           const id = Number(insChunk.run(fileId, c.startLine, c.endLine, c.symbol, c.kind).lastInsertRowid);
-          insFts.run(id, toks(c.text), toks(`${c.parent ?? ""} ${c.symbol ?? ""}`), pathToks, [...new Set(references(c.text, c.symbol))].join(" "));
-          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, nameKey(c.symbol), fileId, id, c.startLine, c.symbolEnd ?? c.endLine, c.unsure === true ? 1 : 0);
-          for (const n of c.inner ?? []) insSym.run(n.symbol, nameKey(n.symbol), fileId, id, n.line, n.end, n.unsure === true ? 1 : 0);
+          insFts.run(id, toks(c.text), toks(`${c.parent ?? ""} ${c.symbol ?? ""}`), pathToks, [...new Set(references(c.text, c.symbol === null ? null : bare(t.path, c.symbol)))].join(" "));
+          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, keyOf(t.path, c.symbol), fileId, id, c.startLine, c.symbolEnd ?? c.endLine, c.unsure === true ? 1 : 0);
+          for (const n of c.inner ?? []) insSym.run(n.symbol, keyOf(t.path, n.symbol), fileId, id, n.line, n.end, n.unsure === true ? 1 : 0);
         }
       }
     });

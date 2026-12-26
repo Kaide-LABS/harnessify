@@ -13,6 +13,8 @@ const RULES: readonly [RegExp, string][] = [
   [/:\/\/([^/\s:@]{0,80}):(?!\d{1,5}[/?#])[^\s"'`<>]{1,300}@/g, "://$1:[removed]@"],
   [/\bSG\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}/g, "[removed]"],
   [/\b(hooks\.slack\.com\/)[^\s"'`<>]+/g, "$1[removed]"],
+  // Elixir: password: ~s(...), and ~c, ~S, ~w with any of the brackets: up to the sign that ends it. Before the rule below, which stops at a space
+  [/((?:password|passwd|passphrase|[_-](?:pass|pwd)|secret|credential|token|api[_-]?key|access[_-]?key|private[_-]?key)[\w"'\]]{0,40}\s{0,9}(?:=>|[:=,])\s{0,9}~[sScCwW][([{<|/"'])(?:(?<=\()[^)\n]+|(?<=\[)[^\]\n]+|(?<=\{)[^}\n]+|(?<=<)[^>\n]+|(?<=([|/"']))(?:(?!\2)[^\n])+)/gi, "$1[removed]"],
   [/((?:password|passwd|[_-](?:pass|pwd)|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)["']?\s*[=:]\s*)(?:"[^"\n]{8,}"|'[^'\n]{8,}'|[^\s"',;]{12,})/gi, "$1[removed]"],
   // an assignment whose name says it holds a password: any length
   [/\b((?:[A-Za-z][A-Za-z0-9_]*_(?:pass|pwd|password|passwd|secret|token|api_?key))|PGPASSWORD|password|passwd)=(?!\[removed)(?:"[^"\n]*"|'[^'\n]*'|[^\s"',;&|`]+)/gi, "$1=[removed]"],
