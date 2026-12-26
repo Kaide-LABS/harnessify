@@ -26,12 +26,15 @@ const SAMPLE = { files: 150, lines: 20_000, chars: 200_000 };
 /** A file that says it was made by a program. */
 const MADE = /DO NOT EDIT|@generated|auto-?generated|automatically generated/i;
 /** Folders that hold other people's code, or what a build made, beside those the count knows. Only the rate passes them over: what a task writes there is counted as before. */
-const OTHERS = /(^|\/)(external|deps|Pods|3rdparty|third-party|thirdparty|bower_components|dist)\//;
+const OTHERS = /(^|\/)(external|extern|deps|Pods|3rdparty|third-party|thirdparty|bower_components|dist|vendored|submodules|contrib|static\/js|public\/assets|wwwroot\/lib)\//;
 const STRINGS = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
-/** A row of a table: strings, numbers and names with a comma after them, and no call, no assignment, no statement. A file that is mostly such rows is data. */
-const isRow = (line: string): boolean => {
+/** What a row of a table does not hold: a call, an assignment, a statement. In Python a bracket can also open a row, so only one right after a name or a closing bracket is a call. */
+const NOT_ROW = /[(=;]/;
+const NOT_ROW_PYTHON = /[\w)\]}]\(|[=;]/;
+/** A row of a table: strings, numbers and names with a comma after them. A file that is mostly such rows is data. */
+const isRow = (line: string, not: RegExp): boolean => {
   const bare = line.replace(STRINGS, "").trimEnd();
-  return bare.endsWith(",") && !/[(=;]/.test(bare);
+  return bare.endsWith(",") && !not.test(bare);
 };
 /** A mean line length above this is packed code, not code a person or an agent writes. */
 const PACKED = 200;
@@ -62,7 +65,7 @@ function sampled(list: readonly string[], read: (path: string) => string | null)
     const all = text.split("\n");
     const comment = commentLines(path, all);
     const code = all.filter((line, k) => !comment[k] && line.trim() !== "");
-    if (code.length === 0 || code.reduce((n, line) => n + line.length, 0) > PACKED * code.length || code.filter(isRow).length * 2 > code.length) continue;
+    if (code.length === 0 || code.reduce((n, line) => n + line.length, 0) > PACKED * code.length || code.filter((line) => isRow(line, /\.pyi?$/.test(path) ? NOT_ROW_PYTHON : NOT_ROW)).length * 2 > code.length) continue;
     files++;
     lines += code.length;
     for (const line of code) total += Math.min(units(line), LINE_UNITS);

@@ -39,6 +39,22 @@ test("tests, made and vendored files, packed files and comments say nothing of t
   assert.deepEqual(of({ ...others, ...commented }), { rate: 15, language: "TypeScript", files: 6, lines: 600, measured: 15 });
 });
 
+test("a Python table with rows in brackets says nothing of the rate", () => {
+  const table = `ROWS = [\n${'    ("x", "y", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13),\n'.repeat(300)}]\n`;
+  const own = project(9, 6);
+  const tables = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`data/table${i}.py`, table]));
+  assert.deepEqual(of({ ...own, ...tables }), of(own));
+  // Calls on lines that end with a comma are code.
+  const calls = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`p/c${i}.py`, '    f("x", a, b, c, d, e, g, h),\n'.repeat(100)]));
+  assert.equal(of(calls).language, "Python");
+});
+
+test("other people's code in any of its usual folders says nothing of the rate", () => {
+  const own = project(9, 6);
+  for (const folder of ["vendored", "extern", "submodules", "contrib", "static/js", "public/assets", "wwwroot/lib"])
+    assert.deepEqual(of({ ...own, ...project(29, 8, (i) => `app/${folder}/f${i}.ts`) }), of(own), folder);
+});
+
 test("too little code gives the starting value of the language, and no project gets less or more than three times it", () => {
   assert.equal(of(project(21, 4)).rate, 10); // four files
   assert.equal(of(project(21, 5)).rate, 21);
@@ -85,6 +101,7 @@ test("a little over passes with one remark; more over passes with the request to
   assert.match(more.text, /about 200 lines \(2,000 units\) over its limit[^]*Do not write the file again: cut that much[^]*3 more refusals/);
   const far = admit(t, 6005);
   assert.equal(far.decision, "refuse");
+  assert.match(far.text, /cut it from the original first, then write the new file/);
   assert.match(far.text, /Write refused; nothing was written[^]*over\.[^]*do not write a file again to shorten it[^]*2 more refusals can/);
   assert.deepEqual([t.refusals, t.cuts, t.refused_units], [1, 1, 6005]);
 });
