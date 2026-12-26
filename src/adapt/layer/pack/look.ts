@@ -108,6 +108,8 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
   const unfinished = new Set<string>(files.unlisted.map((u) => `not listed: ${u}`));
   const starters: Starter[] = git.starts.map((s) => ({ ...s, command: show(s.command, 2000, "command"), line: 0, how: "open" as const, grave: graveOf(s.command) }));
   const doubts = new Set<string>();
+  /** Links stand last: the short screen names only the first few places. */
+  const linked = new Set<string>();
   const connectors: { name: string; what: string; file: string; sample?: true }[] = [];
   const connector = (name: string, what: string, file: string): void => void connectors.push({ name, what, file, ...(isSample(file) ? { sample: true as const } : {}) });
   const parts: Part[] = [];
@@ -117,7 +119,7 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
   let inTests = 0;
   const result = (): PackLook => ({
     schema: 1, name: o.name, host: o.host, ...(git.address === undefined ? {} : { address: git.address }), ...(git.commit === undefined ? {} : { commit: git.commit }),
-    starters, doubts: [...doubts], connectors, parts, files: [...kinds].map(([path, p]) => ({ path, kind: p.kind })), text, loose,
+    starters, doubts: [...doubts, ...linked], connectors, parts, files: [...kinds].map(([path, p]) => ({ path, kind: p.kind })), text, loose,
     closed: [...files.closed].map(([path, why]) => ({ path, why, text: isText(path) })), links: files.links, programs, inTests, unfinished: [...unfinished],
   });
 
@@ -176,7 +178,7 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
   }
   // settings that a plug-in brings, and links in a place where an AI tool looks: it would follow them
   for (const p of files.sizes.keys()) if (lastOf(p) === "settings.json" && files.dirs.has([parentOf(p), ".claude-plugin"].filter((x) => x !== "").join("/")) && !sorter.isTest(p)) settings.set(p, "settings"), examine(p, "settings", "install");
-  for (const l of files.links) if (roleOf(l.path) !== null || isKnownForm(l.path) || /(?:^|\/)(?:\.[a-z]+|hooks|skills|commands|agents)$|(?:^|\/)skills\/[^/]+$|(?:^|\/)\.[a-z]+\/(?:plugins?|extensions|workflows)$/i.test(l.path) || unreadAt(l.path).length > 0) doubts.add(`${JSON.stringify(l.path)} is a link to ${JSON.stringify(l.target)}, and links are not followed`);
+  for (const l of files.links) if (roleOf(l.path) !== null || isKnownForm(l.path) || /(?:^|\/)(?:\.[a-z]+|hooks|skills|commands|agents)$|(?:^|\/)skills\/[^/]+$|(?:^|\/)\.[a-z]+\/(?:plugins?|extensions|workflows)$/i.test(l.path) || unreadAt(l.path).length > 0) linked.add(`${JSON.stringify(l.path)} is a link to ${JSON.stringify(l.target)}, and links are not followed`);
   sorter.findFolders();
   early(result());
   for (const l of lists) for (const p of files.sizes.keys()) if (l.role !== "skills" && /\.md$/i.test(p) && (p === l.path || (l.path !== l.base && p.startsWith(`${l.path}/`)))) sorter.named.set(p, l.role === "command" ? 1 : 3);

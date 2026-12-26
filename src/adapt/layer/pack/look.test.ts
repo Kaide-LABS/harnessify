@@ -385,17 +385,20 @@ test("an ordinary pack gets no warning, and is told which tools' starters are kn
   const l = await look({
     "README.md": "Hello.", "skills/a/SKILL.md": skill("a"), "commands/b.md": "Do b.", "package.json": '{"name":"a","scripts":{"test":"x"},"api":{"extensions":[".js"]}}', ".vscode/tasks.json": '{"tasks":[{"label":"build","command":"x"}]}',
     ".devcontainer/devcontainer.json": '{"image":"x"}', "opencode.json": '{"$schema":"x","instructions":["a.md"]}', ".pi/settings.json": "{}", ".cursor/environment.json": "{}", ".codex/config.toml": 'model = "x"\n', ".husky/_/h.sh": "x", ".husky/README.md": "x",
-    ".pre-commit-hooks.yaml": "[]", "tests/.envrc": "x", "docs/hooks.md": "About hooks.", "plugin.yaml": "name: a\n",
+    ".pre-commit-hooks.yaml": "[]", "tests/.envrc": "x", "docs/hooks.md": "About hooks.", "plugin.yaml": "name: a\n", ".kiro/hooks/README.md": "x", ".clinerules/hooks/README.md": "x", ".opencode/plugins/lib/store.ts": "x",
   });
   assert.deepEqual(l.doubts, []);
   assert.match(short(l), /I found nothing\.\n(?:.*\n)? {2}I know the starters of Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and Windsurf, not of every tool\./);
 });
 
-test("of several places that are not read the short screen names three", async () => {
-  const l = await look({ ".envrc": "x", ".husky/pre-commit": "x", ".opencode/plugins/a.ts": "x", ".pi/extensions/b.ts": "x" });
+test("of several places that are not read the short screen names three, and links stand last", async () => {
+  const root = put(temp(), { ".envrc": "x", ".husky/pre-commit": "x", ".opencode/plugins/a.ts": "x", ".pi/extensions/b.ts": "x", "s/a.md": "x" });
+  linkFolder(join(root, "s"), join(root, "skills"));
+  const l = await lookPack({ root });
   const text = short(l);
+  assert.doesNotMatch(text.slice(0, text.indexOf("WHAT IS IN IT")), /is a link/);
   assert.equal(l.doubts.filter((d) => text.includes(d)).length, 3, text);
-  assert.match(text, /and 1 more \(--details\)/);
+  assert.match(text, /and 2 more \(--details\)/);
 });
 
 test("a connector in a sample file does not start with the assistant", async () => {

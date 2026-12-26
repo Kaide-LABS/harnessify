@@ -59,10 +59,10 @@ This tells what is there, not whether it is good or harmless.
 | Pass line | As frozen, first lot | After one repair, second lot |
 |---|---|---|
 | 90 of 100 kinds right | **79, not met** (known packs 44 of 50, unseen 35 of 50) | 94 (49 and 45), but the packs were no longer unseen |
-| every starter found | 119 of 119, by a search of my own | the same |
+| every starter found | 119 of 119, by a search of my own, **on these six packs and in forms the command reads** | the same |
 | loose share within 5 points | **not met in 1 of 6**: said 1%, about 10% is right | 11% |
 
-The stop line (under 75, or a starter missed twice) was not reached. Two faults made 19 of the 21 misses: folders only mentioned in the maker's description counted as "read by a part", and rules in a folder called `prompts` were taken for prompts. **No fresh pack was tried after the repair.**
+**Too strong, as a later review showed** ([review](https://github.com/Kaide-LABS/harnessify/blob/review/pack-look/docs/results/PACK_LOOK_REVIEW.md)): on a fresh pack, starters in forms the command does not read were passed over and the screen said "I found nothing". Repaired: [PACK_LOOK_REPAIR.md](PACK_LOOK_REPAIR.md). The stop line (under 75, or a starter missed twice) was not reached on these six packs. Two faults made 19 of the 21 misses: folders only mentioned in the maker's description counted as "read by a part", and rules in a folder called `prompts` were taken for prompts. **No fresh pack was tried after the repair.**
 
 Still wrong: some pages for the maker are called "read by a part". Of 40 needs drawn by lot, 35 were right; the others took a file of your project for one of the pack. Connector files in a form of their own, 18 in one unseen pack, are not recognised. Hooks that an install program writes are not seen; the screen says so. **For you: twenty links to judge yourself**, with the lots and all numbers, in [pack-look/APPENDIX.md](pack-look/APPENDIX.md).
 
@@ -70,6 +70,6 @@ Still wrong: some pages for the maker are called "read by a part". Of 40 needs d
 
 **Tests.** 20 tests for K1 to K6 and hostile packs. I broke the code in 20 ways and a test failed each time; three tests were too weak at first and were made stricter. All tests here: 803, of them 773 passed, 30 skipped (they need another system or program), 0 failed. Types are clean; there is no lint. Online: [all 14 jobs green](https://github.com/Kaide-LABS/harnessify/actions/runs/51931578448) for commit `94f4aa3`, the last one that changes code; the new tests ran on Linux, Windows and macOS.
 
-**Not checked:** a person's judgement; real packs on Windows and macOS; packs in other languages; the token estimate against a real count; the lists of each AI tool's own tools, partly from memory. Not read: `.codex/config.toml` (it is named) and start-up tasks of editors and containers.
+**Not checked:** a person's judgement; real packs on Windows and macOS; packs in other languages; the token estimate against a real count; the lists of each AI tool's own tools, partly from memory. Not read, only named: `.codex/config.toml`, start-up tasks of editors and containers, and plug-ins and hooks of further AI tools (the list `unread` in `forms.json`).
 
 **What P1 should change.** Offer nothing from "loose" text, and let the person correct a kind. Count a knot only by parts that are surely needed: today a mention is enough, so a help page is a "knot of 33". Judge P1 on packs nobody has opened, and with a person.
