@@ -31,7 +31,7 @@ const prompts = (d: Desk): (string | null)[] => d.events().filter((r) => r.kind 
 /** Many prompts at once, so that reading them takes a while. */
 function many(s: Session, n: number, word: string): void {
   let text = "";
-  for (let i = 0; i < n; i++) text += `${JSON.stringify({ type: "user", isSidechain: false, uuid: `u${i}`, timestamp: new Date().toISOString(), cwd: s.desk.project, sessionId: s.id, promptId: `p${i}`, message: { role: "user", content: `${word} number ${i} please` }, origin: { kind: "human" }, promptSource: "typed" })}\n`;
+  for (let i = 0; i < n; i++) text += `${JSON.stringify({ type: "user", isSidechain: false, uuid: `u${i}`, timestamp: new Date().toISOString(), cwd: s.desk.project, sessionId: s.id, promptId: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, message: { role: "user", content: `${word} number ${i} please` }, origin: { kind: "human" }, promptSource: "typed" })}\n`;
   appendFileSync(s.file, text);
 }
 
@@ -47,7 +47,7 @@ test("1: a hook that was killed while it held our lock holds up nobody", async (
     else d.hook("SessionEnd", s);
     assert.deepEqual([...new Set(prompts(d))], ["hello there"], `round ${i}`);
     assert.deepEqual(readdirSync(d.store).filter((f) => f.includes(".lock")), [], "no lock is left");
-    rmSync(join(d.folder, "events.jsonl"));
+    rmSync(join(d.folder, "record.jsonl"));
     rmSync(join(d.folder, "hooks-sessions.json"));
   }
 });
@@ -67,7 +67,7 @@ test("2: what is typed in a project that is off is not kept, live or by history"
   s.prompt("mine two").answer();
   d.hook("Stop", s);
   assert.deepEqual(prompts(d), ["mine one", "mine two"]);
-  assert.deepEqual([...new Set(d.events().map((r) => r.source.ref))].length, 2, "nothing of the other turn, not even that Claude answered");
+  assert.deepEqual([...new Set(d.events().map((r) => r.turn))].length, 2, "nothing of the other turn, not even that Claude answered");
   d.ok("on", "history");
   assert.ok(!d.kept().includes("PLANTED"));
   assert.equal(new Set(d.events().map((r) => r.id)).size, 4);
@@ -83,9 +83,10 @@ test("2: a session that moves between two projects that are on: each one gets wh
   s.place = other;
   s.prompt("in the second").answer();
   d.hook("Stop", s, { cwd: other }, { CLAUDE_PROJECT_DIR: d.project });
-  const [one, two] = Object.keys(d.config().projects).map((id) => readFileSync(join(d.store, id, "events.jsonl"), "utf8"));
-  assert.ok(one?.includes("in the first") && !one.includes("in the second"));
-  assert.ok(two?.includes("in the second") && !two.includes("in the first"));
+  const [one, two] = Object.keys(d.config().projects).map((id) => readFileSync(join(d.store, id, "record.jsonl"), "utf8"));
+  const sigs = [...d.words()].filter(([, t]) => t?.startsWith("in the")).sort((a, b) => ((a[1] as string) < (b[1] as string) ? -1 : 1)).map(([sig]) => sig) as [string, string];
+  assert.ok(one?.includes(sigs[0]) && !one.includes(sigs[1]));
+  assert.ok(two?.includes(sigs[1]) && !two.includes(sigs[0]));
 });
 
 test("2: a repository or a submodule inside the project is another project, and a worktree is left out as well", () => {
@@ -169,18 +170,19 @@ test("4: a forgotten event is gone from half-written copies and from half a line
   const d = new Desk();
   d.session().prompt("PLANTED secret").answer();
   d.ok("on", "history");
-  const file = join(d.folder, "events.jsonl");
+  const file = join(d.folder, "record.jsonl");
   const text = readFileSync(file, "utf8");
   const id = d.events().find((r) => r.text !== null)?.id as string;
-  for (const f of ["events.jsonl", "about-answers.txt"]) writeFileSync(join(d.folder, `${f}.0b0b0b0b-0000-4000-8000-000000000000.tmp`), text);
+  for (const f of ["record.jsonl", "about-answers.txt"]) writeFileSync(join(d.folder, `${f}.0b0b0b0b-0000-4000-8000-000000000000.tmp`), text);
   writeFileSync(file, `${(text.split("\n")[0] as string).slice(0, -20)}\n${text}`); // a kill in the middle of writing, then the same event again
   assert.match(d.ok("forget", id), /The event is gone/);
   assert.ok(!d.kept().includes("PLANTED"));
   // and a damaged line does not outlive the 90 days
+  assert.ok(!readFileSync(file, "utf8").includes(id) && !readdirSync(d.folder).some((f) => f.endsWith(".tmp")));
   const old = (text.split("\n")[0] as string).slice(0, -20).replace(/"at":"[^"]+"/, '"at":"2020-01-01T00:00:00.000Z"');
   writeFileSync(file, `${old}\n${readFileSync(file, "utf8")}`);
   d.ok("count");
-  assert.ok(!d.kept().includes("PLANTED"));
+  assert.ok(!readFileSync(file, "utf8").includes("2020-01-01"));
 });
 
 test("5: only what looks like a name or a number gets in as one", () => {
@@ -196,7 +198,7 @@ test("5: only what looks like a name or a number gets in as one", () => {
   d.hook("Interrupt", s, { prompt_id: s.turn, source: "user", reason: word(9) });
   d.hook("Interrupt", s, { prompt_id: word(10), source: "user", reason: "stop" });
   assert.ok(!d.kept().includes("PLANTED"), d.kept().match(/.{80}PLANTED.{20}/)?.[0]);
-  assert.deepEqual(d.events().filter((r) => r.kind === "action.tool").map((r) => r.body.skill ?? r.body.tool), ["Skill", "unknown", "Skill", "unknown", "unknown", "deploy", "mcp__shop__list", "Bash"]);
+  assert.deepEqual(d.events().filter((r) => r.kind === "action.tool").map((r) => r.body.tool), ["Skill", "other", "Skill", "other", "connected server", "Skill", "connected server", "Bash"]);
 });
 
 test("6: off forgets the names of files at once; so does off hooks while git stays on", () => {
@@ -206,7 +208,9 @@ test("6: off forgets the names of files at once; so does off hooks while git sta
     d.ok("on", "git");
     const s = d.session(soon()).prompt("one").edit("acme-merger-plan.ts", "alpha one\nbeta two\ngamma three\n").answer();
     d.hook("Stop", s);
-    assert.ok(d.kept().includes("acme-merger-plan"));
+    // the edit is waited for, by its place in Claude Code's own file, without its name
+    assert.match(readFileSync(join(d.folder, "git-waiting.json"), "utf8"), /"place":\{"file":"[0-9a-f-]{36}\.jsonl","at":\d+\}/);
+    assert.ok(!d.kept().includes("acme-merger-plan"));
     put(d.folder, { "git-waiting.json.0b0b0b0b-0000-4000-8000-000000000000.tmp": "acme-merger-plan" });
     d.ok(...args);
     assert.ok(!d.kept().includes("acme-merger-plan"), args.join(" "));
@@ -214,24 +218,21 @@ test("6: off forgets the names of files at once; so does off hooks while git sta
   }
 });
 
-test("7: what is answered to `ask` goes through the filter before it lies anywhere, and goes after a year", () => {
+test("7: the answers of `ask` go after a year, and one that is forgotten does not come back", () => {
   const d = new Desk();
   d.ok("on", "about");
-  d.adapt(["ask", "--yes"], "tester, my password is Winter2031\n\n\n");
-  assert.ok(!d.kept().includes("Winter2031"));
-  const f = join(d.folder, "about-answers.txt");
-  assert.match(readFileSync(f, "utf8"), /tester, my password is \[\[PASSWORD_1\]\]/);
-  // written into the file by hand
-  writeFileSync(f, `${readFileSync(f, "utf8")}- mail jane@x.example first\n`);
+  d.adapt(["ask", "--yes"], "1\n1 2\n\n");
+  d.ok("forget", d.events().find((r) => r.body.choice === "build")?.id as string);
   d.ok("count");
-  assert.ok(!d.kept().includes("jane@"));
-  assert.ok(d.events().some((r) => r.text === "mail [[EMAIL_1]] first"));
-  const id = d.events().find((r) => r.text?.startsWith("mail"))?.id as string;
-  d.ok("forget", id);
-  assert.ok(!d.kept().includes("first"));
-  utimesSync(f, new Date(Date.now() - 400 * 86_400_000), new Date(Date.now() - 400 * 86_400_000));
+  assert.deepEqual(d.events().map((r) => r.body.choice), ["developer", "fix"]);
+  const f = join(d.folder, "about-answers.json");
+  writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, "utf8")), at: Date.now() - 400 * 86_400_000 }));
   d.ok("count");
-  assert.ok(!readFileSync(f, "utf8").includes("tester"));
+  assert.doesNotMatch(readFileSync(f, "utf8"), /developer/);
+  // words that somebody writes into the file by hand are not read
+  writeFileSync(f, JSON.stringify({ at: Date.now(), "identity.role": ["PLANTED gardener"] }));
+  d.ok("count");
+  assert.ok(!JSON.stringify(d.events()).includes("PLANTED"));
 });
 
 test("off, status and forget work with a source that is broken, and name it", () => {
@@ -260,11 +261,10 @@ test("off, status and forget work with a source that is broken, and name it", ()
   assert.deepEqual(prompts(d), ["PLANTED two"]);
   // the source itself of what is on is broken, and has files of its own
   d.ok("on", "about");
-  put(d.folder, { "about-answers.txt": "Wishes:\n- PLANTED wish\n" });
-  d.ok("count");
+  d.adapt(["ask", "--yes"], "\n\n2\n");
   put(join(copy, "src/adapt/collect/sources"), { "about.ts": "broken" });
-  good("forget", d.events().find((r) => r.text === "PLANTED wish")?.id as string);
-  assert.ok(!d.kept().includes("PLANTED wish"));
+  good("forget", d.events().find((r) => r.text === "detailed answers")?.id as string);
+  assert.ok(!d.kept().includes("detailed answers"));
   good("off", "about");
   good("forget", "project", "--yes");
   assert.ok(!d.kept().includes(d.project));
@@ -284,7 +284,7 @@ test("one broken source does not keep the others from recording", () => {
 });
 
 test("off, status and forget work with settings that are broken, newer or gone", () => {
-  for (const text of ["{ half", '{"v":2}', "null", '{"v":1,"key":"k","projects":null}', '{"v":1,"person":"p","key":"k","git":null,"claude":"c","projects":{"proj_000000000000":{}}}', undefined]) {
+  for (const text of ["{ half", '{"v":3}', "null", '{"v":1,"key":"k","projects":null}', '{"v":1,"person":"p","key":"k","git":null,"claude":"c","projects":{"proj_000000000000":{}}}', undefined]) {
     const d = new Desk();
     d.session().prompt("PLANTED one").answer().prompt("PLANTED two").answer();
     for (const s of ["history", "hooks", "git"]) d.ok("on", s);
@@ -298,7 +298,7 @@ test("off, status and forget work with settings that are broken, newer or gone",
     assert.equal(existsSync(join(d.claude, "skills/harnessify-adapt")), false, `${text}`);
     assert.ok(!d.kept().includes("acme-merger-plan"), `${text}`);
     d.ok("forget", ids[0] as string);
-    assert.ok(d.kept().includes("PLANTED two") && !d.kept().includes("PLANTED one"), `${text}`);
+    assert.ok(d.kept().includes(ids[1] as string) && !readFileSync(join(folder, "record.jsonl"), "utf8").includes(ids[0] as string), `${text}`);
     d.ok("forget", "project", "--yes");
     assert.equal(existsSync(folder), false, `${text}`);
     d.ok("forget", "everything", "--yes");
@@ -384,8 +384,8 @@ test("switched off while a source reads: nothing of what it read is stored", () 
   d.ok("on", "about");
   const store = new Store(d.store);
   const c = store.config() as Config;
-  const source: Source = { manifest: { name: "about", version: "1", host: "h", collects: "c", used_for: "u", emits: [{ kind: "a.b", version: 1, basis: "stated", authors: ["person"], fields: {}, text: true, sensitivity: "low", days: 9, may_leave: "never" }] } };
-  const draft = { kind: "a.b", at: new Date().toISOString(), author: "person", origin: "o", key: "k", body: {}, text: "hello" } as const;
+  const source: Source = { manifest: { name: "about", collects: "c", used_for: "u", emits: ["identity.role"] } };
+  const draft = { kind: "identity.role", at: new Date().toISOString(), author: "person", key: "k", body: { choice: "writer" } } as const;
   const read = function* () {
     yield draft;
     d.ok("off");
@@ -401,14 +401,16 @@ test("a hook that names a file elsewhere: it is not read", () => {
   d.ok("on", "hooks");
   const s = d.session(soon()).prompt("PLANTED").answer();
   const text = readFileSync(s.file, "utf8");
-  put(d.claude, { "elsewhere.jsonl": text });
-  for (const file of [join(d.claude, "elsewhere.jsonl"), join(d.claude, "projects", "..", "elsewhere.jsonl"), join(d.claude, "projects-of-mine", "x.jsonl")]) {
+  const name = `${s.id}.jsonl`;
+  put(d.claude, { [name]: text });
+  for (const file of [join(d.claude, name), join(d.claude, "projects", "..", name), join(d.claude, "projects-of-mine", name)]) {
     put(dirname(file), { [file.split(/[\\/]/).at(-1) as string]: text });
     d.hook("Stop", s, { transcript_path: file });
     assert.ok(!d.kept().includes("PLANTED"), file);
   }
+  assert.equal(d.events().length, 0);
   d.hook("Stop", s);
-  assert.ok(d.kept().includes("PLANTED"), "the same in its own place is read");
+  assert.deepEqual(prompts(d), ["PLANTED"], "the same in its own place is read");
 });
 
 test("a session file that was cut is read from its beginning again", () => {
@@ -419,27 +421,27 @@ test("a session file that was cut is read from its beginning again", () => {
   writeFileSync(s.file, "");
   s.prompt("after").answer();
   d.hook("Stop", s);
-  assert.deepEqual(prompts(d), ["before the cut, and long enough", "after"]);
+  assert.deepEqual(prompts(d), [null, "after"], "of the first there is only the record now");
 });
 
 test("the record ends at 50 MB: what still fits is kept, the rest is not, and status says so", () => {
   const d = new Desk();
   d.ok("on", "hooks");
-  const file = join(d.folder, "events.jsonl");
+  const file = join(d.folder, "record.jsonl");
   const filler = `${"x".repeat(999_999)}\n`;
   writeFileSync(file, filler.repeat(49));
-  appendFileSync(file, `${"x".repeat(997_000)}\n`);
+  appendFileSync(file, `${"x".repeat(998_600)}\n`);
   const s = d.session(soon()).prompt("one").answer().prompt("two").answer().prompt("three").answer();
   assert.equal(d.hook("Stop", s).status, 0);
   const size = statSync(file).size;
-  assert.ok(size <= 50_000_000 && size > 49_998_000, `${size}`);
-  assert.match(readFileSync(file, "utf8").slice(-3000), /"text":"one"/);
+  assert.ok(size <= 50_000_000 && size > 49_999_000, `${size}`);
+  assert.match(readFileSync(file, "utf8").slice(-3000), /"kind":"prompt.submitted"/);
   assert.match(d.ok("status"), /the record is full \(50 MB\); the rest of that session was not recorded/);
   appendFileSync(file, filler);
   assert.match(d.ok("status"), /THE RECORD IS FULL/);
 });
 
-test("the path of a session that was silent for three days is forgotten, also if its last line was never finished", () => {
+test("a session that was silent for three days is forgotten, also if its last line was never finished", () => {
   const d = new Desk();
   d.ok("on", "hooks");
   const old = d.session(soon()).prompt("old").answer();
@@ -447,11 +449,11 @@ test("the path of a session that was silent for three days is forgotten, also if
   d.hook("Stop", old);
   const f = join(d.folder, "hooks-sessions.json");
   const seen = JSON.parse(readFileSync(f, "utf8"));
-  seen[old.file].at -= 4 * 86_400_000;
+  seen[`${old.id}.jsonl`].at -= 4 * 86_400_000;
   writeFileSync(f, JSON.stringify(seen));
   const s = d.session(soon()).prompt("new").answer();
   d.hook("Stop", s);
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(f, "utf8"))), [s.file]);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(f, "utf8"))), [`${s.id}.jsonl`]);
 });
 
 test("a huge session file on a busy machine: each hook gets on a little and ends in time, and nothing is read twice", () => {
@@ -490,11 +492,11 @@ test("the small facts of a turn, live and by history, and none of the names or w
   const s = d.session(soon());
   const more = { gitBranch: "feature-PLANTED", version: "2.1.358" };
   const say = (id: string, content: object[], stop: string, usage: number[]): void =>
-    void s.line({ ...more, type: "assistant", effort: "high", message: { id, role: "assistant", model: "claude-made-up-4-5-20250929", content, stop_reason: stop, usage: { input_tokens: usage[0], output_tokens: usage[1], cache_read_input_tokens: usage[2], cache_creation_input_tokens: usage[3] } } }, 5);
+    void s.line({ ...more, type: "assistant", effort: "high", message: { id, role: "assistant", model: "claude-haiku-4-5-20250929", content, stop_reason: stop, usage: { input_tokens: usage[0], output_tokens: usage[1], cache_read_input_tokens: usage[2], cache_creation_input_tokens: usage[3] } } }, 5);
   s.prompt("go", { ...more, permissionMode: "plan" });
   // two parts of one message repeat its tokens
-  say("m1", [{ type: "text", text: "PLANTED one?" }], "tool_use", [10, 20, 30, 40]);
-  say("m1", [{ type: "tool_use", id: "t1", name: "Read", input: {} }], "tool_use", [10, 25, 30, 40]);
+  say("PLANTED-m1", [{ type: "text", text: "PLANTED one?" }], "tool_use", [10, 20, 30, 40]);
+  say("PLANTED-m1", [{ type: "tool_use", id: "t1", name: "Read", input: {} }], "tool_use", [10, 25, 30, 40]);
   for (let i = 0; i < 12; i++) say(`n${i}`, [{ type: "tool_use", id: `u${i}`, name: "Read", input: {} }], "tool_use", [1, 1, 1, 1]);
   say("m2", [{ type: "text", text: "Shall I PLANTED? **" }], "end_turn", [100, 200, 300, 400]);
   s.line({ ...more, type: "system", subtype: "turn_duration", durationMs: 71_600 });
@@ -504,26 +506,21 @@ test("the small facts of a turn, live and by history, and none of the names or w
   d.hook("UserPromptSubmit", s);
   d.hook("SessionEnd", s);
   const turns = d.all().filter((r) => r.kind === "action.turn");
-  const branch = turns[0]?.body.branch;
-  assert.match(String(branch), /^x[0-9a-f]{12}$/);
   assert.deepEqual(turns.map((r) => r.body), [
-    { model: "claude-made-up-4-5-20250929", effort: "high", version: "2.1.358", permission_mode: "plan", branch, input: 122, output: 237, cache_read: 342, cache_write: 452, asked: true },
-    { model: "claude-made-up-4-5-20250929", effort: "high", version: "2.1.358", permission_mode: "default", branch, input: 1, output: 2, cache_read: 3, cache_write: 4, asked: false },
+    { model: "haiku", effort: "high", permission_mode: "plan", input: 120, output: 240, cache_read: 340, cache_write: 450, asked: true },
+    { model: "haiku", effort: "high", permission_mode: "default", input: 1, output: 2, cache_read: 3, cache_write: 4, asked: false },
   ]);
-  assert.ok(turns.every((r) => r.text === null && r.author === "agent"));
+  assert.ok(turns.every((r) => r.author === "agent"));
   const setup = d.all().filter((r) => r.kind === "session.setup");
   assert.equal(setup.length, 1);
-  assert.equal(setup[0]?.body.branch, branch, "the same name, the same fingerprint");
-  assert.ok(!("time_zone" in (setup[0]?.body ?? {})) && !("seconds" in (turns[0]?.body ?? {})), "nothing that shows how a person works is stored");
-  for (const f of ["commit", "instructions"]) assert.match(String(setup[0]?.body[f]), /^x[0-9a-f]{12}$/);
+  assert.deepEqual(setup[0]?.body, { instructions: true, changed: false });
   // only what changed is stored again
   d.hook("UserPromptSubmit", s);
   put(d.project, { "CLAUDE.md": "PLANTED other instructions\n" });
   d.hook("UserPromptSubmit", s);
   const again = d.all().filter((r) => r.kind === "session.setup");
   assert.equal(again.length, 2);
-  assert.notEqual(again[1]?.body.instructions, setup[0]?.body.instructions);
-  assert.equal(again[1]?.body.commit, setup[0]?.body.commit);
+  assert.deepEqual(again[1]?.body, { instructions: true, changed: true });
   const all = d.kept();
   assert.ok(!all.includes("PLANTED") && !all.includes(git(d.project, "rev-parse", "HEAD")));
   // the same turns, found by history, are the same events

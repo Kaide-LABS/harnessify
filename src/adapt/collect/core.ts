@@ -3,10 +3,10 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { filter } from "./filter.ts";
+import { memo } from "./form.ts";
 import { checkManifest, idOf, seal } from "./seal.ts";
-import { Store, replaceFile } from "./store.ts";
-import type { Config, Project } from "./store.ts";
+import { replaceFile } from "./store.ts";
+import type { Config, Project, Store } from "./store.ts";
 import type { Desk, Draft, Envelope, Source } from "./types.ts";
 
 const FOLDER = fileURLToPath(new URL("./sources/", import.meta.url));
@@ -40,68 +40,40 @@ export function room(store: Store, c: Config, id: string, source: string, go: ()
     if (is === undefined) owned.set(folder, (is = store.owner(c, folder) === id));
     return is;
   };
+  let names: readonly string[] | undefined;
   const desk: Desk = {
-    project: p.path, claude: c.claude, git: c.git, key: c.key, since: p.on[source]?.since ?? new Date().toISOString(), file, owns, go,
-    clean: (text) => {
-      try {
-        return filter(text, store.names()).text;
-      } catch {
-        return null;
-      }
+    project: p.path, claude: c.claude, git: c.git, key: c.key, since: p.on[source]?.since ?? new Date().toISOString(), owns, go,
+    // a list that can not be read stops all of it
+    get names() {
+      return (names ??= store.names());
     },
     isOn: (s) => p.on[s] !== undefined,
     load: (name, empty) => {
       if (later.has(name)) return later.get(name) as typeof empty;
       try {
-        return JSON.parse(readFileSync(file(name), "utf8")) as typeof empty;
+        const found = JSON.parse(readFileSync(file(name), "utf8")) as typeof empty;
+        memo(found);
+        return found;
       } catch {
-        return empty; // not there yet, or damaged: begin anew
+        return empty; // not there yet, damaged, or of an earlier form: begin anew
       }
     },
     save: (name, value) => void later.set(name, value),
     note: (text) => void notes.push(text),
   };
-  return { desk, notes, keep: () => later.forEach((value, name) => replaceFile(file(name), JSON.stringify(value))) };
+  return { desk, notes, keep: () => later.forEach((value, name) => replaceFile(file(name), memo(value))) };
 }
 
 /** A message that is recorded as not the person's. */
 export const notTheirs = (r: Envelope): boolean => r.kind === "prompt.submitted" && r.author === "automation";
-/**
- * Projects that were recorded while a narrower rule said who wrote a message: what `again` now shows to be the person's takes the place of the record that is there, under the same number,
- * consent and time of recording. Nothing is added. It looks again only when there are records of that kind that it has not seen. Gives how many it set right.
- */
-export function mend(store: Store, c: Config, id: string, sources: readonly Source[], again: () => Iterable<Draft>): number {
-  const mark = join(store.dir(id), "all-mend.json");
-  const state = (all: readonly Envelope[]): string => JSON.stringify({ rule: 2, count: all.length, newest: all.reduce((n, r) => (r.recorded_at > n ? r.recorded_at : n), "") });
-  const wrong = store.read(id).records.filter(notTheirs);
-  if (wrong.length === 0 || (existsSync(mark) && readFileSync(mark, "utf8") === state(wrong))) return 0;
-  // a list of words that can not be read stops all of it here: nothing is marked as looked at
-  const names = store.names();
-  const left = new Map(wrong.map((r) => [r.id, r]));
-  const right = new Map<string, Envelope>();
-  for (const d of again()) {
-    const old = left.get(idOf(c.key, d.key));
-    const m = sources.find((s) => s.manifest.name === old?.source.adapter)?.manifest;
-    if (old === undefined || m === undefined) continue;
-    try {
-      right.set(old.id, seal(d, m, { person: old.subject.person, project: id, grant: old.consent.grant, key: c.key, names }, Date.parse(old.recorded_at)));
-      left.delete(old.id);
-    } catch {
-      // the filter or a rule refuses it: the record stays as it is, without words
-    }
-  }
-  store.replace(id, right);
-  replaceFile(mark, state([...left.values()]));
-  return right.size;
-}
-
 export class Off extends Error {}
 export const stillOn = (store: Store, id: string, source: string, grant: string | undefined): boolean => store.config()?.projects[id]?.on[source]?.grant === grant;
-export interface Taken { stored: number; /** Not stored: the filter could not vouch for them, or they did not fit their manifest. */ refused: number }
+export interface Taken { stored: number; /** Not stored, because they did not fit the form. */ refused: number }
 /** Seals and stores. One record that can not be sealed does not hold up the others. `check` looks for what is there already; a hook leaves that to the reader. */
 export function take(store: Store, c: Config, id: string, source: Source, drafts: Iterable<Draft>, check: boolean): Taken {
   const m = source.manifest;
-  const subject = { person: c.person, project: id, grant: (c.projects[id] as Project).on[m.name]?.grant ?? "", key: c.key, names: store.names() };
+  const grant = (c.projects[id] as Project).on[m.name]?.grant ?? "";
+  store.names(); // a list of words that can not be read stops it: a message with such a word must get no label
   const known = check ? new Set(store.read(id).records.map((r) => r.id)) : new Set<string>();
   const forgotten = store.forgotten(id);
   const sealed: Envelope[] = [];
@@ -111,14 +83,14 @@ export function take(store: Store, c: Config, id: string, source: Source, drafts
     if (known.has(key) || forgotten.has(key)) continue;
     known.add(key);
     try {
-      const r = seal(d, m, subject);
+      const r = seal(d, m, c.key);
       if (Date.parse(r.expires_at) > Date.now()) sealed.push(r);
     } catch {
       refused++;
     }
   }
   // it can have been switched off, or forgotten, while we read
-  if (sealed.length > 0 && !stillOn(store, id, m.name, subject.grant)) throw new Off("switched off in the meantime");
+  if (sealed.length > 0 && !stillOn(store, id, m.name, grant)) throw new Off("switched off in the meantime");
   store.append(id, sealed);
   return { stored: sealed.length, refused };
 }

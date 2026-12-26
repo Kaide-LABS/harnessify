@@ -171,7 +171,7 @@ export function readHistory(claude: string, projectOf: (folder: string) => strin
       }
     };
     try {
-      for (const _ of facts(file, start(), skipped, { go: () => true, print: () => "", raw }));
+      for (const _ of facts(file, start(), skipped, { go: () => true, raw }));
     } catch {
       // a file that can not be read gives nothing more
       skipped.damaged++;

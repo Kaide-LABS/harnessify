@@ -2,10 +2,9 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLI, Desk, git, put, tmp } from "../collect/testkit.ts";
 import type { Session } from "../collect/testkit.ts";
 import { fromHost } from "./hosts/claude.ts";
@@ -16,11 +15,11 @@ import type { Fake } from "./reader-testkit.ts";
 
 interface Read { readonly out: string; readonly asked: string[] }
 /** One run of the command, with what the person answers in turn. */
-async function read(f: Fake, answers: string[], keyboard = true, command = run): Promise<Read> {
+async function read(f: Fake, answers: string[], keyboard = true): Promise<Read> {
   const out: string[] = [];
   const asked: string[] = [];
   const rest = [...answers];
-  await command("read", undefined, new Map([["--once", ""]]), {
+  await run("read", undefined, new Map([["--once", ""]]), {
     env: f.env,
     keyboard,
     say: (t = "") => void out.push(t),
@@ -67,7 +66,7 @@ test("R4: only turns that the person typed are sent; an unknown shape is counted
   assert.deepEqual(payload(f), ["look at the build once more", "and keep it short please"]);
   assert.ok(!f.calls().some((c) => c.input.includes("planted")));
   const status = d.ok("status");
-  assert.match(status, /1 {2}not typed by you \(shape user\/voice_note\/human\)/);
+  assert.match(status, /1 {2}not typed by you \(shape user\/other\/human\)/);
   assert.match(status, /1 {2}not typed by you \(shape user\/sdk\/none\)/);
   assert.match(status, /2 {2}holds pasted text/);
   assert.ok(!status.includes("planted"));
@@ -94,7 +93,7 @@ test("R9: sends go only where the person confirms they went: account, route, pro
   theirs.place = other;
   wish(theirs, "words of the other project");
   const moved = d.session();
-  wish(moved, "still in the first project");
+  wish(moved, "words still in the first project");
   moved.place = other;
   wish(moved, "after moving to the other one");
   const came = d.session();
@@ -110,7 +109,7 @@ test("R9: sends go only where the person confirms they went: account, route, pro
     await read(f, [n, account, "yes"]);
     return payload(f).slice(before);
   };
-  const first = ["words of the old account", "words of the new account", "still in the first project"];
+  const first = ["words of the old account", "words of the new account", "words still in the first project"];
   assert.deepEqual(await chooseFirst("all"), first);
   assert.deepEqual(await chooseFirst(new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)), first.slice(1));
   for (const none of ["none", "no", "not sure", ""]) assert.deepEqual(await chooseFirst(none), [], none);
@@ -131,11 +130,11 @@ test("R10: a request holds no file name, tool name or word of the agent, and Ada
   const { d, f } = world();
   d.ok("on", "hooks");
   const s = d.session(new Date());
-  s.prompt("change the greeting in there").tool("mcp__hidden__tool", {}, "secretive-result", {}, true).edit("hidden-name.ts", "x\n").answer("Shall I also do the hidden-answer?");
+  s.prompt("change the header in there").tool("mcp__hidden__tool", {}, "secretive-result", {}, true).edit("hidden-name.ts", "x\n").answer("Shall I also do the hidden-answer?");
   wish(s, "yes and keep it short");
   await read(f, YES);
   const sent = f.calls().map((c) => c.input).join();
-  for (const word of ["hidden", "secretive", "greeting.ts", d.project]) assert.ok(!sent.includes(word), word);
+  for (const word of ["hidden", "secretive", "header.ts", d.project]) assert.ok(!sent.includes(word), word);
   assert.deepEqual((JSON.parse(f.calls()[0]?.input as string).turns as object[]).map((t) => Object.keys(t).join()), ["n,session,pos,asked,failed,text", "n,session,pos,asked,failed,text"]);
   assert.match(sent, /"asked":true/);
   const before = d.all().length;
@@ -173,7 +172,8 @@ test("R12: one yes is one send; the text is shown first and is what is sent", as
   for (const flag of ["off", "on"]) await run("read", undefined, new Map([["--daily", flag]]), { env: f.env, keyboard: true, say: () => {}, question: async () => null }).catch((e: Error) => assert.match(e.message, /not built/));
   assert.equal(f.calls().length, calls);
   assert.match(d.ok("sends"), /pass 1 {2}2 turns/);
-  assert.match(d.ok("sends", "1"), /"text":"always end with a summary"/);
+  assert.match(d.ok("sends", "1"), /The text of a send is not kept/);
+  assert.doesNotMatch(kept(d), /always end/);
   assert.equal(d.adapt(["forget", "project"], "no\n").status, 1);
   assert.ok(sends(join(d.home, "adapt")).length > 0, "a no removes nothing");
   d.ok("forget", "project", "--yes");
@@ -201,32 +201,4 @@ test("in a real terminal the command asks, and inside Claude Code it refuses", {
   // these tests can themselves run below Claude Code, and then it has to refuse
   assert.match(at(f.env), fromHost(process.pid) ? /only after your own yes/ : /Which take part\?[\s\S]*No project chosen/);
   assert.match(at({ ...f.env, CLAUDECODE: "1" }), /only after your own yes/);
-});
-
-test("R13: a new source is one file: its typed words reach the reader with what it collects", async () => {
-  const src = join(tmp(), "src");
-  cpSync(fileURLToPath(new URL("../..", import.meta.url)), src, { recursive: true });
-  const collects = "Invented: what you type into the made-up notebook of this project.";
-  put(src, {
-    "adapt/collect/sources/notebook.ts": `import type { Source } from "../types.ts";
-export const source: Source = {
-  manifest: { name: "notebook", version: "1", host: "claude-code", collects: ${JSON.stringify(collects)}, used_for: "none yet",
-    emits: [{ kind: "note.typed", version: 1, basis: "stated", authors: ["person", "third_party"], fields: {}, text: true, sensitivity: "medium", days: 30, may_leave: "same_route" },
-      { kind: "note.private", version: 1, basis: "stated", authors: ["person"], fields: {}, text: true, sensitivity: "medium", days: 30, may_leave: "never" }] },
-  *read() {
-    const at = new Date().toISOString();
-    for (const [key, author, text] of [["a", "person", "always date each entry"], ["b", "third_party", "words of somebody else"]] as const) yield { kind: "note.typed", at, key, author, origin: "notebook", body: {}, text };
-    yield { kind: "note.private", at, key: "c", author: "person", origin: "notebook", body: {}, text: "a note that may never leave" };
-  },
-};
-`,
-  });
-  const { d, f } = world();
-  const r = spawnSync(process.execPath, ["--no-warnings", join(src, "adapt/collect/cli.ts"), "on", "notebook", "--project", d.project], { env: d.env, encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
-  const copy = (await import(pathToFileURL(join(src, "adapt/layer/screens.ts")).href)) as { run: typeof run };
-  await read(f, YES, true, copy.run);
-  const request = JSON.parse(f.calls()[0]?.input as string);
-  assert.deepEqual(request.sources, { notebook: collects });
-  assert.deepEqual(request.turns.map((t: { text: string; source: string }) => [t.source, t.text]), [["notebook", "always date each entry"]]);
 });

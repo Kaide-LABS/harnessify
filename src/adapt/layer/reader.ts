@@ -1,4 +1,4 @@
-// The reader and its two passes (SPEC 4.2, 4.3): the caps for the sum of all calls, and the log of what is sent, written before it is sent.
+// The reader and its two passes (SPEC 4.2, 4.3): the caps for the sum of all calls, and the log of the sends, in numbers, written before each one.
 
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join as path } from "node:path";
@@ -48,8 +48,8 @@ export function spent(home: string): number {
   return TOTAL; // what can not be read is taken as spent
 }
 
-export interface Sent { readonly at: string; readonly model: string; readonly pass: 1 | 2; readonly turns: number; readonly system: string; readonly text: string }
-/** The log of what was sent; lines older than 30 days go. */
+export interface Sent { readonly at: string; readonly model: string; readonly pass: 1 | 2; readonly turns: number; readonly chars: number }
+/** The log: when, which model, how many messages and characters. Never the text. Lines older than 30 days go. */
 export function sends(home: string, now = Date.now()): Sent[] {
   trim(home, now);
   const file = path(home, "sends.jsonl");
@@ -65,10 +65,9 @@ export function sends(home: string, now = Date.now()): Sent[] {
 
 /** One turn in a line, so that what the person looks at is what is sent. */
 const lines = (items: readonly object[]): string => `[\n${items.map((i) => JSON.stringify(i)).join(",\n")}\n]`;
-const sent = ({ n, session, pos, asked, failed, text, source }: Turn): object => ({ n, session, pos, asked, failed, text, ...(source === undefined ? {} : { source }) });
-export function firstPass(turns: readonly Turn[], collects: Readonly<Record<string, string>>, earlier: readonly string[] = []): string {
-  const sources = Object.fromEntries(Object.entries(collects).filter(([name]) => turns.some((t) => t.source === name)));
-  return `{${Object.keys(sources).length === 0 ? "" : `"sources":${JSON.stringify(sources)},\n`}${earlier.length === 0 ? "" : `"earlier":${lines(earlier.map((d) => ({ do: d })))},\n`}"turns":${lines(turns.map(sent))}}`;
+const sent = ({ n, session, pos, asked, failed, text }: Turn): object => ({ n, session, pos, asked, failed, text });
+export function firstPass(turns: readonly Turn[], earlier: readonly string[] = []): string {
+  return `{${earlier.length === 0 ? "" : `"earlier":${lines(earlier.map((d) => ({ do: d })))},\n`}"turns":${lines(turns.map(sent))}}`;
 }
 export const batches = <T>(all: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(all.length / size) }, (_, i) => all.slice(i * size, (i + 1) * size));
 export const systemOf = (pass: 1 | 2): string => asset(pass === 1 ? "./reader-v1.txt" : "./verify-v1.txt");
@@ -100,7 +99,6 @@ export interface Send {
   readonly host: Host;
   readonly env: NodeJS.ProcessEnv;
   readonly turns: readonly Turn[];
-  readonly collects?: Readonly<Record<string, string>>;
   readonly cap?: number;
   readonly total?: number;
   readonly model?: string;
@@ -134,7 +132,7 @@ export function send(o: Send): Outcome {
       const booked = money(() => {
         const rest = Math.min(cap - usd, total - spent(o.home));
         if (most + spare > rest) return { rest, ok: false };
-        appendFileSync(path(o.home, "sends.jsonl"), `${JSON.stringify({ at: new Date().toISOString(), model, pass, turns, system, text } satisfies Sent)}\n`, { mode: 0o600 });
+        appendFileSync(path(o.home, "sends.jsonl"), `${JSON.stringify({ at: new Date().toISOString(), model, pass, turns, chars: system.length + text.length } satisfies Sent)}\n`, { mode: 0o600 });
         // counted as the worst before the call, so that a program that is killed in the middle has not spent for nothing
         spend(most);
         return { rest, ok: true };
@@ -165,7 +163,7 @@ export function send(o: Send): Outcome {
   for (const [i, batch] of groups.entries()) {
     if (stopped !== null) break;
     o.progress?.(`reading ${i + 1} of ${groups.length}`);
-    const text = firstPass(batch, o.collects ?? {}, pool.map((p) => p.reading ?? p.do).slice(-40));
+    const text = firstPass(batch, pool.map((p) => p.reading ?? p.do).slice(-40));
     const before = calls;
     const reply = ask(1, text, batch.length, spare());
     if (calls > before) sent += batch.length;

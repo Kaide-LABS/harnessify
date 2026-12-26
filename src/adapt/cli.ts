@@ -1,5 +1,6 @@
 #!/usr/bin/env -S node --no-warnings
 // adapt check-skills: shows what Claude Code loads, which pieces run a command by themselves, what changed, and what was found. Read-only.
+import { notice } from "./collect/old.ts";
 import { defaultPlaces, givenPiece } from "./inventory.ts";
 import { basename, relative } from "node:path";
 import { takeLook } from "./look.ts";
@@ -9,6 +10,9 @@ import { show } from "./text.ts";
 import { lookPack } from "./layer/pack/index.ts";
 import { HOSTS, type Host } from "./layer/pack/kinds.ts";
 import * as pack from "./layer/pack/screen.ts";
+
+// words that an earlier version of the recorder left: every command says so
+process.stderr.write(notice(process.env, "say"));
 
 const PACK_USAGE = `adapt pack look FOLDER    what is in a pack that somebody else made for AI assistants: a folder, or a GitHub repository you have downloaded
 

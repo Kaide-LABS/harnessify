@@ -94,7 +94,7 @@ test("package.json names one `adapt`, and it reaches every part", () => {
 function lost(): Desk {
   const d = new Desk();
   d.ok("on", "about");
-  d.adapt(["ask", "--yes"], "gardener\nreports\nshort answers\n\n");
+  d.adapt(["ask", "--yes"], "2\n10\n1\n");
   assert.equal(d.events().length, 3);
   rmSync(join(d.store, "config.json"));
   return d;
@@ -118,7 +118,7 @@ test("two folders of records for one project, from an earlier version: no comman
   const [old] = folders(d);
   const away = join(tmp(), "old");
   mkdirSync(away);
-  const kept = ["project.txt", "events.jsonl"].map((n) => [n, readFileSync(join(d.store, old as string, n), "utf8")] as const);
+  const kept = ["project.txt", "record.jsonl"].map((n) => [n, readFileSync(join(d.store, old as string, n), "utf8")] as const);
   d.ok("forget", "project", "--yes");
   d.ok("on", "about");
   mkdirSync(join(d.store, old as string));
@@ -134,7 +134,7 @@ test("two folders of records for one project, from an earlier version: no comman
 
 test("an event past its date goes, also from a folder that our settings no longer name", () => {
   const d = lost();
-  const file = join(d.store, folders(d)[0] as string, "events.jsonl");
+  const file = join(d.store, folders(d)[0] as string, "record.jsonl");
   const [first, ...rest] = readFileSync(file, "utf8").split("\n");
   writeFileSync(file, [(first as string).replace(/"expires_at":"[^"]+"/, '"expires_at":"2020-01-01T00:00:00.000Z"'), ...rest].join("\n"));
   d.adapt(["status"]);
@@ -144,7 +144,7 @@ test("an event past its date goes, also from a folder that our settings no longe
 test("show with a source names the source", () => {
   const d = new Desk();
   d.ok("on", "about");
-  d.adapt(["ask", "--yes"], "gardener\nreports\nshort answers\n\n");
+  d.adapt(["ask", "--yes"], "2\n10\n1\n");
   assert.match(d.ok("show", "git"), /^Recorded for .+ by git: 0 events/m);
   assert.match(d.ok("show"), /^Recorded for [^:]+(?::\\[^:]+)?: 3 events/m);
 });
@@ -178,7 +178,7 @@ test("a ledger that is a link to nowhere: `undo` does not say that no change is 
 test("a folder of records without the right to look into it: `forget EVENT` does not say that there is no such event", { skip: process.platform === "win32" || process.getuid?.() === 0 ? "takes rights away" : false }, () => {
   const d = new Desk();
   d.ok("on", "about");
-  d.adapt(["ask", "--yes"], "gardener\nreports\nshort answers\n\n");
+  d.adapt(["ask", "--yes"], "2\n10\n1\n");
   const id = d.events()[0]?.id as string;
   const folder = d.folder;
   chmodSync(folder, 0o600);
@@ -189,5 +189,5 @@ test("a folder of records without the right to look into it: `forget EVENT` does
   } finally {
     chmodSync(folder, 0o700);
   }
-  assert.ok(existsSync(join(folder, "events.jsonl")));
+  assert.ok(existsSync(join(folder, "record.jsonl")));
 });

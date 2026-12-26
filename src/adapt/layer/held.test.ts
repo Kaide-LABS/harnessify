@@ -55,10 +55,10 @@ function recorded(w: World, on = true, events = 0): void {
   const store = new Store(collect(w));
   mkdirSync(store.dir(PROJ), { recursive: true });
   const grant = { grant: "g_000000000001", since: new Date().toISOString() };
-  store.saveConfig({ v: 1, person: "p_000000000001", key: "k".repeat(30), git: null, claude: w.h.claude, projects: { [PROJ]: { path: w.other, on: on ? { about: grant } : {} } } });
+  store.saveConfig({ v: 2, person: "p_000000000001", key: "k".repeat(30), git: null, claude: w.h.claude, projects: { [PROJ]: { path: w.other, on: on ? { about: grant } : {} } } });
   writeFileSync(join(store.dir(PROJ), WHERE), w.other);
   const now = new Date().toISOString();
-  const event = { v: 1, id: EVENT, kind: "statement.wish", at: now, recorded_at: now, expires_at: "2999-01-01T00:00:00.000Z", author: "person", text: "an invented wish", body: {}, source: { adapter: "about" }, subject: {} };
+  const event = { v: 2, id: EVENT, kind: "statement.wish", at: now, expires_at: "2999-01-01T00:00:00.000Z", by: "about", author: "person", session: null, turn: null, body: { choice: "short answers" } };
   if (events > 0) writeFileSync(store.events(PROJ), `${JSON.stringify(event)}\n`);
 }
 /** What `check-skills` leaves. Each piece: the project it lies in, or a word for no project, with the scripts it starts. */
@@ -150,8 +150,8 @@ function truth(w: World, folder: string | null) {
       const dir = join(collect(w), id);
       const path = config[id]?.path ?? tried(() => readFileSync(join(dir, WHERE), "utf8"), "");
       tried(() => readdirSync(dir), []);
-      const events = tried(() => readFileSync(join(dir, "events.jsonl"), "utf8").split("\n").filter((l) => l !== "").length, 0);
-      hasEvent ||= tried(() => readFileSync(join(dir, "events.jsonl"), "utf8").includes(EVENT), false);
+      const events = tried(() => readFileSync(join(dir, "record.jsonl"), "utf8").split("\n").filter((l) => l !== "").length, 0);
+      hasEvent ||= tried(() => readFileSync(join(dir, "record.jsonl"), "utf8").includes(EVENT), false);
       return { path, events };
     });
   const recordsUnsure = unsure;

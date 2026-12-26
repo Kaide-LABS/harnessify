@@ -1,11 +1,11 @@
-// What may be read and sent (SPEC 4.1): the prompts of the last 30 days from Claude Code's session files and from other sources' records, and which of them code admits. Nothing is stored here.
+// What may be read and sent (SPEC 4.1): the prompts of the last 30 days from Claude Code's session files, and which of them code admits. Nothing is stored here.
 
 import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { loadSources } from "../collect/core.ts";
 import { filter } from "../collect/filter.ts";
-import { full, same, Store, tie } from "../collect/store.ts";
+import { full, same, tie } from "../collect/store.ts";
+import { mayGo } from "../collect/topics.ts";
 import { facts, start, tagged } from "../collect/transcript.ts";
 import SHAPES from "./shapes.json" with { type: "json" };
 
@@ -28,11 +28,8 @@ export interface Prompt {
   readonly command: boolean;
   readonly asked: boolean;
   readonly failed: boolean;
-  /** Did the answers of its session come straight from Anthropic? Null: there was no answer. Records of other sources have no such mark. */
+  /** Did the answers of its session come straight from Anthropic? Null: there was no answer. */
   readonly direct: boolean | null;
-  readonly source?: string;
-  /** A record of another source in which the filter replaced something. */
-  readonly masked?: boolean;
 }
 
 const under = (folder: string, path: string): boolean => same(path + sep).startsWith(same(folder.endsWith(sep) ? folder : folder + sep));
@@ -80,7 +77,7 @@ export function history(claudeHome: string, projectOf: (folder: string) => strin
     let [asked, failed, answered, foreign] = [false, false, false, false];
     try {
       const c = start();
-      for (const f of facts(file, c, { damaged: 0, long: 0 }, { go: () => true, print: () => "" })) {
+      for (const f of facts(file, c, { damaged: 0, long: 0 }, { go: () => true })) {
         if (f.cwd !== "" && began === null) began = projectOf(f.cwd) ?? "";
         if (f.type === "foreign") foreign = true;
         else if (f.type === "replied") answered = true;
@@ -101,30 +98,7 @@ export function history(claudeHome: string, projectOf: (folder: string) => strin
   return out;
 }
 
-export interface Extra { readonly prompts: Prompt[]; /** What each such source says it collects. */ readonly collects: Record<string, string> }
-/** Typed words of other sources (SPEC 3.2): what a source that is switched on stored as the person's own and allows to leave. Prompts to Claude Code are read from its session files. */
-export async function extra(store: Store, projectOf: (folder: string) => string | null, forgot: (key: string, project: string, at: string) => boolean, now = Date.now()): Promise<Extra> {
-  const out: Extra = { prompts: [], collects: {} };
-  let projects: Readonly<Record<string, { path: string; on: Readonly<Record<string, unknown>> }>> = {};
-  try {
-    projects = store.config()?.projects ?? {};
-  } catch {
-    return out; // without our settings nothing says what is switched on
-  }
-  for (const [id, p] of Object.entries(projects)) {
-    const { sources } = await loadSources(Object.keys(p.on));
-    for (const r of store.read(id).records) {
-      const s = sources.find((s) => s.manifest.name === r.source.adapter);
-      if (s === undefined || r.kind === "prompt.submitted" || r.text === null || r.author !== "person" || r.consent.may_leave !== "same_route" || !(Date.parse(r.at) >= now - DAYS * 86_400_000) || !(Date.parse(r.expires_at) > now) || forgot("", p.path, r.at)) continue;
-      out.collects[s.manifest.name] = s.manifest.collects;
-      const root = projectOf(p.path) ?? "";
-      out.prompts.push({ at: r.at, session: r.subject.session ?? r.id, project: root, began: root, shape: "record", person: true, text: r.text, raw: r.text.trim(), pasted: false, command: false, asked: false, failed: false, direct: true, source: s.manifest.name, masked: r.redactions > 0 });
-    }
-  }
-  return out;
-}
-
-export interface Turn { readonly n: number; readonly at: string; readonly session: number; readonly pos: number; readonly asked: boolean; readonly failed: boolean; readonly text: string; readonly project: string; readonly source?: string }
+export interface Turn { readonly n: number; readonly at: string; readonly session: number; readonly pos: number; readonly asked: boolean; readonly failed: boolean; readonly text: string; readonly project: string }
 export interface Admitted {
   readonly turns: Turn[];
   /** Typed prompts that can be a repeated prompt: they stay here, plain code looks at them. */
@@ -135,6 +109,8 @@ export interface Admitted {
   /** Prompts that you typed and that belong to no project for certain: none of them is sent, whatever was chosen. */
   readonly untied: number;
 }
+/** Why a message stays here if the filter finds something in it, if it seems private, or if it can not be told. */
+export const PRIVATE = "private, or perhaps, or not plainly about the work";
 /** Blank space around a line end is not counted as words. */
 const squash = (s: string): string => s.replace(/[ \t]*\n[ \t\n]*/g, "\n");
 /** Why words are not as typed. `filtered`: `raw` after the filter, which takes hidden characters away without a mark. */
@@ -166,7 +142,7 @@ export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, s
     sessions.set(p.session, session);
     const pos = (places.get(p.session) ?? 0) + 1;
     places.set(p.session, pos);
-    if (p.source === undefined && (!(SHAPES as string[]).includes(p.shape) || !p.person)) out(`not typed by you (shape ${p.shape})`);
+    if (!(SHAPES as string[]).includes(p.shape) || !p.person) out(`not typed by you (shape ${p.shape})`);
     else if (p.began === "") out("session began in a folder that is not certain (gone or moved, a link, a worktree)");
     else if (p.began !== p.project) out("session began in another project");
     else if (p.at < since) out("before the day you named for this account");
@@ -178,12 +154,12 @@ export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, s
       let clean: string | null = null;
       try {
         const f = filter(p.raw, names);
-        if (f.count === 0 && p.masked !== true) clean = f.text;
+        if (f.count === 0) clean = f.text;
       } catch {
         // then it is not sent
       }
       if (clean === null) {
-        out("may hold a secret or a personal detail");
+        out(PRIVATE);
         continue;
       }
       // The one gate to what is sent and offered: what the steps before made of the message is the message as typed, or it is left out. Every turn is made here, and every offer is a turn's text.
@@ -191,7 +167,12 @@ export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, s
         out(lost(p.raw, clean));
         continue;
       }
-      const t: Turn = { n: 0, at: p.at, session, pos, asked: p.asked, failed: p.failed, text: p.raw, project: p.project, ...(p.source === undefined ? {} : { source: p.source }) };
+      // the same number as above: neither the screen nor a file says what a message was left out for
+      if (!mayGo(p.raw)) {
+        out(PRIVATE);
+        continue;
+      }
+      const t: Turn = { n: 0, at: p.at, session, pos, asked: p.asked, failed: p.failed, text: p.raw, project: p.project };
       if (!p.command && t.text.length >= 40) repeatable.push(t);
       if (t.text.length > 400 || squash(t.text).split("\n").length > 3) out("over 400 characters or 3 lines");
       else turns.push(t);

@@ -124,7 +124,8 @@ test("R10: every request is in the log before it starts, and the call keeps ever
     assert.deepEqual(c.argv.filter((_, i) => c.argv[i - 1] !== "--system-prompt-file" && c.argv[i - 1] !== "--max-budget-usd"), ["-p", "--model", "claude-haiku-5-5", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--system-prompt-file", "--output-format", "json", "--max-budget-usd"]);
     assert.deepEqual([c.inFolder, c.nested, c.mark], [[], null, "1"]);
   }
-  assert.deepEqual(sends(home).map((s) => [s.pass, s.turns, s.text]), [[1, 2, calls[0]?.input], [2, 2, calls[1]?.input]]);
+  assert.deepEqual(sends(home).map((s) => [s.pass, s.turns, s.chars]), calls.map((c, i) => [i + 1, 2, c.input.length + c.system.length]));
+  assert.doesNotMatch(readFileSync(join(home, "sends.jsonl"), "utf8"), /summary|"text"|"system"/, "numbers only");
   assert.equal(sends(home, Date.now() + 31 * 86_400_000).length, 0, "gone after 30 days");
   assert.equal(readFileSync(join(home, "sends.jsonl"), "utf8"), "");
 });

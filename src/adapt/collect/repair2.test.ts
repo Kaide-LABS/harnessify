@@ -1,21 +1,21 @@
 // The three blockers of the second review, the test that failed once, and what it listed to fix later. All text is made up.
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, readFileSync, utimesSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { filter, LONGEST } from "./filter.ts";
 import { CLI, Desk, git, put, tmp } from "./testkit.ts";
 
 const prompts = (d: Desk): (string | null)[] => d.events().filter((r) => r.kind === "prompt.submitted").map((r) => r.text);
-/** What is stored of these prompts, through the real path. */
+/** What our files hold after these prompts, through the real path. */
 function stored(said: readonly string[]): string {
   const d = new Desk();
   const s = d.session();
   for (const t of said) s.prompt(t).answer();
   d.ok("on", "history");
   assert.equal(prompts(d).length, said.length);
-  return prompts(d).join("\n");
+  return readFileSync(join(d.folder, "record.jsonl"), "utf8");
 }
 const both = (t: string): string[] => [t.normalize("NFC"), t.normalize("NFD")];
 /** No part of three signs or more of these may be left, in either written form. */
@@ -126,7 +126,7 @@ test("half a line left by a killed hook: the program counts it as damaged, and t
   const d = new Desk();
   d.session().prompt("one").answer();
   d.ok("on", "history");
-  const file = join(d.folder, "events.jsonl");
+  const file = join(d.folder, "record.jsonl");
   const whole = d.all().length;
   // a kill cuts an append where a page ends, so anywhere in a line
   appendFileSync(file, readFileSync(file, "utf8").slice(0, 275));
@@ -214,14 +214,13 @@ test("answers about yourself that are a year old go at the next `count` or `ask`
   const d = new Desk();
   d.ok("on", "hooks");
   d.ok("on", "about");
-  d.adapt(["ask", "--yes"], "gardener\n\n\n");
-  const file = join(d.folder, "about-answers.txt");
-  const old = new Date(Date.now() - 366 * 86_400_000);
-  utimesSync(file, old, old);
+  d.adapt(["ask", "--yes"], "2\n\n\n");
+  const file = join(d.folder, "about-answers.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), at: Date.now() - 366 * 86_400_000 }));
   d.hook("SessionStart", d.session(), { source: "startup" });
-  assert.match(readFileSync(file, "utf8"), /gardener/);
+  assert.match(readFileSync(file, "utf8"), /designer/);
   d.ok("count");
-  assert.doesNotMatch(readFileSync(file, "utf8"), /gardener/);
+  assert.doesNotMatch(readFileSync(file, "utf8"), /designer/);
 });
 
 });

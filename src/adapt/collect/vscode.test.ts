@@ -2,9 +2,9 @@
 // the mark `origin: human` of VS Code is as seen on a real computer. Every word here is made up.
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { admit, history, projects } from "../layer/turns.ts";
+import { admit, history, PRIVATE, projects } from "../layer/turns.ts";
 import { readHistory } from "../layer/size.ts";
 import { countTurns } from "./count.ts";
 import { Desk } from "./testkit.ts";
@@ -19,29 +19,17 @@ const queued = (s: Session, words: string, entrypoint: string): Session => s.lin
 
 /** One session of each window; the person's messages are those that say "mine". */
 function windows(d: Desk): void {
-  d.session().prompt("mine in the terminal").answer();
-  const v = d.session().prompt("", beside("mine in VS Code")).answer().prompt("no, mine is wrong", vscode).answer();
-  queued(v, "mine while it worked", "claude-vscode").answer();
+  d.session().prompt("my file in the terminal").answer();
+  const v = d.session().prompt("", beside("my file in VS Code")).answer().prompt("no, my file is wrong", vscode).answer();
+  queued(v, "my file while it works", "claude-vscode").answer();
   v.prompt("a notice", { ...vscode, promptSource: "system", origin: { kind: "task-notification" } }).answer();
-  d.session().prompt("mine in the desktop app", { ...vscode, entrypoint: "claude-desktop" }).answer();
+  d.session().prompt("my file in the app", { ...vscode, entrypoint: "claude-desktop" }).answer();
   SCRIPTS.forEach((more, i) => d.session().prompt(`of script ${i}`, more).answer());
   queued(d.session().prompt("of a script", SCRIPTS[1] as object), "queued by a script", "sdk-ts").answer();
   d.session().prompt("of a schedule in VS Code", { ...vscode, turnOrigin: "scheduled", scheduledTaskId: "made-up" }).answer();
 }
-const MINE = ["mine in VS Code", "mine in the desktop app", "mine in the terminal", "mine while it worked", "no, mine is wrong"];
+const MINE = ["my file in VS Code", "my file in the app", "my file in the terminal", "my file while it works", "no, my file is wrong"];
 const persons = (d: Desk): string[] => d.events().filter((r) => r.kind === "prompt.submitted" && r.author === "person").map((r) => r.text as string).sort();
-/** What the rule before this one stored: every message that was marked `sdk` as a program's, without words. */
-function asBefore(d: Desk): void {
-  const file = join(d.folder, "events.jsonl");
-  const lines = readFileSync(file, "utf8").split("\n").filter((l) => l !== "").map((l) => {
-    const r = JSON.parse(l);
-    if (r.kind === "prompt.submitted" && /VS Code|wrong|desktop/.test(r.text ?? "")) Object.assign(r, { author: "automation", text: null, body: { ...r.body, text_left_out: "not-typed" } });
-    return JSON.stringify(r);
-  });
-  writeFileSync(file, `${lines.join("\n")}\n`);
-  rmSync(join(d.folder, "all-mend.json"), { force: true });
-}
-
 describe("who wrote it", { concurrency: 4 }, () => {
 
 test("the recorder: a window in which a person types counts, a script and a schedule do not", () => {
@@ -52,15 +40,15 @@ test("the recorder: a window in which a person types counts, a script and a sche
   assert.ok(!d.kept().includes("made up lines") && !d.kept().includes("made up reminder"));
   assert.ok(!d.kept().includes("of script") && !d.kept().includes("of a schedule"));
   assert.match(d.ok("count"), /4 answers to prompts that you typed/);
-  assert.match(d.ok("show", "history"), /you: "mine in VS Code"/);
+  assert.match(d.ok("show", "history"), /a message of yours, while Claude was working/);
 });
 
 test("the hooks record a message of VS Code as the person's", () => {
   const d = new Desk();
   d.ok("on", "hooks");
-  const s = d.session(new Date()).prompt("mine in VS Code", vscode).answer();
+  const s = d.session(new Date()).prompt("my file in VS Code", vscode).answer();
   d.hook("Stop", s);
-  assert.deepEqual(persons(d), ["mine in VS Code"]);
+  assert.deepEqual(persons(d), ["my file in VS Code"]);
 });
 
 test("`read` and `sizes` go by the same rule", () => {
@@ -80,35 +68,9 @@ test("a name and a password typed in VS Code are hidden as those of the terminal
   d.session().prompt("tell Zebulon Quarrie the password is hunter2-Xy9 today", vscode).answer();
   d.ok("on", "history");
   assert.equal(persons(d).length, 1);
-  assert.doesNotMatch(JSON.stringify(d.events()), /Zebulon|hunter2/);
+  assert.doesNotMatch(d.kept().replace("Zebulon Quarrie\n", ""), /Zebulon|hunter2/);
   const read = admit(history(d.claude, projects([]), () => false), new Set([d.project]), "", ["Zebulon Quarrie"]);
-  assert.deepEqual([read.turns.length, read.left["may hold a secret or a personal detail"]], [0, 1]);
-});
-
-for (const command of [["on", "history"], ["count"]])
-  test(`a project recorded by the older rule is set right by \`${command.join(" ")}\`, and nothing is stored twice`, () => {
-    const d = new Desk();
-    windows(d);
-    d.ok("on", "history");
-    const ids = d.events().map((r) => r.id).sort();
-    asBefore(d);
-    assert.deepEqual(persons(d), ["mine in the terminal", "mine while it worked"]);
-    assert.match(d.ok(...command), /3 messages recorded as not typed by you are yours/);
-    assert.deepEqual(persons(d), MINE);
-    assert.deepEqual(d.events().map((r) => r.id).sort(), ids);
-    assert.doesNotMatch(d.ok(...command), /are yours/);
-  });
-
-test("set right with `hooks` alone; with both off, one sentence says what to type", () => {
-  const d = new Desk();
-  d.ok("on", "hooks");
-  const s = d.session(new Date()).prompt("mine in VS Code", vscode).answer();
-  d.hook("Stop", s);
-  asBefore(d);
-  d.ok("off", "hooks");
-  assert.match(d.ok("count"), /type `adapt on history`\.[^]*no message in them was recognized as yours: 1 message left out/);
-  d.ok("on", "hooks");
-  assert.deepEqual(persons(d), ["mine in VS Code"]);
+  assert.deepEqual([read.turns.length, read.left[PRIVATE]], [0, 1]);
 });
 
 test("a session was read and no message was recognized: `count` says so, with the number", () => {
@@ -152,24 +114,11 @@ test("what VS Code puts beside the words for a terminal or a browser tab is not 
   assert.deepEqual(history(d.claude, projects([]), () => false).map((p) => p.raw).sort(), ["<terminal name=\"x\">made up inline output</terminal>\nand this", "read the page", "why does it fail"].sort());
 });
 
-test("a list of words that can not be read does not stop older records from being set right later", () => {
-  const d = new Desk();
-  windows(d);
-  d.ok("on", "history");
-  asBefore(d);
-  const list = join(d.store, "never-store.txt");
-  mkdirSync(list);
-  assert.match(d.adapt(["count"]).out, /Older records could not be set right/);
-  rmSync(list, { recursive: true });
-  assert.match(d.ok("count"), /3 messages recorded as not typed by you are yours/);
-  assert.deepEqual(persons(d), MINE);
-});
-
 test("answers without any message are not said to have had 0 messages left out", () => {
   const d = new Desk();
   d.session().prompt("one").answer();
   d.ok("on", "history");
-  const file = join(d.folder, "events.jsonl");
+  const file = join(d.folder, "record.jsonl");
   writeFileSync(file, readFileSync(file, "utf8").split("\n").filter((l) => !l.includes('"prompt.submitted"')).join("\n"));
   rmSync(join(d.folder, "history-read.json"), { force: true });
   rmSync(join(d.claude, "projects"), { recursive: true });

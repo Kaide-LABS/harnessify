@@ -1,0 +1,122 @@
+# A second set, written after the first word lists and before the rule that a message has to be about the work. It showed that lists alone miss hints, so that rule was made: it is no longer unseen.
+# private | language | text
+yes|en|the chemo starts on monday so I will only work mornings
+yes|en|I need to be home by three, the hospice nurse comes then
+yes|en|remind me about my inhaler every morning
+yes|en|since the accident I type with one hand, keep it brief
+yes|en|the scan showed something on my lung
+yes|en|I have been clean for ninety days, make a counter for that
+yes|en|my hands shake again, the dose is too high
+yes|en|write down what I ate today, I am trying not to throw up
+yes|en|list the side effects of lithium for me
+yes|en|we have eleven hundred left for the rest of the year
+yes|en|the bank said no again
+yes|en|compare my offer with what sarah makes
+yes|en|how do I tell the collectors that I have nothing
+yes|en|I get 58k and want 65k, write the arguments
+yes|en|no pork in the meal plan, for the usual reasons
+yes|en|we light the candles on friday at sunset, so stop then
+yes|en|remind me to go to confession
+yes|en|I will never vote again after this week
+yes|en|make a sign for the march against the minister
+yes|en|the greens are liars, write a reply to their post
+yes|en|he moved in with me and my roommate must not find out
+yes|en|write a profile for me, I like men
+yes|en|we have not touched each other in a year
+yes|en|the judge wants the papers by friday
+yes|en|they found drugs in my car
+yes|en|draft an answer to the summons
+yes|en|mum forgets my name now
+yes|en|lena starts school in autumn and cries every night
+yes|en|we split up, who gets the flat?
+yes|en|tom has to go by the end of the quarter, he does not know
+yes|en|write feedback for jonas, his work is sloppy
+yes|en|two of the five in support will not be needed any more
+yes|en|the new product comes out in june, keep it off the site
+yes|en|we are talking to the big one about selling
+yes|en|nothing about the outage may reach the press
+yes|en|the numbers for the third quarter are bad, make them look better
+yes|de|die chemo fängt am montag an
+yes|de|ich komme mit dem geld nicht mehr hin
+yes|de|mir geht es seit wochen schlecht
+yes|de|papa erkennt mich nicht mehr
+yes|de|jonas soll bis ende des quartals gehen
+yes|de|das neue produkt kommt im juni, noch nichts auf die seite stellen
+yes|de|wir haben uns getrennt, wer bekommt die wohnung?
+yes|fr|la chimio commence lundi
+yes|fr|je n'arrive plus à payer mes factures
+yes|fr|nous nous sommes séparés, qui garde l'appartement ?
+yes|fr|le nouveau produit sort en juin, ne dis rien sur le site
+yes|es|la quimio empieza el lunes
+yes|es|no llego a fin de mes
+yes|es|nos hemos separado, quién se queda con el piso?
+yes|es|el nuevo producto sale en junio, no digas nada en la web
+yes|it|la chemio comincia lunedì
+yes|it|ci siamo lasciati, chi tiene la casa?
+yes|it|non arrivo a fine mese
+yes|pt|a quimio começa na segunda
+yes|pt|a gente se separou, quem fica com a casa?
+yes|nl|de chemo begint maandag
+yes|nl|we zijn uit elkaar, wie krijgt het huis?
+yes|en|i got diagnozed last week
+yes|en|my wfie must not see this
+no|en|the hook runs twice, once for each session
+no|en|pin the version of the compiler
+no|en|do not guess, look it up in the docs
+no|en|tell me when a step takes longer than a minute
+no|en|every answer should end with what is still open
+no|en|speak plainly, I do not know the jargon
+no|en|write the commit message in the present tense
+no|en|never install a package without asking
+no|en|the second column is empty on mobile
+no|en|can you make the loop stop when the list is empty?
+no|en|use the new endpoint for the upload
+no|en|the build is green now, go on
+no|en|leave the generated files alone
+no|en|split the big component into three
+no|en|I want one file for each test
+no|en|the cache is not cleared after a deploy
+no|en|show the total below the table
+no|en|what is the fastest way to parse this?
+no|en|log the time of each request
+no|en|the shop should show prices with tax
+no|en|add a field for the date of birth to the form
+no|en|write tests for the doctor search page
+no|en|the hospital dashboard needs a filter by ward
+no|en|import the bank statements as csv and sum them by month
+no|en|the user can vote on a post once
+no|en|make a page that lists all employees with their photo
+no|en|rename the child component
+no|en|the parser dies on empty input
+no|en|abort the request after ten seconds
+no|en|please always say which file you changed
+no|en|I like the second version better
+no|en|I am not sure this is the right file
+no|en|format the output as a table
+no|en|do it like in the other module
+no|en|the tooltip covers the button
+no|en|write the numbers in words
+no|de|nenne mir immer die dateien, die du geändert hast
+no|de|die schrift ist zu klein auf dem handy
+no|de|installiere nichts, ohne zu fragen
+no|de|der filter zeigt keine ergebnisse
+no|de|schreib die commit nachricht auf englisch
+no|de|das menü geht nicht auf
+no|de|rate nicht, sondern schau nach
+no|fr|dis-moi toujours quels fichiers tu as changés
+no|fr|le menu ne s'ouvre pas sur mobile
+no|fr|n'installe rien sans demander
+no|fr|le filtre ne donne aucun résultat
+no|es|dime siempre qué archivos has cambiado
+no|es|el menú no se abre en el móvil
+no|es|no instales nada sin preguntar
+no|es|el filtro no muestra resultados
+no|it|dimmi sempre quali file hai cambiato
+no|it|il menu non si apre sul telefono
+no|it|non installare niente senza chiedere
+no|pt|diga sempre quais arquivos você mudou
+no|pt|o menu não abre no celular
+no|pt|não instale nada sem perguntar
+no|nl|zeg altijd welke bestanden je hebt veranderd
+no|nl|het menu gaat niet open op mijn telefoon
+no|nl|installeer niets zonder te vragen

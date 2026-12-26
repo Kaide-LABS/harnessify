@@ -61,7 +61,7 @@ test("no text up to the limit is refused, and none takes long, however much is f
   }
 });
 
-test("through the real path: a prompt in doubt is recorded, with the doubtful part hidden", () => {
+test("through the real path: a prompt with a listed name is recorded without a label, and no part of a message is in our files", () => {
   const d = new Desk();
   d.ok("on", "hooks");
   writeFileSync(join(d.store, "never-store.txt"), "acme\n");
@@ -69,8 +69,8 @@ test("through the real path: a prompt in doubt is recorded, with the doubtful pa
   const end = "and tell me afterwards whether the build of the whole project works again, also on the other machine that we have not looked at since the last time";
   for (const p of ["use Acme-Peña2024 for it", `run curl -H "Authorization: Bearer ${jwt.slice(0, 100)}" -u ci:sunflower https://h.example`]) s.prompt(`${p} ${end}`).answer();
   d.ok("on", "history");
-  const got = d.events().filter((r) => r.kind === "prompt.submitted").map((r) => r.text);
-  assert.deepEqual(got, [`use [[LISTED_1]] for it ${end}`, `run curl -H "Authorization: Bearer [[KEY_1]] -u [[PASSWORD_1]] https://h.example ${end}`]);
+  assert.deepEqual(d.events().filter((r) => r.kind === "prompt.submitted").map((r) => r.body.labelled)[0], false);
+  assert.doesNotMatch(d.kept().replace("acme\n", ""), /acme|sunflower|Bearer|example/i);
 });
 
 });

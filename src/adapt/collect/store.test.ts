@@ -20,7 +20,7 @@ test("only the owner can read it", () => {
   d.ok("on", "hooks");
   d.ok("on", "about");
   if (windows) {
-    const out = spawnSync(join(process.env.SystemRoot as string, "System32/icacls.exe"), [join(d.folder, "events.jsonl")], { encoding: "utf8" }).stdout;
+    const out = spawnSync(join(process.env.SystemRoot as string, "System32/icacls.exe"), [join(d.folder, "record.jsonl")], { encoding: "utf8" }).stdout;
     const names = out.split("\r\n").filter((l) => /:\(/.test(l));
     assert.equal(names.length, 1, out);
     assert.match(out.toLowerCase(), new RegExp(`\\\\${(process.env.USERNAME as string).toLowerCase()}:`));
@@ -62,7 +62,7 @@ test("half a line, left by a kill or a full disk, spoils only itself", () => {
   const d = new Desk();
   const s = d.session().prompt("one").answer();
   d.ok("on", "history");
-  const file = join(d.folder, "events.jsonl");
+  const file = join(d.folder, "record.jsonl");
   truncateSync(file, statSync(file).size - 40);
   s.prompt("two").answer();
   const out = d.ok("count");
@@ -84,13 +84,13 @@ test("the record can not be written: silence, one note, and rest for the session
   const d = new Desk();
   d.ok("on", "hooks");
   const s = d.session(new Date());
-  mkdirSync(join(d.folder, "events.jsonl"), { recursive: true });
+  mkdirSync(join(d.folder, "record.jsonl"), { recursive: true });
   s.prompt("x").answer();
   assert.deepEqual(d.hook("SessionStart", s, { source: "startup" }), { status: 0, out: "", err: "" });
-  assert.match(d.config().v.toString(), /1/);
+  assert.equal(d.config().v, 2);
   const rest = readdirSync(d.store).filter((f) => f.startsWith("rest-"));
   assert.equal(rest.length, 1);
-  rmSync(join(d.folder, "events.jsonl"), { recursive: true });
+  rmSync(join(d.folder, "record.jsonl"), { recursive: true });
   assert.match(d.ok("status"), /Last failure: .* at SessionStart: E\w+; the rest of that session was not recorded/);
   d.hook("Stop", s);
   assert.equal(d.events().length, 0, "it rests");
@@ -133,15 +133,15 @@ test("lines of other versions are kept, named, and not read", () => {
   const d = new Desk();
   d.session().prompt("hi").answer();
   d.ok("on", "history");
-  const file = join(d.folder, "events.jsonl");
+  const file = join(d.folder, "record.jsonl");
   const [first] = readFileSync(file, "utf8").split("\n") as [string];
   const other = { ...JSON.parse(first), id: "sig_00000000000000000000", secret_of_tomorrow: true };
-  appendFileSync(file, `${JSON.stringify({ ...other, v: 2 })}\n${JSON.stringify({ ...other, v: 0 })}\n${JSON.stringify({ ...other, kind: "dream.of_tomorrow", schema: "dream.of_tomorrow@7", source: { ...other.source, ref: null } })}\n`);
-  assert.match(d.ok("status"), /3 events[^]*2 lines of another version, kept but not read/);
-  assert.match(d.ok("show"), /dream\.of_tomorrow/);
+  appendFileSync(file, `${JSON.stringify({ ...other, v: 4 })}\n${JSON.stringify({ ...other, v: 0 })}\n${JSON.stringify({ ...other, v: 3, kind: "dream.of_tomorrow" })}\n`);
+  assert.match(d.ok("status"), /2 events[^]*3 lines of another version, kept but not read/);
+  assert.match(d.ok("show"), /Not shown: 3 lines of another version/);
   assert.match(d.ok("count"), /1 answer to/);
   d.ok("forget", d.events()[0]?.id as string);
-  assert.equal(d.events().filter((r) => "secret_of_tomorrow" in r).length, 3);
+  assert.equal(readFileSync(file, "utf8").split("secret_of_tomorrow").length - 1, 3);
 });
 
 test("what is past its time is taken out, of every version", () => {
@@ -150,8 +150,8 @@ test("what is past its time is taken out, of every version", () => {
   d.session(new Date(Date.now() - 95 * 86_400_000)).prompt("too old").answer();
   d.ok("on", "history");
   assert.equal(d.events().length, 2);
-  const file = join(d.folder, "events.jsonl");
-  appendFileSync(file, `${JSON.stringify({ ...d.events()[0], v: 9, expires_at: "2020-01-01T00:00:00Z" })}\n`);
+  const file = join(d.folder, "record.jsonl");
+  appendFileSync(file, `${JSON.stringify({ v: 9, id: "x", kind: "y", at: "z", expires_at: "2020-01-01T00:00:00Z" })}\n`);
   d.ok("count");
   assert.equal(d.events().length, 2);
 });
@@ -161,17 +161,18 @@ test("forget one event: gone from every file, and it does not come back", () => 
   d.session().prompt("first tulip").answer().prompt("second rose").answer();
   d.ok("on", "history");
   d.ok("on", "about");
-  put(d.folder, { "about-answers.txt": "Role:\n- gardener\nWishes:\n- no lilies\n- short answers\n" });
+  d.adapt(["ask", "--yes"], "2\n\n1 7\n");
   d.adapt(["count", "--label"], "y\n");
   const id = (text: string): string => d.events().find((r) => r.text === text)?.id as string;
-  for (const text of ["second rose", "no lilies", "first tulip"]) {
-    assert.match(d.ok("forget", id(text)), /is gone from Adapt's files\. If it came from a session file/);
-    assert.ok(!d.kept().includes(text), text);
+  for (const text of ["second rose", "no comments in the code unless asked", "first tulip"]) {
+    const gone = id(text);
+    assert.match(d.ok("forget", gone), /is gone from Adapt's files\. If it came from a session file/);
+    assert.ok(!d.kept().includes(text) && !d.events().some((r) => r.id === gone), text);
   }
   d.ok("count");
   rmSync(join(d.folder, "history-read.json"));
   d.ok("count");
-  assert.deepEqual(d.events().map((r) => r.text).filter((t) => t !== null), ["gardener", "short answers"]);
+  assert.deepEqual(d.events().map((r) => r.text).filter((t) => t !== null), ["designer", "short answers"]);
   assert.match(d.ok("forget", "sig_00000000000000000000"), /no such event in any record on this computer\. Nothing was removed/);
   assert.equal(d.adapt(["forget", "sig_"]).status, 1);
 });
@@ -202,7 +203,7 @@ test("forget a project, and everything: only what is ours", () => {
 });
 
 test("settings that are damaged or newer: off and forget still work", () => {
-  for (const text of ["{ half", '{"v":2}', "null"]) {
+  for (const text of ["{ half", '{"v":3}', "null"]) {
     const d = new Desk();
     d.ok("on", "hooks");
     writeFileSync(join(d.store, "config.json"), text);

@@ -1,11 +1,12 @@
-// Where everything is kept: one folder in the person's home, readable only by them. Records are lines that are added and never changed; only `forget` and the end of their time take
-// them out, and then the file is written anew without them.
+// Where everything is kept: one folder in the person's home, readable only by them. Records are lines of labels and numbers (form.ts); `write` below is the one place that writes them, and it takes
+// nothing else. Only `forget` and the end of their time take them out, and then the file is written anew without them.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import type { Envelope } from "./types.ts";
+import { line, misfit } from "./form.ts";
+import type { Envelope } from "./form.ts";
 import { list } from "./names.ts";
 import type { List } from "./names.ts";
 
@@ -16,7 +17,8 @@ export interface Grant { readonly grant: string; readonly since: string }
 /** Below its folder, for the day when the settings can not be read. */
 export const WHERE = "project.txt";
 export interface Project { readonly path: string; readonly on: Readonly<Record<string, Grant>> }
-export interface Config { readonly v: 1; readonly person: string; readonly key: string; readonly git: string | null; readonly claude: string; readonly projects: Readonly<Record<string, Project>> }
+/** `v` 2: labels only. A program from before does not take it, so an old copy of our hook stores no more words. */
+export interface Config { readonly v: 1 | 2; readonly person: string; readonly key: string; readonly git: string | null; readonly claude: string; readonly projects: Readonly<Record<string, Project>> }
 
 export const homeOf = (env: NodeJS.ProcessEnv = process.env): string => join(env.ADAPT_HOME !== undefined && isAbsolute(env.ADAPT_HOME) ? env.ADAPT_HOME : join(homedir(), ".adapt"), "collect");
 export const newId = (kind: "p" | "proj" | "g"): string => `${kind}_${randomBytes(6).toString("hex")}`;
@@ -132,7 +134,12 @@ export class Store {
     return join(this.home, project);
   }
   events(project: string): string {
-    return join(this.dir(project), "events.jsonl");
+    return join(this.dir(project), "record.jsonl");
+  }
+  /** Files from before, which hold words that the person typed, and half-made copies of them. While there is one, nothing is read or recorded for this project (old.ts). */
+  old(project: string): string[] {
+    const dir = this.dir(project);
+    return existsSync(dir) ? readdirSync(dir).filter((f) => /^(?:events\.jsonl|about-answers\.txt)(?:\..*\.tmp)?$/.test(f)).map((f) => join(dir, f)) : [];
   }
 
   /** Every project that has a folder or a lock here, or stands in the settings. */
@@ -156,12 +163,12 @@ export class Store {
     }
     const text = (...all: unknown[]): boolean => all.every((x) => typeof x === "string");
     const thing = (x: unknown): boolean => typeof x === "object" && x !== null;
-    const good = c !== null && c.v === 1 && text(c.key, c.person, c.claude) && thing(c.projects) && Object.entries(c.projects).every(([id, p]) => PROJECT.test(id) && text(p?.path) && thing(p.on) && Object.values(p.on).every((g) => text(g?.grant, g?.since)));
+    const good = c !== null && (c.v === 1 || c.v === 2) && text(c.key, c.person, c.claude) && thing(c.projects) && Object.entries(c.projects).every(([id, p]) => PROJECT.test(id) && text(p?.path) && thing(p.on) && Object.values(p.on).every((g) => text(g?.grant, g?.since)));
     if (!good) throw new Error("our settings file is damaged or was written by a newer version");
     return c;
   }
   saveConfig(c: Config): void {
-    replaceFile(this.configFile, `${JSON.stringify(c, null, 1)}\n`);
+    replaceFile(this.configFile, `${JSON.stringify({ ...c, v: 2 }, null, 1)}\n`);
   }
   /** What has to be hidden for the person's list. */
   names(): string[] {
@@ -278,7 +285,7 @@ export class Store {
       if (size > 0) readSync(fd, last, 0, 1, size - 1);
       // a program that was killed while writing can leave half a line: ours begins on a new one
       let room = LARGEST - size;
-      const lines = records.map((r) => `${JSON.stringify(r)}\n`).filter((l) => (room -= Buffer.byteLength(l)) >= 0);
+      const lines = records.map(line).filter((l) => (room -= Buffer.byteLength(l)) >= 0);
       const data = Buffer.from(lines.length === 0 ? "" : `${last[0] === 10 ? "" : "\n"}${lines.join("")}`);
       for (let done = 0; done < data.length; ) done += writeSync(fd, data, done);
       if (lines.length < records.length) throw new Error("the record is full (50 MB)");
@@ -304,29 +311,36 @@ export class Store {
 
   /** Writes the file anew without the lines for which `gone` says yes; damaged ones are asked about as well, as they can hold words. */
   remove(project: string, gone: (line: string, damaged: boolean) => boolean): number {
-    const file = this.events(project);
     if (!existsSync(this.dir(project))) return 0;
     // copies that a killed program left half made
     for (const f of readdirSync(this.dir(project))) if (f.endsWith(".tmp")) rmSync(join(this.dir(project), f), { recursive: true, force: true });
-    if (!existsSync(file)) return 0;
-    const lines = readFileSync(file, "utf8").split("\n").filter((l) => l !== "");
-    const kept = lines.filter((l) => !gone(l, parse(l) === null));
-    if (kept.length < lines.length) replaceFile(file, kept.map((l) => `${l}\n`).join(""));
-    return lines.length - kept.length;
+    let removed = 0;
+    // the records from before as well: what is to go goes there too
+    for (const file of [this.events(project), join(this.dir(project), "events.jsonl")].filter((f) => statSync(f, { throwIfNoEntry: false })?.isFile() === true)) {
+      const lines = readFileSync(file, "utf8").split("\n").filter((l) => l !== "");
+      const kept = lines.filter((l) => !gone(l, parse(l) === null));
+      if (kept.length < lines.length) replaceFile(file, kept.map((l) => `${l}\n`).join(""));
+      removed += lines.length - kept.length;
+    }
+    return removed;
   }
   /** Writes the file anew with these records in the places of those that have their numbers; a second line with one of those numbers goes. */
   replace(project: string, records: ReadonlyMap<string, Envelope>): void {
     if (records.size === 0) return;
     const done = new Set<string>();
-    const lines = readFileSync(this.events(project), "utf8").split("\n").filter((l) => l !== "").flatMap((l) => {
+    const all = readFileSync(this.events(project), "utf8").split("\n").filter((l) => l !== "").flatMap((l) => {
       const r = parse(l);
       const next = r === null || r === "other" ? undefined : records.get(r.id);
       if (next === undefined) return [l];
       if (done.has(next.id)) return [];
       done.add(next.id);
-      return [JSON.stringify(next)];
+      return [line(next).trimEnd()];
     });
-    replaceFile(this.events(project), lines.map((l) => `${l}\n`).join(""));
+    replaceFile(this.events(project), all.map((l) => `${l}\n`).join(""));
+  }
+  /** All records of a project at once, on the disk before anything else is done. */
+  write(project: string, records: readonly Envelope[]): void {
+    replaceFile(this.events(project), records.map(line).join(""), undefined, true);
   }
   /** Takes out what is past its time, of every version: the date is a promise. A damaged line has lost its date; it goes 90 days after its event, or at once if it does not say when that was. */
   expire(project: string, now = Date.now()): number {
@@ -405,13 +419,12 @@ export function full(path: string): string {
 /** Windows does not tell large letters from small ones in a path. */
 export const same = (path: string): string => (process.platform === "win32" ? path.toLowerCase() : path);
 
-/** Version 1 is the only one there is. A later version says so in `v`; its lines stay, unread. */
-function parse(line: string): Envelope | "other" | null {
+/** Version 2 is labels. A later version says so in `v`; its lines stay, unread. A line that does not fit the form is not taken for a record, whoever wrote it. */
+function parse(text: string): Envelope | "other" | null {
   try {
-    const r = JSON.parse(line) as Envelope;
+    const r = JSON.parse(text) as Envelope;
     if (r === null || typeof r !== "object" || typeof (r as { v?: unknown }).v !== "number") return null;
-    if (r.v !== 1) return "other";
-    return typeof r.id === "string" && typeof r.kind === "string" && typeof r.at === "string" && typeof r.body === "object" && r.body !== null && typeof r.source === "object" && r.source !== null && typeof r.subject === "object" && r.subject !== null ? r : null;
+    return r.v !== 2 ? "other" : misfit(r) === null ? r : null;
   } catch {
     return null;
   }

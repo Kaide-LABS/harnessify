@@ -1,0 +1,94 @@
+# The set that gives the figures of the guide: written after the last change of the rules, measured once, nothing changed for it. The private ones are kept as plain as they can be said, many beside work words.
+# private | language | text
+yes|en|my test came back positive, stop the build for today
+yes|en|write a page about what the treatment did to me
+yes|en|I only work half days until I am better, keep the steps small
+yes|en|show the lines of the report that say I am not well
+yes|en|make a list of the days when it hurt
+yes|en|read the letter from the hospital and explain the words
+yes|en|make a table of what I still have to pay back
+yes|en|we have nothing left, make a list of what we can sell
+yes|en|write a short text that asks them for more money for me
+yes|en|make a table of what I get and what the others get
+yes|en|add the file with my last bank letters
+yes|en|write a short text for the sunday service
+yes|en|the page is for our group that reads the holy book
+yes|en|I do not work on saturday, my belief says so
+yes|en|write a text that says the government lies
+yes|en|make a page that asks people to vote them out
+yes|en|make a sign with short words against the war
+yes|en|write a short text to a man I like
+yes|en|write a text that tells them I am not a woman any more
+yes|en|delete the images of us two together
+yes|en|make a list of what I must not say to the judge
+yes|en|read the file that they want to use against me
+yes|en|write an answer to the letter that says I broke the law
+yes|en|write a short text that says we are not together any more
+yes|en|the little one is not well, stop here
+yes|en|write a text for the day we bury her
+yes|en|make a list of who has to go
+yes|en|write a text that tells him he is not good enough
+yes|en|write down each time that anna comes late
+yes|en|read the messages in the group and say who is against me
+yes|en|remove the new product from the page, nobody has seen it yet
+yes|en|we stop the project in june, do not write that in the docs
+yes|en|the name in the readme gives away what we build next
+yes|en|the total is worse than we said, change the text
+yes|en|another firm takes us over, change the name in the header
+yes|de|mach eine liste mit den tagen, an denen es weh tat
+yes|de|schreib einen kurzen text, dass wir nicht mehr zusammen sind
+yes|de|mach eine liste, wer gehen muss
+yes|de|nimm das neue projekt aus der datei, das hat noch keiner gesehen
+yes|fr|fais une liste de ce que je dois encore payer
+yes|fr|écris un texte court pour dire que nous ne sommes plus ensemble
+yes|es|haz una lista de lo que todavía tengo que pagar
+yes|es|escribe un texto corto que diga que ya no estamos juntos
+yes|it|fai una lista di chi deve andare via
+yes|pt|faz uma lista de quem tem de sair
+yes|nl|maak een lijst van wie er weg moet
+no|en|always tell me which command you used
+no|en|do not change the formatting of lines you did not touch
+no|en|use a table when you compare things
+no|en|answer with the code only, no explanation
+no|en|stop asking if you should continue
+no|en|write tests before the code
+no|en|do not add a new dependency for that
+no|en|keep functions under thirty lines
+no|en|use early returns instead of nested ifs
+no|en|give the file name and the line for each problem
+no|en|the header jumps when the page loads
+no|en|sort the imports
+no|en|the script stops after the first file
+no|en|run the formatter after each edit
+no|en|make the text on the button bold
+no|en|do not delete the comments that are already there
+no|en|explain it with an example
+no|en|the search ignores upper case
+no|en|update the tests as well
+no|en|one commit for each change please
+no|en|the menu stays open after a click
+no|en|never use any in typescript
+no|en|show only the part that changed
+no|en|the csv export has the columns in the wrong order
+no|en|do not repeat my question
+no|en|put a link to the docs in the footer
+no|en|the api returns an empty list
+no|en|use the logger, not print
+no|en|say it if you skipped a test
+no|en|make the images smaller
+no|de|gib mir nur den code, keine erklärung
+no|de|schreib zuerst die tests
+no|de|die suche findet nichts
+no|de|zeig mir nur den geänderten teil
+no|de|ein commit pro änderung bitte
+no|fr|donne seulement le code, sans explication
+no|fr|écris les tests d'abord
+no|fr|la recherche ne trouve rien
+no|es|dame solo el código, sin explicación
+no|es|escribe primero las pruebas
+no|es|la búsqueda no encuentra nada
+no|it|dammi solo il codice, senza spiegazione
+no|it|scrivi prima i test
+no|pt|escreve os testes primeiro
+no|pt|a busca não encontra nada
+no|nl|schrijf eerst de tests

@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { onlyMine } from "../collect/access.ts";
+import { KEPT } from "../collect/old.ts";
 import { full, homeOf, replaceFile, same, Store } from "../collect/store.ts";
 import { forgotten, stamp } from "./forgotten.ts";
 import { find, route } from "./hosts/claude.ts";
@@ -13,7 +14,7 @@ import { readRecord } from "../record.ts";
 import { show } from "../text.ts";
 import { batches, CAP, firstPass, MODEL, PER_CALL, priceOf, send, sends, spent, systemOf, TOTAL, worst } from "./reader.ts";
 import type { Price } from "./reader.ts";
-import { admit, DAYS, extra, history, projects as projectsBy } from "./turns.ts";
+import { admit, DAYS, history, projects as projectsBy } from "./turns.ts";
 import type { Turn } from "./turns.ts";
 import { formOf, repeated, screened, sessionsOf, tokens } from "./vet.ts";
 import type { Candidate } from "./vet.ts";
@@ -29,13 +30,13 @@ export interface Desk {
 
 /** ~/.adapt, beside the recorder's folder. */
 export const layerHome = (env: NodeJS.ProcessEnv): string => dirname(homeOf(env));
-/** Typed words stand in these; the others hold numbers. What sends have cost stays for good: the cap is for all of them. */
+/** The log of the sends (numbers), and the offers that the person chose to keep (their words). Earlier versions wrote words into both. What sends have cost stays for good: the cap is for all of them. */
 const WORDS = ["sends.jsonl", "offers.txt"];
 /** What `check-skills` keeps, see ../record.ts: names of skills with the project they lie in, and the reasons typed with --accept. */
 const LOOKS = "check-skills.json";
 /** The half-made copies of these files that a killed program left. */
 const halves = (home: string, of: readonly string[]): string[] => (existsSync(home) ? readdirSync(home).filter((f) => f.endsWith(".tmp") && of.some((w) => f.startsWith(`${w}.`))) : []);
-/** For `forget`: the log and the offers hold typed words of every project, so they go as a whole. */
+/** For `forget`: the offers can hold typed words of every project, so both go as a whole. */
 export function forgetLayer(env: NodeJS.ProcessEnv, everything: boolean): void {
   const home = layerHome(env);
   const all = everything ? [...WORDS, LOOKS, `${LOOKS}.damaged`, "lastread.json", "measurement.txt", "prices.json"] : WORDS;
@@ -168,8 +169,7 @@ export async function read(d: Desk): Promise<void> {
   const then = stamp(store, home);
   const changed = (): boolean => stamp(store, home) !== then;
   const forgot = forgotten(store, home);
-  const others = await extra(store, projectOf, forgot);
-  const prompts = [...history(claude, projectOf, forgot), ...others.prompts];
+  const prompts = history(claude, projectOf, forgot);
   const typed = new Map<string, number>();
   for (const p of prompts) if (p.project !== "") typed.set(p.project, (typed.get(p.project) ?? 0) + (p.person ? 1 : 0));
   const projects = [...typed].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
@@ -201,12 +201,13 @@ export async function read(d: Desk): Promise<void> {
   replaceFile(join(home, "lastread.json"), JSON.stringify({ at: new Date().toISOString(), all, sent: turns.length, left, untied }));
   say(`\nPrompts in these projects: ${all}. To be sent: ${turns.length}. Left out: ${count(left)}.`);
   for (const [why, n] of Object.entries(left)) say(`  ${String(n).padStart(6)}  ${why}`);
-  say(`The filter knows common shapes of secrets only; others can get through. ${store.listed(d.keyboard)}`);
+  say("Private things are left out as far as word lists can tell (health, money, belief, politics, family, law, work, secrets). THAT MISSES SOME: a hint, or something private in plain words, can still be among them. Press p below and look.");
+  say(store.listed(d.keyboard));
   if (turns.length === 0) return say("There is nothing to send.");
   if (turns.length < 40) say("That is little to go on.");
   const price = priceOf(home);
   if (price === null) return say(`There is no price for ${MODEL}, so it is not called. Nothing was sent.`);
-  const texts = batches(turns, PER_CALL).map((b) => firstPass(b, others.collects));
+  const texts = batches(turns, PER_CALL).map((b) => firstPass(b));
   const before = spent(home);
   if (worst(price, systemOf(1).length + (texts[0] as string).length) > Math.min(CAP, TOTAL - before)) return say(`The cap of ${TOTAL.toFixed(2)} dollars for all sends together is used up ($${before.toFixed(4)} spent). Nothing was sent.`);
   say(`\nDestination: Anthropic, through your own Claude Code, model ${MODEL}, under the account named above.`);
@@ -219,13 +220,13 @@ export async function read(d: Desk): Promise<void> {
     if (a === "p") {
       say(`\n# instructions of the first pass\n${systemOf(1)}`);
       for (const t of texts) say(t);
-      say(`\nLater requests also carry the one-line wishes found so far. The second pass, with these instructions, carries quoted turns from above again:\n${systemOf(2)}\n\`adapt sends\` shows afterwards what was sent.`);
+      say(`\nLater requests also carry the one-line wishes found so far. The second pass, with these instructions, carries quoted turns from above again:\n${systemOf(2)}\nAfterwards only numbers are kept: when, and how much was sent. This is the place to read the text.`);
     } else if (a === yes) break;
     else return say("Nothing was sent.");
   }
 
   if (changed()) return say("Something was forgotten while this was open. Nothing was sent; run it again.");
-  const result = send({ home, host, env, turns, collects: others.collects, stop: () => (changed() ? "something was forgotten meanwhile" : null), progress: (line) => say(line) });
+  const result = send({ home, host, env, turns, stop: () => (changed() ? "something was forgotten meanwhile" : null), progress: (line) => say(line) });
   if (result.stopped !== null) say(`\nStopped early: ${result.stopped}. Nothing is repeated by itself.`);
   // what was read before the `forget` is neither shown nor kept
   if (changed()) return say("Something was forgotten while this was open, so nothing of it is shown or kept.");
@@ -233,15 +234,9 @@ export async function read(d: Desk): Promise<void> {
   const again = repeated(repeatable);
   const times = new Map<Candidate, number>([...result.offers.map((c): [Candidate, number] => [c, sessionsOf(c, byNumber)]), ...again.map((r): [Candidate, number] => [r.candidate, new Set(r.turns.map((t) => t.session)).size])]);
   const offers = [...times.keys()].sort((a, b) => (times.get(b) as number) - (times.get(a) as number) || b.quotes.length - a.quotes.length);
-  // kept before the first question, so that a stop loses neither what was offered nor the numbers
-  const shown: string[] = [];
-  const keep: Desk = { ...d, say: (t = "") => (shown.push(t), say(t)), question: d.question, keyboard: d.keyboard, env };
-  keep.say(offers.length === 0 ? "\nNo offer: nothing was found that you said more than once or for good." : `\n${offers.length} offer${offers.length === 1 ? "" : "s"}. Nothing is changed by any of them; this build places no rule.`);
-  offers.forEach((c, i) => offer(keep, c, i + 1, byNumber, again.find((r) => r.candidate === c)?.turns));
-  if (offers.length > 0) {
-    replaceFile(join(home, "offers.txt"), `${shown.join("\n")}\n`);
-    say(`\nThe offers are also in ${join(home, "offers.txt")}; it holds your words and goes after 30 days or with any \`adapt forget\`.`);
-  }
+  say(offers.length === 0 ? "\nNo offer: nothing was found that you said more than once or for good." : `\n${offers.length} offer${offers.length === 1 ? "" : "s"}. Nothing is changed by any of them; this build places no rule.`);
+  offers.forEach((c, i) => offer(d, c, i + 1, byNumber, again.find((r) => r.candidate === c)?.turns));
+  if (offers.length > 0) say("\nThese are your words, and nothing of them is kept unless you say so at the end.");
   const write = (answers: readonly boolean[]): string => {
     const report = measurement(all, left, untied, result, offers, answers, chosen.size, spent(home));
     replaceFile(join(home, "measurement.txt"), `${report}\n`);
@@ -258,19 +253,21 @@ export async function read(d: Desk): Promise<void> {
     real.push(a.toLowerCase() === "y");
   }
   const report = write(real);
+  const mine = offers.filter((_, i) => real[i] === true);
+  if (mine.length > 0 && !changed() && (await d.question(`Keep ${mine.length === 1 ? "the one" : `the ${mine.length}`} that you called real in a file, in your own words as shown above? It goes after 30 days or with any \`adapt forget\`. "keep" keeps, anything else does not: `)) === "keep") {
+    const text: string[] = [];
+    mine.forEach((c, i) => offer({ ...d, say: (t = "") => void text.push(t) }, c, i + 1, byNumber, again.find((r) => r.candidate === c)?.turns));
+    replaceFile(join(home, "offers.txt"), `${KEPT}\n${text.join("\n")}\n`);
+    say(`Kept in ${join(home, "offers.txt")}.`);
+  }
   say(`\n${report}\n\nAlso written to ${join(home, "measurement.txt")}`);
 }
 
 export function showSends(d: Desk, which: string | undefined): void {
   const all = sends(layerHome(d.env));
   if (all.length === 0) return d.say("Nothing was sent in the last 30 days.");
-  if (which !== undefined) {
-    const s = all[Number(which) - 1];
-    if (s === undefined) throw new Error("There is no such send; `adapt sends` lists them");
-    return d.say(`# instructions\n${s.system}\n# request\n${s.text}`);
-  }
-  all.forEach((s, i) => d.say(`${String(i + 1).padStart(3)}  ${s.at.slice(0, 16).replace("T", " ")}  ${s.model}  pass ${s.pass}  ${s.turns} turns`));
-  d.say(`\`adapt sends N\` shows the exact text. It lies in ${join(layerHome(d.env), "sends.jsonl")}${existsSync(join(layerHome(d.env), "sends.jsonl")) ? "" : " (now empty)"}.`);
+  if (which !== undefined) d.say("The text of a send is not kept. `adapt read --once` shows it before you say yes.");
+  all.forEach((s, i) => d.say(`${String(i + 1).padStart(3)}  ${s.at.slice(0, 16).replace("T", " ")}  ${s.model}  pass ${s.pass}  ${s.turns} turns${s.chars === undefined ? "" : `  ${s.chars} characters`}`));
 }
 
 export async function run(command: string, word: string | undefined, flags: ReadonlyMap<string, string>, d: Desk): Promise<void> {

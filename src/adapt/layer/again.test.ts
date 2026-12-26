@@ -65,7 +65,7 @@ function forgetIt(d: Desk, folder: string): string {
   assert.equal(r.status, 0, r.err);
   return r.out;
 }
-const WORDS = "words of the forgotten project";
+const WORDS = "words of the removed project";
 const stored = (d: Desk): string => ["sends.jsonl", "offers.txt"].map((n) => join(layer(d), n)).filter(existsSync).map((p) => readFileSync(p, "utf8")).join();
 
 test("blocker: forget project works although the recorder was never on; nothing of it is sent, and the log and offers go", async () => {
@@ -81,9 +81,9 @@ test("blocker: forget project works although the recorder was never on; nothing 
   assert.ok(!existsSync(join(layer(d), "sends.jsonl.00000000-0000-0000-0000-000000000000.tmp")));
   await read(f, ALL);
   assert.deepEqual(payload(f), [WORDS]);
-  wish(d.session(new Date(Date.now() + 1000)), "typed later");
+  wish(d.session(new Date(Date.now() + 1000)), "words typed later");
   await read(f, ALL);
-  assert.deepEqual(payload(f), [WORDS, "typed later"]);
+  assert.deepEqual(payload(f), [WORDS, "words typed later"]);
 });
 
 test("blocker: the recorder on for another project only; a repository inside a recorded one; a subfolder; a worktree", async () => {
@@ -227,7 +227,7 @@ test("a repeated prompt is offered only in a wording that was typed twice", () =
 
 test("a repeated prompt: the wording that is offered is on the screen, also when five others came after it", async () => {
   const { d, f } = world();
-  const base = "commit all of the changed files and push them to the main branch now";
+  const base = "commit all of the changed files and push the main branch now";
   for (const text of [base, base, ...["one", "two", "three", "four", "five", "six"].map((w) => `${base} ${w}`)]) wish(d.session(), text);
   const out = await read(f, ALL);
   assert.match(out, new RegExp(`a command would be these\\):\\n +[\\d-]{10}  ${base}\\n`));
