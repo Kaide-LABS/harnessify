@@ -57,6 +57,8 @@ export interface SymbolRow {
 
 /** How long a process waits for another one that is writing. A full build of a 6M-line repo takes about 20 s. */
 export const BUSY_TIMEOUT_MS = 60_000;
+/** So many changed files take a second or more to read in. */
+export const MUCH = 200;
 
 export function defaultDbPath(repoDir: string): string {
   return process.env.HFY_DB ?? join(repoDir, ".hfy", "index.db");
@@ -214,12 +216,13 @@ export class HfyIndex {
    * Brings the index up to date with the working tree. Scan: list files, stat each, hash only those whose size or mtime moved. Work: for each file whose
    * HASH changed, delete its rows and insert the new ones. Deleted files lose their rows. A file whose content hash equals a vanished file's is counted
    * as a rename (its rows are still rewritten under the new path, because the path is part of the indexed text). `listing`: what git listed a moment ago.
+   * `much` is called before many files are read in, which can take long and hears no signal.
    */
-  update(listing?: Listing): UpdateStats {
+  update(listing?: Listing, much: () => void = () => {}): UpdateStats {
     let again = 3;
     for (let now = listing; ; now = undefined) {
       try {
-        const r = this.tryUpdate(now);
+        const r = this.tryUpdate(now, much);
         if (r !== null) return r;
       } catch (e) {
         if (again-- === 0 || this.schemaOk()) throw e;
@@ -234,7 +237,7 @@ export class HfyIndex {
   }
 
   /** One scan and write. Null if another process changed the index between the two: the scan was compared with rows that are gone, so scan again. */
-  private tryUpdate(listing?: Listing): UpdateStats | null {
+  private tryUpdate(listing: Listing | undefined, much: () => void): UpdateStats | null {
     const t0 = performance.now();
     type Known = { id: number; path: string; size: number; mtime: number; ctime: number; sha: string };
     const generation = this.generation();
@@ -293,6 +296,7 @@ export class HfyIndex {
     const unfinished = db.prepare("SELECT 1 FROM meta WHERE k = 'wipe'").get() !== undefined; // a process died in the middle of it
     const wipe = unfinished || words.some(looksSecret) || gone.some((g) => existsSync(`${this.repoDir}/${g.path}`));
     const scanMs = performance.now() - t0;
+    if (todo.length >= MUCH) much();
 
     const t1 = performance.now();
     const delFts = db.prepare("DELETE FROM fts WHERE rowid IN (SELECT id FROM chunks WHERE file_id = ?)");
