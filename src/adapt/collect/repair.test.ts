@@ -541,14 +541,14 @@ test("the count: the range and the unclear ones come first; what the person deci
   s.prompt("write the parser").answer().prompt("make it shorter").answer().prompt("bitte ohne kommentare").answer().prompt("no, that is wrong").answer().prompt("thanks, commit it").tool("Bash", {}, "User rejected tool use", { toolDenialKind: "user-rejected" }, true).answer().prompt("add a button").answer();
   d.ok("on", "history");
   const before = d.ok("count");
-  assert.match(before, /^Corrections per 100 answers: somewhere from 16\.7 to 66\.7\n {2}3 of 6 answers are unclear to the rules\. THAT IS TOO MANY FOR ONE FIGURE\. .*--settle.*\n {2}Without the unclear ones: 33\.3$/m);
+  assert.match(before, /^Corrections per 100 answers: at least 16\.7\n {2}3 of 6 answers are unclear to the rules\. THAT IS TOO MANY FOR ONE FIGURE\. .*--settle.*\n {2}If all of those were corrections: 66\.7\. Without them: 33\.3$/m);
   assert.match(before, /mostly miss polite corrections, and all that are not in English/);
   // the newest first: the refused step no, the German one yes, then stop
   const some = d.adapt(["count", "--settle"], "n\nmaybe\ny\nq\n").out;
   assert.match(some, /3 answers of Claude are unclear[^]*1 of 3[^]*you refused it[^]*2 of 3[^]*bitte ohne kommentare[^]*3 of 3[^]*before: "write the parser"[^]*make it shorter/);
-  assert.match(some, /somewhere from 33\.3 to 50\.0\n {2}1 of 6 answers is unclear to the rules\. `adapt/);
+  assert.match(some, /at least 33\.3\n {2}1 of 6 answers is unclear to the rules\. `adapt[^]*were corrections: 50\.0/);
   assert.match(some, /1 {2}you said so/);
-  assert.match(d.adapt(["count", "--settle"], "u\n").out, /1 answer of Claude is unclear[^]*somewhere from 33\.3 to 50\.0/);
+  assert.match(d.adapt(["count", "--settle"], "u\n").out, /1 answer of Claude is unclear[^]*at least 33\.3[^]*were corrections: 50\.0/);
   assert.doesNotMatch(d.adapt(["count", "--settle"], "").out, /1 of 1/, "what was asked is not asked again");
   assert.match(d.ok("count", "--list"), /CORRECTION {2}you said so/);
   assert.match(d.ok("count", "--aa"), /Left out: 1 of 6 answers, because they are unclear/);
@@ -556,13 +556,13 @@ test("the count: the range and the unclear ones come first; what the person deci
   assert.match(d.ok("count", "--compare"), /Nothing is labelled yet/);
 });
 
-test("the count: a person who says it was none is believed, and none unclear gives one figure", () => {
+test("the count: a person who says it was none is believed, and none unclear gives no unclear line", () => {
   const d = new Desk();
   d.session(new Date(Date.now() - 9e6)).prompt("write the parser").answer().prompt("no, that is wrong").answer().prompt("thanks").answer();
   d.ok("on", "history");
-  assert.match(d.ok("count"), /^Corrections per 100 answers: 33\.3, none unclear$/m);
+  assert.match(d.ok("count"), /^Corrections per 100 answers: at least 33\.3$/m);
   d.adapt(["count", "--label"], "n\nn\n");
-  assert.match(d.ok("count"), /^Corrections per 100 answers: 0\.0, none unclear$/m);
+  assert.match(d.ok("count"), /^Corrections per 100 answers: at least 0\.0$/m);
 });
 
 test("the count: no as an answer to a question of Claude is not taken for a correction", () => {

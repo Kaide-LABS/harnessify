@@ -21,7 +21,8 @@ export function put(dir: string, files: Record<string, string>): void {
   }
 }
 export const git = (dir: string, ...args: string[]): string =>
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...when } }).trim();
+  // no tidying up in the background: it makes and removes files in .git while a test reads them all
+  execFileSync("git", ["-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...when } }).trim();
 let when: Record<string, string> = {};
 /** Commits as if at that moment. */
 export function commitAt(dir: string, at: Date): void {
@@ -89,9 +90,18 @@ export class Desk {
   events(more: { cut?: boolean } = {}): Envelope[] {
     return this.all(more).filter((r) => r.kind !== "action.turn" && r.kind !== "session.setup");
   }
-  all(_: { cut?: boolean } = {}): Envelope[] {
+  /** `cut`: a hook was killed, so half a line can be there; the program counts it as damaged and passes over it, and so does this. */
+  all({ cut = false }: { cut?: boolean } = {}): Envelope[] {
     const f = join(this.folder, "events.jsonl");
-    return existsSync(f) ? readFileSync(f, "utf8").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l)) : [];
+    const lines = existsSync(f) ? readFileSync(f, "utf8").split("\n").filter((l) => l !== "") : [];
+    return lines.flatMap((l) => {
+      try {
+        return [JSON.parse(l) as Envelope];
+      } catch (e) {
+        if (cut && l.startsWith('{"v":1,'.slice(0, l.length))) return [];
+        throw e;
+      }
+    });
   }
   /** Everything we keep, as one text: for asking whether a word is in it anywhere. */
   kept(): string {

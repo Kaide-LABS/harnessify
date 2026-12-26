@@ -70,8 +70,8 @@ test("ordinary prompts stay as they are", () => {
 
 test("DOCUMENTED LIMITS: what the filter does not find. If this changes, docs/adapt/USE.md has to change", () => {
   for (const t of ["the password is, well, tulip garden", "it is the same as the wifi one: tulip", "sk - ant - tulip", "Jane Doe lives at 5 Mill Lane", "slack me, I am @jane.doe", "call 555-1234", "swordfish", "passphrase correct for the key", "I am on chemo", "I earn 4,150 euros", "Acme is our client", "see /srv/acme/plan.txt"]) assert.equal(filter(t).text, t);
-  // only the first word of a password of several words
-  assert.match(filter("password: tulip garden").text, /garden/);
+  // of several words, only the first one where no blank stands before it
+  assert.match(filter("password=tulip garden").text, /garden/);
 });
 
 test("it is fast for every text up to its limit, and refuses longer ones", () => {

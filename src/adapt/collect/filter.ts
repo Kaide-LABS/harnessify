@@ -28,16 +28,93 @@ const HOLDS = "field|reset|form|page|check|input|manager|hash|hashes|hashing|pol
 const REST = String.raw`(?:[^\s"'\x60<>|]|[ ](?=(?:[^\s\\/"'\x60<>|]{1,30} )?[^\s\\/"'\x60<>|]{1,30}[\\/]))*`;
 const DATE = String.raw`(?:\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}(?:st|nd|rd|th|\.)?\s+\p{L}[\p{L}\p{M}]{2,9}\.?,?\s+\d{4}|\p{L}[\p{L}\p{M}]{2,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})`;
 const ID = String.raw`(?<![A-Za-z0-9])`;
+/** Before and after the @ of an e-mail address. Long limits: taken apart, one Korean letter is three signs, and what is over the limit would stay. */
+const LOCAL = String.raw`(?:[\p{L}\p{M}\p{N}._%+-]{1,200}['\u2019]){0,3}[\p{L}\p{M}\p{N}._%+-]{1,200}`;
+const PART = String.raw`[\p{L}\p{M}\p{N}-]{1,200}`;
 
-type Rule = readonly [label: string, find: RegExp, only?: (match: string, group: string | undefined) => boolean];
-/** The first group is what is taken away; without a group, all of it. */
+/** Small words that can stand before a value, and also begin a plain sentence: "is now ...", "is still ...". */
+const FILLER = new RegExp(String.raw`^(?:${any("now | still | just | also | already | again | always | only | here | there | actually | probably | currently | basically | simply | really | literally | apparently | temporarily | jetzt | gerade | halt | übrigens | ahora | actualmente | maintenant | toujours | adesso | agora | nu | teraz | сейчас")})[.!?)]*$`, "i");
+/** One of our own labels: what stood there is gone, and it is no word of the person's. */
+const LABEL = /\[\[[A-Z]+_\d+\]\]/;
+/** Looks like a password even far from its telling word: letters with digits, or with a sign. Not a version or a file. */
+const strong = (v: string): boolean => {
+  const t = v.replace(/[.!?)\]}:]+$/, "");
+  return !LABEL.test(v) && /\p{L}/u.test(t) && ((t.length >= 7 && /\d/.test(t) && !/^v?\d+\.\d|\.[a-z]{1,5}\d?$/i.test(t)) || (t.length >= 5 && /[!#$%^&*]/.test(t)));
+};
+const digits = (v: string): number => (LABEL.test(v) ? 0 : v.replace(/\D/g, "").length);
+
+interface Word { readonly v: string; readonly from: number; readonly to: number }
+/** The words from `at` to the end of the sentence, the line or the command. */
+function clause(text: string, at: number): Word[] {
+  const next = new RegExp(VALUE, "g");
+  next.lastIndex = at;
+  const words: Word[] = [];
+  for (let m = next.exec(text); m !== null && words.length < 60; m = next.exec(text)) {
+    const before = words.at(-1);
+    if (/^(?:\||\|\||&&)$/.test(m[0]) || (before !== undefined && text.slice(before.to, m.index).includes("\n"))) break;
+    words.push({ v: m[0], from: m.index, to: m.index + m[0].length });
+    if (/[.!?\u3002\uff01\uff1f]$/.test(m[0])) break;
+  }
+  return words;
+}
+/** What hangs on a password with no blank between, as in `Ot;ter`. Not the next `name=value` of a list. */
+const GLUED = /^(?:[,;'"\x60](?![\w.-]{0,40}[=:])[^\s,;'"\x60)\]}>]+)+/;
+/** From where to where is taken away, or null. `spaced`: a blank stood before the first word. */
+type Span = (text: string, at: number, spaced: boolean) => readonly [number, number] | null;
+/** "49 32": the groups of digits that follow belong to it. */
+const grouped = (text: string, words: readonly Word[], end: number): number => {
+  for (const w of words) if (w.from >= end && /^\d{1,8}[.!?#*]?$/.test(w.v) && /^[ -]*$/.test(text.slice(end, w.from))) end = w.to;
+  return end;
+};
+const through = (words: readonly Word[], is: (v: string) => boolean): readonly [number, number] | null => {
+  const found = words.filter((w) => is(w.v));
+  return found.length === 0 ? null : [(found[0] as Word).from, (found.at(-1) as Word).to];
+};
+/**
+ * The value after a telling word and "is". Which word it is can not be known: a small word of any language can stand before it. So a word that looks like a password is taken; with a
+ * plain word the whole rest of the sentence goes, so that the real value never stays beside a label; and after a word that is no value, only what looks like a password.
+ */
+const told: Span = (text, at, spaced) => {
+  const words = clause(text, at);
+  const [first] = words;
+  if (first === undefined) return null;
+  const whole = (found: readonly [number, number] | null): readonly [number, number] | null => (found === null ? null : [found[0], found[1] + (GLUED.exec(text.slice(found[1]))?.[0].length ?? 0)]);
+  // `name=value`, and a value in quotes, say themselves where they end
+  if (/^["'\x60]/.test(first.v)) return NO_VALUE.test(first.v) ? through(words.slice(1), strong) : [first.from, first.to];
+  if (!spaced) return NO_VALUE.test(first.v) ? through(words.slice(1), strong) : whole([first.from, first.to]);
+  let i = 0;
+  while (FILLER.test(words[i]?.v ?? "")) i++;
+  const w = words[i];
+  if (w !== undefined && !NO_VALUE.test(w.v) && !LABEL.test(w.v)) {
+    // no small word has a digit or an underscore in it: then this is the value, or the name that stands in its place
+    if (odd(w.v) || /[\d_]|^["'\x60]/.test(w.v)) {
+      const found = whole(through(words.slice(i), (v) => v === w.v || strong(v))) as readonly [number, number];
+      return [found[0], /^\d+$/.test(w.v) ? grouped(text, words, found[1]) : found[1]];
+    }
+    // after "now" or "still" a plain word counts only where the sentence ends soon
+    if (i === 0 || words.length - i <= 2) return [w.from, (words.at(-1) as Word).to];
+  }
+  return whole(through(words, strong));
+};
+/** Far from the telling word, only what looks like a password. */
+const faraway: Span = (text, at) => through(clause(text, at), strong);
+/** A code is digits: the word at once if it has some, and every later one that has three. */
+const code: Span = (text, at) => {
+  const words = clause(text, at);
+  const first = words[0]?.v;
+  const found = through(words, (v) => (v === first && !LABEL.test(v) && /^\S{0,30}\d/.test(v)) || digits(v) >= 3);
+  return found === null ? null : [found[0], grouped(text, words, found[1])];
+};
+
+type Rule = readonly [label: string, find: RegExp, only?: ((match: string, group: string | undefined) => boolean) | null, span?: Span];
+/** The first group is what is taken away; without a group, all of it. With a span, the match ends before the value and the span says what goes. */
 const RULES: readonly Rule[] = [
   ["KEY", /-----BEGIN [^\n]{0,60}PRIVATE KEY[^]*?(?:-----END [^\n]{0,60}-----|$)/g],
   ["KEY", /\bssh-(?:rsa|ed25519|dss) [A-Za-z0-9+/=]{20,}/g],
   // addresses: with a login or a token in them, or that lead into somebody's storage
-  ["LOGIN", /(?<=:\/\/)[^\s/@"']{0,200}:[^\s"']{1,200}(?=@[\w[])/g],
+  ["LOGIN", /(?<=:\/\/)[^\s/@"']{0,200}:[^\s"']{1,200}(?=@[\p{L}\p{N}_[])/gu],
   ["LOGIN", /(?<=:\/\/)(?!git@)[^\s/@"':]{1,200}(?=@)/g],
-  ["ADDRESS", /(?<![\w.])[\w.+-]{1,64}@[\w.-]{1,200}:(?!\/\/)[^\s"'`]+/g],
+  ["ADDRESS", /(?<![\p{L}\p{M}\p{N}_.])[\p{L}\p{M}\p{N}_.+-]{1,200}@[\p{L}\p{M}\p{N}_.-]{1,200}:(?!\/\/)[^\s"'`]+/gu],
   ["ADDRESS", /\b(?:s3|s3a|gs|abfss?|wasbs?):\/\/[^\s"'`]+/g],
   ["TOKEN", /[?&#;][\w-]{0,40}(?:token|key|sig|signature|secret|pass|passwd|password|pwd|auth|code|session|sid|jwt|otp|invite)=([^\s&#"'`]+)/gi],
   ["TOKEN", /(?<=:\/\/[^\s"'`]{1,150}\/(?:invites?|join|reset|share|shared|verify|confirm|activate|magic|unsubscribe|webhooks?|services|hooks)\/)[^\s"'`?#]+/gi, (m) => /\d/.test(m)],
@@ -49,28 +126,46 @@ const RULES: readonly Rule[] = [
   // on a command line
   ["PASSWORD", /\b(?:mysql\w*|mariadb\w*|sshpass|docker login|podman login)\b[^\n]{0,80}?\s-p\s?("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/gi],
   ["PASSWORD", /\b(?:curl|wget|http)\b[^\n]{0,120}?\s(?:-u|--user)[ =][^\s:]{1,64}:([^\s"'`]+)/gi],
+  ["PASSWORD", /\b(?:zip|unzip|sqlcmd|bcp|mosquitto\w*)\b[^\n|;&]{0,80}?\s-P\s?("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g, (_, v) => !/^(?:is|option|flag)$/.test(v as string)],
+  ["PASSWORD", /\b7za?\b[^\n|;&]{0,80}?\s-p("[^"\n]+"|'[^'\n]+'|[^\s"'`]+)/g],
+  ["PASSWORD", /\bredis-cli\b[^\n|;&]{0,80}?\s(?:-a|--pass)\s+("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g],
+  ["PASSWORD", /\bldap[a-z]+\b[^\n|;&]{0,120}?\s-w\s*("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g],
+  ["PASSWORD", /\b(?:smbclient|smbget|smbmount|rpcclient|net rpc)\b[^\n|;&]{0,120}?\s(?:-U|--user)[ =]?[^\s%"']{1,64}%([^\s"'`]+)/g],
+  ["PASSWORD", /\becho\s+(?:-n\s+)?("[^"\n]+"|'[^'\n]+'|[^\s"'`|$-][^\s"'`|]*)(?=\s*\|[^\n|]{0,80}?(?:\bsudo\s+(?:-\w+\s+)*-S\b|--password-stdin\b|\bpasswd\s+--stdin\b))/g],
+  ["PASSWORD", /\s-pass(?:in|out)?\s+pass:([^\s"'`]+)/g],
+  ["PASSWORD", /\bnet\s+use\s+(?:[A-Za-z*]:\s+)?\\\\[^\s"']+\s+("[^"\n]+"|[^\s"'`/*][^\s"'`]*)/gi],
+  ["PASSWORD", /\bhttps?\b[^\n|;&]{0,120}?\s(?:-a|--auth)[ =][^\s:]{1,64}:([^\s"'`]+)/g],
+  // in a tag, a table, behind an arrow
+  ["PASSWORD", new RegExp(String.raw`<[\w.:-]{0,40}(?:password|passwd|passwort|pwd|secret|token|api_?-?key)[\w.:-]{0,20}(?:\s[^<>]{0,120})?(?<!\/)>([^<\n]{1,200})(?=<\/)`, "gi"), value],
+  ["PASSWORD", new RegExp(String.raw`\|[ \t*\x60]*${WORD}s?[ \t*\x60]*\|[ \t*\x60]*([^\s|*\x60]+)(?=[ \t*\x60]*\|)`, "giu"), (_, v) => odd(v as string) || digits(v as string) >= 3],
+  ["PASSWORD", new RegExp(String.raw`(?<![\p{L}\p{M}])${WORD}s?${LETTER}{0,20}?\s*(?:->|\u2192|\u27f6)\s*${VALUE}`, "giu"), (_, v) => odd(v as string) || digits(v as string) >= 4],
   // beside a telling word: "the password for the server is ...", "PGPASSWORD=...", "pw ... for the zip"
-  ["PASSWORD", new RegExp(String.raw`(?<![\p{L}\p{M}])${WORD}s?${LETTER}{0,20}?["']?(?:\s+${LETTER}{1,20}){0,6}?${IS}${VALUE}`, "giu"), value],
-  ["PASSWORD", new RegExp(String.raw`[\w-]{0,40}(?:password|passwd|passphrase|pwd|pass|secret|token|api_?key)[\w-]{0,20}["']?(?:\s*[=:]\s*|\s+to\s+)${VALUE}`, "gi"), value],
-  ["PASSWORD", new RegExp(String.raw`(?<![\p{L}\p{M}])pass${IS}${VALUE}`, "giu"), value],
+  ["PASSWORD", new RegExp(String.raw`(?<![\p{L}\p{M}])${WORD}s?${LETTER}{0,20}?["']?(?:\s*\([^()\n]{0,40}\))?(?:\s+${LETTER}{1,20}){0,6}?${IS}`, "giu"), null, told],
+  ["PASSWORD", new RegExp(String.raw`(?<![\p{L}\p{M}])${WORD}s?(?:\s+${LETTER}{1,20}){7,25}?${IS}`, "giu"), null, faraway],
+  ["PASSWORD", new RegExp(String.raw`[\w-]{0,40}(?:password|passwd|passphrase|pwd|pass|secret|token|api_?key)[\w-]{0,20}["']?(?:\s*[=:]\s*|\s+to\s+)`, "gi"), null, told],
+  ["PASSWORD", new RegExp(String.raw`(?<![\p{L}\p{M}])pass${IS}`, "giu"), null, told],
   ["PASSWORD", new RegExp(String.raw`(?<![\p{L}\p{M}])pass\s+${VALUE}`, "giu"), strange],
   ["PASSWORD", new RegExp(String.raw`(?<!\S)[^\s"'\x60]{5,100}(?=\s+(?:as|als|como|comme)\s+(?:\p{L}{1,4}\s+)?${PASS})`, "giu"), (m) => odd(m)],
-  ["PASSWORD", new RegExp(String.raw`(?:密码|密碼|口令|パスワード|비밀번호|รหัสผ่าน)`.normalize("NFD") + String.raw`\s*(?:是|为|為|は|:|=|\uff1a)?\s*([!-~]{4,})`, "gu")],
+  ["PASSWORD", new RegExp(String.raw`(?:密码|密碼|口令|パスワード|비밀번호|รหัสผ่าน)`.normalize("NFD") + String.raw`\s*(?:是|为|為|は|:|=|\uff1a)?\s*([!-~]+(?:[ \t]+[!-~]+){0,8})`, "gu"), (_, v) => (v as string).length >= 4 && !(v as string).startsWith("[[")],
   ["PASSWORD", new RegExp(String.raw`(?<![\p{L}\p{M}])${WORD}s?\s+(?=\S{0,100}\d)${VALUE}`, "giu")],
   ["PASSWORD", new RegExp(String.raw`(?<![\p{L}\p{M}])${PASS}s?\s+(?:from\s+|with\s+)?${VALUE}`, "giu"), (_, v) => /^["'\x60]/.test(v as string) || odd(v as string)],
   ["PASSWORD", new RegExp(String.raw`(?<![\p{L}\p{M}])${PASS}\s+(?!(?:${HOLDS})\b)([a-z]{5,})(?=\s*(?:$|[.!\n]|for the\b))`, "giu"), value],
-  ["CODE", new RegExp(String.raw`(?<![\p{L}\p{M}])${CODE}(?:(?:\s+${LETTER}{1,20}){0,4}?${IS}|\s+)(?=\S{0,30}\d)${VALUE}`, "giu")],
+  ["CODE", new RegExp(String.raw`(?<![\p{L}\p{M}])(?:${CODE}|pins?|otp|totp)(?:\s+${LETTER}{1,20}){0,4}?${IS}`, "giu"), null, code],
+  ["CODE", new RegExp(String.raw`(?<![\p{L}\p{M}])${CODE}\s+(?=\S{0,30}\d)${VALUE}`, "giu")],
   ["CODE", /\b(?:recovery|seed|backup|mnemonic|passphrase)(?:\s+(?:words?|phrase|codes?|keys?))?\s*(?::|=|\bis\b|\bare\b)\s*([^\n.]{3,})/gi, value],
   ["PASSWORD", new RegExp(String.raw`\b(?:log(?:ged|ging)?[ -]?in|login|credentials?|creds|user(?:name)?|account)\b\s*(?:is|are|as|:|=)?\s*[^\s:/]{1,40}\s*[/: ]\s*${VALUE}`, "gi"), strange],
   ["PASSWORD", new RegExp(String.raw`\b(?:admin|root|guest|test|sa|postgres|demo|user)\s?[/:]\s?${VALUE}`, "gi"), strange],
   ["PASSWORD", new RegExp(String.raw`\b(?:log(?:ged|ging)?[ -]?in|sign(?:ed)?[ -]?in)\s+(?:as\s+\S+\s+)?(?:with|using)\s+${VALUE}`, "gi"), strange],
-  ["EMAIL", /[\p{L}\p{N}._%+-]{1,64}(?:@|\s?[[(]at[\])]\s?)[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63})+/gu],
-  ["EMAIL", /[\p{L}\p{N}._%+-]{1,64}\s+at\s+[\p{L}\p{N}-]{1,63}(?:\s+(?:dot|punkt|punto|point)\s+[\p{L}\p{N}-]{2,63})+/giu],
+  // in every alphabet, with its accents and vowel signs
+  ["EMAIL", new RegExp(String.raw`${LOCAL}(?:@|\uff20|\s?[[(]at[\])]\s?)${PART}(?:\.${PART})+`, "gu")],
+  ["EMAIL", new RegExp(String.raw`${LOCAL}\s+at\s+${PART}(?:\s+(?:dot|punkt|punto|point)\s+${PART})+`, "giu")],
   // the whole path below a home folder: names of clients and projects stand in it as well
   ["PATH", new RegExp(String.raw`(?:file:\/\/|(?<![\w./]))\/(?:[\w.-]{1,30}\/){0,2}(?:homes?|Users|Documents and Settings)\/(?:[^\/\n"'<>|:*?]{1,60}\/)?${REST}`, "g")],
   ["PATH", new RegExp(String.raw`(?:file:\/{2,3})?(?<![A-Za-z])[A-Za-z]:[\\/]{1,2}(?!(?:Program Files|ProgramData|Windows|te?mp)\b)[^\s"'\x60<>|]${REST}`, "gi")],
   ["PATH", new RegExp(String.raw`\\\\[^\\\s"'\x60]{1,60}\\${REST}`, "g")],
-  ["PATH", new RegExp(String.raw`(?<![\w~/.])~[a-z_][\w.-]*(?:[\\/]${REST})?|(?<![\w~/.])~[\\/]${REST}`, "gi")],
+  ["PATH", new RegExp(String.raw`(?<![\w~/.])~[\p{Script=Latin}_][\p{L}\p{M}\p{N}_.-]*(?:[\\/]${REST})?|(?<![\w~/.])~[\\/]${REST}`, "giu")],
+  // a home folder reached from a folder beside it
+  ["PATH", new RegExp(String.raw`(?:(?:\.\.[\\/]){2,}home|(?:\.\.[\\/])+Users)[\\/]${REST}`, "g")],
   ["PATH", new RegExp(String.raw`(?:\$\{?(?:env:)?(?:HOME|USERPROFILE|APPDATA|LOCALAPPDATA|OneDrive)\}?|%(?:HOME|HOMEPATH|USERPROFILE|APPDATA|LOCALAPPDATA|OneDrive)%)[\\/]${REST}`, "gi")],
   ["PATH", /\/root(?:\/[^\s"'`<>|]*|\b)/g],
   // numbers of accounts, cards and people: by their check digits, or beside a telling word
@@ -83,6 +178,7 @@ const RULES: readonly Rule[] = [
   ["PLACE", /(?<![\w.])[-+]?\d{1,3}\.\d{4,}\s?\u00b0?\s?[NS]?\s?[,;/ ]\s?[-+]?\d{1,3}\.\d{4,}(?:\s?\u00b0?\s?[EW]\b)?/g],
   ["PLACE", /\d{1,3}\u00b0\s?\d{1,2}['\u2032]\s?[\d.]{1,8}["\u2033]?\s?[NSEWO]\b/g],
   ["NETWORK", /(?<![\w:])(?:(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}|(?=[^\s]{0,40}\d)(?:[0-9a-f]{1,4}:){2,7}(?::?[0-9a-f]{1,4}){1,6})(?![\w:])/gi, (m) => m.includes("::") || m.split(/[:-]/).length > 4],
+  ["NETWORK", /(?<![\w.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2}(?![\w]|\.\d)/g],
   ["PHONE", /(?<![\w.])(?:\+|00)\d(?:[\s().\/-]{0,3}\d){6,14}(?!\d)/g],
   ["NUMBER", /(?<![\w.])\(?\d(?:[\s().\/-]{0,3}\d){7,18}(?![\w])/g, (m) => !/^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[ T.]\d{0,2})?|\d{1,2}[/.]\d{1,2}[/.]\d{4})$/.test(m)],
   // letters and digits mixed, too long for a word: keys of unknown make, but also ids and hashes
@@ -127,21 +223,38 @@ export function filter(input: string, names: readonly string[] = [], name = fals
   const numbers = new Map<string, number>();
   let count = 0;
   let taken = 0;
+  const put = (label: string, value: string): string => {
+    let name = seen.get(value);
+    if (name === undefined) {
+      numbers.set(label, (numbers.get(label) ?? 0) + 1);
+      seen.set(value, (name = `[[${label}_${numbers.get(label)}]]`));
+    }
+    count++;
+    taken += value.length;
+    return name;
+  };
   const pass = (text: string): string => {
-    for (const [label, find, only] of rules)
-      text = text.replace(find, (match: string, ...rest: unknown[]) => {
-        const group = typeof rest[0] === "string" ? rest[0] : undefined;
-        const value = group ?? match;
-        if (DONE.test(value) || only?.(match, group) === false) return match;
-        let put = seen.get(value);
-        if (put === undefined) {
-          numbers.set(label, (numbers.get(label) ?? 0) + 1);
-          seen.set(value, (put = `[[${label}_${numbers.get(label)}]]`));
-        }
-        count++;
-        taken += value.length;
-        return match.slice(0, match.length - value.length) + put;
-      });
+    for (const [label, find, only, span] of rules) {
+      if (span === undefined) {
+        text = text.replace(find, (match: string, ...rest: unknown[]) => {
+          const group = typeof rest[0] === "string" ? rest[0] : undefined;
+          const value = group ?? match;
+          if (DONE.test(value) || only?.(match, group) === false) return match;
+          return match.slice(0, match.length - value.length) + put(label, value);
+        });
+        continue;
+      }
+      let out = "";
+      let done = 0;
+      for (const m of text.matchAll(find)) {
+        const at = m.index + m[0].length;
+        const found = at < done ? null : span(text, at, /\s$/.test(m[0]));
+        if (found === null || found[0] < done || DONE.test(text.slice(...found))) continue;
+        out += text.slice(done, found[0]) + put(label, text.slice(...found));
+        done = found[1];
+      }
+      text = out + text.slice(done);
+    }
     return text;
   };
   const text = pass(input.replace(HIDDEN, "").normalize("NFD")).normalize("NFC");

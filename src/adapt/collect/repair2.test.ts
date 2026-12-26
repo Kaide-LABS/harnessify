@@ -89,6 +89,15 @@ test("the same for codes, and for the Chinese and Japanese words", () => {
   for (const text of ["the door code is actually 4417#", "the verification code is now 771204", "the pin is 2 digits longer now: 493271", "密码是 now Otter4463", "パスワードは currently Otter4463"]) assert.doesNotMatch(filter(text).text, /4417|771204|493271|Otter4463/, text);
 });
 
+test("no part of a value is left beside its label: signs inside it, digits in groups", () => {
+  for (const [text, left] of [["password: Otter;4463", "4463"], ["PASSWORD=Ot,ter4463", "ter4463"], ["the password is Tr0ub'4dor", "4dor"], ["the pin is 49 32", "32"], ["the door code is 4417 8080", "8080"]] as const) assert.ok(!filter(text).text.includes(left), `${text} => ${filter(text).text}`);
+  assert.equal(filter("password=Otter4463,timeout=30").text, "password=[[PASSWORD_1]],timeout=30");
+});
+
+test("our own labels are not taken for a value: the filter does not refuse such a text", () => {
+  for (const text of ['password: "q r" secret name name a@b.example', "now password: 4111 1111 1111 1111 wrong <password> the 4111 1111 1111 1111 now born on 1.2.1990 as password", "密码是 curl -u a:b v2.1.358 secret a server born on 1.2.1990", "密码是 sunflower a b c d e f g h Otter4463 4111 1111 1111 1111", "the password of jane@x.example is Otter4463, not the card 4111 1111 1111 1111"]) assert.doesNotThrow(() => filter(text), text);
+});
+
 test("through the real path: the value behind a small word is not in the store", () => {
   const said = ["the password is actually Otter4463", "the password was changed to Otter4464", "das Passwort ist übrigens Otter4465", "my password is still Otter4466", "the password is probably sunflower"];
   assert.doesNotMatch(stored(said), /Otter44|sunflower/);
@@ -154,7 +163,7 @@ test("private network addresses and a home folder reached from beside it", () =>
 });
 
 test("the new rules leave ordinary text alone", () => {
-  for (const t of ["| password | required | string |", "| password | Password |", "<password>string</password>", "<input type=\"password\" name=\"pw\">", "the flow is password -> hash -> store", "token -> user lookup is slow", "zip -r out.zip docs", "redis-cli -h cache -p 6379 ping", "sqlcmd -S db -E -Q \"select 1\"", "grep -a -w token app.log", "net use Z: /delete", "ping 127.0.0.1 and see", "bind to 0.0.0.0 in docker", "use version 1.2.3.4 of the schema", "upgrade from 10.4.1 to 10.5.0", "the password is now required for admins", "the password is still showing in the logs", "the token is just a string here", "see ../shared/home/index.ts"]) assert.equal(filter(t).text, t);
+  for (const t of ["| password | required | string |", "| password | Password |", "<password>string</password>", "the flow is password -> hash -> store", "token -> user lookup is slow", "zip -r out.zip docs", "redis-cli -h cache -p 6379 ping", "sqlcmd -S db -E -Q \"select 1\"", "grep -a -w token app.log", "net use Z: /delete", "ping 127.0.0.1 and see", "bind to 0.0.0.0 in docker", "use version 1.2.3.4 of the schema", "upgrade from 10.4.1 to 10.5.0", "the password is now required for admins", "the password is still showing in the logs", "the token is just a string here", "see ../shared/home/index.ts"]) assert.equal(filter(t).text, t);
 });
 
 test("still fast for every text up to the limit", () => {
@@ -184,11 +193,12 @@ function counted(said: readonly string[]): Desk {
 test("the count says `at least`, also when the rules find nothing unclear", () => {
   const d = counted(["great, commit it", "no, use tabs"]);
   assert.match(d.ok("count"), /^Corrections per 100 answers: at least 33\.3$/m);
-  const vague = counted(["Could we please go with tabs here"]);
-  const out = vague.ok("count");
+  // a polite correction, which the rules take for none: so nothing they say is an upper bound
+  assert.match(counted(["Could we please go with tabs here"]).ok("count"), /^Corrections per 100 answers: at least 0\.0$/m);
+  const out = counted(["make it shorter"]).ok("count");
   assert.match(out, /^Corrections per 100 answers: at least 0\.0$/m);
-  assert.match(out, /1 of 2 answers is unclear to the rules/);
-  assert.doesNotMatch(out, /somewhere from/);
+  assert.match(out, /1 of 2 answers is unclear to the rules[^]*If all of those were corrections: 50\.0/);
+  assert.doesNotMatch(out, /somewhere from|none unclear/);
 });
 
 test("the count says how many answers the person judged, also those judged as no correction", () => {

@@ -368,11 +368,13 @@ function count(): void {
     return say("`adapt show EVENT` shows what is behind each one.");
   }
   const part = r.unclear / turns.length;
-  say(`Corrections per 100 answers: ${r.unclear === 0 ? `${number(r.low)}, none unclear` : `somewhere from ${number(r.low)} to ${number(r.high)}`}`);
+  // the rules miss corrections that they take for clear, so no figure of ours is an upper bound
+  say(`Corrections per 100 answers: at least ${number(r.low)}`);
   if (r.unclear > 0) {
     say(`  ${r.unclear} of ${one(turns.length, "answer")} ${r.unclear === 1 ? "is" : "are"} unclear to the rules${part > 0.2 ? ". THAT IS TOO MANY FOR ONE FIGURE" : ""}. \`adapt count --settle\` lets you decide them.`);
-    say(`  Without the unclear ones: ${number(r.rate)}`);
+    say(`  If all of those were corrections: ${number(r.high)}. Without them: ${number(r.rate)}`);
   }
+  say(`  You judged ${turns.filter((t) => t.judged === true).length} of ${one(turns.length, "answer")} yourself; the rules alone judged the rest.`);
   say(`  ${one(turns.length, "answer")} to prompts that you typed, in ${one(new Set(turns.map((t) => t.session)).size, "session")}: ${r.yes} corrected, ${r.no} not, ${r.unclear} unclear`);
   say("  The rules mostly miss polite corrections, and all that are not in English. The true figure is likely higher, and being more polite looks like fewer corrections.");
   const why = new Map<string, number>();

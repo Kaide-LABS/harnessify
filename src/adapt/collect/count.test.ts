@@ -105,7 +105,7 @@ test("nothing yet, and nothing clear: the command says so", () => {
   assert.match(d.ok("count"), /nothing to count/);
   assert.match(d.ok("count", "--aa"), /Too little to check/);
   d.session().prompt("one").answer().prompt("make it shorter").interrupt();
-  assert.match(d.ok("count"), /somewhere from 0\.0 to 100\.0[^]*Without the unclear ones: none/);
+  assert.match(d.ok("count"), /at least 0\.0[^]*were corrections: 100\.0\. Without them: none/);
 });
 
 });

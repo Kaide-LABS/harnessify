@@ -6,13 +6,13 @@ import type { Envelope } from "./types.ts";
 
 /** Each sign names the event it was read from. */
 export interface Sign { readonly event: string; readonly kind: string; readonly verdict: Verdict; readonly why: string }
-export interface Turn { readonly id: string; readonly session: string; readonly at: string; readonly verdict: Verdict; readonly signs: readonly Sign[] }
+export interface Turn { readonly id: string; readonly session: string; readonly at: string; readonly verdict: Verdict; readonly signs: readonly Sign[]; /** The person said yes or no about it. */ readonly judged?: boolean }
 /** A prompt that follows an answer: what a person can label by hand. */
 export interface Case { readonly event: string; readonly text: string; readonly before: string | null; readonly verdict: Verdict; readonly why: string }
 export interface Counted { readonly turns: readonly Turn[]; readonly cases: readonly Case[]; /** Prompts without any answer, for example taken back at once. */ readonly unanswered: number; /** Turns that no person began. */ readonly others: number }
 
 const turnOf = (r: Envelope): string => /^turn:(.+)$/.exec(r.source.ref ?? "")?.[1] ?? "";
-interface Draft { id: string; session: string; at: string; opener: Envelope | null; replied: boolean; signs: Sign[] }
+interface Draft { id: string; session: string; at: string; opener: Envelope | null; replied: boolean; signs: Sign[]; judged: boolean }
 
 /** What the person said about a sign, by its event: is it a correction? */
 export type Said = Readonly<Record<string, Verdict>>;
@@ -24,7 +24,7 @@ export function countTurns(records: readonly Envelope[], said: Said = {}): Count
   const get = (r: Envelope): Draft => {
     const id = `${r.subject.session} ${turnOf(r)}`;
     let t = turns.get(id);
-    if (t === undefined) turns.set(id, (t = { id: turnOf(r), session: r.subject.session ?? "", at: r.at, opener: null, replied: false, signs: [] }));
+    if (t === undefined) turns.set(id, (t = { id: turnOf(r), session: r.subject.session ?? "", at: r.at, opener: null, replied: false, signs: [], judged: false }));
     return t;
   };
   const ours = sorted.filter((r) => turnOf(r) !== "");
@@ -36,6 +36,7 @@ export function countTurns(records: readonly Envelope[], said: Said = {}): Count
     const yours = said[r.id] === "unclear" ? undefined : said[r.id];
     const sign = (verdict: Verdict, why: string, on = t): void => {
       const v = yours ?? verdict;
+      if (yours !== undefined) on.judged = true;
       if (v !== "no") on.signs.push({ event: r.id, kind: r.kind, verdict: v, why: yours === undefined ? why : "you said so" });
     };
     if (r.kind === "prompt.submitted") {
@@ -61,7 +62,7 @@ export function countTurns(records: readonly Envelope[], said: Said = {}): Count
     cases,
     unanswered: mine.filter((t) => !t.replied).length,
     others: all.filter((t) => t.replied && t.opener?.author !== "person").length,
-    turns: mine.filter((t) => t.replied).map(({ id, session, at, signs }) => ({ id, session, at, signs, verdict: signs.some((s) => s.verdict === "yes") ? "yes" : signs.length > 0 ? "unclear" : "no" })),
+    turns: mine.filter((t) => t.replied).map(({ id, session, at, signs, judged }) => ({ id, session, at, signs, judged, verdict: signs.some((s) => s.verdict === "yes") ? "yes" : signs.length > 0 ? "unclear" : "no" })),
   };
 }
 

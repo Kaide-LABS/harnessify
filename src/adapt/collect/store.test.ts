@@ -54,7 +54,8 @@ test("a hook killed at any moment: the record stays readable, and the next one c
     spawnSync(process.execPath, ["--no-warnings", d.hookFile(), d.store], { input: d.payload("Stop", s), env: d.env, timeout: 25 + 8 * i, killSignal: "SIGKILL" });
   }));
   assert.match(d.ok("count"), /12 answers/);
-  assert.equal(new Set(d.events().map((r) => r.id)).size, 24);
+  // a kill in the middle of an append leaves half a line (it is cut where a page of the file ends)
+  assert.equal(new Set(d.events({ cut: true }).map((r) => r.id)).size, 24);
 });
 
 test("half a line, left by a kill or a full disk, spoils only itself", () => {

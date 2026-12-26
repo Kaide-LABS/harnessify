@@ -104,7 +104,7 @@ test("live: each event once, also when history reads the same session afterwards
   d.ok("on", "history");
   assert.equal(new Set(d.events().map((r) => r.id)).size, 7);
   assert.match(d.ok("show"), /10 events/);
-  assert.match(d.ok("count"), /Corrections per 100 answers: 50\.0/);
+  assert.match(d.ok("count"), /Corrections per 100 answers: at least 50\.0/);
 });
 
 test("live: a session that is taken up again brings only what is new", () => {
