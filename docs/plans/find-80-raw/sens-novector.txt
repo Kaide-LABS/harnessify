@@ -1,0 +1,4 @@
+way                                          | all projects @50 @75 @100 @150 @200 | @50       fd lobsters     ntfy kanboard | @100       fd lobsters     ntfy kanboard
+best plain                                   |  90.5  90.5  92.3  92.9  93.5 |      100      100       97       64 |      100      100       97       71
+no first call                                |  39.3  41.1  42.9  51.8  66.1 |       69       44       30        7 |       69       50       40        7
+no first call + minilm8                      |  50.0  57.1  64.3  73.2  82.1 |       69       69       40       14 |       94       81       50       21

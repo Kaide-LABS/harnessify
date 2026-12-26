@@ -1,0 +1,11 @@
+set 2, three runs: question-runs | places | listed | found | found of the listed % | precision % | tokens shown for a question | ranges
+plain: some listed           33   96   44   42   95.5   66.7     493   2.5
+plain                        90  252  103   98   95.1   58.5     456   2.5
+plain without livebook       75  207  103   98   95.1   60.9     525   2.7
+all                         120  309  103  146   95.1   48.3     543   2.8
+plain: all places listed     25   59   59   56   94.9   77.0     674   3.5
+direct                       30   57    0   48    0.0   31.0     805   3.8
+plain: none listed           32   97    0    0    0.0    2.2     247   1.6
+set 1, one run, plain: listed 74 found 68 of 90 precision 80.5
+   all listed 19 questions, precision 87.5 found 48 of listed 52
+   not all listed 11 questions, precision 65.5 found 20 of listed 22

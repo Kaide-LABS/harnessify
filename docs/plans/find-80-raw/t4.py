@@ -6,7 +6,7 @@ def history(repo):
     """file -> count of the words of the commits that touched it (commits of at most 30 files)"""
     f = f"{W}/hist/{repo}.log"; 
     if not os.path.exists(f): return None
-    js = 'const {tokenize}=await import(process.argv[1]);const {readFileSync}=await import("node:fs");const o={};for(const c of readFileSync(process.argv[2],"utf8").split("\\u0001").slice(1)){const [m,f]=c.split("\\u0002");const fs=(f??"").trim().split("\\n").filter(Boolean);if(fs.length>30||!fs.length)continue;const t=[...new Set(tokenize(m.split("\\n").filter(l=>!/^(co-authored|signed-off)/i.test(l)).join(" ").slice(0,1500)))];for(const p of fs)for(const x of t){(o[p]??={})[x]=(o[p][x]??0)+1}}console.log(JSON.stringify(o))'
+    js = 'const {tokenize}=await import(process.argv[1]);const {readFileSync}=await import("node:fs");const o=Object.create(null);for(const c of readFileSync(process.argv[2],"utf8").split("\\u0001").slice(1)){const [m,f]=c.split("\\u0002");const fs=(f??"").trim().split("\\n").filter(Boolean);if(fs.length>30||!fs.length)continue;const t=[...new Set(tokenize(m.split("\\n").filter(l=>!/^(co-authored|signed-off)/i.test(l)).join(" ").slice(0,1500)))];for(const p of fs)for(const x of t){(o[p]??=Object.create(null))[x]=(o[p][x]??0)+1}}console.log(JSON.stringify(o))'
     return json.loads(subprocess.run(["node", "--no-warnings", "--input-type=module", "-e", js, f"{W}/base/src/tokenize.ts", f], capture_output=True, text=True, check=True).stdout)
 def histscore(P, terms):
     H = history(P.repo)

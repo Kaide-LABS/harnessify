@@ -1,0 +1,20 @@
+fd-n06 exact-name intent behaviour direct 0 | 1/1 436/1087 | 1/1 436/436
+sq-n06 callers intent callers direct 3 | 3/3 366/366 | 3/3 366/366
+js-n06 exact-name intent name direct 1 | 1/1 352/352 | 1/1 352/352
+mf-n06 callers intent name direct 1 | 0/2 0/406 | 0/2 0/406
+lb-n06 callers intent behaviour direct 0 | 4/4 649/1523 | 4/4 649/1523
+ac-n06 exact-name intent behaviour direct 0 | 2/2 189/918 | 1/2 100/100
+ntfy-d01 exact-name intent behaviour direct 0 | 0/1 250/1546 | 0/1 115/115
+ntfy-d02 callers intent callers direct 4 | 4/4 449/449 | 4/4 449/449
+kanboard-d01 callers intent callers direct 2 | 2/2 286/286 | 2/2 286/286
+atuin-d01 callers intent callers direct 4 | 3/3 387/512 | 3/3 387/512
+atuin-d02 exact-name intent behaviour direct 0 | 1/1 162/1957 | 1/1 162/162
+livebook-d01 callers intent callers direct 2 | 2/2 140/140 | 2/2 140/140
+medplum-d01 callers intent callers direct 2 | 2/2 258/258 | 2/2 258/258
+medplum-d02 exact-name intent behaviour direct 0 | 1/1 314/1417 | 1/1 314/314
+fineract-d01 callers intent callers direct 2 | 2/2 292/292 | 2/2 292/292
+fineract-d02 exact-name intent behaviour direct 0 | 1/1 99/1330 | 0/1 50/50
+q1 today found 11/13 precision 42.8 tokens 4652
+q1 only what is named found 10/13 precision 59.8 tokens 3183
+q2 today found 18/19 precision 32.2 tokens 8186
+q2 only what is named found 17/19 precision 95.2 tokens 2576

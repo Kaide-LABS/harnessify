@@ -1,0 +1,11 @@
+dev: 87 places of 30 plain questions
+way                                          | all projects @50 @75 @100 @150 @200 | @50   actual       fd lobsters  medplum     ntfy kanboard | @100   actual       fd lobsters  medplum     ntfy kanboard
+A today's list, made longer                  |  66.7  72.8  77.4  81.6  85.8 |       54       94       94       43       70       45 |       77      100      100       59       70       55
+B ranks added                                |  75.1  80.1  82.0  85.4  87.0 |       62      100      100       61       70       52 |       85      100      100       76       70       55
+C ranks added, five views, pieces as today   |  79.7  83.9  84.3  86.6  89.7 |       62      100      100       74       77       60 |       69      100      100       83       80       67
+D the same, pieces cut anew (the plan)       |  84.7  87.7  90.4  92.3  92.7 |       69      100      100       78       97       64 |       77      100      100       94       97       71
+gain of D over A @50, middle 95% of questions drawn anew: [10.  27.2]
+gain of D over A @100, middle 95% of questions drawn anew: [ 4.1 23.8]
+A today's list, made longer @50: 66.7, middle 95%: 52 to 80
+D the same, pieces cut anew (the plan) @50: 84.7, middle 95%: 73 to 94
+D the same, pieces cut anew (the plan) @100: 90.4, middle 95%: 81 to 98
