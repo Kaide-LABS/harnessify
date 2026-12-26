@@ -289,8 +289,7 @@ export function filter(input: string, names: readonly string[] = [], name = fals
   let taken = 0;
   let text = input.replace(HIDDEN, "").normalize("NFD");
   for (let round = 1; ; round++) {
-    const labels = [...text.matchAll(LABELS)].map((l) => [l.index, l.index + l[0].length] as const);
-    const found = marks(text, rules).filter((m) => !labels.some(([from, to]) => m.from >= from && m.to <= to)); // "email" on the list means no label of ours
+    const found = marks(text, rules);
     for (const m of found) widen(text, m);
     const ranges = joined(found).filter((m) => !DONE.test(text.slice(m.from, m.to)));
     if (ranges.length === 0) return { text: text.normalize("NFC"), count, taken };

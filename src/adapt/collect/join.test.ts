@@ -17,7 +17,7 @@ const is = (said: string, out: string, names: readonly string[] = NAMES): void =
 describe("one rule for hiding", { concurrency: 4 }, () => {
 
 test("the word around a find goes whole, whatever accents and letters are in it", () => {
-  for (const word of ["Acme-Peña2024", "Acme-São-7781", "Acme-mật-7781", "Acme·Señor2024", "Acmeʼs", "x̅yAcme", "Acme-Жук7", "Acme-密7x", "密7Acme", "Acmeไก่9x", "ｗAcme", "Acme🦊x9", "Acme,2024", "Acme(ñ)77"]) is(`use ${word} for it`, `use ${/^密/.test(word) ? "密" : ""}[[LISTED_1]] for it`);
+  for (const word of ["Acme-Peña2024", "Acme-São-7781", "Acme-mật-7781", "Acme·Señor2024", "Acmeʼs", "Acme-lã", "x̅yAcme", "Acme-Жук7", "Acme-密7x", "密7Acme", "Acmeไก่9x", "ｗAcme", "Acme🦊x9", "Acme,2024", "Acme(ñ)77"]) is(`use ${word} for it`, `use ${/^密/.test(word) ? "密" : ""}[[LISTED_1]] for it`);
   is(`here: ${sk}ñTail4455 now`, "here: [[KEY_1]] now");
   is("password: Kv7)Peña9931 now", "password: [[PASSWORD_1]] now");
 });
