@@ -1,0 +1,49 @@
+caddy        js      files     2 (not parsed 0), calls    1985, hidden     0, leaked 0
+caddy        go      files   432 (not parsed 0), calls   42275, hidden     0, leaked 0
+django       js      files    38 (not parsed 2), calls    2086, hidden     0, leaked 0
+django       py      files  2167 (not parsed 1), calls  228878, hidden     0, leaked 0
+excalidraw   js      files   772 (not parsed 6), calls   79322, hidden     0, leaked 0
+express      js      files   140 (not parsed 0), calls   13508, hidden     0, leaked 0
+gson         java    files   263 (not parsed 0), calls   28824, hidden     0, leaked 0
+laravel      php     files  2960 (not parsed 0), calls  223613, hidden     0, leaked 471
+laravel      js      files     2 (not parsed 0), calls      21, hidden     0, leaked 0
+mizan        py      files   153 (not parsed 0), calls    8727, hidden     0, leaked 0
+newtonsoft   cs      files   764 (not parsed 0), calls   54475, hidden     0, leaked 0
+njson        swift   files     2 (not parsed 0), calls      12, hidden     0, leaked 0
+njson        c       files   626 (not parsed 245), calls    3259, hidden     0, leaked 0
+njson        py      files    29 (not parsed 0), calls    3555, hidden     0, leaked 0
+njson        js      files     9 (not parsed 0), calls    1005, hidden     0, leaked 0
+njson        rust    files     1 (not parsed 0), calls     778, hidden     0, leaked 0
+okhttp       kotlin  files   613 (not parsed 8), calls   61778, hidden     0, leaked 0
+okhttp       java    files    70 (not parsed 0), calls    1608, hidden     0, leaked 0
+osa          js      files   174 (not parsed 0), calls   14115, hidden     0, leaked 0
+play         java    files   744 (not parsed 0), calls   37565, hidden     0, leaked 0
+play         kotlin  files   823 (not parsed 0), calls   53568, hidden     3, leaked 0
+play         js      files    19 (not parsed 0), calls    1905, hidden     0, leaked 0
+     hidden 1 leaked 0 core/play/src/test/scala/play/api/mvc/ResultsSpec.scala [(400, 'Seq')]
+     hidden 1 leaked 0 core/play/src/main/scala/play/api/routing/JavascriptReverseRouter.scala [(47, 'm')]
+     hidden 1 leaked 0 core/play/src/main/scala-2/play/api/routing/sird/macroimpl/QueryStringParameterMacros.scala [(82, 'call')]
+rails        ruby    files  2957 (not parsed 0), calls  109189, hidden    50, leaked 2
+rails        js      files    54 (not parsed 2), calls    6024, hidden     0, leaked 0
+     hidden 6 leaked 0 activerecord/test/cases/counter_cache_test.rb [(655, 'i'), (661, 'i'), (667, 'i')]
+     hidden 4 leaked 0 actionpack/test/controller/parameters/parameters_permit_test.rb [(590, 'i'), (591, 'i'), (604, 'i')]
+     hidden 3 leaked 0 activesupport/test/core_ext/enumerable_test.rb [(269, 'i'), (270, 'i'), (271, 'i')]
+     hidden 3 leaked 0 activerecord/test/cases/migration/compatibility_test.rb [(422, 'i'), (460, 'i'), (470, 'i')]
+     hidden 2 leaked 0 guides/bug_report_templates/action_text.rb [(117, 'asset_path'), (118, 'asset_path')]
+     hidden 2 leaked 0 activerecord/test/cases/insert_all_test.rb [(261, 'i'), (288, 'i')]
+redis        c       files   816 (not parsed 401), calls   36987, hidden     1, leaked 0
+redis        py      files    52 (not parsed 0), calls    3079, hidden     0, leaked 0
+redis        ruby    files     9 (not parsed 0), calls     124, hidden     0, leaked 0
+redis        js      files     1 (not parsed 0), calls      16, hidden     0, leaked 0
+     hidden 1 leaked 0 deps/hiredis/examples/example-push.c [(39, 's')]
+ripgrep      rust    files   102 (not parsed 0), calls   25781, hidden     0, leaked 0
+sinatra      ruby    files   135 (not parsed 0), calls    4630, hidden    11, leaked 0
+     hidden 10 leaked 0 examples/chat.rb [(65, 'EventSource'), (66, 'function'), (66, 'append')]
+     hidden 1 leaked 0 sinatra-contrib/spec/capture_spec.rb [(113, 'force_encoding')]
+swiftnio     swift   files   547 (not parsed 119), calls   38280, hidden     0, leaked 0
+swiftnio     c       files    33 (not parsed 16), calls     542, hidden     0, leaked 0
+swiftnio     py      files     1 (not parsed 0), calls      86, hidden     0, leaked 0
+swiftnio     ruby    files     1 (not parsed 0), calls      37, hidden     0, leaked 0
+tokio        rust    files   820 (not parsed 0), calls   70688, hidden     0, leaked 0
+wordpress    php     files  1827 (not parsed 1), calls  176408, hidden     0, leaked 20
+wordpress    js      files   253 (not parsed 1), calls   62515, hidden     0, leaked 0

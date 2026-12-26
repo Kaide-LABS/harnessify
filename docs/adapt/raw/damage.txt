@@ -1,0 +1,96 @@
+NOT SEEN  types.ts: control, nothing changed (record)
+NOT SEEN  types.ts: control, nothing changed (count)
+NOT SEEN  types.ts: control, nothing changed (store)
+NOT SEEN  types.ts: control, nothing changed (switch)
+NOT SEEN  types.ts: control, nothing changed (filter)
+NOT SEEN  types.ts: control, nothing changed (git)
+noticed   transcript.ts: a planned prompt counts as typed <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   transcript.ts: prompts to sub-agents count as typed <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   transcript.ts: a queued message of a program counts as typed <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   transcript.ts: quoted lines are kept <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   transcript.ts: a false end mark lets pasted text out <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   transcript.ts: reading goes on at the wrong place <- record.test.ts: a line that lies across two reads of the file, and the place where rea
+NOT SEEN  types.ts: control, nothing changed (repair)
+noticed   transcript.ts: an error of the service is an answer <- count.test.ts: what is not a turn of the person's: automation, an error of the servic
+noticed   claude.ts: the words of programs are kept <- record.test.ts: a planted 'the user prefers' is never recorded as the person's words, 
+noticed   claude.ts: live also records what was before the yes <- record.test.ts: live: a session that is taken up again brings only what is new
+noticed   seal.ts: a source may name anybody as the writer <- record.test.ts: the gate believes a source nothing
+noticed   seal.ts: a text that is mostly secret is kept <- record.test.ts: the gate believes a source nothing
+noticed   filter.ts: hidden characters hide a key <- filter.test.ts: hidden characters do not hide a key
+noticed   filter.ts: card numbers under the wrong label <- filter.test.ts: a card is called a card, and another long number is not
+noticed   filter.ts: the last look of the filter is gone <- filter.test.ts: the last look: what only shows after the first round is not let throug
+noticed   seal.ts: names of tools are not filtered <- record.test.ts: neither contents of files nor results of tools nor commands are kept; 
+noticed   store.ts: newer versions are read as if known <- store.test.ts: lines of other versions are kept, named, and not read
+noticed   store.ts: half a line spoils the next record <- store.test.ts: half a line, left by a kill or a full disk, spoils only itself
+noticed   store.ts: others can read the record <- store.test.ts: only the owner can read it
+noticed   store.ts: a lock left behind holds for hours <- store.test.ts: a lock is waited for, taken from the dead at once, from the silent aft
+noticed   core.ts: forgotten events come back <- store.test.ts: forget one event: gone from every file, and it does not come back
+noticed   hook.ts: no rest after a failure <- store.test.ts: the record can not be written: silence, one note, and rest for the ses
+noticed   hook.ts: a hook without a deadline <- switch.test.ts: a hook whose input never ends is over after its deadline
+noticed   plugin.ts: off removes other people's files <- switch.test.ts: a folder of that name that is not ours: `on` refuses, `off` and `forge
+noticed   plugin.ts: hooks are waited for <- switch.test.ts: on, off, on: nothing of Claude Code's own is changed, and nothing of o
+noticed   hook.ts: git without a limit in a hook <- git.test.ts: a git that hangs costs its time once, then the session is left alone
+noticed   gitrun.ts: git gets the variables of the project <- git.test.ts: a hostile project: none of its programs runs, for the command and for 
+noticed   cli.ts: a program of a package is taken for git <- git.test.ts: a hostile project: none of its programs runs, for the command and for 
+noticed   sources/git.ts: judged while the assistant is at work <- git.test.ts: while the assistant is at work nothing is judged; the person's change 
+noticed   sources/git.ts: a change of branch is a correction <- git.test.ts: another branch is not a correction; later than half an hour is not sur
+noticed   sources/git.ts: the assistant's own changes are the person's <- git.test.ts: what the assistant changes itself is no correction by the person
+noticed   count.ts: a queued message begins a turn <- count.test.ts: a message sent into a turn whose beginning we did not see does not mak
+noticed   count.ts: unclear turns count as none in the A/A check <- count.test.ts: A/A: sessions that differ in nothing show no difference, more often th
+noticed   judge.ts: a loosely similar prompt is a complaint <- count.test.ts: the rules for a prompt: yes, no, and unclear
+noticed   count.ts: what is unsure is counted <- git.test.ts: undone with git, undone by hand, mostly rewritten, and kept
+noticed   store.ts: the lock of a dead hook holds up the others <- repair.test.ts: 1: a hook that was killed while it held our lock holds up nobody
+noticed   store.ts: a repository inside the project belongs to it <- repair.test.ts: 2: a repository or a submodule inside the project is another project; 
+noticed   claude.ts: what is typed elsewhere is kept <- repair.test.ts: 2: what is typed in a project that is off is not kept, live or by hist
+noticed   store.ts: a forgotten event stays in a half-written copy <- repair.test.ts: 4: a forgotten event is gone from half-written copies and from half a 
+noticed   transcript.ts: a made-up name of a tool gets in <- repair.test.ts: 5: only what looks like a name or a number gets in as one
+noticed   cli.ts: names of files stay after off hooks <- repair.test.ts: 6: off forgets the names of files at once; so does off hooks while git
+noticed   transcript.ts: a hook reads on when its time is up <- repair.test.ts: 3: forget everything while a count reads and hooks run: nothing is lef
+noticed   core.ts: what was read is stored although it was switched off in the meantime <- repair.test.ts: switched off while a source reads: nothing of what it read is stored
+noticed   transcript.ts: tokens are counted once for each part of a message <- repair.test.ts: the small facts of a turn, live and by history, and none of the names 
+noticed   filter.ts: an account number without its check digits <- filter.test.ts: numbers of papers and accounts: by their check digits, or beside a tel
+noticed   count.ts: the count does not use what the person decided <- repair.test.ts: the count: the range and the unclear ones come first; what the person 
+noticed   hook.ts: forgotten while a hook waited (both guards gone) <- repair.test.ts: switched off, or forgotten, while a hook waits for its turn: it stores
+noticed   hook.ts: switched off while a hook waited (both guards gone) <- repair.test.ts: switched off, or forgotten, while a hook waits for its turn: it stores
+noticed   claude.ts: any file named by a hook is read <- repair.test.ts: a hook that names a file elsewhere: it is not read
+noticed   transcript.ts: a file that was cut is never read again <- repair.test.ts: a session file that was cut is read from its beginning again
+noticed   store.ts: no limit on the size of the record <- repair.test.ts: the record ends at 50 MB: what still fits is kept, the rest is not, an
+noticed   claude.ts: paths of sessions are kept for ever <- repair.test.ts: the path of a session that was silent for three days is forgotten, als
+NOT SEEN  types.ts: control, nothing changed (repair2)
+noticed   filter.ts: no accents in the domain of an address <- repair2.test.ts: an e-mail address goes as a whole, with accents as one sign or as two,
+noticed   filter.ts: only the first plain word is taken: the value stays beside the label <- repair2.test.ts: a password like Otter4463 does not stand, whatever small word is befor
+noticed   filter.ts: no stepping over small words <- repair2.test.ts: a password that is a plain word: it is never shown as replaced while i
+noticed   filter.ts: after a word that is no value, nothing is looked for <- repair2.test.ts: a password like Otter4463 does not stand, whatever small word is befor
+noticed   filter.ts: our own labels look like passwords <- repair2.test.ts: the same for codes, and for the Chinese and Japanese words
+noticed   filter.ts: words in brackets hide the value <- repair2.test.ts: a tag, a table cell, an arrow, words in brackets, a long sentence befo
+noticed   filter.ts: no long sentence before the value <- repair2.test.ts: a tag, a table cell, an arrow, words in brackets, a long sentence befo
+noticed   filter.ts: half a PIN written in groups stays <- repair2.test.ts: no part of a value is left beside its label: signs inside it, digits i
+noticed   cli.ts: the figure is not called a lower bound <- repair2.test.ts: the count says `at least`, also when the rules find nothing unclear
+noticed   count.ts: a judged `no` is not counted as judged <- repair2.test.ts: the count says how many answers the person judged, also those judged a
+noticed   cli.ts: forget everything takes the settings away only at the end <- repair2.test.ts: forget everything: nothing is switched on any more while it still wait
+noticed   testkit.ts: the tests pass over damage without being told <- repair2.test.ts: half a line left by a killed hook: the program counts it as damaged, a
+noticed   filter.ts: no accents before an apostrophe in an address <- repair2.test.ts: an e-mail address goes as a whole, with accents as one sign or as two,
+noticed   testkit.ts: the tests' git tidies up in the background <- repair2.test.ts: the tests' git starts nothing in the background, which would change fi
+
+# third repair: the damages of the filter, the count's rules and repair3.test.ts (a control has to be NOT SEEN)
+noticed   filter.ts: hidden characters hide a key <- filter.test.ts: hidden characters do not hide a key
+noticed   filter.ts: card numbers under the wrong label <- filter.test.ts: a card is called a card, and another long number is not
+NOT SEEN  types.ts: control, nothing changed (repair3)
+noticed   filter.ts: the last look of the filter is gone <- filter.test.ts: the last look: what only shows after the first round is not let throug
+noticed   filter.ts: a label takes only what its rule found <- repair3.test.ts: the passwords of the review, through the real path
+noticed   filter.ts: the word behind a find stays <- repair3.test.ts: the passwords of the review, through the real path
+noticed   filter.ts: the word before a find stays <- repair3.test.ts: 6,000 made-up secrets: where a label is, no three signs of the secret 
+noticed   filter.ts: many signs may stay beside a label <- repair3.test.ts: a label takes its whole word, and only its word
+noticed   filter.ts: a rule reads what another has replaced <- repair3.test.ts: the passwords of the review, through the real path
+noticed   filter.ts: of two ranges that overlap only the first counts <- repair3.test.ts: the order of the rules does not matter for what is left over
+noticed   judge.ts: a no that agrees is a correction <- repair3.test.ts: a no that agrees is not counted as a correction
+noticed   filter.ts: an account number without its check digits <- filter.test.ts: numbers of papers and accounts: by their check digits, or beside a tel
+noticed   judge.ts: a loosely similar prompt is a complaint <- count.test.ts: the rules for a prompt: yes, no, and unclear
+noticed   filter.ts: no accents in the domain of an address <- repair2.test.ts: an e-mail address goes as a whole, with accents as one sign or as two,
+noticed   filter.ts: only the first plain word is taken: the value stays beside the label <- repair2.test.ts: a password like Otter4463 does not stand, whatever small word is befor
+noticed   filter.ts: no stepping over small words <- repair2.test.ts: a password that is a plain word: it is never shown as replaced while i
+noticed   filter.ts: after a word that is no value, nothing is looked for <- repair2.test.ts: a password like Otter4463 does not stand, whatever small word is befor
+noticed   filter.ts: our own labels look like passwords <- repair2.test.ts: our own labels are not taken for a value: the filter does not refuse s
+noticed   filter.ts: words in brackets hide the value <- repair2.test.ts: a tag, a table cell, an arrow, words in brackets, a long sentence befo
+noticed   filter.ts: no long sentence before the value <- repair2.test.ts: a tag, a table cell, an arrow, words in brackets, a long sentence befo
+noticed   filter.ts: half a PIN written in groups stays <- repair2.test.ts: no part of a value is left beside its label: signs inside it, digits i

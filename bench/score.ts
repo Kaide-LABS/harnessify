@@ -11,16 +11,17 @@
 //   code only    kinds "spec-artifact" (answer is prose) and "not-in-repo" (no answer) are left out
 // Every engine is asked for the same number of hits (--k, default 100). Baselines (grep, lexical) are KStack's own engines; their hits are packed
 // in rank order until the budget is full, and the cost of a range is counted by the same function for every engine.
-// Questions with an empty "expect" are the not-found questions: they only count for the "no strong match" flag.
+// Questions with an empty "expect" are the not-found questions: they only count for the "no strong match" flag of
+// older versions (--src). This version gives no such verdict, so the measure is reported as removed, never as passed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export interface Expect { path: string; startLine: number; endLine: number }
 export interface Question { id: string; repo: string; kind: string; query: string; expect: Expect[] }
 export interface Range { path: string; start: number; end: number }
-export interface Packed { ranges: Range[]; used: number; weak: boolean }
+export interface Packed { ranges: Range[]; used: number; weak?: boolean }
 export const BUDGETS = [2000, 4000, 8000, 16000];
 export const KS = [5, 10, 20];
 
@@ -79,9 +80,9 @@ export function packRanked(hits: readonly Range[], budget: number, linesOf: (pat
   return out;
 }
 
-export interface Row { n: number; ranges: number; found: number[]; any: number[]; good: number[]; all: number[]; file: number[]; fileShare: number[]; weak: number; usedMedian: number[]; usedMean: number[]; perQuery: Record<string, unknown>[] }
+export interface Row { n: number; ranges: number; found: number[]; any: number[]; good: number[]; all: number[]; file: number[]; fileShare: number[]; /** Null: this version gives no verdict. */ weak: number | null; usedMedian: number[]; usedMean: number[]; perQuery: Record<string, unknown>[] }
 
-export function scoreSet(qs: readonly Question[], hitsOf: (q: Question) => Range[], packOf: (q: Question, b: number) => { ranges: Range[]; weak: boolean }, linesOf: (repo: string, path: string) => string[]): Row {
+export function scoreSet(qs: readonly Question[], hitsOf: (q: Question) => Range[], packOf: (q: Question, b: number) => { ranges: Range[]; weak?: boolean | undefined }, linesOf: (repo: string, path: string) => string[]): Row {
   const z = (): number[] => BUDGETS.map(() => 0);
   const r: Row = { n: qs.length, ranges: 0, found: z(), any: z(), good: z(), all: z(), file: KS.map(() => 0), fileShare: KS.map(() => 0), weak: 0, usedMedian: z(), usedMean: z(), perQuery: [] };
   const used: number[][] = BUDGETS.map(() => []);
@@ -107,7 +108,8 @@ export function scoreSet(qs: readonly Question[], hitsOf: (q: Question) => Range
       r.all[i]! += pr.all;
       used[i]!.push(pr.all);
       if (b === 8000) {
-        if (p.weak) r.weak++;
+        if (p.weak === undefined) r.weak = null;
+        else if (p.weak && r.weak !== null) r.weak++;
         Object.assign(row, { intent: (p as { intent?: string }).intent, found8k: f, missed8k: q.expect.filter((_, j) => !ok[j]).map((e) => `${e.path}:${e.startLine}-${e.endLine}`), good8k: Math.round(pr.good), tokens8k: Math.round(pr.all), weak: p.weak });
       }
     });
@@ -120,7 +122,7 @@ export function scoreSet(qs: readonly Question[], hitsOf: (q: Question) => Range
 const pct = (x: number): string => (100 * x).toFixed(1);
 export const HEAD = "| engine | range recall @2k | @4k | @8k | @16k | precision @8k | file recall@5 | @10 | @20 | tokens used @8k, median (mean) | flagged weak |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|";
 export const renderRow = (name: string, r: Row): string =>
-  `| ${name} | ${r.found.map((f) => pct(f / Math.max(1, r.ranges))).join(" | ")} | ${pct(r.good[2]! / (r.all[2]! || 1))} | ${r.file.map((f) => pct(f / Math.max(1, r.n))).join(" | ")} | ${Math.round(r.usedMedian[2]!)} (${Math.round(r.usedMean[2]!)}) | ${name === "hfy" ? `${r.weak}/${r.n}` : "-"} |`;
+  `| ${name} | ${r.found.map((f) => pct(f / Math.max(1, r.ranges))).join(" | ")} | ${pct(r.good[2]! / (r.all[2]! || 1))} | ${r.file.map((f) => pct(f / Math.max(1, r.n))).join(" | ")} | ${Math.round(r.usedMedian[2]!)} (${Math.round(r.usedMean[2]!)}) | ${name === "hfy" ? r.weak === null ? "removed" : `${r.weak}/${r.n}` : "-"} |`;
 
 // ---- loading and engines ----------------------------------------------------------------------------------------------------------
 
@@ -171,7 +173,7 @@ export class Bench {
   hits(q: Question, cfg: Record<string, unknown> = {}): Range[] {
     return this.search(q, cfg).hits.map((h: any) => ({ path: h.path, start: h.start, end: h.end }));
   }
-  pack(q: { repo: string; query: string }, budget: number, cfg: Record<string, unknown> = {}): { ranges: Range[]; weak: boolean; raw: any; intent: string } {
+  pack(q: { repo: string; query: string }, budget: number, cfg: Record<string, unknown> = {}): { ranges: Range[]; weak: boolean | undefined; raw: any; intent: string } {
     const p = this.mod.buildPack(this.index(q.repo), q.query, { ...cfg, budget, save: false, search: this.search(q, cfg) });
     return { ranges: p.items.map((i: any) => ({ path: i.path, start: i.start, end: i.end })), weak: p.weak, raw: p, intent: p.search?.intent ?? "" };
   }
@@ -226,7 +228,7 @@ if (process.argv[1]?.endsWith("score.ts")) {
   const k = Number(a.one("k", "100"));
   const cfg = JSON.parse(a.one("cfg", "{}")) as Record<string, unknown>;
   const dbDir = a.one("db", `${tmpdir()}/hfy-bench`);
-  const b = new Bench(roots, k, dbDir, resolve(a.one("src", new URL("../src", import.meta.url).pathname)));
+  const b = new Bench(roots, k, dbDir, resolve(a.one("src", join(import.meta.dirname, "../src"))));
   await b.init();
   const pos = qs.filter((q) => q.expect.length > 0);
   const base = await baselineHits(kstack, engines.filter((e) => e !== "hfy"), pos, roots, k, a.one("cache", `${dbDir}/baselines.json`));
@@ -247,9 +249,14 @@ if (process.argv[1]?.endsWith("score.ts")) {
   const neg = qs.filter((q) => q.expect.length === 0);
   if (neg.length > 0 && engines.includes("hfy")) {
     const res = neg.map((q) => ({ id: q.id, weak: b.pack(q, 8000, cfg).weak }));
-    const f = res.filter((x) => x.weak).length;
-    console.log(`not-found questions flagged NO STRONG MATCH: ${f}/${neg.length} (${pct(f / neg.length)}%). Not flagged: ${res.filter((x) => !x.weak).map((x) => x.id).join(", ") || "none"}`);
-    out.notFound = res;
+    if (res.every((x) => x.weak === undefined)) {
+      console.log(`not-found measure: REMOVED (this version gives no verdict on whether a thing exists). ${neg.length} not-found question${neg.length === 1 ? "" : "s"} not scored; this is not a pass.`);
+      out.notFound = "removed";
+    } else {
+      const f = res.filter((x) => x.weak).length;
+      console.log(`not-found questions flagged NO STRONG MATCH: ${f}/${neg.length} (${pct(f / neg.length)}%). Not flagged: ${res.filter((x) => !x.weak).map((x) => x.id).join(", ") || "none"}`);
+      out.notFound = res;
+    }
   }
   if (a.has("detail")) for (const p of (out["code only/hfy"] as Row).perQuery) console.log(JSON.stringify(p));
   if (a.one("json", "") !== "") writeFileSync(a.one("json", ""), JSON.stringify(out, null, 1));

@@ -1,0 +1,6 @@
+express before: build median 173 ms, least 147 ms; processor median 271 ms; memory 91 MB; 25 runs, order in turn
+express now: build median 175 ms, least 154 ms; processor median 308 ms; memory 96 MB; 25 runs, order in turn
+caddy before: build median 934 ms, least 857 ms; processor median 1128 ms; memory 131 MB; 13 runs, order in turn
+caddy now: build median 905 ms, least 793 ms; processor median 1129 ms; memory 136 MB; 13 runs, order in turn
+django before: build median 4234 ms, least 3953 ms; processor median 4542 ms; memory 183 MB; 5 runs, order in turn
+django now: build median 3948 ms, least 3479 ms; processor median 4315 ms; memory 189 MB; 5 runs, order in turn

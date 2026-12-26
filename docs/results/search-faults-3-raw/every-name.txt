@@ -1,0 +1,63 @@
+alamofire: names 756, files not parsed 6; "none found" 3, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 20 names only called so; "no certain call, but" 65; "not known" 3; sentence p50/p95/max 163/434/1107
+    call: sites 3210, counted 3127, listed 9, as use 53, unclear 4, silent 17
+    lambda: sites 320, as use 108, unclear 129, silent 83
+    silent 3: Protected Source/Core/Request.swift:216 | Protected Source/Core/SessionDelegate.swift:33 | Protected Source/Features/URLEncodedFormEncoder.swift:130
+caddy: names 1956, files not parsed 0; "none found" 26, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 6; "not known" 0; sentence p50/p95/max 87/372/1308
+    call: sites 17203, counted 16790, listed 1, silent 412
+    silent 412: New admin.go:1045 | New caddyconfig/httpcaddyfile/options.go:623 | New modules/caddyhttp/app.go:496 | New modules/caddyhttp/matchers.go:1129 | New modules/caddyhttp/reverseproxy/caddyfile.go:567 | New modules/caddyhttp/reverseproxy/reverseproxy.go:61 | New modules/caddytls/acmeissuer.go:529 | New modules/caddytls/matchers.go:571
+curl: names 2002, files not parsed 306; "none found" 0, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 0; "not known" 1; sentence p50/p95/max 88/233/518
+    call: sites 10598, counted 10596, silent 2
+django: names 5007, files not parsed 3; "none found" 33, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 40; "not known" 4; sentence p50/p95/max 98/499/1430
+    call: sites 37129, counted 37045, listed 21, silent 63
+    silent 50: __new__ django/db/models/query.py:346 | func django/contrib/gis/gdal/geometries.py:680 | func django/db/backends/base/base.py:766 | func django/template/base.py:959 | func django/utils/asyncio.py:45 | func django/utils/functional.py:266 | func django/views/decorators/http.py:63 | func django/views/generic/base.py:176
+express: names 187, files not parsed 0; "none found" 0, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 2 names only called so; "no certain call, but" 11; "not known" 2; sentence p50/p95/max 88/398/999
+    call: sites 1126, counted 1029, listed 86, silent 11
+    new: sites 2, as use 2
+gin: names 418, files not parsed 0; "none found" 4, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 0 names only called so; "no certain call, but" 12; "not known" 1; sentence p50/p95/max 87/359/937
+    call: sites 1476, counted 1472, silent 4
+    silent 3: New binding/msgpack.go:32 | New gin.go:458 | New recovery.go:129
+jekyll: names 907, files not parsed 0; "none found" 1, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 406 names only called so; "no certain call, but" 410; "not known" 2; sentence p50/p95/max 210/688/1105
+    call: sites 1742, counted 1576, listed 25, silent 141
+    command: sites 660, as use 168, unclear 464, silent 28
+    bare: sites 1489, as use 499, unclear 866, silent 124
+    vcall: sites 810, counted 1, as use 355, unclear 388, silent 66
+koin: names 1281, files not parsed 7; "none found" 9, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 85 names only called so; "no certain call, but" 82; "not known" 3; sentence p50/p95/max 220/616/1538
+    call: sites 9277, counted 8943, unclear 5, silent 329
+    lambda: sites 2678, as use 702, unclear 1919, as definition 2, silent 55
+    silent 3: _q projects/core/koin-core/src/commonMain/kotlin/org/koin/core/registry/ScopeRegistry.kt:113 | _q projects/core/koin-core/src/commonTest/kotlin/org/koin/dsl/NamingTest.kt:74 | _q projects/core/koin-core/src/commonTest/kotlin/org/koin/dsl/NamingTest.kt:70
+ktor: names 5812, files not parsed 94; "none found" 12, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 274 names only called so; "no certain call, but" 296; "not known" 9; sentence p50/p95/max 90/693/2310
+    call: sites 33756, counted 33483, listed 28, as use 9, unclear 4, as definition 3, silent 229
+    lambda: sites 5331, as use 2304, unclear 2316, silent 711
+    macro: sites 27, counted 21, unclear 6
+    silent 6: the build-logic/src/main/kotlin/ktorbuild/internal/VersionCatalogs.kt:16 | the build-logic/src/main/kotlin/ktorbuild/targets/JsConfig.kt:122 | the build-logic/src/main/kotlin/ktorbuild/targets/JsConfig.kt:121 | the build-logic/src/main/kotlin/ktorbuild/targets/JsConfig.kt:111 | the build-logic/src/main/kotlin/ktorbuild/targets/JsConfig.kt:110 | the build-logic/src/main/kotlin/ktorbuild/targets/JvmConfig.kt:111
+    as definition 3: complete ktor-client/ktor-client-core/common/src/io/ktor/client/statement/HttpResponse.kt:106 | skipSavingBody ktor-client/ktor-client-core/common/src/io/ktor/client/plugins/SaveBody.kt:152 | getStatusCode ktor-client/ktor-client-darwin/darwin/src/io/ktor/client/engine/darwin/internal/DarwinWebsocketSession.kt:296
+nowinandroid: names 1167, files not parsed 0; "none found" 18, of these FALSE with brackets 15, FALSE without brackets 0 (no place shown 0) of 93 names only called so; "no certain call, but" 93; "not known" 5; sentence p50/p95/max 82/680/1413
+    lambda: sites 745, as use 317, unclear 400, silent 28
+    call: sites 4371, counted 4323, as use 2, unclear 2, as definition 17, silent 27
+    false with brackets 15: InterestsCardWithEmptyDescriptionPreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/InterestsItem.kt:176 (as definition) | InterestsCardLongDescriptionPreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/InterestsItem.kt:158 (as definition) | InterestsCardLongNamePreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/InterestsItem.kt:141 (as definition) | InterestsCardPreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/InterestsItem.kt:124 (as definition) | NewsFeedLoadi
+    as definition 17: InterestsCardWithEmptyDescriptionPreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/InterestsItem.kt:176 | InterestsCardPreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/InterestsItem.kt:124 | BookmarkButtonPreview core/ui/src/main/kotlin/com/google/samples/apps/nowinandroid/core/ui/NewsResourceCard.kt:349 | SearchNotReadyBodyPreview feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/SearchScreen.kt:590 | SearchToolbarPreview feature/search/impl/src/main/kotlin/com/google/sample
+okhttp: names 2796, files not parsed 8; "none found" 11, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 103 names only called so; "no certain call, but" 114; "not known" 4; sentence p50/p95/max 86/572/1365
+    lambda: sites 1535, as use 377, unclear 1105, silent 53
+    call: sites 46609, counted 46326, listed 20, as use 175, unclear 1, silent 87
+playframework: names 4564, files not parsed 1; "none found" 30, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 97 names only called so; "no certain call, but" 153; "not known" 10; sentence p50/p95/max 94/727/2072
+    call: sites 31885, counted 31638, listed 94, as use 1, unclear 1, silent 151
+    lambda: sites 1325, as use 362, unclear 914, silent 49
+    new: sites 241, as use 192, unclear 45, silent 4
+    silent 12: default core/play/src/main/scala/play/api/mvc/BodyParsers.scala:917 | to core/play/src/main/scala/play/api/inject/Binding.scala:198 | of core/play/src/main/scala/play/api/data/Forms.scala:573 | with core/play/src/main/java/play/libs/Json.java:37 | _2 core/play/src/main/java/play/http/DefaultHttpRequestHandler.java:25 | _1 core/play/src/main/java/play/http/DefaultHttpRequestHandler.java:25
+preact: names 450, files not parsed 0; "none found" 1, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 5 names only called so; "no certain call, but" 21; "not known" 5; sentence p50/p95/max 110/345/1178
+    call: sites 1157, counted 1053, listed 95, silent 9
+    jsx: sites 139, counted 135, unclear 3, silent 1
+    tagged: sites 12, as use 11, unclear 1
+rubocop: names 4159, files not parsed 0; "none found" 1, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 1042 names only called so; "no certain call, but" 1020; "not known" 6; sentence p50/p95/max 91/585/1681
+    bare: sites 17369, counted 14, as use 8346, unclear 8406, silent 603
+    vcall: sites 4700, as use 3135, unclear 786, silent 779
+    command: sites 3694, as use 1692, unclear 1990, silent 12
+    call: sites 11815, counted 11349, listed 3, silent 463
+sinatra: names 450, files not parsed 0; "none found" 0, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 225 names only called so; "no certain call, but" 237; "not known" 4; sentence p50/p95/max 234/884/1537
+    bare: sites 603, as use 255, unclear 266, silent 82
+    vcall: sites 437, as use 149, unclear 262, silent 26
+    call: sites 607, counted 547, silent 60
+    command: sites 505, counted 1, as use 72, unclear 414, silent 18
+vapor: names 656, files not parsed 18; "none found" 6, of these FALSE with brackets 0, FALSE without brackets 0 (no place shown 0) of 20 names only called so; "no certain call, but" 28; "not known" 3; sentence p50/p95/max 93/499/1246
+    call: sites 4031, counted 4012, listed 3, as use 4, unclear 1, silent 11
+    lambda: sites 293, as use 178, unclear 110, silent 5

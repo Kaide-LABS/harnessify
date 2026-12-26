@@ -1,0 +1,64 @@
+caddy       names 301, call sites 2063, found or counted 2063 (100.0%), listed but not a call by the parser 30, wrong shown/found numbers 0, "none found" though there is one: 0
+  false none: 
+  missed: 
+  extra: AcceptEncoding: modules/caddyhttp/encode/encode.go:688; Adapt: caddyconfig/configadapters.go:28; Buffered: modules/caddyhttp/responsewriter.go:472; CaddyModule: modules.go:59; CELLibrary: modules/caddyhttp/celmatcher.go:392; CertificateAllowed: modules/caddytls/ondemand.go:72
+django      names 301, call sites 2304, found or counted 2304 (100.0%), listed but not a call by the parser 15, wrong shown/found numbers 0, "none found" though there is one: 0
+  false none: 
+  missed: 
+  extra: decorator: django/utils/decorators.py:19; has_leading_dir: django/utils/archive.py:176; __int__: django/utils/json.py:14; RangeField: django/contrib/postgres/fields/ranges.py:306
+excalidraw  names 300, call sites 1446, found or counted 1446 (100.0%), listed but not a call by the parser 94, wrong shown/found numbers 0, "none found" though there is one: 0
+  false none: 
+  missed: 
+  extra: addCollabPoints: packages/excalidraw/lasso/index.ts:221; array: packages/element/src/convertToShape.ts:292; curve: packages/element/src/geometricShapes.ts:208; Ellipse: packages/sloppy/src/canvas.ts:152; ForwardRef: excalidraw-app/components/DebugCanvas.tsx:543; getElement: packages/element/src/Scene.ts:232
+express     names 55, call sites 282, found or counted 261 (92.6%), listed but not a call by the parser 0, wrong shown/found numbers 0, "none found" though there is one: 0
+  false none: 
+  missed: create: lib/application.js:62; error: examples/error/index.js:22; stringify: lib/response.js:68
+  extra: 
+gson        names 301, call sites 1869, found or counted 1864 (99.7%), listed but not a call by the parser 44, wrong shown/found numbers 0, "none found" though there is one: 0
+  false none: 
+  missed: format: extras/src/main/java/com/google/gson/extras/examples/rawcollections/RawCollectionsExample.java:37
+  extra: Adapter: proto/src/main/java/com/google/gson/protobuf/LegacyProtoTypeAdapterFactory.java:91; string: gson/src/main/java/com/google/gson/LongSerializationPolicy.java:58; TreeTypeAdapter: gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java:194; TypeAdapter: extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java:264
+laravel     names 301, call sites 1921, found or counted 1895 (98.6%), listed but not a call by the parser 3, wrong shown/found numbers 0, "none found" though there is one: 1
+  false none: ComponentTagCompiler (src/Illuminate/View/Compilers/BladeCompiler.php:466)
+  missed: ComponentTagCompiler: src/Illuminate/View/Compilers/BladeCompiler.php:466; exists: src/Illuminate/View/Compilers/ComponentTagCompiler.php:285; getCompiledPath: src/Illuminate/View/Compilers/BladeCompiler.php:1032; getName: src/Illuminate/View/Compilers/ComponentTagCompiler.php:483; InvalidArgumentException: src/Illuminate/Mail/Mailer.php:396; ltrim: src/Illuminate/Foundation/Exceptions/Renderer/Mappers/BladeMapper.php:292; startsWith: src/Illuminate/View/Compilers/ComponentTagCompiler.php:240; withAttributes: src/Illuminate/View/DynamicComponent.php:141
+  extra: exists: src/Illuminate/View/Compilers/Concerns/CompilesIncludes.php:41; runningUnitTests: src/Illuminate/Foundation/resources/exceptions/renderer/show.blade.php:38; withAttributes: src/Illuminate/View/Compilers/ComponentTagCompiler.php:266
+mizan       names 300, call sites 646, found or counted 646 (100.0%), listed but not a call by the parser 11, wrong shown/found numbers 0, "none found" though there is one: 0
+  false none: 
+  missed: 
+  extra: FiqhParam: mizan/config/fiqh_params.py:121
+newtonsoft  names 300, call sites 4954, found or counted 4943 (99.8%), listed but not a call by the parser 59, wrong shown/found numbers 0, "none found" though there is one: 1
+  false none: CreateTraceJsonReader (Src/Newtonsoft.Json/JsonSerializer.cs:824)
+  missed: CreatePrimitiveContract: Src/Newtonsoft.Json/Serialization/DefaultContractResolver.cs:1279; CreateTraceJsonReader: Src/Newtonsoft.Json/JsonSerializer.cs:824; EnsureType: Src/Newtonsoft.Json/Serialization/JsonSerializerInternalReader.cs:1499; IndexOf: Src/Newtonsoft.Json/Linq/JToken.cs:559; ToStringWithDeclaration: Src/Newtonsoft.Json.Tests/Converters/XmlNodeConverterTest.cs:2391
+  extra: AddValue: Src/Newtonsoft.Json/Utilities/ThreadSafeStore.cs:68; CancelIfRequestedAsync: Src/Newtonsoft.Json/JsonReader.Async.cs:66; DeserializeXNode: Src/Newtonsoft.Json.Tests/Issues/Issue3055.cs:26; Equals: Src/Newtonsoft.Json.Tests/Serialization/ReferenceLoopHandlingTests.cs:307; FormatWith: Src/Newtonsoft.Json/JsonTextReader.cs:2199; GetProperty: Src/Newtonsoft.Json.Tests/Serialization/ReflectionAttributeProviderTests.cs:74
+okhttp      names 300, call sites 4903, found or counted 4888 (99.7%), listed but not a call by the parser 60, wrong shown/found numbers 0, "none found" though there is one: 0
+  false none: 
+  missed: format: okcurl/src/main/kotlin/okhttp3/curl/logging/MessageFormatter.kt:22
+  extra: beforeEach: okhttp/src/jvmTest/kotlin/okhttp3/BouncyCastleTest.kt:39; body: okhttp/src/jvmTest/kotlin/okhttp3/TrailersTest.kt:641; computeIfAbsent: okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/Tags.kt:115; CookieJar: okhttp/src/jvmTest/kotlin/okhttp3/InterceptorOverridesTest.kt:417; deflate: okhttp/src/jvmTest/kotlin/okhttp3/internal/ws/MessageDeflaterInflaterTest.kt:177; disabled: okhttp/src/jvmTest/kotlin/okhttp3/CallTest.kt:4241
+osa         names 300, call sites 779, found or counted 779 (100.0%), listed but not a call by the parser 8, wrong shown/found numbers 0, "none found" though there is one: 0
+  false none: 
+  missed: 
+  extra: buildInvocation: src/ports/provider-adapter.ts:73; buildTextInvocation: src/ports/text-provider.ts:51; choose: src/osa/lock.ts:22; cleanup: src/agents/application.ts:135; edit: src/osa/lock.ts:24; interpretResult: src/ports/provider-adapter.ts:76
+rails       names 300, call sites 1230, found or counted 1221 (99.3%), listed but not a call by the parser 103, wrong shown/found numbers 0, "none found" though there is one: 1
+  false none: strip_pretty_print_indentation (actiontext/lib/action_text/markdown_conversion.rb:141)
+  missed: formatted_offset: activesupport/lib/active_support/core_ext/object/json.rb:205; get_header: actionpack/lib/action_dispatch/http/response.rb:513; ordinal: activesupport/lib/active_support/values/time_zone.rb:460; prepend: activesupport/lib/active_support/dependencies/require_dependency.rb:48; strip_pretty_print_indentation: actiontext/lib/action_text/markdown_conversion.rb:141; unquote_identifier: activerecord/lib/active_record/connection_adapters/abstract_mysql_adapter.rb:1007
+  extra: action_name: actionpack/lib/abstract_controller/base.rb:154; attach: activejob/lib/active_job/error_context.rb:23; cast_result: activerecord/lib/active_record/connection_adapters/query_intent.rb:439; clear_cache: activerecord/lib/active_record/connection_adapters/abstract/transaction.rb:944; country_zones: activesupport/lib/active_support/values/time_zone.rb:200; distinct: activerecord/lib/active_record/relation/calculations.rb:522
+redis       names 300, call sites 1158, found or counted 1155 (99.7%), listed but not a call by the parser 12, wrong shown/found numbers 0, "none found" though there is one: 0
+  false none: 
+  missed: error: utils/reply_schema_linter.js:13; zbtIndexBucketBytes: src/zset_btree.c:1787; zbtScoreLeafLiveBytes: src/zset_btree.c:2742
+  extra: checkConsistency: deps/lua/src/lgc.c:52; close: deps/hiredis/sockcompat.h:88; error: src/redis-check-aof.c:53; __init__: deps/jemalloc/include/jemalloc/internal/typed_list.h:14; lpGetIntegerIfValid: src/t_stream.c:546; reallymarkobject: deps/lua/src/lgc.c:53
+ripgrep     names 300, call sites 3165, found or counted 3165 (100.0%), listed but not a call by the parser 432, wrong shown/found numbers 0, "none found" though there is one: 0
+  false none: 
+  missed: 
+  extra: alternation: crates/regex/src/ast.rs:79; as_bytes: crates/core/flags/parse.rs:382; AsRef: crates/ignore/src/dir.rs:1601; basename_regex: crates/globset/src/glob.rs:46; binary_byte_offset: crates/printer/src/standard.rs:1844; BlockBuffered: crates/cli/src/wtr.rs:64
+swiftnio    names 300, call sites 2167, found or counted 2167 (100.0%), listed but not a call by the parser 574, wrong shown/found numbers 0, "none found" though there is one: 0
+  false none: 
+  missed: 
+  extra: AwaitingUpgrader: Sources/NIOHTTP1/NIOTypedHTTPServerUpgraderStateMachine.swift:36; BufferedStream: Sources/NIOFS/Internal/BufferedOrAnyStream.swift:46; connectTimeout: Sources/NIOCore/Channel.swift:368; error: Benchmarks/Benchmarks/NIOPosixBenchmarks/Util/GlobalExecutor.swift:20; failed: Sources/NIOPosix/SelectorWSAPoll.swift:29; FileRegion: Sources/NIOCore/IOData.swift:32
+tokio       names 301, call sites 2046, found or counted 1968 (96.2%), listed but not a call by the parser 460, wrong shown/found numbers 0, "none found" though there is one: 1
+  false none: with (examples/tinyhttp.rs:262)
+  missed: with: examples/tinyhttp.rs:262
+  extra: add_permit: tokio/src/sync/mpsc/chan.rs:332; as_u64: tokio/src/task/local.rs:438; bind_addr: tokio/src/net/tcp/listener.rs:108; blocking_spawner: tokio/src/runtime/blocking/pool.rs:267; BorrowMut: tokio/src/runtime/scheduler/current_thread/mod.rs:824; box_send: tokio/src/task/spawn.rs:181
+wordpress   names 300, call sites 4534, found or counted 4420 (97.5%), listed but not a call by the parser 1150, wrong shown/found numbers 0, "none found" though there is one: 4
+  false none: getServerExt (wp-includes/PHPMailer/PHPMailer.php:2276); hello (wp-includes/PHPMailer/PHPMailer.php:2296); setBoundaries (wp-includes/PHPMailer/PHPMailer.php:3138); _upgrade_422_remove_genericons (wp-admin/includes/update-core.php:1906)
+  missed: assign: wp-admin/js/customize-nav-menus.js:541; chmod: wp-admin/includes/update-core.php:1685; delete_site_transient: wp-admin/includes/update-core.php:1931; esc_attr__: wp-content/themes/twentyseventeen/inc/icon-functions.php:86; feof: wp-includes/SimplePie/src/Parser.php:154; get_comment_type: wp-includes/html-api/class-wp-html-processor.php:5546; getServerExt: wp-includes/PHPMailer/PHPMailer.php:2276; get_var: wp-admin/includes/upgrade.php:3764
+  extra: __unset: wp-admin/admin-header.php:274

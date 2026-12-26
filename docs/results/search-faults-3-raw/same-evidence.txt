@@ -1,0 +1,36 @@
+caddy callers: 28/28 the same
+     behaviour: 214/214 the same
+     name: 8/8 the same
+curl callers: 23/25 the same e.g. what calls HEADER_FAKE_ADDRINFO_H()? [lib/fake_addrinfo.h:1-8] -> [lib/fake_addrinfo.h:1-7] ; what calls HEADER_CURL_TOOL_STDERR_H()? [src/tool_stderr.h:1-8] -> [src/tool_stderr.h:1-7]
+     behaviour: 217/217 the same
+     name: 8/8 the same
+django callers: 36/36 the same
+     behaviour: 184/184 the same
+     name: 30/30 the same
+express behaviour: 226/226 the same
+     callers: 22/23 the same e.g. what calls path()? [] -> [examples/content-negotiation/index.js:33-38]
+     name: 1/1 the same
+gin behaviour: 208/208 the same
+     name: 18/18 the same
+     callers: 23/24 the same e.g. what calls test()? [binding/validate_test.go:117-124] -> [binding/validate_test.go:113-124]
+nowinandroid behaviour: 200/205 the same e.g. how does build work [] -> [build-logic/convention/src/main/kotlin/com/google/samples/apps/nowinandroid/Spotless.kt:51-80] ; import google samples apps nowinandroid core [core/designsystem/src/main/kotlin/com/google/samples/apps/nowinandroid/core/designsystem/component/scrollbar/Scrollbar.kt:76-76] -> [core/designsystem/src/main/kotlin/com/google/samples/apps/nowinandroid/core/designsystem/component/scrollbar/Scrollbar.kt:76-77] ; import google sample
+     callers: 35/35 the same
+     name: 10/10 the same
+okhttp callers: 27/28 the same e.g. what calls value()? [okhttp/src/jvmTest/kotlin/okhttp3/InterceptorOverridesTest.kt:505-512,okhttp/src/jvmTest/kotlin/okhttp3/InterceptorOverridesTest.kt:519-526] -> [okhttp-java-net-cookiejar/src/main/kotlin/okhttp3/java/net/cookiejar/JavaNetCookieJar.kt:118-128,okhttp-logging-interceptor/src/main/kotlin/okhttp3/logging/HttpLoggingInterceptor.kt:348-360]
+     behaviour: 204/204 the same
+     name: 18/18 the same
+playframework callers: 35/35 the same
+     behaviour: 204/204 the same
+     name: 11/11 the same
+polly callers: 25/25 the same
+     behaviour: 216/216 the same
+     name: 9/9 the same
+preact callers: 29/29 the same
+     behaviour: 187/198 the same e.g. what does Component do? [src/index.d.ts:98-110] -> [src/index.d.ts:98-111] ; const this props [compat/src/index.d.ts:405-406] -> [compat/src/index.d.ts:405-407] ; extends EventTarget HTMLModElement [compat/src/index.d.ts:176-178,src/dom.d.ts:605-606] -> [compat/src/index.d.ts:176-179,src/dom.d.ts:605-607]
+     name: 23/23 the same
+rubocop callers: 25/31 the same e.g. what calls include()? [lib/rubocop/cop/layout/multiline_block_layout.rb:164-167,lib/rubocop/cop/layout/rescue_ensure_alignment.rb:186-190] -> [lib/rubocop/cli/command/suggest_extensions.rb:32-39,lib/rubocop/comment_config.rb:43-48] ; what calls module()? [lib/rubocop/cop/internal_affairs/undefined_config.rb:72-82,lib/rubocop/cop/lint/constant_reassignment.rb:101-105] -> [] ; what calls literal()? [lib/rubocop/cop/correctors/multiline_literal_brace_corrector.r
+     behaviour: 205/205 the same
+     name: 14/14 the same
+vite callers: 39/39 the same
+     behaviour: 200/206 the same e.g. where is comment handled [oxlint.config.ts:57-116] -> [oxlint.config.ts:59-118] ; this doesn matter practice module condition [oxlint.config.ts:57-116] -> [oxlint.config.ts:59-118] ; where is comment handled [oxlint.config.ts:57-116] -> [oxlint.config.ts:59-118]
+     name: 5/5 the same

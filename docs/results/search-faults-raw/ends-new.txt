@@ -1,0 +1,7 @@
+== caddy
+{'func': 3986} {('func', 'cut short'): 1, ('func', 'too long'): 35}
+  ('func', 'short') ['caddy.go:1151 ends 1151, true 1173']
+== django
+{'FunctionDef': 31797, 'ClassDef': 11106, 'AsyncFunctionDef': 816} {('FunctionDef', 'too long'): 10, ('ClassDef', 'too long'): 11, ('ClassDef', 'not in table'): 1, ('FunctionDef', 'not in table'): 4}
+== mizan
+{'ClassDef': 172, 'FunctionDef': 1335} {('ClassDef', 'too long'): 1, ('FunctionDef', 'too long'): 1}

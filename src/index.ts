@@ -9,12 +9,13 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { chunkFile } from "./chunker.ts";
-import { MAX_FILE_BYTES, isIndexable, listCandidateFiles } from "./files.ts";
+import { MAX_FILE_BYTES, isIndexable, listFiles, looksSecret } from "./files.ts";
 import { sha256 } from "./hash.ts";
-import { RepoReader, decode } from "./safe-read.ts";
+import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
 import { nameKey, references, tokenize } from "./tokenize.ts";
+import { outdated } from "./words.ts";
 
-export const SCHEMA_VERSION = "7";
+export const SCHEMA_VERSION = "13";
 
 /** A term in at least this many chunks counts as "common": its posting list is not walked unless every query term is common. */
 export const DF_CAP = 3000;
@@ -68,14 +69,27 @@ export class HfyIndex {
   readonly db: DatabaseSync;
   readonly reader: RepoReader;
   private chunkCount = -1;
+  private chunkCountAt = -1;
+  private reading = false;
+  private _warning: string | null = null;
+  /** What the last update of this process found in the folder, whether or not it is indexed. Null before that. */
+  listed: readonly string[] | null = null;
 
   constructor(repoDir: string, dbPath: string = defaultDbPath(repoDir)) {
     this.repoDir = repoDir;
+    dbPath = checkedIndexPath(repoDir, dbPath); // before anything is made or opened
     this.dbPath = dbPath;
     this.reader = new RepoReader(repoDir);
     const dir = dirname(dbPath);
     mkdirSync(dir, { recursive: true });
-    if (basename(dir) === ".hfy" && !existsSync(join(dir, ".gitignore"))) writeFileSync(join(dir, ".gitignore"), "*\n"); // keep the index out of `git status`
+    if (basename(dir) === ".hfy") {
+      try {
+        const file = join(dir, ".gitignore"); // keeps the index out of `git status`. "wx" makes a new file or fails; on Windows it would follow a symlink to nothing, so that is looked at first
+        if (lstatSync(file, { throwIfNoEntry: false }) === undefined) writeFileSync(file, "*\n", { flag: "wx" });
+      } catch (e) {
+        if ((e as { code?: string }).code !== "EEXIST") throw e;
+      }
+    }
     this.db = new DatabaseSync(dbPath);
     this.db.exec(`PRAGMA busy_timeout=${BUSY_TIMEOUT_MS};`); // first: every later statement may meet another process that is writing
     this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-65536;");
@@ -107,10 +121,31 @@ export class HfyIndex {
     }
   }
 
+  /**
+   * Runs `f` in one read transaction, so all its queries see the same state of the index though another process may be updating it. Costs two statements.
+   * Calls inside `f` join the same transaction.
+   */
+  read<T>(f: () => T): T {
+    if (this.reading) return f();
+    this.db.exec("BEGIN");
+    this.reading = true;
+    try {
+      return f();
+    } finally {
+      this.reading = false;
+      this.db.exec("COMMIT");
+    }
+  }
+
+  /** Why nothing says which files are private, or "". Asked once for each update. */
+  get warning(): string {
+    return (this._warning ??= listFiles(this.repoDir).warning);
+  }
+
   private createTables(): void {
     const has = this.db.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get();
     if (has !== undefined) {
-      this.db.exec("DROP TABLE IF EXISTS fts_v; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS meta; DROP TABLE IF EXISTS packs; DROP TABLE IF EXISTS evidence;");
+      this.db.exec("DROP TABLE IF EXISTS fts_v; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS words; DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS meta; DROP TABLE IF EXISTS packs; DROP TABLE IF EXISTS evidence;");
     }
     this.db.exec(`
       CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);
@@ -118,12 +153,13 @@ export class HfyIndex {
       CREATE INDEX files_sha ON files(sha);
       CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL, start INTEGER, "end" INTEGER, symbol TEXT, kind TEXT);
       CREATE INDEX chunks_file ON chunks(file_id, start);
-      CREATE TABLE symbols(name TEXT, lname TEXT, file_id INTEGER, chunk_id INTEGER, start INTEGER, "end" INTEGER);
+      CREATE TABLE symbols(name TEXT, lname TEXT, file_id INTEGER, chunk_id INTEGER, start INTEGER, "end" INTEGER, unsure INTEGER);
       CREATE INDEX symbols_lname ON symbols(lname);
       CREATE INDEX symbols_file ON symbols(file_id);
+      CREATE TABLE words(path TEXT PRIMARY KEY, size INTEGER, mtime REAL, ctime REAL, words BLOB, why TEXT, zeros INTEGER);
       CREATE VIRTUAL TABLE fts USING fts5(body, sym, path, refs, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 0');
-      CREATE TABLE packs(id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT, created TEXT, budget INTEGER, nofound TEXT, weak INTEGER);
-      CREATE TABLE evidence(pack_id INTEGER, eid TEXT, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, PRIMARY KEY(pack_id, eid));
+      CREATE TABLE packs(id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT, created TEXT, budget INTEGER, nofound TEXT);
+      CREATE TABLE evidence(pack_id INTEGER, eid TEXT, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, twins TEXT, PRIMARY KEY(pack_id, eid));
       CREATE INDEX evidence_eid ON evidence(eid);
       INSERT INTO meta VALUES('schema','${SCHEMA_VERSION}');
       INSERT INTO meta VALUES('generation','0');
@@ -134,8 +170,11 @@ export class HfyIndex {
     this.db.close();
   }
 
-  /** Total chunks (cached; refreshed after every update). */
+  /** Total chunks (cached; counted again after every update, also one by another process). */
   totalChunks(): number {
+    const v = (this.db.prepare("PRAGMA data_version").get() as { data_version: number }).data_version;
+    if (v !== this.chunkCountAt) this.chunkCount = -1;
+    this.chunkCountAt = v;
     if (this.chunkCount < 0) this.chunkCount = (this.db.prepare("SELECT count(*) c FROM chunks").get() as { c: number }).c;
     return this.chunkCount;
   }
@@ -169,7 +208,9 @@ export class HfyIndex {
     for (const r of this.db.prepare("SELECT id, path, size, mtime, ctime, sha FROM files").all() as Known[]) known.set(r.path, r);
 
     this.reader.reset();
-    const listed = listCandidateFiles(this.repoDir).filter(isIndexable);
+    const { files, warning } = listFiles(this.repoDir);
+    this._warning = warning;
+    const listed = files.filter(isIndexable);
     type Todo = { path: string; size: number; mtime: number; ctime: number; sha: string; text: string; prevId: number | null };
     const todo: Todo[] = [];
     const seen = new Set<string>();
@@ -210,10 +251,14 @@ export class HfyIndex {
     }
     const gone: { path: string; id: number; sha: string }[] = [];
     for (const [path, r] of known) if (!seen.has(path)) gone.push({ path, id: r.id, sha: r.sha });
+    // the words of files that are gone go too. Those of a file that is there but ignored by now, or that looks like a secret, must not even stay in the free parts of the index
+    const db = this.db;
+    const words = outdated(this, new Set(files)).concat(gone.map((g) => g.path));
+    const unfinished = db.prepare("SELECT 1 FROM meta WHERE k = 'wipe'").get() !== undefined; // a process died in the middle of it
+    const wipe = unfinished || words.some(looksSecret) || gone.some((g) => existsSync(`${this.repoDir}/${g.path}`));
     const scanMs = performance.now() - t0;
 
     const t1 = performance.now();
-    const db = this.db;
     const delFts = db.prepare("DELETE FROM fts WHERE rowid IN (SELECT id FROM chunks WHERE file_id = ?)");
     const delChunks = db.prepare("DELETE FROM chunks WHERE file_id = ?");
     const delSyms = db.prepare("DELETE FROM symbols WHERE file_id = ?");
@@ -221,7 +266,7 @@ export class HfyIndex {
     const insFile = db.prepare("INSERT INTO files(path,size,mtime,ctime,sha,lines,nchunks) VALUES(?,?,?,?,?,?,?)");
     const insChunk = db.prepare('INSERT INTO chunks(file_id,start,"end",symbol,kind) VALUES(?,?,?,?,?)');
     const insFts = db.prepare("INSERT INTO fts(rowid, body, sym, path, refs) VALUES(?,?,?,?,?)");
-    const insSym = db.prepare('INSERT INTO symbols(name,lname,file_id,chunk_id,start,"end") VALUES(?,?,?,?,?,?)');
+    const insSym = db.prepare('INSERT INTO symbols(name,lname,file_id,chunk_id,start,"end",unsure) VALUES(?,?,?,?,?,?,?)');
     const updTouch = db.prepare("UPDATE files SET size=?, mtime=?, ctime=? WHERE id=?");
     const goneShas = new Map<string, number>(); // how many vanished files had this content: each explains one rename
     for (const g of gone) goneShas.set(g.sha, (goneShas.get(g.sha) ?? 0) + 1);
@@ -229,12 +274,16 @@ export class HfyIndex {
     let added = 0;
     let changed = 0;
     let raced = false;
-    if (touch.length + gone.length + todo.length > 0) this.write(() => {
+    if (wipe || words.length > 0) db.exec("PRAGMA secure_delete=ON");
+    if (touch.length + words.length + todo.length > 0) this.write(() => {
       if (this.generation() !== generation) {
         raced = true;
         return;
       }
       db.exec("UPDATE meta SET v = CAST(v AS INTEGER) + 1 WHERE k='generation'");
+      if (wipe) db.exec("INSERT OR REPLACE INTO meta VALUES('wipe','')"); // taken away when the second step is done
+      const delWords = db.prepare("DELETE FROM words WHERE path = ?");
+      for (const path of words) delWords.run(path);
       for (const t of touch) updTouch.run(t.size, t.mtime, t.ctime, t.id);
       for (const g of gone) {
         delFts.run(g.id);
@@ -261,12 +310,18 @@ export class HfyIndex {
         for (const c of chunks) {
           const id = Number(insChunk.run(fileId, c.startLine, c.endLine, c.symbol, c.kind).lastInsertRowid);
           insFts.run(id, toks(c.text), toks(`${c.parent ?? ""} ${c.symbol ?? ""}`), pathToks, [...new Set(references(c.text, c.symbol))].join(" "));
-          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, nameKey(c.symbol), fileId, id, c.startLine, c.symbolEnd ?? c.endLine);
-          for (const n of c.inner ?? []) insSym.run(n.symbol, nameKey(n.symbol), fileId, id, n.line, c.endLine);
+          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, nameKey(c.symbol), fileId, id, c.startLine, c.symbolEnd ?? c.endLine, c.unsure === true ? 1 : 0);
+          for (const n of c.inner ?? []) insSym.run(n.symbol, nameKey(n.symbol), fileId, id, n.line, n.end, n.unsure === true ? 1 : 0);
         }
       }
     });
     if (raced) return null;
+    if (wipe) this.write(() => {
+      this.optimize(); // the full text keeps deleted words until it is written anew
+      db.exec("DELETE FROM meta WHERE k='wipe'");
+    });
+    if (wipe || words.length > 0) db.exec("PRAGMA secure_delete=OFF");
+    this.listed = files;
     this.chunkCount = -1;
     const workMs = performance.now() - t1;
     return { files: this.totalFiles(), chunks: this.totalChunks(), added, changed, removed: gone.length - renamed, renamed, unchanged, scanMs, workMs, totalMs: scanMs + workMs, bytesRead };

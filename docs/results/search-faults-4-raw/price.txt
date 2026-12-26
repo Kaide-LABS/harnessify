@@ -1,0 +1,14 @@
+names that are defined but that the parsers see called nowhere: how many are told "none found" (02f556c -> now), and why the others are not any more
+http4s: 444 names, 214 -> 0 | {'a file could not be looked at': 157, 'code, strings and others': 40, 'only comments': 8, 'prose, settings or templates': 5, 'an import': 4}
+arrow: 940 names, 785 -> 0 | {'a file could not be looked at': 673, 'code, strings and others': 104, 'an import': 6, 'prose, settings or templates': 2}
+swift-composable-architecture: 280 names, 129 -> 73 | {'code, strings and others': 31, 'prose, settings or templates': 24, 'only comments': 1}
+devise: 143 names, 30 -> 21 | {'code, strings and others': 8, 'prose, settings or templates': 1}
+core: 730 names, 24 -> 10 | {'code, strings and others': 10, 'prose, settings or templates': 3, 'only comments': 1}
+click: 108 names, 36 -> 24 | {'code, strings and others': 8, 'an import': 3, 'prose, settings or templates': 1}
+jq: 290 names, 25 -> 5 | {'code, strings and others': 18, 'only comments': 2}
+cobra: 40 names, 19 -> 0 | {'prose, settings or templates': 10, 'only comments': 7, 'code, strings and others': 2}
+serilog: 339 names, 103 -> 49 | {'prose, settings or templates': 32, 'code, strings and others': 18, 'only comments': 4}
+clap: 324 names, 143 -> 115 | {'prose, settings or templates': 15, 'code, strings and others': 13}
+guice: 234 names, 44 -> 11 | {'code, strings and others': 30, 'prose, settings or templates': 1, 'an import': 1, 'only comments': 1}
+guzzle: 30 names, 2 -> 0 | {'an import': 2}
+all [3902, 1554, 308] {'a file could not be looked at': 830, 'code, strings and others': 282, 'prose, settings or templates': 94, 'only comments': 24, 'an import': 16}

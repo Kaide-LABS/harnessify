@@ -1,0 +1,43 @@
+build: three runs each, versions in turn; pack: p50, p95, slowest, and p50 of fetch by path, ms, 200 questions, two runs
+caddy main: build ms  603 603 617 | peak MB  123 127 125 | index MB 3.4
+caddy new: build ms  1014 813 822 | peak MB  130 128 128 | index MB 3.5
+caddy old: build ms  813 827 830 | peak MB  128 128 130 | index MB 3.5
+django main: build ms  2921 3153 3698 | peak MB  177 177 177 | index MB 18.2
+django new: build ms  3555 3590 4364 | peak MB  180 183 181 | index MB 18.3
+django old: build ms  3921 3922 4021 | peak MB  179 179 181 | index MB 18.3
+express main: build ms  113 115 124 | peak MB  85 88 89 | index MB 0.6
+express new: build ms  147 149 161 | peak MB  90 92 92 | index MB 0.4
+express old: build ms  151 153 154 | peak MB  89 91 89 | index MB 0.4
+ktor main: build ms  1339 1356 1405 | peak MB  143 140 142 | index MB 7.7
+ktor new: build ms  1797 1806 1836 | peak MB  144 144 145 | index MB 7.7
+ktor old: build ms  1739 1740 2248 | peak MB  146 145 146 | index MB 7.7
+mizan main: build ms  160 160 164 | peak MB  99 99 98 | index MB 0.9
+mizan new: build ms  213 214 215 | peak MB  101 100 103 | index MB 0.9
+mizan old: build ms  210 215 216 | peak MB  102 102 103 | index MB 0.9
+rubocop main: build ms  1366 1377 1383 | peak MB  142 143 140 | index MB 9.0
+rubocop new: build ms  1951 2044 2435 | peak MB  143 146 143 | index MB 7.4
+rubocop old: build ms  1947 1960 2002 | peak MB  146 143 145 | index MB 7.4
+express old 10.5 21.8 77 7.9
+express new 10.2 22.4 60 4.6
+express new 11.0 23.6 77 4.6
+express old 12.4 28.7 79 8.9
+mizan old 23.0 42.7 62 7.5
+mizan new 22.6 41.7 64 4.7
+mizan new 23.8 48.7 69 4.9
+mizan old 22.4 44.6 67 9.4
+caddy old 20.2 112.6 281 8.6
+caddy new 19.6 108.2 300 4.9
+caddy new 20.7 117.4 349 4.7
+caddy old 21.6 112.4 337 8.7
+rubocop old 15.9 537.6 966 11.6
+rubocop new 18.3 424.1 1186 6.8
+rubocop new 16.1 400.4 1047 5.6
+rubocop old 16.5 512.4 1155 11.5
+django old 22.6 171.8 733 12.4
+django new 23.0 170.5 748 7.8
+django new 24.8 176.7 776 6.9
+django old 24.6 194.3 762 13.5
+ktor old 25.1 150.3 673 11.4
+ktor new 23.3 143.2 621 6.4
+ktor new 23.5 152.9 640 6.1
+ktor old 23.2 126.3 575 10.4

@@ -1,0 +1,38 @@
+skipped 13 questions with no --root: hostel-01, hostel-02, hostel-03, hostel-04, hostel-05, hostel-06, hostel-07, hostel-08, hostel-09, hostel-10, hostel-11, hostel-12, hostel-13
+
+### queries.json, code only: 23 questions, 57 required ranges, 100 hits per engine
+
+| engine | range recall @2k | @4k | @8k | @16k | precision @8k | file recall@5 | @10 | @20 | tokens used @8k, median (mean) | flagged weak |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hfy | 50.9 | 52.6 | 52.6 | 52.6 | 25.4 | 82.6 | 87.0 | 87.0 | 2031 (1584) | 6/23 |
+
+### queries.json, all questions with an answer: 27 questions, 64 required ranges, 100 hits per engine
+
+| engine | range recall @2k | @4k | @8k | @16k | precision @8k | file recall@5 | @10 | @20 | tokens used @8k, median (mean) | flagged weak |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| hfy | 51.6 | 53.1 | 53.1 | 53.1 | 22.7 | 85.2 | 88.9 | 88.9 | 2121 (1753) | 6/27 |
+
+not-found questions flagged NO STRONG MATCH: 24/24 (100.0%). Not flagged: none
+{"id":"osa-01","repo":"osa","kind":"exact-name","ranges":1,"file10":true,"intent":"name","found8k":1,"missed8k":[],"good8k":354,"tokens8k":354,"weak":false}
+{"id":"osa-02","repo":"osa","kind":"exact-name","ranges":1,"file10":true,"intent":"name","found8k":1,"missed8k":[],"good8k":145,"tokens8k":145,"weak":false}
+{"id":"osa-03","repo":"osa","kind":"exact-name","ranges":1,"file10":true,"intent":"name","found8k":1,"missed8k":[],"good8k":498,"tokens8k":498,"weak":false}
+{"id":"osa-04","repo":"osa","kind":"paraphrase","ranges":2,"file10":false,"intent":"behaviour","found8k":0,"missed8k":["src/osa/lock.ts:75-87","src/osa/lock.ts:158-173"],"good8k":0,"tokens8k":3380,"weak":false}
+{"id":"osa-05","repo":"osa","kind":"paraphrase","ranges":2,"file10":true,"intent":"behaviour","found8k":0,"missed8k":["src/verify/preflight.ts:342-373","src/verify/preflight.ts:400-443"],"good8k":592,"tokens8k":2693,"weak":false}
+{"id":"osa-06","repo":"osa","kind":"paraphrase","ranges":3,"file10":true,"intent":"behaviour","found8k":2,"missed8k":["src/memory/secrets.ts:25-42"],"good8k":278,"tokens8k":2031,"weak":true}
+{"id":"osa-07","repo":"osa","kind":"concept","ranges":3,"file10":true,"intent":"behaviour","found8k":1,"missed8k":["src/code-index/search.ts:45-47","src/code-index/tokenize.ts:91-122"],"good8k":418,"tokens8k":2110,"weak":false}
+{"id":"osa-08","repo":"osa","kind":"concept","ranges":4,"file10":true,"intent":"behaviour","found8k":1,"missed8k":["src/trim/handoff.ts:11-12","src/trim/protected.ts:7-21","src/trim/trim1.ts:38-72"],"good8k":436,"tokens8k":2483,"weak":false}
+{"id":"osa-09","repo":"osa","kind":"call-path","ranges":4,"file10":true,"intent":"callers","found8k":4,"missed8k":[],"good8k":236,"tokens8k":236,"weak":false}
+{"id":"osa-10","repo":"osa","kind":"call-path","ranges":3,"file10":true,"intent":"callers","found8k":3,"missed8k":[],"good8k":447,"tokens8k":447,"weak":false}
+{"id":"osa-11","repo":"osa","kind":"cross-file","ranges":3,"file10":true,"intent":"behaviour","found8k":1,"missed8k":["src/osa/lock.ts:75-87","src/osa/pipeline.ts:443-454"],"good8k":581,"tokens8k":2766,"weak":false}
+{"id":"osa-12","repo":"osa","kind":"cross-file","ranges":4,"file10":true,"intent":"behaviour","found8k":3,"missed8k":["src/memory/derive.ts:62-100"],"good8k":1240,"tokens8k":1879,"weak":false}
+{"id":"hms-01","repo":"hms","kind":"exact-name","ranges":1,"file10":true,"intent":"name","found8k":1,"missed8k":[],"good8k":881,"tokens8k":881,"weak":false}
+{"id":"hms-02","repo":"hms","kind":"exact-name","ranges":1,"file10":true,"intent":"name","found8k":1,"missed8k":[],"good8k":275,"tokens8k":275,"weak":false}
+{"id":"hms-03","repo":"hms","kind":"paraphrase","ranges":2,"file10":false,"intent":"behaviour","found8k":0,"missed8k":["mizan/config/boot_check.py:20-54","mizan/cli/main.py:53-60"],"good8k":0,"tokens8k":2979,"weak":true}
+{"id":"hms-04","repo":"hms","kind":"paraphrase","ranges":1,"file10":false,"intent":"behaviour","found8k":0,"missed8k":["mizan/purification/ledger.py:187-282"],"good8k":0,"tokens8k":2394,"weak":true}
+{"id":"hms-05","repo":"hms","kind":"concept","ranges":4,"file10":true,"intent":"behaviour","found8k":1,"missed8k":["mizan/screening/verdict.py:210-266","mizan/screening/verdict.py:287-309","mizan/core/caveats.py:14-21"],"good8k":600,"tokens8k":2493,"weak":true}
+{"id":"hms-06","repo":"hms","kind":"concept","ranges":2,"file10":true,"intent":"behaviour","found8k":2,"missed8k":[],"good8k":1175,"tokens8k":2216,"weak":true}
+{"id":"hms-07","repo":"hms","kind":"call-path","ranges":2,"file10":true,"intent":"callers","found8k":2,"missed8k":[],"good8k":266,"tokens8k":266,"weak":false}
+{"id":"hms-08","repo":"hms","kind":"call-path","ranges":3,"file10":true,"intent":"callers","found8k":3,"missed8k":[],"good8k":343,"tokens8k":478,"weak":false}
+{"id":"hms-09","repo":"hms","kind":"call-path","ranges":2,"file10":true,"intent":"callers","found8k":2,"missed8k":[],"good8k":225,"tokens8k":410,"weak":false}
+{"id":"hms-10","repo":"hms","kind":"cross-file","ranges":4,"file10":true,"intent":"behaviour","found8k":0,"missed8k":["mizan/backtest/clock.py:246-265","mizan/backtest/compliance_state.py:174-217","mizan/purification/ledger.py:355-366","mizan/purification/attribution.py:139-160"],"good8k":280,"tokens8k":2475,"weak":true}
+{"id":"hms-11","repo":"hms","kind":"cross-file","ranges":4,"file10":true,"intent":"behaviour","found8k":0,"missed8k":["mizan/screening/verdict.py:372-388","mizan/screening/business_activity.py:273-356","mizan/screening/financial_ratios.py:164-193","mizan/screening/verdict.py:411-440"],"good8k":0,"tokens8k":2546,"weak":false}

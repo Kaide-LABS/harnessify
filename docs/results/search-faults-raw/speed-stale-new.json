@@ -1,0 +1,47 @@
+{
+ "pointers": 686,
+ "packs": 100,
+ "edits": {
+  "editIn": 25,
+  "insertAbove": 25,
+  "deleted": 10,
+  "renamed": 10
+ },
+ "changedTextPointers": 105,
+ "changedFlagged": 105,
+ "staleTextServed": 0,
+ "unchangedTextPointers": 581,
+ "falseStale": 3,
+ "falseStaleRate": 0.0051635111876075735,
+ "movedPointers": 161,
+ "movedServedCorrectly": 161,
+ "fileHashWouldFalselyFlag": 277,
+ "fileHashFalseRate": 0.47676419965576594,
+ "perClass": {
+  "renamed": {
+   "n": 46,
+   "flagged": 3
+  },
+  "untouched": {
+   "n": 304,
+   "flagged": 0
+  },
+  "insert above": {
+   "n": 161,
+   "flagged": 0
+  },
+  "edit inside": {
+   "n": 113,
+   "flagged": 43
+  },
+  "deleted": {
+   "n": 62,
+   "flagged": 62
+  }
+ },
+ "bad": [
+  "FALSE-STALE E8c2b1d8c@1 mizan/data/normalize.py (renamed)",
+  "FALSE-STALE E0f2e6dde@27 mizan/data/normalize.py (renamed)",
+  "FALSE-STALE E2593b09f@27 mizan/data/normalize.py (renamed)"
+ ]
+}

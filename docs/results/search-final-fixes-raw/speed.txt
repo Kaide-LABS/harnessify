@@ -1,0 +1,21 @@
+sinatra | build | main 251 ms (min 247) 97 MB | before 347 ms (min 327) 101 MB | now 321 ms (min 314) 99 MB
+sinatra | first caller question | main 157 ms (min 155) 92 MB | before 229 ms (min 224) 96 MB | now 238 ms (min 237) 96 MB
+sinatra | none found | main 158 ms (min 146) 91 MB | before 213 ms (min 200) 94 MB | now 228 ms (min 204) 94 MB
+sinatra | with calls | main 153 ms (min 146) 92 MB | before 201 ms (min 184) 94 MB | now 204 ms (min 186) 94 MB
+sinatra | other | main 162 ms (min 156) 92 MB | before 202 ms (min 194) 94 MB | now 198 ms (min 185) 92 MB
+big-forem | build | main 4221 ms (min 4180) 228 MB | before 5260 ms (min 5128) 237 MB | now 5158 ms (min 4896) 233 MB
+big-forem | first caller question | main 275 ms (min 264) 115 MB | before 9743 ms (min 9681) 361 MB | now 1499 ms (min 1484) 228 MB
+big-forem | none found | main 283 ms (min 269) 115 MB | before 418 ms (min 409) 146 MB | now 464 ms (min 444) 145 MB
+big-forem | with calls | main 265 ms (min 255) 114 MB | before 344 ms (min 320) 120 MB | now 351 ms (min 340) 120 MB
+big-forem | other | main 263 ms (min 259) 114 MB | before 320 ms (min 299) 117 MB | now 308 ms (min 300) 116 MB
+big-phpmyadmin | build | main 1360 ms (min 1270) 145 MB | before 1737 ms (min 1726) 146 MB | now 1715 ms (min 1626) 144 MB
+big-phpmyadmin | first caller question | main 259 ms (min 227) 106 MB | before 5994 ms (min 5793) 177 MB | now 3255 ms (min 3195) 172 MB
+big-phpmyadmin | none found | main 256 ms (min 243) 107 MB | before 3216 ms (min 3018) 164 MB | now 342 ms (min 312) 119 MB
+big-phpmyadmin | with calls | main 234 ms (min 218) 100 MB | before 302 ms (min 278) 105 MB | now 297 ms (min 260) 103 MB
+big-phpmyadmin | other | main 228 ms (min 212) 100 MB | before 273 ms (min 235) 103 MB | now 277 ms (min 241) 103 MB
+xl-kubernetes | build | main 23206 ms (min 20623) 565 MB | before 29501 ms (min 27471) 494 MB | now 27794 ms (min 24862) 466 MB
+xl-kubernetes | first caller question | main 612 ms (min 543) 161 MB | before 6563 ms (min 6444) 317 MB | now 6266 ms (min 5862) 303 MB
+xl-kubernetes | none found | main 630 ms (min 575) 161 MB | before 1143 ms (min 1114) 256 MB | now 1248 ms (min 1214) 247 MB
+xl-kubernetes | with calls | main 639 ms (min 619) 161 MB | before 767 ms (min 720) 172 MB | now 813 ms (min 695) 172 MB
+xl-kubernetes | other | main 604 ms (min 527) 160 MB | before 713 ms (min 687) 170 MB | now 760 ms (min 721) 171 MB
+DONE

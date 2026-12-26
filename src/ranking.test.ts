@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { chunkFile } from "./chunker.ts";
 import { HfyIndex } from "./index.ts";
-import { asksCallers, searchIndex } from "./search.ts";
+import { callerTargets } from "./question.ts";
+import { searchIndex } from "./search.ts";
 import { buildPack } from "./pack.ts";
 import { stem } from "./stem.ts";
 import { references, tokenize } from "./tokenize.ts";
@@ -35,8 +36,11 @@ test("references: calls and compound names, one key per name, not the own defini
 });
 
 test("which questions ask for callers", () => {
-  for (const q of ["what calls foo?", "where is foo() used", "who uses foo", "which methods go through foo", "Outside the tests, what code calls foo()?", "where is foo invoked from", "where do we use foo", "callers of foo", "list every place that calls foo", "anything that relies on foo?"]) assert.ok(asksCallers(q), q);
-  for (const q of ["what does foo call?", "how does foo work", "what is foo for and where is it defined?", "what functions does foo use"]) assert.ok(!asksCallers(q), q);
+  const names = (q: string): string => callerTargets(q).map((t) => t.text).join();
+  for (const q of ["what calls foo?", "who calls the foo helper?", "where is foo invoked from", "callers of foo", "list every place that calls foo", "find all call sites of `foo`", "where is foo() used", "what code calls foo() directly?", "which tests call foo?", "I want to rename it. What calls foo?", "where in the code is foo called?"]) assert.equal(names(q), "foo", q);
+  for (const q of ["who uses fooBar", "which methods go through fooBar", "where do we use fooBar", "anything that relies on fooBar?", "Outside the tests, what code calls fooBar()?", "which code runs fooBar?", "is fooBar used anywhere?", "what is fooBar called by?", "what calls fooBar in the state machine?"]) assert.equal(names(q), "fooBar", q);
+  assert.equal(names("what calls loadUser and saveUser?"), "loadUser,saveUser");
+  for (const q of ["what does fooBar call?", "how does foo work", "what is fooBar for and where is it defined?", "what functions does fooBar use", "what is fooBar used for?", "which class should I use instead of FooBar?", "what happens when a visitor calls fooBar()?", "what stops a plugin that calls fooBar()?", "how do callers of fooBar handle errors", "which method uses fooBar to build the address?", "where is server.ts used?", "where does fooBar call bazQux?"]) assert.equal(names(q), "", q);
 });
 
 test("callers: the lines around each call and nothing else; not comments, imports, tests or a method of the language", () => {
@@ -51,7 +55,7 @@ test("callers: the lines around each call and nothing else; not comments, import
   assert.equal(searchIndex(ix, "what calls read_closes?").intent, "callers");
   assert.ok(at(ix, "which tests call read_closes?").some((p) => p.startsWith("tests/")));
   const js = repo({ "a.js": "function stringify(v) {\n  return v;\n}\n\nfunction json(o) {\n  return stringify(o);\n}\n\nfunction other(o) {\n  return JSON.stringify(o);\n}\n" });
-  assert.deepEqual(at(js, "which functions go through the private stringify helper?"), ["a.js:5-7"]);
+  assert.deepEqual(at(js, "what calls stringify?"), ["a.js:5-7"]);
 });
 
 test("callers of a library function that is not defined in the repo", () => {
@@ -61,8 +65,8 @@ test("callers of a library function that is not defined in the repo", () => {
 
 test("a name that is defined but never called, or not there at all, is said to be so", () => {
   const ix = repo({ "a.py": py("lonely_one", ["return 1"]) + py("other_two", ["return 2"]) });
-  assert.match(buildPack(ix, "what calls lonely_one?", { save: false }).weakReason, /no call of/);
-  assert.match(buildPack(ix, "what does other_one_two do?", { save: false }).weakReason, /occurs nowhere/);
+  assert.match(buildPack(ix, "what calls lonely_one?", { save: false }).text, /^calls of lonely_one: none found outside \S+:\d+, the only place of the name in the 1 file of this folder$/m);
+  assert.match(buildPack(ix, "what does other_one_two do?", { save: false }).text, /^names in the question that occur nowhere in the index: other_one_two$/m);
 });
 
 test("name: the whole definition and nothing else, also when it is longer than one chunk", () => {

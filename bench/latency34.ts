@@ -1,12 +1,12 @@
 // Plan 3.4: query latency vs repo size. 200 generated queries per repo (80 identifier, 40 "what calls X", 80 phrase), index warm in this one process.
-//   node --no-warnings bench/latency34.ts --repos name=dir,... --out file.json
-import { readFileSync, writeFileSync } from "node:fs";
+//   node --no-warnings bench/latency34.ts --repos name=dir,... [--work DIR] [--out file.json]
+import { readFileSync } from "node:fs";
 import { HfyIndex } from "../src/index.ts";
 import { buildPack } from "../src/pack.ts";
 import { searchIndex } from "../src/search.ts";
 import { slope } from "./build32.ts";
+import { arg, workDir, writeResult } from "./work.ts";
 
-const arg = (n: string, d: string): string => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? (process.argv[i + 1] as string) : d; };
 const repos = arg("repos", "").split(",").filter(Boolean).map((s) => s.split("=") as [string, string]);
 const mulberry = (a: number) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const pctile = (xs: number[], p: number): number => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))]!; };
@@ -39,7 +39,8 @@ function genQueries(ix: HfyIndex, dir: string): { kind: string; q: string }[] {
 
 const result: Record<string, any> = {};
 for (const [name, dir] of repos) {
-  const ix = new HfyIndex(dir, `${arg("db", "/home/user/work/db")}/build-${name}.db`);
+  const ix = new HfyIndex(dir, `${arg("db", workDir("db"))}/build-${name}.db`); // with the --work of build32.ts, its index is used again
+  ix.update();
   const qs = genQueries(ix, dir);
   const variants: Record<string, (q: string) => void> = {
     "search": (q) => searchIndex(ix, q),
@@ -62,4 +63,4 @@ if (names.length >= 3) {
   for (const vn of Object.keys(result[names[0]!].variants)) result._slopes[vn] = slope(names.map((n) => result[n].chunks), names.map((n) => result[n].variants[vn].p50));
   console.log("slopes (p50 vs chunk count)", JSON.stringify(result._slopes));
 }
-writeFileSync(arg("out", "/home/user/work/out/latency34.json"), JSON.stringify(result, null, 1));
+writeResult("latency34.json", result);

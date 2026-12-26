@@ -229,6 +229,8 @@ node --no-warnings bench/score.ts --questions /tmp/practice.json \
 - **hfy alone:** leave out `--kstack`. That takes a few seconds.
 - **False alarms:** the last column, "flagged weak", counts real questions that were flagged.
 - **More:** `--detail` prints one line per question, `--json out.json` saves everything, `--k 100` sets the hits per engine, `--cfg '{"patience":6000}'` changes a setting, and `--src <dir>/src` scores another version of the code.
+- **The Stage 1a rows need the grep channel.** They were scored with `--src <Stage 1a checkout>/src --cfg '{"grep":true}'`. Without that setting the scorer runs Stage 1a with the channel off, which is not its command line default, and the numbers differ. (Note added after the final review.)
+- **Since `fix/search-faults` there is no not-found flag.** The scorer prints "removed" for this version in the "flagged weak" column and for the not-found questions. Older versions given with `--src` are still scored for it, and `bench/flag.ts` is gone.
 - **Where it writes:** the index goes to a temp folder, or to `--db <dir>`. The old lexical index writes a `.osa` folder into each repo it reads; hfy ignores it.
 
 The dev and old held-out sets:
@@ -242,7 +244,7 @@ node --no-warnings bench/score.ts --questions bench/negatives-hard.json --root o
 
 Snapshots, made with `git archive`: osa is kstack `2ac3f97`, hms is mizan `fe60f06`, osa-clean is kstack `4e2c517`.
 
-Switching changes off: `bench/ablate.sh <work dir> --questions ... --root ...`. Curves: `bench/curve.ts` and `bench/flag.ts`.
+Switching changes off: `bench/ablate.sh <work dir> --questions ... --root ...`. Curves: `bench/curve.ts`.
 
 ## (h) What is still weak, and what next
 

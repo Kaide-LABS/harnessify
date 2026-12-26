@@ -1,0 +1,38 @@
+02f556c http4s: 2247 called names, 29139 places, 0 files not parsed | calls found 1940, "no certain call" 288, "not known" 5, "none found" 14, of these FALSE 3 {"in-string":3} | sentence p50/max 184/1667
+now     http4s: 2247 called names, 29139 places, 0 files not parsed | calls found 1940, "no certain call" 302, "not known" 5, "none found" 0, of these FALSE 0 {} | sentence p50/max 192/2469
+02f556c arrow: 1395 called names, 18819 places, 112 files not parsed | calls found 1236, "no certain call" 145, "not known" 10, "none found" 4, of these FALSE 0 {} | sentence p50/max 164/3130
+now     arrow: 1395 called names, 18819 places, 112 files not parsed | calls found 1236, "no certain call" 149, "not known" 10, "none found" 0, of these FALSE 0 {} | sentence p50/max 212/4017
+02f556c swift-composable-architecture: 778 called names, 12603 places, 49 files not parsed | calls found 726, "no certain call" 44, "not known" 3, "none found" 5, of these FALSE 0 {} | sentence p50/max 216/1322
+now     swift-composable-architecture: 778 called names, 12603 places, 49 files not parsed | calls found 726, "no certain call" 49, "not known" 3, "none found" 0, of these FALSE 0 {} | sentence p50/max 235/1837
+02f556c devise: 652 called names, 2551 places, 9 files not parsed | calls found 215, "no certain call" 434, "not known" 3, "none found" 0, of these FALSE 0 {} | sentence p50/max 249/1031
+now     devise: 652 called names, 2551 places, 9 files not parsed | calls found 215, "no certain call" 434, "not known" 3, "none found" 0, of these FALSE 0 {} | sentence p50/max 360/1502
+02f556c core: 1763 called names, 11433 places, 2 files not parsed | calls found 1723, "no certain call" 35, "not known" 5, "none found" 0, of these FALSE 0 {} | sentence p50/max 99/1337
+now     core: 1763 called names, 11433 places, 2 files not parsed | calls found 1723, "no certain call" 35, "not known" 5, "none found" 0, of these FALSE 0 {} | sentence p50/max 99/1824
+02f556c click: 530 called names, 2276 places, 0 files not parsed | calls found 520, "no certain call" 4, "not known" 1, "none found" 5, of these FALSE 0 {} | sentence p50/max 86/1132
+now     click: 530 called names, 2276 places, 0 files not parsed | calls found 520, "no certain call" 9, "not known" 1, "none found" 0, of these FALSE 0 {} | sentence p50/max 86/1483
+02f556c jq: 189 called names, 518 places, 23 files not parsed | calls found 187, "no certain call" 2, "not known" 0, "none found" 0, of these FALSE 0 {} | sentence p50/max 57/563
+now     jq: 189 called names, 518 places, 23 files not parsed | calls found 187, "no certain call" 2, "not known" 0, "none found" 0, of these FALSE 0 {} | sentence p50/max 57/875
+02f556c cobra: 284 called names, 1473 places, 0 files not parsed | calls found 277, "no certain call" 4, "not known" 1, "none found" 2, of these FALSE 0 {} | sentence p50/max 86/435
+now     cobra: 284 called names, 1473 places, 0 files not parsed | calls found 277, "no certain call" 6, "not known" 1, "none found" 0, of these FALSE 0 {} | sentence p50/max 86/693
+02f556c serilog: 1253 called names, 8330 places, 2 files not parsed | calls found 1224, "no certain call" 24, "not known" 0, "none found" 5, of these FALSE 0 {} | sentence p50/max 91/1253
+now     serilog: 1253 called names, 8330 places, 2 files not parsed | calls found 1224, "no certain call" 29, "not known" 0, "none found" 0, of these FALSE 0 {} | sentence p50/max 91/1481
+02f556c clap: 1136 called names, 14301 places, 13 files not parsed | calls found 1115, "no certain call" 13, "not known" 4, "none found" 4, of these FALSE 0 {} | sentence p50/max 88/1410
+now     clap: 1136 called names, 14301 places, 13 files not parsed | calls found 1115, "no certain call" 17, "not known" 4, "none found" 0, of these FALSE 0 {} | sentence p50/max 88/1780
+02f556c guice: 1926 called names, 10795 places, 0 files not parsed | calls found 1880, "no certain call" 30, "not known" 5, "none found" 11, of these FALSE 0 {} | sentence p50/max 93/1780
+now     guice: 1926 called names, 10795 places, 0 files not parsed | calls found 1880, "no certain call" 41, "not known" 5, "none found" 0, of these FALSE 0 {} | sentence p50/max 93/2220
+02f556c guzzle: 857 called names, 3976 places, 0 files not parsed | calls found 856, "no certain call" 0, "not known" 1, "none found" 0, of these FALSE 0 {} | sentence p50/max 85/436
+now     guzzle: 857 called names, 3976 places, 0 files not parsed | calls found 856, "no certain call" 0, "not known" 1, "none found" 0, of these FALSE 0 {} | sentence p50/max 85/436
+02f556c gatling: 4028 called names, 30884 places, 0 files not parsed | calls found 3732, "no certain call" 270, "not known" 3, "none found" 23, of these FALSE 7 {"in-string":7} | sentence p50/max 96/2261
+now     gatling: 4028 called names, 30884 places, 0 files not parsed | calls found 3732, "no certain call" 293, "not known" 3, "none found" 0, of these FALSE 0 {} | sentence p50/max 96/2847
+02f556c lila: 14840 called names, 203398 places, 7 files not parsed | calls found 13628, "no certain call" 1166, "not known" 9, "none found" 37, of these FALSE 27 {"call":25,"in-string":2} | sentence p50/max 134/967
+now     lila: 14840 called names, 203398 places, 7 files not parsed | calls found 13752, "no certain call" 1079, "not known" 9, "none found" 0, of these FALSE 0 {} | sentence p50/max 133/1602
+02f556c pekko: 10096 called names, 156504 places, 0 files not parsed | calls found 9114, "no certain call" 827, "not known" 7, "none found" 148, of these FALSE 10 {"in-string":10} | sentence p50/max 96/2971
+now     pekko: 10096 called names, 156504 places, 0 files not parsed | calls found 9114, "no certain call" 975, "not known" 7, "none found" 0, of these FALSE 0 {} | sentence p50/max 97/3993
+
+names of the review that were denied, asked with a whole question (gatling, lila, pekko)
+now gatling: 7 names; answer denies the call 0; the line is shown 6; denied AND not shown 0
+now lila: 27 names; answer denies the call 0; the line is shown 26; denied AND not shown 0
+now pekko: 10 names; answer denies the call 0; the line is shown 10; denied AND not shown 0
+old gatling: 7 names; answer denies the call 7; the line is shown 6; denied AND not shown 1
+old lila: 27 names; answer denies the call 27; the line is shown 26; denied AND not shown 1
+old pekko: 10 names; answer denies the call 10; the line is shown 10; denied AND not shown 0

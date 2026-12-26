@@ -1,18 +1,17 @@
 // Plan 3.3 control: the SAME 50 KB file changed in repos of very different size, many repetitions, median and p90 of the "work" part.
-import { cpSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { HfyIndex } from "../src/index.ts";
-const arg = (n: string, d: string): string => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? (process.argv[i + 1] as string) : d; };
+import { arg, workDir, writeResult } from "./work.ts";
 const repos = arg("repos", "").split(",").filter(Boolean).map((s) => s.split("=") as [string, string]);
 const reps = Number(arg("reps", "21"));
 const q = (xs: number[], p: number): number => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor((p / 100) * xs.length))]!;
 const body = Array.from({ length: 400 }, (_, i) => `def control_function_${i}(alpha, beta):\n    """Control function number ${i} adds two numbers."""\n    return alpha + beta + ${i}\n`).join("\n");
 const out: Record<string, any> = {};
 for (const [name, src] of repos) {
-  const dir = `/home/user/work/upd/ctl-${name}`;
+  const dir = `${workDir("upd")}/ctl-${name}`;
   rmSync(dir, { recursive: true, force: true });
-  mkdirSync("/home/user/work/upd", { recursive: true });
   cpSync(src, dir, { recursive: true });
-  const db = `/home/user/work/db/ctl-${name}.db`;
+  const db = `${workDir("db")}/ctl-${name}.db`;
   for (const e of ["", "-wal", "-shm"]) rmSync(db + e, { force: true });
   const ix = new HfyIndex(dir, db);
   ix.update();
@@ -29,4 +28,4 @@ for (const [name, src] of repos) {
   ix.close();
   rmSync(dir, { recursive: true, force: true });
 }
-writeFileSync(arg("out", "/home/user/work/out/control33.json"), JSON.stringify(out, null, 1));
+writeResult("control33.json", out);

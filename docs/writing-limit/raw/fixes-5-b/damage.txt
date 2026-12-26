@@ -1,0 +1,23 @@
+noticed     | hook   | 1: any blank before the command (as before) | before our command stands only a blank of the shell: with any other sign the path put in would lie below the p
+noticed     | hook   | 1: the same, seen in Claude Code | no odd blank and no pattern slips past the question to the person
+noticed     | hook   | 1: a line end before the command is no longer taken | before our command stands only a blank of the shell: with any other sign the path put in would lie below the p
+noticed     | hook   | 2: patterns are allowed (as before) | no command without a question makes the shell look into a folder, of this computer or of another
+noticed     | hook   | 2: braces are allowed | no command without a question makes the shell look into a folder, of this computer or of another
+noticed     | hook   | 2: a backslash is allowed | no command without a question makes the shell look into a folder, of this computer or of another
+noticed     | switch | 3: the sentence is enough, whatever the name (as before) | a file is ours only by one of our names and our sentence together: a note that quotes it and a changed copy st
+noticed     | switch | 3: the name is enough, whatever is in it | what is not ours in a folder of that name is never removed, and off says so
+noticed     | switch | 3: half a file of ours counts as the person's | our names are those of the files that on writes, and halves of them are ours too
+noticed     | hook   | longer line: our folder is not put first on the path (as before) | a longer line with our command that the person has allowed starts ours, not a program of the project
+noticed     | hook   | longer line: our folder comes last on the path | a longer line with our command that the person has allowed starts ours, not a program of the project
+noticed     | switch | link: replaced by a file (as before) | settings of the limit that are kept elsewhere, with a link here: the file there is written, and the link stays
+noticed     | hook   | review: a line may follow | only our own commands, alone in the line, need no question to the person
+noticed     | switch | review: a very large file with the sentence is ours | a file is ours only by one of our names and our sentence together: a note that quotes it and a changed copy st
+noticed     | switch | review: a folder of the person below ours is emptied too | a file is ours only by one of our names and our sentence together: a note that quotes it and a changed copy st
+noticed     | switch | review: off that fails says nothing of the reason | a full disk: on leaves nothing half done, and off works all the same
+noticed     | state  | review: a lock is waited for beyond the time of the hook | in a hook the lock is not waited for longer than the hook has, and a second at the least
+noticed     | hook   | review: after a failure the limit goes on | after a failure the limit rests, also when what was wrong is right again and no git is needed
+noticed     | hook   | review: two writes at once after the last line are a failure | two writes at once after the last line: one opens the task, the other goes through and is no failure
+noticed     | text   | review: with a request for a plan before a second session it says nothing was limited | the line for the person is true where nothing was limited, where there was no plan, and where one was asked fo
+noticed     | text   | review: the send-back names an estimate nobody gave | R-H1: the send-back, and the line for the person in each of its forms
+
+21 of 21 noticed

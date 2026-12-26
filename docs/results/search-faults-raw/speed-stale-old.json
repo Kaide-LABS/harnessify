@@ -1,0 +1,46 @@
+{
+ "pointers": 676,
+ "packs": 100,
+ "edits": {
+  "editIn": 25,
+  "insertAbove": 25,
+  "deleted": 10,
+  "renamed": 10
+ },
+ "changedTextPointers": 102,
+ "changedFlagged": 102,
+ "staleTextServed": 0,
+ "unchangedTextPointers": 574,
+ "falseStale": 2,
+ "falseStaleRate": 0.003484320557491289,
+ "movedPointers": 107,
+ "movedServedCorrectly": 107,
+ "fileHashWouldFalselyFlag": 245,
+ "fileHashFalseRate": 0.4268292682926829,
+ "perClass": {
+  "deleted": {
+   "n": 51,
+   "flagged": 51
+  },
+  "untouched": {
+   "n": 329,
+   "flagged": 0
+  },
+  "edit inside": {
+   "n": 145,
+   "flagged": 51
+  },
+  "insert above": {
+   "n": 107,
+   "flagged": 0
+  },
+  "renamed": {
+   "n": 44,
+   "flagged": 2
+  }
+ },
+ "bad": [
+  "FALSE-STALE Ec89d92c8@63 mizan/data/raw_cache.py (renamed)",
+  "FALSE-STALE Eb6e1f1a6@72 mizan/data/raw_cache.py (renamed)"
+ ]
+}

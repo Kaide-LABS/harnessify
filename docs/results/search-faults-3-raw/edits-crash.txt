@@ -1,0 +1,19 @@
+express: rounds 8, index differs from a clean rebuild 0; packs 72, different 0; pointers 298, wrong text served 0, stale 4, stale though its file was not touched 0
+gin: rounds 8, index differs from a clean rebuild 0; packs 72, different 0; pointers 337, wrong text served 0, stale 13, stale though its file was not touched 0
+sinatra: rounds 8, index differs from a clean rebuild 0; packs 72, different 0; pointers 560, wrong text served 0, stale 9, stale though its file was not touched 0
+koin: rounds 6, index differs from a clean rebuild 0; packs 54, different 0; pointers 443, wrong text served 0, stale 4, stale though its file was not touched 0
+preact: rounds 6, index differs from a clean rebuild 0; packs 54, different 0; pointers 527, wrong text served 0, stale 0, stale though its file was not touched 0
+clean: ok 510 8f32877646
+killed after 0.15 s, then updated: ok 510 8f32877646
+killed after 0.3 s, then updated: ok 510 8f32877646
+killed after 0.45 s, then updated: ok 510 8f32877646
+killed after 0.6 s, then updated: ok 510 8f32877646
+killed after 0.8 s, then updated: ok 510 8f32877646
+killed after 1.0 s, then updated: ok 510 8f32877646
+killed after 1.3 s, then updated: ok 510 8f32877646
+killed after 1.6 s, then updated: ok 510 8f32877646
+moved from old, four at once: ok 510 8f32877646; answers the same: 1, old id: (no text served) no pack has evidence E0E5AB114
+  old on the new index: # hfy evidence pack
+moved from main, four at once: ok 510 8f32877646; answers the same: 1, old id: (no text served) no pack has evidence E0E5AB114
+  main on the new index: # hfy evidence pack
+after changes under way: ok 510 69d4910f9f / clean ok 510 69d4910f9f

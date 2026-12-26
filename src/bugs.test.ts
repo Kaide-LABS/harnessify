@@ -11,7 +11,7 @@ import { searchIndex } from "./search.ts";
 import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
 
-const CLI = new URL("./cli.ts", import.meta.url).pathname;
+const CLI = join(import.meta.dirname, "cli.ts");
 function repo(files: Record<string, string | Buffer>, git = false): { d: string; ix: HfyIndex } {
   const d = join(mkdtempSync(join(tmpdir(), "hfy-bug-")), "repo");
   mkdirSync(d);

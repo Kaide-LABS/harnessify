@@ -1,0 +1,99 @@
+== before (aa8895d)
+
+small
+  Write src/size.ts: let in
+  Write src/size.test.ts: let in
+  at the end: hfy-limit: 120 units of code (no plan needed up to 1,500). Refusals 0. Not limited: 429 units in tests. Findings: golf:short-names.
+  refusals 0, cuts asked 0, output tokens thrown away about 0
+
+under
+  plan of 170 lines: Budget: 1,125 units of non-test code, about 113 lines (estimate 1,700).
+  Write src/filter.ts: REFUSED (about 2215 output tokens thrown away)
+  Write src/filter.test.ts: let in
+  at the end: nothing said
+  refusals 1, cuts asked 0, output tokens thrown away about 2215
+
+big
+  Write src/report.ts: REFUSED (about 2718 output tokens thrown away)
+  Write src/report.test.ts: let in
+  plan of 125 lines: Budget: 938 units of non-test code, about 94 lines (estimate 1,250).
+  Write src/report.ts: REFUSED (about 2718 output tokens thrown away)
+  Write src/report.ts: REFUSED (about 1941 output tokens thrown away)
+  at the end: nothing said
+  refusals 3, cuts asked 0, output tokens thrown away about 7377
+
+bigbudget
+  plan of 150 lines: Budget: 1,125 units of non-test code, about 113 lines (estimate 1,500).
+  Write src/report.ts: REFUSED (about 3205 output tokens thrown away)
+  Write src/report.ts: REFUSED (about 2307 output tokens thrown away)
+  Write src/report.ts: let in
+  Edit src/cli.ts: REFUSED (about 85 output tokens thrown away)
+  Write src/report.test.ts: let in
+  at the end: Size check: this task added 1,774 units of non-test code. Budget 1,125; your estimate 1,500. Largest: src/report.ts 1,400; src/cli.ts 427; src/index.ts 136.
+  refusals 3, cuts asked 0, output tokens thrown away about 5597
+
+== after
+
+small
+  Write src/size.ts: let in
+  Write src/size.test.ts: let in
+  at the end: hfy-limit: 120 units of code (no plan needed up to 3,000). Refusals 0. Not limited: 429 units in tests. Findings: golf:short-names.
+  refusals 0, cuts asked 0, output tokens thrown away about 0
+
+under
+  plan of 170 lines: Budget: 2,250 units of non-test code, about 113 lines (estimate 3,400).
+  Write src/filter.ts: let in
+  Write src/filter.test.ts: let in
+  at the end: hfy-limit: 2,815 units of code (budget 2,250, refused above 3,400, estimate 3,400): within the line. Refusals 0. Not limited: 1,864 units in tests. Findings: golf:dense-lines, golf:nested-conditional.
+  refusals 0, cuts asked 0, output tokens thrown away about 0
+
+big
+  Write src/report.ts: let in
+  Write src/report.test.ts: let in
+  plan of 125 lines: Budget: 1,875 units of non-test code, about 94 lines (estimate 2,500).
+  src/report.ts: written again in the session after a refusal; not needed here
+  src/report.ts: written again in the session after a refusal; not needed here
+  at the end: hfy-limit: 2,090 units of code (budget 1,875, refused above 3,000, estimate 2,500): within the line. Refusals 0. Not limited: 2,396 units in tests. Findings: golf:dense-lines.
+  refusals 0, cuts asked 0, output tokens thrown away about 0
+
+bigbudget
+  plan of 150 lines: Budget: 2,250 units of non-test code, about 113 lines (estimate 3,000).
+  Write src/report.ts: let in
+  src/report.ts: written again in the session after a refusal; not needed here
+  src/report.ts: written again in the session after a refusal; not needed here
+  Write src/report.test.ts: let in
+  at the end: hfy-limit: 2,542 units of code (budget 2,250, refused above 3,000, estimate 3,000): within the line. Refusals 0. Not limited: 2,111 units in tests, 46 in docs. Findings: golf:dense-lines, golf:joined-statements, low-guard-density.
+  refusals 0, cuts asked 0, output tokens thrown away about 0
+
+== after, with half of each estimate stated (work that is too large for its plan)
+
+small
+  Write src/size.ts: let in
+  Write src/size.test.ts: let in
+  at the end: hfy-limit: 120 units of code (no plan needed up to 3,000). Refusals 0. Not limited: 429 units in tests. Findings: golf:short-names.
+  refusals 0, cuts asked 0, output tokens thrown away about 0
+
+under
+  plan of 85 lines: Budget: 1,275 units of non-test code, about 64 lines (estimate 1,700).
+  Write src/filter.ts: let in
+  Write src/filter.test.ts: let in
+  at the end: hfy-limit: 2,815 units of code (budget 1,275, refused above 3,000, estimate 1,700): within the line. Refusals 0. Not limited: 1,864 units in tests. Findings: golf:dense-lines, golf:nested-conditional.
+  refusals 0, cuts asked 0, output tokens thrown away about 0
+
+big
+  Write src/report.ts: let in
+  Write src/report.test.ts: let in
+  plan of 63 lines: Budget: 945 units of non-test code, about 47 lines (estimate 1,260).
+  src/report.ts: written again in the session after a refusal; not needed here
+  src/report.ts: written again in the session after a refusal; not needed here
+  at the end: hfy-limit: 2,090 units of code (budget 945, refused above 3,000, estimate 1,260): within the line. Refusals 0. Not limited: 2,396 units in tests. Findings: golf:dense-lines.
+  refusals 0, cuts asked 0, output tokens thrown away about 0
+
+bigbudget
+  plan of 75 lines: Budget: 1,125 units of non-test code, about 56 lines (estimate 1,500).
+  Write src/report.ts: let in
+  src/report.ts: written again in the session after a refusal; not needed here
+  src/report.ts: written again in the session after a refusal; not needed here
+  Write src/report.test.ts: let in
+  at the end: hfy-limit: 2,542 units of code (budget 1,125, refused above 3,000, estimate 1,500): within the line. Refusals 0. Not limited: 2,111 units in tests, 46 in docs. Findings: golf:dense-lines, golf:joined-statements, low-guard-density.
+  refusals 0, cuts asked 0, output tokens thrown away about 0

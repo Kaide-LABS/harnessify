@@ -1,0 +1,27 @@
+send the Acme report to the printer queue and log it
+the acme-nightly job fails since the last merge, find out why
+rename AcmeClient to Client, but not in the public API
+fix the import of src/acme/client.ts in the tests
+why is acmecorp.example slower than the other host?
+schick den Bericht für Acme an die Warteschlange und protokolliere es
+der Acme-Export ist seit dem letzten Merge kaputt, finde heraus warum
+envoie le rapport d'Acme à la file d'impression et note-le
+l'export Acme-Québec échoue depuis la dernière fusion
+envía el informe de Acme a la cola y regístralo
+la exportación de Acme-Peña falla desde la última fusión
+wyślij raport dla Acme do kolejki i zapisz to
+отправь отчёт для Acme в очередь и запиши это
+Acme raporunu kuyruğa gönder ve kaydet
+gửi báo cáo của Acme vào hàng đợi rồi ghi lại
+请把Acme的报告发送到队列，然后记录下来
+Acme的导出功能从上次合并以后就坏了，查一下原因
+把Acme的API改成v2，然后运行npm test看看有没有问题
+Acmeのレポートをキューに送って、ログに残してください
+最後のマージからAcmeのエクスポートが壊れています。原因を調べてください
+ReactのコンポーネントからAcmeのAPIを呼び出して、エラーをログに書いてください
+Acme의 보고서를 대기열로 보내고 기록해 주세요
+마지막 병합 이후 Acme에서 내보내기가 실패합니다. 원인을 찾아 주세요
+ส่งรายงานของAcmeไปที่คิวแล้วบันทึกไว้
+أرسل تقرير Acme إلى قائمة الانتظار وسجله
+שלח את הדוח של Acme לתור ורשום אותו
+Acme की रिपोर्ट कतार में भेजो और उसे लॉग करो

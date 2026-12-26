@@ -1,0 +1,89 @@
+weaker used Java: extends a class from elsewhere
+weaker used Java: implements one from elsewhere
+weaker used Java: extends, one word
+weaker used Java: interface extends
+weaker used Java: extends with generics
+weaker used Java: real, RuntimeException
+weaker used Java: real, Thread
+weaker used Java: real, Runnable
+weaker used Java: throws on a line of its own
+weaker used Java: assert
+weaker used Java: super constructor call
+weaker used Java: throws
+weaker used Java: anonymous class
+weaker used Java: call on a line of its own before a block
+weaker used C++: forward declaration
+weaker used C++: base class
+weaker used C++: extern template
+weaker used C++: friend class
+weaker used C: lower-case macro that defines
+weaker used C: macro defines a function
+weaker used C: macro statement with block
+weaker used C: macro at the margin with block
+none   def C: goto label
+weaker used C#: base
+none   def C#: override of a method from elsewhere
+none   def JS: assigns to a hook of another object
+weaker used JS: call with a function and a block
+weaker used JS: call with an arrow
+weaker used JS: call, then block on the next line
+weaker def JS: object key passed to a library
+weaker used JS: extends
+weaker used JS: let without a value, call follows
+weaker used TS: typed variable
+weaker used TS: declare function
+weaker used Python: keyword argument at the margin
+weaker used Python: calls in a class header
+none   def Ruby: class reopened
+weaker used Ruby: class with a parent
+weaker used Ruby: def on an object
+weaker used Kotlin: extension on a type from elsewhere
+weaker used Kotlin: parent
+weaker used Kotlin: val by
+weaker used Scala: extends
+weaker used Scala: with
+weaker used Scala: pattern in val
+weaker used Scala: extension type
+weaker used Swift: extension of a type from elsewhere
+weaker used Swift: guard let
+weaker used Rust: impl for a type
+weaker used Rust: let pattern
+weaker used Rust: macro with name
+weaker used Go: method on a type
+weaker used Go: embedded type
+weaker used PHP: extends
+weaker used PHP: static
+FALSE  used Python: private name of a class, from outside
+        calls of __target_fn: none found in the 2 files of this folder // There the name stands only at its definition, a.py:2, and in no comment or string. Calls that do not write it (by a framework, an operator, or a name made at run time) can not be seen
+FALSE  used C: name broken by a line join
+        calls of target_fn: none found in the 2 files of this folder // There the name stands only at its definition, a.c:1, and in no comment or string. Calls that do not write it (by a framework, an operator, or a name made at run time) can not be seen
+FALSE  used HTML: name with an entity
+        calls of target_fn: none found in the 2 files of this folder // There the name stands only at its definition, a.js:1, and in no comment or string. Calls that do not write it (by a framework, an operator, or a name made at run time) can not be seen
+FALSE  used JS: \x5f in a string
+        calls of target_fn: none found in the 2 files of this folder // There the name stands only at its definition, a.js:1, and in no comment or string. Calls that do not write it (by a framework, an operator, or a name made at run time) can not be seen
+weaker used JSON: escaped
+FALSE  used URL: %5F
+        calls of target_fn: none found in the 2 files of this folder // There the name stands only at its definition, a.py:1, and in no comment or string. Calls that do not write it (by a framework, an operator, or a name made at run time) can not be seen
+weaker used zero-width character inside
+weaker used UTF-16 BE
+weaker used UTF-32
+FALSE  used PDF (packed inside)
+        calls of target_fn: none found in the 2 files of this folder; 1 packed file was not opened: b.pdf // There the name stands only at its definition, a.py:1, and in no comment or string. Calls that do not write it (by a framework, an operator, or a name made at run time) can not be seen
+FALSE  used base64
+        calls of target_fn: none found in the 2 files of this folder // There the name stands only at its definition, a.py:1, and in no comment or string. Calls that do not write it (by a framework, an operator, or a name made at run time) can not be seen
+FALSE  used Swift method, called from Objective-C
+        calls of target_go: none found in the 2 files of this folder // There the name stands only at its definition, a.swift:1, and in no comment or string. Calls that do not write it (by a framework, an operator, or a name made at run time) can not be seen
+FALSE  used Java: Lombok, with
+        calls of targetBox: none found in the 2 files of this folder // There the name stands only at its definition, A.java:2, and in no comment or string. Calls that do not write it (by a framework, an operator, or a name made at run time) can not be seen
+weaker used Rust: raw name
+weaker used Rust: glued to a number
+none   def Python: number glued before a word
+weaker used very short name
+weaker used very short name, bare
+weaker used common word, bare
+weaker def common word, once
+weaker used name with !
+weaker used name with $ in front
+weaker used accents, decomposed
+none   def control: once, defined
+79 cases, 9 false "none found"

@@ -1,0 +1,24 @@
+curl old: curl c files not parsed 276, all 4401, marked 1192, compared 4401, right 4266, marked though right 1160, late 121, late, marked 30, into next 14, into next, marked 2
+curl curl py all 1106, compared 1106, right 1106
+curl new: curl c files not parsed 276, all 4401, marked 42, compared 4401, right 4266, marked though right 10, late 121, late, marked 30, into next 14, into next, marked 2
+curl curl py all 1106, compared 1106, right 1106
+preact old: preact js all 3608, marked 3, compared 3608, right 3509, early 68, late 31, late, marked 3
+preact new: preact js all 3608, marked 3, compared 3608, right 3568, late 31, late, marked 3, early 9
+vite old: vite js all 3880, marked 111, compared 3837, right 3798, marked though right 65, early 19, no partner 43, files not parsed 4, late 20, late, marked 3
+vite new: vite js all 3880, marked 111, compared 3837, right 3811, marked though right 65, no partner 43, files not parsed 4, early 6, late 20, late, marked 3
+dapper old: dapper cs all 1464, marked 18, compared 1439, right 1424, no partner 25, late 15, late, marked 14
+dapper new: dapper cs all 1464, marked 18, compared 1439, right 1424, no partner 25, late 15, late, marked 14
+polly old: polly cs all 4004, marked 17, compared 3997, right 3979, late 17, late, marked 16, no partner 7, early 1
+polly new: polly cs all 4004, marked 17, compared 3997, right 3979, late 17, late, marked 16, no partner 7, early 1
+alamofire old: alamofire swift all 1688, marked 20, compared 1684, right 1676, marked though right 12, late 8, late, marked 8, files not parsed 6, no partner 4
+alamofire alamofire js all 142, compared 142, right 142
+alamofire new: alamofire swift all 1688, marked 20, compared 1684, right 1676, marked though right 12, late 8, late, marked 8, files not parsed 6, no partner 4
+alamofire alamofire js all 142, compared 142, right 142
+redis old: redis c files not parsed 176, all 1642, marked 13, compared 1642, right 1620, marked though right 1, late 21, late, marked 12, early 1
+redis redis py all 371, compared 371, right 371
+redis redis rb all 18, compared 18, right 18
+redis redis js all 1, compared 1, right 1
+redis new: redis c files not parsed 176, all 1642, marked 13, compared 1642, right 1620, marked though right 1, late 21, late, marked 12, early 1
+redis redis py all 371, compared 371, right 371
+redis redis rb all 18, compared 18, right 18
+redis redis js all 1, compared 1, right 1
