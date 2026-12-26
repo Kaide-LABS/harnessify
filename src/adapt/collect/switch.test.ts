@@ -153,22 +153,27 @@ test("ask: three questions, the filter, and a file that can be edited", () => {
 });
 
 test("the time of each hook", { skip: process.env.ADAPT_QUIET === undefined ? "needs a quiet machine (ADAPT_QUIET=1)" : false }, (t) => {
-  const goal = process.platform === "win32" ? 250 : 100;
+  // Counted in starts of Node, not in milliseconds: just before each hook a bare Node is started and timed. A slow or busy machine slows both, so what is left is what the hook itself does.
+  const goal = 6;
   const d = new Desk({ "a.ts": "alpha line\n" });
   for (const s of ["hooks", "git"]) d.ok("on", s);
   // a long session, and two weeks of records
   const s = d.session(new Date(Date.now() + 1000));
   for (let i = 0; i < 1500; i++) s.prompt(`please write part ${i}`).tool("Bash", { command: "ls" }, { stdout: "x".repeat(2000) }).answer();
   d.hook("SessionStart", s, { source: "startup" });
-  const took: Record<string, number[]> = {};
-  const time = (name: string, work: () => void): void => {
+  const took: Record<string, { ms: number; starts: number }[]> = {};
+  const clock = (work: () => void): number => {
     const from = performance.now();
     work();
-    (took[name] ??= []).push(performance.now() - from);
+    return performance.now() - from;
+  };
+  const time = (name: string, work: () => void): void => {
+    const bare = clock(() => spawnSync(process.execPath, ["-e", "0"]));
+    const ms = clock(work);
+    (took[name] ??= []).push({ ms, starts: ms / bare });
   };
   const other = new Desk();
   for (let i = 0; i < 15; i++) {
-    time("nothing but Node", () => spawnSync(process.execPath, ["-e", "0"]));
     s.prompt("go on").edit("a.ts", `alpha line\nmore ${i} text\nand ${i} more\n`).answer();
     time("Stop, after an edit", () => d.hook("Stop", s));
     if (i % 2 === 0) writeFileSync(join(d.project, "a.ts"), "alpha line\n");
@@ -179,6 +184,8 @@ test("the time of each hook", { skip: process.env.ADAPT_QUIET === undefined ? "n
   }
   assert.ok(d.events().length > 4500);
   assert.equal(existsSync(join(d.store, "last-failure.json")), false);
-  for (const [name, all] of Object.entries(took)) t.diagnostic(`${name}: ${all.sort((a, b) => a - b)[7]?.toFixed(0)} ms (slowest of 15: ${all[14]?.toFixed(0)})`);
-  for (const [name, all] of Object.entries(took)) assert.ok((all[7] as number) < goal, `${name}: ${all[7]}`);
+  const middle = (all: number[]): number => all.sort((a, b) => a - b)[7] as number;
+  const found = Object.entries(took).map(([name, all]) => ({ name, starts: middle(all.map((a) => a.starts)), ms: middle(all.map((a) => a.ms)) }));
+  for (const f of found) t.diagnostic(`${f.name}: ${f.starts.toFixed(1)} starts of Node (${f.ms.toFixed(0)} ms)`);
+  for (const f of found) assert.ok(f.starts < goal, `${f.name}: ${f.starts.toFixed(1)} starts of Node`);
 });
