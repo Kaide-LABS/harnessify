@@ -46,7 +46,7 @@ E = effort low, for names (n) or picks (p). Q = side traffic off. S = short syst
 
 ## Tests
 
-Types pass. Suite here, in three parts: 912, 873 pass, 38 skipped, 1 failed only while the parts ran side by side (`measure ... under 10 seconds`); alone it passes. The Claude Code tests pass. After it only a test was changed. Online, run 51959201362 on `8144e06`: 15 of 16 jobs green, among them the scout on Windows and macOS. The 16th, `check-skills` on macOS, never got a machine from GitHub (twice); it was started again and had no result when this was written. This change does not touch its code.
+Types pass. Suite here, in three parts: 912, 873 pass, 38 skipped, 1 failed only while the parts ran side by side (`measure ... under 10 seconds`); alone it passes. The Claude Code tests pass. After it only a test was changed. Online, run 51959201362 on `8144e06`: 16 of 16 jobs green, among them the scout on Windows and macOS. `check-skills` on macOS got no machine from GitHub at first and passed when it was started again.
 
 **Money:** $0.84 of $1, all Haiku 5.5, everything counted.
 
