@@ -2,11 +2,11 @@
 // The index is open only during a call, so that `hfy remove --data` can delete it on Windows too.
 
 import type { DatabaseSync } from "node:sqlite";
-import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parentPort } from "node:worker_threads";
 import { sha256, short } from "../hash.ts";
-import { HfyIndex } from "../index.ts";
+import { HfyIndex, SCHEMA_VERSION } from "../index.ts";
 import { stopAll } from "../scout/back.ts";
 import { BUDGET, findNow, get, ownWords, render, timeLine, timed, tools } from "../scout/find.ts";
 import type { Tools } from "../scout/find.ts";
@@ -55,12 +55,34 @@ function chosen(repo: string | undefined): { asked: string; p: Project } {
   return { asked: real, p: tooWide(p.root) ? { root: real, dir: join(stateHome(), sha256(real).slice(0, 16)), exclude: null } : p };
 }
 
-/** The index of the project, in the person's state folder and never in the project. */
+/** So long after it was last written the index of another version goes. */
+const LEFT_MS = 7 * 86_400_000;
+/** Takes away what other versions of hfy have left of a project's index and no longer write. */
+function tidy(folder: string, id: string, mine: string): void {
+  for (const name of readdirSync(folder)) {
+    if (!name.startsWith(id) || name === mine || !/^[0-9a-f]{16}(?:-\d+)?\.db$/.test(name)) continue;
+    const file = join(folder, name);
+    try {
+      const at = (f: string): number => lstatSync(f, { throwIfNoEntry: false })?.mtimeMs ?? 0; // what is written stands in the -wal first
+      if (!lstatSync(file).isFile() || Date.now() - Math.max(at(file), at(`${file}-wal`)) < LEFT_MS) continue;
+      for (const end of ["", "-wal", "-shm"]) rmSync(file + end, { force: true });
+    } catch {
+      // the next question tries again
+    }
+  }
+}
+/**
+ * The index of the project, in the person's state folder and never in the project. Its name holds the version of its form: a server of an older hfy lives as long as its
+ * session, and with one file for both each of them would build the whole index anew after every question to the other.
+ */
 function open(p: Project): HfyIndex {
   const folder = indexFolder();
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   if (lstatSync(folder).isDirectory()) chmodSync(folder, 0o700); // it may have been there; a link of the person's is left as it is
-  return new HfyIndex(p.root, join(folder, `${short(p.root)}.db`), { strict: true });
+  const id = short(p.root);
+  const mine = `${id}-${SCHEMA_VERSION}.db`;
+  tidy(folder, id, mine);
+  return new HfyIndex(p.root, join(folder, mine), { strict: true });
 }
 
 /** Why the cheap model was not asked, for an AI: what the person could do about it is not said here, so that the AI does not do it. */

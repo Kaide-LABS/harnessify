@@ -2,9 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { delimiter, dirname, join, parse } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { basename, delimiter, dirname, join, parse } from "node:path";
 import { short } from "../hash.ts";
+import { SCHEMA_VERSION } from "../index.ts";
 import { config } from "../scout/back.ts";
 import { ROOT, git, put, tmp } from "../limit/testkit.ts";
 import { home, launch } from "../setup/testkit.ts";
@@ -74,7 +75,7 @@ function setUp(): Home {
   return h;
 }
 const state = (h: Home): string => h.env.XDG_STATE_HOME as string;
-const index = (h: Home, project = h.project): string => join(state(h), "harnessify/index", `${short(project)}.db`);
+const index = (h: Home, project = h.project): string => join(state(h), "harnessify/index", `${short(project)}-${SCHEMA_VERSION}.db`);
 /** What `hfy` prints for the project, with an index of its own outside it. */
 const hfy = (h: Home, ...args: string[]): string => {
   const r = launch({ ...h, env: { ...h.env, HFY_DB: join(h.dir, "cli.db") } }, "hfy", ...args);
@@ -250,7 +251,7 @@ test("a refusal is whole where a folder has a dot and a space in its name (AC30)
   }
   if (process.platform === "win32") return; // links need rights there
   const states = join(mine, "state");
-  const file = join(states, "harnessify/index", `${short(h.project)}.db`);
+  const file = join(states, "harnessify/index", `${short(h.project)}-${SCHEMA_VERSION}.db`);
   mkdirSync(join(file, ".."), { recursive: true });
   symlinkSync(join(h.dir, "elsewhere"), file);
   const s = start(h, [], h.project, { ...env, XDG_STATE_HOME: states });
@@ -258,9 +259,26 @@ test("a refusal is whole where a folder has a dot and a space in its name (AC30)
   await s.close();
 });
 
+test("the index of another version of hfy is left to its server, which may still run, and goes a week after it was last written", TIME, async () => {
+  const h = setUp();
+  const folder = join(index(h), "..");
+  const [old, other, foreign] = [`${short(h.project)}.db`, `${short(h.project)}-9999.db`, `${"0".repeat(16)}.db`];
+  put(folder, { [old]: "old", [`${old}-wal`]: "x", [other]: "other", [foreign]: "another project" });
+  const s = start(h);
+  const ask = async (): Promise<string[]> => (assert.equal((await tool(s, "find", { question: "greet" })).isError, false), readdirSync(folder).filter((n) => !n.startsWith(basename(index(h)))).sort());
+  assert.deepEqual(await ask(), [foreign, old, `${old}-wal`, other].sort());
+  assert.equal(readFileSync(join(folder, old), "utf8"), "old");
+  const long = new Date(Date.now() - 8 * 86_400_000);
+  for (const n of [old, other, foreign]) utimesSync(join(folder, n), long, long);
+  assert.deepEqual(await ask(), [foreign, old, `${old}-wal`].sort(), "a -wal of today: in use");
+  utimesSync(join(folder, `${old}-wal`), long, long);
+  assert.deepEqual(await ask(), [foreign]);
+  await s.close();
+});
+
 test("a damaged index: one sentence that says what the person can do", TIME, async () => {
   const h = setUp();
-  put(h.dir, { [`state/harnessify/index/${short(h.project)}.db`]: "this is no database, and it is long enough to be looked at".repeat(200) });
+  put(h.dir, { [`state/harnessify/index/${short(h.project)}-${SCHEMA_VERSION}.db`]: "this is no database, and it is long enough to be looked at".repeat(200) });
   const s = start(h);
   const r = await tool(s, "find", { question: "greet" });
   assert.equal(r.isError, true);

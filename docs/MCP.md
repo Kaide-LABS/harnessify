@@ -59,7 +59,7 @@ The handshake is answered at once; the search runs beside it. The index is made 
 
 ## Where the index and the log lie
 
-In `~/.local/state/harnessify/index/`, or under `XDG_STATE_HOME` if that is set: one file for each project, never inside the project. The server ignores `HFY_DB`. Indexes of deleted or moved projects stay until `hfy remove --data`.
+In `~/.local/state/harnessify/index/`, or under `XDG_STATE_HOME` if that is set: one file for each project and form of the index, never inside the project; that of an older hfy goes a week after it was last written. The server ignores `HFY_DB`. Indexes of deleted or moved projects stay until `hfy remove --data`.
 
 Beside it, in `harnessify/log/`, one line for each question: how it was answered, time, tokens, cost of the scout. No question, no code, no file name; days older than a month go. `hfy log` shows today and the last seven days, `hfy log off` stops it.
 

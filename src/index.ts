@@ -136,7 +136,11 @@ export class HfyIndex {
       this.db.exec("COMMIT");
       return r;
     } catch (e) {
-      this.db.exec("ROLLBACK");
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {
+        // SQLite has done it itself, as it does on a full disk: then `e` is what the person must read
+      }
       throw e;
     }
   }
@@ -180,7 +184,7 @@ export class HfyIndex {
       CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);
       CREATE TABLE files(id INTEGER PRIMARY KEY, path TEXT UNIQUE NOT NULL, size INTEGER, mtime REAL, ctime REAL, sha TEXT, lines INTEGER, nchunks INTEGER);
       CREATE INDEX files_sha ON files(sha);
-      CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL, start INTEGER, "end" INTEGER, symbol TEXT, kind TEXT, around TEXT);
+      CREATE TABLE chunks(id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL, start INTEGER, "end" INTEGER, symbol TEXT, kind TEXT, around TEXT NOT NULL DEFAULT '');
       CREATE INDEX chunks_file ON chunks(file_id, start);
       CREATE TABLE symbols(name TEXT, lname TEXT, file_id INTEGER, chunk_id INTEGER, start INTEGER, "end" INTEGER, unsure INTEGER);
       CREATE INDEX symbols_lname ON symbols(lname);
