@@ -20,14 +20,14 @@ def may_start():
 def command(level): return ['claude', '-p', '--model', MODEL, '--effort', level, '--max-budget-usd', '3', '--output-format', 'stream-json', '--verbose',
     '--tools', TOOLS, '--allowedTools', TOOLS, '--strict-mcp-config']
 def read_record(d):
-    use = {}; models = {}; efforts = set(); steps = set(); res = {}; version = None
+    use = {}; models = {}; efforts = set(); steps = set(); res = {}; ends = []; version = None
     for l in open(d + '/stream.jsonl', errors='replace'):
         try: e = json.loads(l)
         except ValueError: continue
         if e.get('type') == 'system' and e.get('subtype') == 'init': version = e.get('claude_code_version'); models[e.get('model')] = models.get(e.get('model'), 0)
         if e.get('type') == 'assistant':
             m = e['message']; steps.add(m['id']); models[m.get('model')] = models.get(m.get('model'), 0) + 1; use[m['id']] = m.get('usage', {})
-        if e.get('type') == 'result': res = e
+        if e.get('type') == 'result': res = e; ends.append(e)
     for p, _, fs in os.walk(d + '/home/.claude/projects'):
         for f in fs:
             if f.endswith('.jsonl'):
@@ -35,11 +35,13 @@ def read_record(d):
                     try: e = json.loads(l)
                     except ValueError: continue
                     if e.get('type') == 'assistant' and e.get('effort'): efforts.add(str(e['effort']))
-    mu = res.get('modelUsage', {}); u = res.get('usage', {}); c = u.get('cache_creation', {}) or {}
+    mu = res.get('modelUsage', {})  # money and modelUsage run on over the whole session; usage and time are of one part each, so the parts are added
+    u = {k: sum((e.get('usage') or {}).get(k) or 0 for e in ends) for k in ('input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens')}
+    c = {k: sum(((e.get('usage') or {}).get('cache_creation') or {}).get(k) or 0 for e in ends) for k in ('ephemeral_5m_input_tokens', 'ephemeral_1h_input_tokens')}
     return dict(usd=res.get('total_cost_usd', 0) or 0, model_usd={k: v.get('costUSD') for k, v in mu.items()}, subtype=res.get('subtype'), is_error=res.get('is_error'),
-        steps=len(steps), turns=res.get('num_turns'), inp=u.get('input_tokens', 0), w5=c.get('ephemeral_5m_input_tokens', 0), w1=c.get('ephemeral_1h_input_tokens', 0),
+        steps=len(steps), parts=len(ends), turns=sum(e.get('num_turns') or 0 for e in ends), inp=u.get('input_tokens', 0), w5=c.get('ephemeral_5m_input_tokens', 0), w1=c.get('ephemeral_1h_input_tokens', 0),
         wrote_cache=u.get('cache_creation_input_tokens', 0), read_cache=u.get('cache_read_input_tokens', 0), out=u.get('output_tokens', 0),
-        minutes=round((res.get('duration_ms') or 0) / 60000, 2), denials=len(res.get('permission_denials') or []), models=sorted(k for k in models if k), efforts=sorted(efforts), version=version)
+        minutes=round(sum(e.get('duration_ms') or 0 for e in ends) / 60000, 2), denials=len(res.get('permission_denials') or []), models=sorted(k for k in models if k), efforts=sorted(efforts), version=version)
 def check(t, work, tries=3):
     """the hidden tests on a copy of the result; a test counts as failed when it fails in every one of 3 tries"""
     bad = None
@@ -54,6 +56,7 @@ def one(tid, arm, rep, again=False):
     t = T[tid]; rid = f'{tid}-{arm}-{rep}' + ('-again' if again else ''); d = f'{W}/runs/{rid}'
     with lock:
         if any(r['id'] == rid for r in rows()): return next(r for r in rows() if r['id'] == rid)
+    wait_for_limit()
     while True:
         with lock:
             if may_start(): running[rid] = 1; break
@@ -92,6 +95,23 @@ def T0(d): return subprocess.run(['git', '-C', d + '/work', 'rev-list', '--max-p
 def final(tid, arm, rep):
     """the run that counts: the first valid one"""
     return next((r for r in rows() if r['task'] == tid and r['arm'] == arm and r['rep'] == rep and r['valid']), None)
+def limits():
+    """the newest usage-limit notice in any record: (highest share used, when it ends)"""
+    new = None
+    for p in __import__('glob').glob(W + '/runs/*/stream.jsonl'):
+        for l in open(p, errors='replace'):
+            if '"rate_limit_event"' in l:
+                try: i = json.loads(l)['rate_limit_info']
+                except (ValueError, KeyError): continue
+                w = i.get('unifiedWindows') or {}; x = [(v.get('utilization') or 0, v.get('resetsAt') or 0, v.get('status')) for v in w.values()] or [(1 if i.get('status') == 'rejected' else 0, i.get('resetsAt') or 0, i.get('status'))]
+                m = max((r for r in x if r[1] > time.time()), default=(0, 0, 'allowed')); at = os.path.getmtime(p)
+                if new is None or at >= new[0]: new = (at, m)
+    return new[1] if new else (0, 0, 'allowed')
+def wait_for_limit():
+    while True:
+        share, until, status = limits()
+        if share < 0.94 and status != 'rejected': return
+        print(f'usage limit at {share:.2f}: waiting until', time.strftime('%H:%M', time.gmtime(until)), flush=True); time.sleep(min(600, max(5, until + 60 - time.time())))
 def go(jobs):
     with ThreadPoolExecutor(3) as ex:
         for f in [ex.submit(one, *j) for j in jobs]:
@@ -105,5 +125,9 @@ if __name__ == '__main__':
     if c == 'smoke': go([(sys.argv[2], a, 0) for a in 'ML'])
     if c == 'repeat': go(sequence(int(sys.argv[2])))
     if c == 'high': go([(i, 'H', int(sys.argv[2])) for i, a, _ in sequence(int(sys.argv[2])) if a == 'L' and (f := final(i, 'L', int(sys.argv[2]))) and not f['solved']])
+    if c == 'recount':  # reads every record again; money, verdicts and checks stay as they are
+        R = rows()
+        for r in R: n = read_record(f'{W}/runs/{r["id"]}'); r.update({k: v for k, v in n.items() if k != 'usd'}); assert r.get('usd_note') or abs(n['usd'] - r['usd']) < 1e-9
+        open(LOG, 'w').write(''.join(json.dumps(r) + '\n' for r in R))
     if c == 'check':
         for i in sys.argv[2:]: print(i, check(T[i.split('-')[0]], f'{W}/runs/{i}/work'))
