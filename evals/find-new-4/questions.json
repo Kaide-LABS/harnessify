@@ -1,0 +1,1150 @@
+{
+ "schema_version": 1,
+ "set": "find-new-4",
+ "repos": {
+  "aspen": {
+   "remote": "reason-machines/aspen",
+   "commit": "8e95f111d3fca88e9ebfc2ada0938c17b5770743"
+  },
+  "omini": {
+   "remote": "riccardoalv/omini",
+   "commit": "788b1ea7ba0444cd33389d7c335f5f87bb7bde8c"
+  },
+  "clash": {
+   "remote": "lufficc/clash-traffic",
+   "commit": "3992952812ecf8b1a7173c7f6e4dcf9f76b2f233"
+  },
+  "traccar": {
+   "remote": "traccar/traccar",
+   "commit": "30d4501588d4010da3812b1df7c10bdc815f789a"
+  },
+  "plausible": {
+   "remote": "plausible/analytics",
+   "commit": "d763379c577ae33cad7c6fd57d3fa9d28d07468e"
+  },
+  "freshrss": {
+   "remote": "FreshRSS/FreshRSS",
+   "commit": "63fb5be5d5188dc11ef714287ae23c1dbb47b6f1"
+  },
+  "dunst": {
+   "remote": "dunst-project/dunst",
+   "commit": "d2f0202677c4be38adfea466517a703f5a50d4b3"
+  },
+  "kuma": {
+   "remote": "louislam/uptime-kuma",
+   "commit": "90ad84f78c9f4ae9a00b0dc38cc90496694e6b73"
+  }
+ },
+ "queries": [
+  {
+   "id": "aspen-n01",
+   "repo": "aspen",
+   "kind": "cross-file",
+   "query": "A repository is kept in step in both directions with a copy hosted elsewhere, and the same branch got different new commits on both sides. Does one side overwrite the other, and how does somebody settle it?",
+   "expect": [
+    {
+     "path": "crates/aspen-mirror/src/reconcile.rs",
+     "startLine": 47,
+     "endLine": 62,
+     "why": "compares both sides with the last common value; when both differ from it nothing is copied"
+    },
+    {
+     "path": "crates/aspen-mirror/src/service.rs",
+     "startLine": 506,
+     "endLine": 544,
+     "why": "records the disagreement and leaves both sides alone"
+    },
+    {
+     "path": "crates/aspen-mirror/src/service.rs",
+     "startLine": 783,
+     "endLine": 810,
+     "why": "applies the operator's choice and asks for a new pass"
+    },
+    {
+     "path": "crates/aspen-mirror/src/reconcile.rs",
+     "startLine": 74,
+     "endLine": 79,
+     "why": "the trick of the choice: the losing side's value is noted as the common one"
+    }
+   ],
+   "answer": "Neither side is overwritten: if both moved away from the last agreed value, the clash is recorded and both stay as they are. An operator picks a side; then the other side's value is recorded as agreed, so that the next pass sees only the chosen side as changed and copies it. If either moved again, it is a clash again."
+  },
+  {
+   "id": "aspen-n02",
+   "repo": "aspen",
+   "kind": "cross-file",
+   "query": "Somebody at one address keeps trying wrong tokens or keys, many at the same time. After how many is that address shut out, and why do parallel attempts not slip through?",
+   "expect": [
+    {
+     "path": "crates/aspen-auth/src/limit.rs",
+     "startLine": 158,
+     "endLine": 161,
+     "why": "the default: 100 at once, then one a second"
+    },
+    {
+     "path": "crates/aspen-auth/src/limit.rs",
+     "startLine": 502,
+     "endLine": 515,
+     "why": "takes one unit from the address's allowance before the credential is looked at"
+    },
+    {
+     "path": "crates/aspen-server/src/access/mod.rs",
+     "startLine": 298,
+     "endLine": 334,
+     "why": "charges before checking, and gives back on success or when the check was impossible"
+    }
+   ],
+   "answer": "100 failures at once, after that one per second. The allowance is reduced before the credential is checked and refunded only if it was good (or the store was down), so simultaneous attempts cannot share the last unit; with nothing left the request is refused without a check."
+  },
+  {
+   "id": "aspen-n03",
+   "repo": "aspen",
+   "kind": "cross-file",
+   "query": "The machine is running out of memory while many clients are connected. Does the server do anything before the operating system kills it, and from what level on if nobody configured one?",
+   "expect": [
+    {
+     "path": "crates/aspen-server/src/admission.rs",
+     "startLine": 377,
+     "endLine": 387,
+     "why": "turns new work away while the memory in use is over the mark"
+    },
+    {
+     "path": "crates/aspen-server/src/admission.rs",
+     "startLine": 325,
+     "endLine": 325,
+     "why": "the share: 80 percent"
+    },
+    {
+     "path": "crates/aspen-server/src/admission.rs",
+     "startLine": 195,
+     "endLine": 205,
+     "why": "works out how much memory the process may use at all"
+    },
+    {
+     "path": "crates/aspen-cli/src/config.rs",
+     "startLine": 1142,
+     "endLine": 1145,
+     "why": "makes the default mark from the two"
+    }
+   ],
+   "answer": "Yes: while its resident memory is above a mark, every new fetch, push or pack build is refused at once with 'server busy' and may be retried; running work goes on. Without a setting the mark is 80 % of the smallest of container limit, task limit and machine memory; none if that cannot be read."
+  },
+  {
+   "id": "aspen-n04",
+   "repo": "aspen",
+   "kind": "cross-file",
+   "query": "The background work that merges stored data into bigger pieces fails every time for one branch. How long does the server wait between attempts, and does it ever stop trying?",
+   "expect": [
+    {
+     "path": "crates/aspen-compact/src/worker.rs",
+     "startLine": 349,
+     "endLine": 351,
+     "why": "the wait: two to the power of the attempt in seconds, at most ten minutes"
+    },
+    {
+     "path": "crates/aspen-core/src/meta.rs",
+     "startLine": 1252,
+     "endLine": 1270,
+     "why": "puts the failed job back with that wait, or parks it for good"
+    },
+    {
+     "path": "crates/aspen-core/src/meta.rs",
+     "startLine": 1041,
+     "endLine": 1041,
+     "why": "the limit: ten attempts"
+    }
+   ],
+   "answer": "2, 4, 8 ... seconds, doubling up to ten minutes. After the tenth failed attempt the job is parked as dead with its last error and waits for an operator."
+  },
+  {
+   "id": "aspen-d01",
+   "repo": "aspen",
+   "kind": "callers",
+   "query": "Which places call `write_transition`?",
+   "expect": [
+    {
+     "path": "crates/aspen-meta/src/jobs.rs",
+     "startLine": 202,
+     "endLine": 211,
+     "why": "when a job is claimed"
+    },
+    {
+     "path": "crates/aspen-meta/src/jobs.rs",
+     "startLine": 311,
+     "endLine": 320,
+     "why": "when jobs are given back"
+    },
+    {
+     "path": "crates/aspen-meta/src/jobs.rs",
+     "startLine": 339,
+     "endLine": 343,
+     "why": "when a job's outcome or renewal is stored"
+    },
+    {
+     "path": "crates/aspen-meta/src/jobs.rs",
+     "startLine": 425,
+     "endLine": 429,
+     "why": "when a dead job is marked done"
+    }
+   ],
+   "answer": "Four, all in the job queue of the SQL store: claiming, releasing, updating, and resolving a dead job."
+  },
+  {
+   "id": "omini-n01",
+   "repo": "omini",
+   "kind": "how-it-works",
+   "query": "A cable is loose, so the same problem is reported and cleared again every couple of minutes all evening. How does the program keep from sending me a message each time, and what happens to the all-clear messages meanwhile?",
+   "expect": [
+    {
+     "path": "internal/notify/dispatch.go",
+     "startLine": 30,
+     "endLine": 30,
+     "why": "the quiet time: 30 minutes"
+    },
+    {
+     "path": "internal/notify/dispatch.go",
+     "startLine": 52,
+     "endLine": 78,
+     "why": "holds back a repeated opening and an all-clear that falls within the quiet time"
+    }
+   ],
+   "answer": "It remembers per problem when it last opened. One that opens again within 30 minutes sends nothing and restarts the 30 minutes; the all-clear is also held back if the problem opened less than 30 minutes ago. So one message goes out until things have been calm for half an hour."
+  },
+  {
+   "id": "omini-n02",
+   "repo": "omini",
+   "kind": "cross-file",
+   "query": "When I switch a port off and on again from the web page, its link goes down and up, yet I get no warning about an unstable link. How does the program tell its own doing from a real fault?",
+   "expect": [
+    {
+     "path": "internal/collector/apply.go",
+     "startLine": 144,
+     "endLine": 146,
+     "why": "after a successful on/off change, notes that the program did it"
+    },
+    {
+     "path": "internal/collector/changes.go",
+     "startLine": 60,
+     "endLine": 69,
+     "why": "counts a change of state only if it was not the program's own"
+    },
+    {
+     "path": "internal/collector/changes.go",
+     "startLine": 138,
+     "endLine": 145,
+     "why": "stores the time of the program's own switching per port"
+    },
+    {
+     "path": "internal/collector/changes.go",
+     "startLine": 149,
+     "endLine": 156,
+     "why": "treats the port's ups and downs as its own for one hour"
+    }
+   ],
+   "answer": "A successful switch of a port from the program is stored with its time. While comparing two readings, a port that changed state is counted as bouncing only if the program has not switched that port within the last hour."
+  },
+  {
+   "id": "omini-n03",
+   "repo": "omini",
+   "kind": "cross-file",
+   "query": "I have cut off the internet for one gadget and it then gets a different address from the router. Does the block still hold, and what if the router refuses the update again and again?",
+   "expect": [
+    {
+     "path": "internal/collector/pause.go",
+     "startLine": 102,
+     "endLine": 136,
+     "why": "after each round compares the blocked addresses with the current ones and sends the new ones to the router"
+    },
+    {
+     "path": "internal/collector/retry.go",
+     "startLine": 35,
+     "endLine": 53,
+     "why": "doubles the wait after each refusal"
+    },
+    {
+     "path": "internal/collector/retry.go",
+     "startLine": 13,
+     "endLine": 13,
+     "why": "the longest wait: six hours"
+    }
+   ],
+   "answer": "Yes, after each round: if the gadget's current addresses differ from those blocked, the block is set again with the new ones (unless it is a rule somebody wrote by hand). Each refusal in a row doubles the wait before the next try, from one minute up to six hours; a success resets it."
+  },
+  {
+   "id": "omini-n04",
+   "repo": "omini",
+   "kind": "how-it-works",
+   "query": "What stops me from switching off, by mistake, the switch port through which the program itself or the whole network's internet is reached, and can I insist?",
+   "expect": [
+    {
+     "path": "internal/collector/apply.go",
+     "startLine": 96,
+     "endLine": 110,
+     "why": "refuses a harmful change to such a port unless it is allowed in general and confirmed a second time"
+    },
+    {
+     "path": "internal/collector/apply.go",
+     "startLine": 439,
+     "endLine": 471,
+     "why": "finds the ports that lead to the program or to the router, from the learned addresses and the links"
+    },
+    {
+     "path": "internal/collector/apply.go",
+     "startLine": 614,
+     "endLine": 635,
+     "why": "says which changes are harmful: switching off, or taking networks away from the port"
+    }
+   ],
+   "answer": "The map marks ports on which the program's own or the router's address was learned, or that lead to them. Switching one off (or removing networks from it) is refused, unless the general permission for destructive changes is on and the request was confirmed a second time."
+  },
+  {
+   "id": "omini-d01",
+   "repo": "omini",
+   "kind": "exact-name",
+   "query": "What does `roundOrder` do, and where is it?",
+   "expect": [
+    {
+     "path": "internal/collector/round.go",
+     "startLine": 69,
+     "endLine": 121,
+     "why": "its definition"
+    }
+   ],
+   "answer": "Sorts the integrations for a collection round from the edge of the network to its centre: by the depth of their device closest to the root on the last map (or by role without a map), built-in discovery last."
+  },
+  {
+   "id": "clash-n01",
+   "repo": "clash",
+   "kind": "how-it-works",
+   "query": "Two different proxy programs are running on my machine and I have not told the app which one to watch. How does it choose between them, and could it end up on the one that just sits there doing nothing?",
+   "expect": [
+    {
+     "path": "internal/clash/detect.go",
+     "startLine": 178,
+     "endLine": 236,
+     "why": "waits a moment, reads the counters of every distinct program a second time and keeps the most active one"
+    },
+    {
+     "path": "internal/clash/detect.go",
+     "startLine": 279,
+     "endLine": 287,
+     "why": "the order of comparison: bytes moved in between, then open connections, then the all-time total"
+    }
+   ],
+   "answer": "It reads the byte counters of each running program twice, about 300 ms apart, and takes the one that moved most bytes in between; ties go to the one with more open connections, then the larger total, then the earlier address in the list. An idle one wins only if all are idle or tied."
+  },
+  {
+   "id": "clash-n02",
+   "repo": "clash",
+   "kind": "how-it-works",
+   "query": "The proxy's own grand total is higher than the sum of all the connections the app gets to see, because very short ones come and go between two looks. What happens to those missing bytes: are they lost, or whom are they charged to?",
+   "expect": [
+    {
+     "path": "internal/collector/collector.go",
+     "startLine": 292,
+     "endLine": 297,
+     "why": "computes the gap between the grand total and what was attributed, for each direction"
+    },
+    {
+     "path": "internal/collector/collector.go",
+     "startLine": 316,
+     "endLine": 324,
+     "why": "hands out only the part of the gap that was there at the previous look too, and carries the rest over"
+    },
+    {
+     "path": "internal/collector/collector.go",
+     "startLine": 328,
+     "endLine": 360,
+     "why": "shares the bytes among connections that just closed, or books them under a catch-all entry when there are none"
+    }
+   ],
+   "answer": "They are kept as a balance. What stays positive for two looks in a row is spread over the connections that closed in the last two looks, in proportion to what they carried last (plus a little); with no such connection it goes to a separate 'short connections' entry."
+  },
+  {
+   "id": "clash-n03",
+   "repo": "clash",
+   "kind": "how-it-works",
+   "query": "The figures of my other computer can reach this one by two roads, straight over the private network and through a shared cloud folder. What prevents a stale copy that arrives late from wiping out fresher figures?",
+   "expect": [
+    {
+     "path": "internal/store/store.go",
+     "startLine": 833,
+     "endLine": 841,
+     "why": "compares and replaces under one lock, so that both roads cannot interleave"
+    },
+    {
+     "path": "internal/store/store.go",
+     "startLine": 845,
+     "endLine": 874,
+     "why": "decides which copy is newer: time stamp for the device description, write counter and then sum of the counters for a day's figures"
+    }
+   ],
+   "answer": "Every incoming file is compared with the one on disk under a lock and written only if newer: the device description by its update time, a day's file by the number of the save that wrote it, and with equal numbers by the larger sum of its counters. An unreadable local copy is always replaced; a damaged incoming one is refused."
+  },
+  {
+   "id": "clash-n04",
+   "repo": "clash",
+   "kind": "cross-file",
+   "query": "A friend has shared their machine into my private Tailscale network. Can that machine ask my computer for my traffic figures, and where is that decided?",
+   "expect": [
+    {
+     "path": "internal/tailnet/tailnet.go",
+     "startLine": 70,
+     "endLine": 75,
+     "why": "tells the network's own devices from ones shared in from elsewhere"
+    },
+    {
+     "path": "internal/mesh/mesh.go",
+     "startLine": 231,
+     "endLine": 245,
+     "why": "builds the list of addresses that may read from the own devices only"
+    },
+    {
+     "path": "internal/mesh/mesh.go",
+     "startLine": 477,
+     "endLine": 490,
+     "why": "turns away every request from an address not on the list"
+    }
+   ],
+   "answer": "No. Only this computer and devices whose name lies under this network's own domain, and that are not marked as shared, get on the list of allowed addresses, which is rebuilt at each scan; a request from any other address gets 403."
+  },
+  {
+   "id": "clash-n05",
+   "repo": "clash",
+   "kind": "config-default",
+   "query": "How far back can I look up single past connections if I never change anything, and when are the older ones actually thrown away?",
+   "expect": [
+    {
+     "path": "settings.go",
+     "startLine": 95,
+     "endLine": 95,
+     "why": "the default: 30 days"
+    },
+    {
+     "path": "core.go",
+     "startLine": 312,
+     "endLine": 317,
+     "why": "runs the clean-up at the first pass after the start and then every six hours"
+    },
+    {
+     "path": "core.go",
+     "startLine": 710,
+     "endLine": 714,
+     "why": "runs it at once when the number of days is changed"
+    },
+    {
+     "path": "internal/sessions/sessions.go",
+     "startLine": 420,
+     "endLine": 445,
+     "why": "deletes the files of days before the limit; zero keeps everything"
+    }
+   ],
+   "answer": "30 days. Whole day files older than that are deleted when the app starts, every six hours while it runs, and immediately when the number of days is changed; 0 keeps all."
+  },
+  {
+   "id": "traccar-n01",
+   "repo": "traccar",
+   "kind": "how-it-works",
+   "query": "A vehicle sends its positions in the wrong order, an older one right after a newer one. How does the server get them back in order before working on them, and how long does it hold them for that?",
+   "expect": [
+    {
+     "path": "src/main/java/org/traccar/database/BufferingManager.java",
+     "startLine": 60,
+     "endLine": 73,
+     "why": "the order: time of the fix, then of the device, then of arrival"
+    },
+    {
+     "path": "src/main/java/org/traccar/database/BufferingManager.java",
+     "startLine": 88,
+     "endLine": 100,
+     "why": "lets a waiting position go after the set time"
+    },
+    {
+     "path": "src/main/java/org/traccar/database/BufferingManager.java",
+     "startLine": 102,
+     "endLine": 118,
+     "why": "queues each position and restarts the wait of all later ones when an earlier one arrives"
+    },
+    {
+     "path": "src/main/java/org/traccar/config/Keys.java",
+     "startLine": 352,
+     "endLine": 355,
+     "why": "the default time: 3000 ms"
+    }
+   ],
+   "answer": "Each position waits 3 seconds (default) in a sorted queue of its vehicle. If an earlier one arrives meanwhile, the clocks of all later ones start again, so that it goes first. Zero switches the waiting off."
+  },
+  {
+   "id": "traccar-n02",
+   "repo": "traccar",
+   "kind": "how-it-works",
+   "query": "A tracker has gone silent for days. When is the owner warned, is the warning repeated, and can the limits be set for a whole group of vehicles at once?",
+   "expect": [
+    {
+     "path": "src/main/java/org/traccar/schedule/TaskDeviceInactivityCheck.java",
+     "startLine": 107,
+     "endLine": 127,
+     "why": "compares the silence with the start limit and then with each repetition"
+    },
+    {
+     "path": "src/main/java/org/traccar/schedule/TaskDeviceInactivityCheck.java",
+     "startLine": 85,
+     "endLine": 105,
+     "why": "takes the limits from the vehicle, else from its group and the groups above"
+    },
+    {
+     "path": "src/main/java/org/traccar/schedule/TaskDeviceInactivityCheck.java",
+     "startLine": 45,
+     "endLine": 45,
+     "why": "looks every 15 minutes"
+    }
+   ],
+   "answer": "A check every 15 minutes raises a warning when the silence has just passed the start limit, and again each time another repeat period has passed, if one is set. Both come from the vehicle's attributes or, failing that, from the nearest group above that has them; with no start limit nothing is sent."
+  },
+  {
+   "id": "traccar-n03",
+   "repo": "traccar",
+   "kind": "cross-file",
+   "query": "Positions are passed on to another server, which is down for a while. Are they sent again later, how often, and when are they dropped?",
+   "expect": [
+    {
+     "path": "src/main/java/org/traccar/handler/PositionForwardingHandler.java",
+     "startLine": 89,
+     "endLine": 104,
+     "why": "decides whether to try again and doubles the wait each time"
+    },
+    {
+     "path": "src/main/java/org/traccar/config/Keys.java",
+     "startLine": 1144,
+     "endLine": 1173,
+     "why": "the switch (off by default), first wait 100 ms, 10 tries, at most 100 waiting"
+    }
+   ],
+   "answer": "Only if repeating is switched on; by default a failed one is dropped at once. When on, it is tried up to 10 more times, waiting 100 ms and then twice as long each time, and it is dropped as soon as more than 100 are pending or the tries are used up. Nothing is kept on disk."
+  },
+  {
+   "id": "traccar-d01",
+   "repo": "traccar",
+   "kind": "callers",
+   "query": "Who calls `checkMoment`?",
+   "expect": [
+    {
+     "path": "src/main/java/org/traccar/database/NotificationManager.java",
+     "startLine": 119,
+     "endLine": 123,
+     "why": "notifications bound to a calendar"
+    },
+    {
+     "path": "src/main/java/org/traccar/handler/BusinessHandler.java",
+     "startLine": 38,
+     "endLine": 41,
+     "why": "marks a position as business or private"
+    },
+    {
+     "path": "src/main/java/org/traccar/handler/FilterHandler.java",
+     "startLine": 227,
+     "endLine": 234,
+     "why": "drops positions outside the calendar"
+    },
+    {
+     "path": "src/main/java/org/traccar/handler/events/GeofenceEventHandler.java",
+     "startLine": 42,
+     "endLine": 48,
+     "why": "zone events only at the zone's times"
+    }
+   ],
+   "answer": "Four classes: NotificationManager, BusinessHandler, FilterHandler and GeofenceEventHandler."
+  },
+  {
+   "id": "traccar-d02",
+   "repo": "traccar",
+   "kind": "exact-name",
+   "query": "Where is `verifyToken` defined and what does it check?",
+   "expect": [
+    {
+     "path": "src/main/java/org/traccar/api/signature/TokenManager.java",
+     "startLine": 96,
+     "endLine": 107,
+     "why": "its definition"
+    }
+   ],
+   "answer": "In TokenManager: decodes the token (which checks the signature), then its purpose (an access token is accepted for any purpose), its expiry and whether it was revoked."
+  },
+  {
+   "id": "plausible-n01",
+   "repo": "plausible",
+   "kind": "cross-file",
+   "query": "Visitors are recognised only by a fingerprint made with a secret that is replaced once a day. Why is somebody who is browsing at the very moment of the change not counted as two visits?",
+   "expect": [
+    {
+     "path": "lib/plausible/session/salts.ex",
+     "startLine": 64,
+     "endLine": 76,
+     "why": "keeps the old secret next to the new one"
+    },
+    {
+     "path": "lib/plausible/ingestion/event.ex",
+     "startLine": 427,
+     "endLine": 446,
+     "why": "works out the fingerprint with the old secret as well and hands it on"
+    },
+    {
+     "path": "lib/plausible/session/cache_store.ex",
+     "startLine": 16,
+     "endLine": 47,
+     "why": "looks for a running visit under the new fingerprint and then under the old one"
+    }
+   ],
+   "answer": "The previous secret is kept beside the current one. For each event the fingerprint is computed with both, and if no running visit is found under the new one, the old one is tried and that visit is continued."
+  },
+  {
+   "id": "plausible-n02",
+   "repo": "plausible",
+   "kind": "cross-file",
+   "query": "After how long a break does a returning visitor count as a new visit, and does it keep the visit alive when somebody only reads and scrolls on a page without clicking on?",
+   "expect": [
+    {
+     "path": "lib/plausible/session/cache_store.ex",
+     "startLine": 74,
+     "endLine": 97,
+     "why": "accepts a stored visit only if its last activity is at most 30 minutes old"
+    },
+    {
+     "path": "lib/plausible/session/cache_store.ex",
+     "startLine": 49,
+     "endLine": 58,
+     "why": "a sign of reading renews the visit but never starts one"
+    },
+    {
+     "path": "lib/plausible/session/cache_store.ex",
+     "startLine": 115,
+     "endLine": 119,
+     "why": "moves the last activity forward in memory only"
+    },
+    {
+     "path": "lib/plausible/application.ex",
+     "startLine": 59,
+     "endLine": 64,
+     "why": "stored visits are forgotten after 30 minutes without renewal"
+    }
+   ],
+   "answer": "After 30 minutes without activity. Reading and scrolling send a sign of life that moves the visit's last activity forward in memory, so it stays open; without a running visit such a sign is thrown away. The limit sits in two places: the comparison and the lifetime of the memory entry."
+  },
+  {
+   "id": "plausible-n03",
+   "repo": "plausible",
+   "kind": "cross-file",
+   "query": "A paying customer's subscription ends and they do not pay again. For how long are visits to their websites still recorded, and what throws them away after that?",
+   "expect": [
+    {
+     "path": "lib/plausible/teams.ex",
+     "startLine": 354,
+     "endLine": 374,
+     "why": "last day of recording: next billing date plus an extra time"
+    },
+    {
+     "path": "lib/plausible/teams/team.ex",
+     "startLine": 20,
+     "endLine": 20,
+     "why": "the extra time: 30 days"
+    },
+    {
+     "path": "lib/plausible/site/gate_keeper.ex",
+     "startLine": 43,
+     "endLine": 62,
+     "why": "refuses incoming events once that day has passed"
+    }
+   ],
+   "answer": "Until 30 days after the next billing date of the last payment. From the day after, each incoming event of the team's sites is refused with the reason 'payment required' before anything is stored."
+  },
+  {
+   "id": "plausible-d01",
+   "repo": "plausible",
+   "kind": "callers",
+   "query": "What calls `exceeded_cycles`?",
+   "expect": [
+    {
+     "path": "lib/plausible/billing/qouta/quota.ex",
+     "startLine": 135,
+     "endLine": 138,
+     "why": "are both of the last two cycles over the limit"
+    },
+    {
+     "path": "lib/plausible/billing/qouta/quota.ex",
+     "startLine": 266,
+     "endLine": 271,
+     "why": "which usage notice to show"
+    },
+    {
+     "path": "lib/plausible_web/components/billing/billing.ex",
+     "startLine": 73,
+     "endLine": 79,
+     "why": "how the usage table opens"
+    },
+    {
+     "path": "lib/workers/check_usage.ex",
+     "startLine": 176,
+     "endLine": 185,
+     "why": "may a grace period be lifted"
+    }
+   ],
+   "answer": "Four places: two functions in the same quota module, the billing component and the daily usage check."
+  },
+  {
+   "id": "plausible-d02",
+   "repo": "plausible",
+   "kind": "exact-name",
+   "query": "What does `check_rate` in the rate limiter do, and where is it defined?",
+   "expect": [
+    {
+     "path": "lib/plausible/rate_limit.ex",
+     "startLine": 33,
+     "endLine": 57,
+     "why": "its definition"
+    }
+   ],
+   "answer": "Counts calls per key in fixed time windows in an ETS table and answers allow with the count, or deny once the limit is passed."
+  },
+  {
+   "id": "freshrss-n01",
+   "repo": "freshrss",
+   "kind": "cross-file",
+   "query": "A source has promised to announce new articles by itself, but the reader finds a new one during an ordinary check. What does it conclude from that, and what must happen before it relies on the announcements again?",
+   "expect": [
+    {
+     "path": "app/Controllers/feedController.php",
+     "startLine": 754,
+     "endLine": 762,
+     "why": "notes that an article was found by checking although it should have been announced"
+    },
+    {
+     "path": "app/Models/Feed.php",
+     "startLine": 1485,
+     "endLine": 1496,
+     "why": "stores the fault mark for the source"
+    },
+    {
+     "path": "app/Models/Feed.php",
+     "startLine": 1472,
+     "endLine": 1475,
+     "why": "announcements count as working only without the mark"
+    },
+    {
+     "path": "app/Controllers/feedController.php",
+     "startLine": 527,
+     "endLine": 533,
+     "why": "only then ordinary checks are skipped, for up to a day"
+    },
+    {
+     "path": "p/api/pshb.php",
+     "startLine": 197,
+     "endLine": 204,
+     "why": "a successful announcement removes the mark"
+    }
+   ],
+   "answer": "It marks the announcements of that source as faulty. While the mark is there, the source is checked normally again; without it, automatic checks are skipped as long as the last update is less than 24 hours old. Only an announcement that arrives and is processed successfully clears the mark."
+  },
+  {
+   "id": "freshrss-n02",
+   "repo": "freshrss",
+   "kind": "cross-file",
+   "query": "Old articles vanish by themselves now and then, without my pressing anything. What triggers that, and which limits decide whether an article goes or stays?",
+   "expect": [
+    {
+     "path": "app/Controllers/feedController.php",
+     "startLine": 783,
+     "endLine": 788,
+     "why": "about one refresh in thirty also cleans up the source"
+    },
+    {
+     "path": "app/Models/Feed.php",
+     "startLine": 1355,
+     "endLine": 1376,
+     "why": "whose limits apply: the source's, else its category's, else the user's"
+    },
+    {
+     "path": "app/Models/EntryDAO.php",
+     "startLine": 833,
+     "endLine": 889,
+     "why": "what is protected, and what is deleted by age or number"
+    },
+    {
+     "path": "config-user.default.php",
+     "startLine": 12,
+     "endLine": 19,
+     "why": "the user's limits at the start"
+    }
+   ],
+   "answer": "Each refresh of a source has a chance of about 1 in 31 of cleaning it up. The limits come from the source, else its category, else the user (at first 3 months, at most 200, at least 50 kept). Starred and labelled articles are kept by default, unread ones on request, and always those seen at the last refresh; the rest goes when too old or beyond the maximum number."
+  },
+  {
+   "id": "freshrss-n03",
+   "repo": "freshrss",
+   "kind": "cross-file",
+   "query": "A website answers that it is getting too many requests but does not say when to come back. For how long does the reader leave it alone, and does that concern one address or everything on that site?",
+   "expect": [
+    {
+     "path": "app/Utils/httpUtil.php",
+     "startLine": 98,
+     "endLine": 119,
+     "why": "works out until when to stay away, with a default and an upper limit"
+    },
+    {
+     "path": "app/Utils/httpUtil.php",
+     "startLine": 38,
+     "endLine": 52,
+     "why": "what the ban covers: the whole host if it is public, otherwise the single address; separate per proxy"
+    },
+    {
+     "path": "app/Utils/httpUtil.php",
+     "startLine": 76,
+     "endLine": 93,
+     "why": "tells later requests whether the ban still holds"
+    },
+    {
+     "path": "config.default.php",
+     "startLine": 128,
+     "endLine": 130,
+     "why": "the default of 1500 s and the maximum of 172800 s"
+    }
+   ],
+   "answer": "25 minutes by default (never under 10 minutes; a time given by the site is obeyed up to 48 hours). The ban is stored per host and port, so it covers all sources on a public site; for an internal host only the exact address."
+  },
+  {
+   "id": "freshrss-d01",
+   "repo": "freshrss",
+   "kind": "callers",
+   "query": "Where is `passwordRequirementsMet` called?",
+   "expect": [
+    {
+     "path": "app/Controllers/userController.php",
+     "startLine": 98,
+     "endLine": 100,
+     "why": "setting a user's password"
+    },
+    {
+     "path": "app/Controllers/userController.php",
+     "startLine": 184,
+     "endLine": 187,
+     "why": "a user changes their password"
+    },
+    {
+     "path": "app/Controllers/userController.php",
+     "startLine": 475,
+     "endLine": 480,
+     "why": "creating an account"
+    },
+    {
+     "path": "app/Controllers/apiController.php",
+     "startLine": 61,
+     "endLine": 63,
+     "why": "setting the password for apps"
+    },
+    {
+     "path": "app/install.php",
+     "startLine": 220,
+     "endLine": 222,
+     "why": "first installation"
+    }
+   ],
+   "answer": "Five places: three in the user controller, one in the API controller and one in the installer."
+  },
+  {
+   "id": "freshrss-d02",
+   "repo": "freshrss",
+   "kind": "exact-name",
+   "query": "What is `decideEntryGuid` for, and where is it?",
+   "expect": [
+    {
+     "path": "app/Models/Feed.php",
+     "startLine": 749,
+     "endLine": 793,
+     "why": "its definition"
+    }
+   ],
+   "answer": "It picks the identifier of an article by the source's setting (own id, link, or a hash of several fields) and, if that is empty, falls back to other fields."
+  },
+  {
+   "id": "dunst-n01",
+   "repo": "dunst",
+   "kind": "how-it-works",
+   "query": "A program sends the very same message five times in a row. Why do I see one popup with a count instead of five, and what must be equal for that?",
+   "expect": [
+    {
+     "path": "src/queues.c",
+     "startLine": 186,
+     "endLine": 191,
+     "why": "done only if the option is on and the message was not placed otherwise"
+    },
+    {
+     "path": "src/queues.c",
+     "startLine": 221,
+     "endLine": 275,
+     "why": "puts the new one in the old one's place, raises the count and restarts its time"
+    },
+    {
+     "path": "src/notification.c",
+     "startLine": 249,
+     "endLine": 258,
+     "why": "what must be equal: program, title, text, urgency and icon"
+    }
+   ],
+   "answer": "A new message is compared with those shown and waiting. If program, title, text, urgency and icon agree, it takes the old one's place, the count goes up and the time on screen starts anew; if only the progress value differs, that is updated without counting."
+  },
+  {
+   "id": "dunst-n02",
+   "repo": "dunst",
+   "kind": "how-it-works",
+   "query": "The screen already shows as many popups as I allow and then something urgent comes in. Does it have to wait until one of them goes away?",
+   "expect": [
+    {
+     "path": "src/queues.c",
+     "startLine": 600,
+     "endLine": 625,
+     "why": "swaps the last one shown with the first one waiting as long as the latter ranks higher"
+    },
+    {
+     "path": "src/notification.c",
+     "startLine": 212,
+     "endLine": 237,
+     "why": "the ranking: by urgency or by time, then by number"
+    }
+   ],
+   "answer": "No, as long as sorting is on: the lowest-ranking popup shown goes back to the queue and the more important one takes its place. With sorting by urgency the higher urgency ranks first, and with equal urgency the older one. If sorting is off it has to wait."
+  },
+  {
+   "id": "dunst-n03",
+   "repo": "dunst",
+   "kind": "cross-file",
+   "query": "A popup appears while I am away from the desk. Does its time run out before I am back, and how does the program notice that nobody is there, on both kinds of display system?",
+   "expect": [
+    {
+     "path": "src/queues.c",
+     "startLine": 129,
+     "endLine": 159,
+     "why": "keeps restarting the time of a popup while nobody is there, except for transient ones"
+    },
+    {
+     "path": "src/x11/x.c",
+     "startLine": 413,
+     "endLine": 421,
+     "why": "X11: asks for the time since the last input and compares it with the limit"
+    },
+    {
+     "path": "src/wayland/wl.c",
+     "startLine": 818,
+     "endLine": 833,
+     "why": "Wayland: away if all seats are reported as idle"
+    },
+    {
+     "path": "src/wayland/wl_seat.c",
+     "startLine": 283,
+     "endLine": 310,
+     "why": "Wayland: orders the idle report for the set time"
+    },
+    {
+     "path": "src/settings_data.h",
+     "startLine": 956,
+     "endLine": 964,
+     "why": "the limit, 0 = never away by default"
+    }
+   ],
+   "answer": "By default it runs out, since the limit for 'away' is 0 (off). With a limit set, the start time of non-transient popups is renewed as long as there is no input: under X11 by the screen saver's idle time, under Wayland by idle reports of the compositor for all seats. In full-screen mode this does not apply."
+  },
+  {
+   "id": "dunst-n04",
+   "repo": "dunst",
+   "kind": "cross-file",
+   "query": "I can call back popups that have already gone. How many of them are remembered, and does one that I called back disappear by itself again?",
+   "expect": [
+    {
+     "path": "src/queues.c",
+     "startLine": 446,
+     "endLine": 459,
+     "why": "stores a closed popup and drops the oldest one when full"
+    },
+    {
+     "path": "src/queues.c",
+     "startLine": 408,
+     "endLine": 417,
+     "why": "calls back the latest one, with or without a time limit"
+    },
+    {
+     "path": "src/queues.c",
+     "startLine": 419,
+     "endLine": 444,
+     "why": "the same for a chosen one"
+    },
+    {
+     "path": "src/settings_data.h",
+     "startLine": 1046,
+     "endLine": 1054,
+     "why": "how many: 20 by default"
+    },
+    {
+     "path": "src/settings_data.h",
+     "startLine": 1036,
+     "endLine": 1044,
+     "why": "called-back ones stay by default"
+    }
+   ],
+   "answer": "The last 20 by default (0 means no limit), except those marked to be left out. By default a called-back popup has no time limit and stays until it is closed; with that option off it keeps its original time."
+  },
+  {
+   "id": "dunst-d01",
+   "repo": "dunst",
+   "kind": "callers",
+   "query": "What calls `signal_notification_closed`?",
+   "expect": [
+    {
+     "path": "src/queues.c",
+     "startLine": 259,
+     "endLine": 260,
+     "why": "a duplicate replaces the old one"
+    },
+    {
+     "path": "src/queues.c",
+     "startLine": 312,
+     "endLine": 312,
+     "why": "one with the same tag replaces the old one"
+    },
+    {
+     "path": "src/queues.c",
+     "startLine": 373,
+     "endLine": 378,
+     "why": "a popup is closed"
+    },
+    {
+     "path": "src/dbus.c",
+     "startLine": 1068,
+     "endLine": 1072,
+     "why": "a new message was discarded"
+    },
+    {
+     "path": "src/dbus.c",
+     "startLine": 1085,
+     "endLine": 1092,
+     "why": "a close request is ignored but confirmed"
+    }
+   ],
+   "answer": "Five places: three in queues.c (duplicate, same tag, closing) and two in dbus.c (discarded message, ignored close request)."
+  },
+  {
+   "id": "kuma-n01",
+   "repo": "kuma",
+   "kind": "how-it-works",
+   "query": "A website that the program checks itself fails to answer once. Am I told at once that it is down, or does it try again first, and at what pace?",
+   "expect": [
+    {
+     "path": "server/model/monitor.js",
+     "startLine": 1001,
+     "endLine": 1031,
+     "why": "counts failures and stays 'waiting' until the allowed number of tries is used up"
+    },
+    {
+     "path": "server/model/monitor.js",
+     "startLine": 1111,
+     "endLine": 1118,
+     "why": "while waiting, uses the shorter pace if one is set"
+    }
+   ],
+   "answer": "If further tries are allowed, a failure only makes the state 'pending' and nobody is told; the next checks come at the retry interval (or the normal one if none is set). Only when the tries are used up does it become 'down'. With zero tries it is down at once."
+  },
+  {
+   "id": "kuma-n02",
+   "repo": "kuma",
+   "kind": "how-it-works",
+   "query": "Planned maintenance on a website that the program checks itself is over. Do I get a message that it is up again, and what if it is still broken then?",
+   "expect": [
+    {
+     "path": "server/model/monitor.js",
+     "startLine": 1522,
+     "endLine": 1545,
+     "why": "which changes of state are worth a message; leaving maintenance only if the site is down"
+    },
+    {
+     "path": "server/model/monitor.js",
+     "startLine": 1041,
+     "endLine": 1052,
+     "why": "sends or skips the message for a change of state"
+    }
+   ],
+   "answer": "If the site answers, no message is sent, although the change is recorded as an event. If it is down when maintenance ends, the message is sent like for any failure. Entering maintenance is silent too."
+  },
+  {
+   "id": "kuma-n03",
+   "repo": "kuma",
+   "kind": "cross-file",
+   "query": "The registration of a domain name is running out. On which days am I warned, how often is the expiry date looked up, and when do the warnings start afresh?",
+   "expect": [
+    {
+     "path": "server/model/domain_expiry.js",
+     "startLine": 331,
+     "endLine": 387,
+     "why": "warns once for each limit reached, by default at 21, 14 and 7 days"
+    },
+    {
+     "path": "server/model/domain_expiry.js",
+     "startLine": 300,
+     "endLine": 324,
+     "why": "looks the date up at most once a day, and forgets the warnings sent when it has moved to later"
+    },
+    {
+     "path": "server/model/monitor.js",
+     "startLine": 1081,
+     "endLine": 1092,
+     "why": "starts both with each check outside maintenance, if the option is on"
+    }
+   ],
+   "answer": "By default when 21, 14 and 7 days are left, once each. The date is looked up at most once a day, during the ordinary checks. When a later date is found (the name was renewed), the note of the last warning is cleared and they start afresh."
+  },
+  {
+   "id": "kuma-n04",
+   "repo": "kuma",
+   "kind": "how-it-works",
+   "query": "Several checks are gathered in one folder; one of them is paused, one is down and the rest are fine. What state does the folder itself show, and what does it say?",
+   "expect": [
+    {
+     "path": "server/monitor-types/group.js",
+     "startLine": 12,
+     "endLine": 74,
+     "why": "takes the worst last state of the active members and names those that fail"
+    }
+   ],
+   "answer": "Down, with the names of the failing members (and those pending) in the message. Paused members are ignored; the worst last state of the others counts: down before pending before up. The failure goes through the usual retries. An empty folder is pending."
+  },
+  {
+   "id": "kuma-d01",
+   "repo": "kuma",
+   "kind": "callers",
+   "query": "Which places use `getPreviousHeartbeat`?",
+   "expect": [
+    {
+     "path": "server/routers/api-router.js",
+     "startLine": 398,
+     "endLine": 412,
+     "why": "a check that reports by itself"
+    },
+    {
+     "path": "server/routers/api-router.js",
+     "startLine": 547,
+     "endLine": 548,
+     "why": "the status badge"
+    },
+    {
+     "path": "server/routers/api-router.js",
+     "startLine": 896,
+     "endLine": 898,
+     "why": "the response time badge"
+    },
+    {
+     "path": "server/monitor-types/group.js",
+     "startLine": 33,
+     "endLine": 41,
+     "why": "the state of a folder's member"
+    }
+   ],
+   "answer": "Four: three routes in the API router (push, status badge, response badge) and the group check."
+  }
+ ]
+}

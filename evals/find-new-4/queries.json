@@ -1,0 +1,280 @@
+{
+ "schema_version": 1,
+ "set": "find-new-4",
+ "repos": {
+  "aspen": {
+   "remote": "reason-machines/aspen",
+   "commit": "8e95f111d3fca88e9ebfc2ada0938c17b5770743"
+  },
+  "omini": {
+   "remote": "riccardoalv/omini",
+   "commit": "788b1ea7ba0444cd33389d7c335f5f87bb7bde8c"
+  },
+  "clash": {
+   "remote": "lufficc/clash-traffic",
+   "commit": "3992952812ecf8b1a7173c7f6e4dcf9f76b2f233"
+  },
+  "traccar": {
+   "remote": "traccar/traccar",
+   "commit": "30d4501588d4010da3812b1df7c10bdc815f789a"
+  },
+  "plausible": {
+   "remote": "plausible/analytics",
+   "commit": "d763379c577ae33cad7c6fd57d3fa9d28d07468e"
+  },
+  "freshrss": {
+   "remote": "FreshRSS/FreshRSS",
+   "commit": "63fb5be5d5188dc11ef714287ae23c1dbb47b6f1"
+  },
+  "dunst": {
+   "remote": "dunst-project/dunst",
+   "commit": "d2f0202677c4be38adfea466517a703f5a50d4b3"
+  },
+  "kuma": {
+   "remote": "louislam/uptime-kuma",
+   "commit": "90ad84f78c9f4ae9a00b0dc38cc90496694e6b73"
+  }
+ },
+ "queries": [
+  {
+   "id": "aspen-n01",
+   "repo": "aspen",
+   "kind": "cross-file",
+   "query": "A repository is kept in step in both directions with a copy hosted elsewhere, and the same branch got different new commits on both sides. Does one side overwrite the other, and how does somebody settle it?"
+  },
+  {
+   "id": "aspen-n02",
+   "repo": "aspen",
+   "kind": "cross-file",
+   "query": "Somebody at one address keeps trying wrong tokens or keys, many at the same time. After how many is that address shut out, and why do parallel attempts not slip through?"
+  },
+  {
+   "id": "aspen-n03",
+   "repo": "aspen",
+   "kind": "cross-file",
+   "query": "The machine is running out of memory while many clients are connected. Does the server do anything before the operating system kills it, and from what level on if nobody configured one?"
+  },
+  {
+   "id": "aspen-n04",
+   "repo": "aspen",
+   "kind": "cross-file",
+   "query": "The background work that merges stored data into bigger pieces fails every time for one branch. How long does the server wait between attempts, and does it ever stop trying?"
+  },
+  {
+   "id": "aspen-d01",
+   "repo": "aspen",
+   "kind": "callers",
+   "query": "Which places call `write_transition`?"
+  },
+  {
+   "id": "omini-n01",
+   "repo": "omini",
+   "kind": "how-it-works",
+   "query": "A cable is loose, so the same problem is reported and cleared again every couple of minutes all evening. How does the program keep from sending me a message each time, and what happens to the all-clear messages meanwhile?"
+  },
+  {
+   "id": "omini-n02",
+   "repo": "omini",
+   "kind": "cross-file",
+   "query": "When I switch a port off and on again from the web page, its link goes down and up, yet I get no warning about an unstable link. How does the program tell its own doing from a real fault?"
+  },
+  {
+   "id": "omini-n03",
+   "repo": "omini",
+   "kind": "cross-file",
+   "query": "I have cut off the internet for one gadget and it then gets a different address from the router. Does the block still hold, and what if the router refuses the update again and again?"
+  },
+  {
+   "id": "omini-n04",
+   "repo": "omini",
+   "kind": "how-it-works",
+   "query": "What stops me from switching off, by mistake, the switch port through which the program itself or the whole network's internet is reached, and can I insist?"
+  },
+  {
+   "id": "omini-d01",
+   "repo": "omini",
+   "kind": "exact-name",
+   "query": "What does `roundOrder` do, and where is it?"
+  },
+  {
+   "id": "clash-n01",
+   "repo": "clash",
+   "kind": "how-it-works",
+   "query": "Two different proxy programs are running on my machine and I have not told the app which one to watch. How does it choose between them, and could it end up on the one that just sits there doing nothing?"
+  },
+  {
+   "id": "clash-n02",
+   "repo": "clash",
+   "kind": "how-it-works",
+   "query": "The proxy's own grand total is higher than the sum of all the connections the app gets to see, because very short ones come and go between two looks. What happens to those missing bytes: are they lost, or whom are they charged to?"
+  },
+  {
+   "id": "clash-n03",
+   "repo": "clash",
+   "kind": "how-it-works",
+   "query": "The figures of my other computer can reach this one by two roads, straight over the private network and through a shared cloud folder. What prevents a stale copy that arrives late from wiping out fresher figures?"
+  },
+  {
+   "id": "clash-n04",
+   "repo": "clash",
+   "kind": "cross-file",
+   "query": "A friend has shared their machine into my private Tailscale network. Can that machine ask my computer for my traffic figures, and where is that decided?"
+  },
+  {
+   "id": "clash-n05",
+   "repo": "clash",
+   "kind": "config-default",
+   "query": "How far back can I look up single past connections if I never change anything, and when are the older ones actually thrown away?"
+  },
+  {
+   "id": "traccar-n01",
+   "repo": "traccar",
+   "kind": "how-it-works",
+   "query": "A vehicle sends its positions in the wrong order, an older one right after a newer one. How does the server get them back in order before working on them, and how long does it hold them for that?"
+  },
+  {
+   "id": "traccar-n02",
+   "repo": "traccar",
+   "kind": "how-it-works",
+   "query": "A tracker has gone silent for days. When is the owner warned, is the warning repeated, and can the limits be set for a whole group of vehicles at once?"
+  },
+  {
+   "id": "traccar-n03",
+   "repo": "traccar",
+   "kind": "cross-file",
+   "query": "Positions are passed on to another server, which is down for a while. Are they sent again later, how often, and when are they dropped?"
+  },
+  {
+   "id": "traccar-d01",
+   "repo": "traccar",
+   "kind": "callers",
+   "query": "Who calls `checkMoment`?"
+  },
+  {
+   "id": "traccar-d02",
+   "repo": "traccar",
+   "kind": "exact-name",
+   "query": "Where is `verifyToken` defined and what does it check?"
+  },
+  {
+   "id": "plausible-n01",
+   "repo": "plausible",
+   "kind": "cross-file",
+   "query": "Visitors are recognised only by a fingerprint made with a secret that is replaced once a day. Why is somebody who is browsing at the very moment of the change not counted as two visits?"
+  },
+  {
+   "id": "plausible-n02",
+   "repo": "plausible",
+   "kind": "cross-file",
+   "query": "After how long a break does a returning visitor count as a new visit, and does it keep the visit alive when somebody only reads and scrolls on a page without clicking on?"
+  },
+  {
+   "id": "plausible-n03",
+   "repo": "plausible",
+   "kind": "cross-file",
+   "query": "A paying customer's subscription ends and they do not pay again. For how long are visits to their websites still recorded, and what throws them away after that?"
+  },
+  {
+   "id": "plausible-d01",
+   "repo": "plausible",
+   "kind": "callers",
+   "query": "What calls `exceeded_cycles`?"
+  },
+  {
+   "id": "plausible-d02",
+   "repo": "plausible",
+   "kind": "exact-name",
+   "query": "What does `check_rate` in the rate limiter do, and where is it defined?"
+  },
+  {
+   "id": "freshrss-n01",
+   "repo": "freshrss",
+   "kind": "cross-file",
+   "query": "A source has promised to announce new articles by itself, but the reader finds a new one during an ordinary check. What does it conclude from that, and what must happen before it relies on the announcements again?"
+  },
+  {
+   "id": "freshrss-n02",
+   "repo": "freshrss",
+   "kind": "cross-file",
+   "query": "Old articles vanish by themselves now and then, without my pressing anything. What triggers that, and which limits decide whether an article goes or stays?"
+  },
+  {
+   "id": "freshrss-n03",
+   "repo": "freshrss",
+   "kind": "cross-file",
+   "query": "A website answers that it is getting too many requests but does not say when to come back. For how long does the reader leave it alone, and does that concern one address or everything on that site?"
+  },
+  {
+   "id": "freshrss-d01",
+   "repo": "freshrss",
+   "kind": "callers",
+   "query": "Where is `passwordRequirementsMet` called?"
+  },
+  {
+   "id": "freshrss-d02",
+   "repo": "freshrss",
+   "kind": "exact-name",
+   "query": "What is `decideEntryGuid` for, and where is it?"
+  },
+  {
+   "id": "dunst-n01",
+   "repo": "dunst",
+   "kind": "how-it-works",
+   "query": "A program sends the very same message five times in a row. Why do I see one popup with a count instead of five, and what must be equal for that?"
+  },
+  {
+   "id": "dunst-n02",
+   "repo": "dunst",
+   "kind": "how-it-works",
+   "query": "The screen already shows as many popups as I allow and then something urgent comes in. Does it have to wait until one of them goes away?"
+  },
+  {
+   "id": "dunst-n03",
+   "repo": "dunst",
+   "kind": "cross-file",
+   "query": "A popup appears while I am away from the desk. Does its time run out before I am back, and how does the program notice that nobody is there, on both kinds of display system?"
+  },
+  {
+   "id": "dunst-n04",
+   "repo": "dunst",
+   "kind": "cross-file",
+   "query": "I can call back popups that have already gone. How many of them are remembered, and does one that I called back disappear by itself again?"
+  },
+  {
+   "id": "dunst-d01",
+   "repo": "dunst",
+   "kind": "callers",
+   "query": "What calls `signal_notification_closed`?"
+  },
+  {
+   "id": "kuma-n01",
+   "repo": "kuma",
+   "kind": "how-it-works",
+   "query": "A website that the program checks itself fails to answer once. Am I told at once that it is down, or does it try again first, and at what pace?"
+  },
+  {
+   "id": "kuma-n02",
+   "repo": "kuma",
+   "kind": "how-it-works",
+   "query": "Planned maintenance on a website that the program checks itself is over. Do I get a message that it is up again, and what if it is still broken then?"
+  },
+  {
+   "id": "kuma-n03",
+   "repo": "kuma",
+   "kind": "cross-file",
+   "query": "The registration of a domain name is running out. On which days am I warned, how often is the expiry date looked up, and when do the warnings start afresh?"
+  },
+  {
+   "id": "kuma-n04",
+   "repo": "kuma",
+   "kind": "how-it-works",
+   "query": "Several checks are gathered in one folder; one of them is paused, one is down and the rest are fine. What state does the folder itself show, and what does it say?"
+  },
+  {
+   "id": "kuma-d01",
+   "repo": "kuma",
+   "kind": "callers",
+   "query": "Which places use `getPreviousHeartbeat`?"
+  }
+ ]
+}
