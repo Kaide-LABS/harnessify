@@ -9,9 +9,9 @@ import { guardLines } from "../guard.ts";
 import { lineHash, occurrences, sha256, short, splitLines } from "../hash.ts";
 import type { HfyIndex } from "../index.ts";
 import { evidenceId } from "../pack.ts";
-import { searchIndex } from "../search.ts";
 import type { SearchResult } from "../search.ts";
 import { decode } from "../safe-read.ts";
+import { ordered } from "./order.ts";
 import { redact } from "./redact.ts";
 
 export const MOST_RANGES = 8;
@@ -30,37 +30,28 @@ export const keyOf = (question: string): string => `Q${sha256(normal(question)).
 export interface Piece { readonly path: string; readonly start: number; readonly end: number; readonly file: Seen }
 /** A file as it was read once. */
 export interface Seen { readonly lines: readonly string[]; readonly sha: string }
-export const MOST_PIECES = 40;
-const PIECE_CHARS = 56_000; // about 14,000 tokens
-const GUESSED_PIECES = 10;
-const GUESSED_CHARS = 14_000;
+export const MOST_PIECES = 100;
+const PIECE_CHARS = 70_000; // about 17,500 tokens
 const PIECE_HEAD = 40;
 
 /**
- * The pieces for a question: what the search finds for the given names (their definitions first) and, in turn, what it finds for the question's own words. Behind them,
- * in places of their own, what it finds for the guessed words: so a wrong guess pushes nothing out, and without guesses nothing changes. The same list is shown to the
- * scout and kept as a digest, so a finding is current exactly as long as the scout would be shown the same code.
+ * The pieces for a question in the order of `ordered`, as many as fit. The same list is shown to the scout and kept as a digest, so a finding is current exactly as long
+ * as the scout would be shown the same code.
  */
-export function pieces(ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[] = [], first: SearchResult = searchIndex(ix, question)): Piece[] {
+export function pieces(ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[] = []): Piece[] {
   const out: Piece[] = [];
-  const add = (lists: readonly SearchResult[], most: number, chars: number): void => {
-    let room = chars;
-    const full = out.length + most;
-    for (let i = 0; i < Math.max(...lists.map((l) => l.hits.length)); i++) {
-      for (const s of lists) {
-        const h = s.hits[i];
-        const file = h === undefined ? null : s.files.get(h.path);
-        if (h === undefined || file === null || out.length === full || out.some((p) => p.path === h.path && p.start <= h.start && h.end <= p.end)) continue;
-        const end = Math.min(h.end, file.lines.length);
-        const cost = file.lines.slice(h.start - 1, end).reduce((n, l) => n + l.length + 8, h.path.length + PIECE_HEAD);
-        if (end < h.start || cost > room) continue;
-        room -= cost;
-        out.push({ path: h.path, start: h.start, end, file });
-      }
-    }
-  };
-  add([...(names.length === 0 ? [] : [searchIndex(ix, names.map((n) => `${n}()`).join(" "), { plain: true })]), first], MOST_PIECES, PIECE_CHARS);
-  if (guesses.length > 0) add([searchIndex(ix, guesses.join(" "), { plain: true, asked: question })], GUESSED_PIECES, GUESSED_CHARS);
+  let room = PIECE_CHARS;
+  const { hits, files } = ordered(ix, question, names, guesses);
+  for (const h of hits) {
+    if (out.length === MOST_PIECES) break;
+    const file = files.get(h.path);
+    if (file === null || out.some((p) => p.path === h.path && p.start <= h.start && h.end <= p.end)) continue;
+    const end = Math.min(h.end, file.lines.length);
+    const cost = file.lines.slice(h.start - 1, end).reduce((n, l) => n + l.length + 8, h.path.length + PIECE_HEAD);
+    if (end < h.start || cost > room) continue;
+    room -= cost;
+    out.push({ path: h.path, start: h.start, end, file });
+  }
   return out;
 }
 
@@ -199,7 +190,7 @@ export interface Thresholds { readonly minFiles: number; readonly minTokens: num
 
 /** How much there is to read for a question: the best candidates of the search. */
 export function size(s: SearchResult): { found: number; files: number; tokens: number } {
-  const best = s.hits.slice(0, MOST_PIECES);
+  const best = s.hits.slice(0, 40);
   return { found: best.length, files: new Set(best.map((h) => h.path)).size, tokens: Math.ceil(best.reduce((n, h) => n + (s.files.get(h.path)?.lines.slice(h.start - 1, h.end).join("\n").length ?? 0), 0) / 4) };
 }
 

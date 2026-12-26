@@ -26,20 +26,22 @@ export interface Weights {
   /** A word in the symbol's name / in the path counts as this many occurrences in the text. */
   readonly sym: number;
   readonly path: number;
+  /** The same for a word in the name of a class or function that the chunk lies in. */
+  readonly around: number;
   /** Score of a name written in the question, in units of its idf: the chunk defines it / calls or mentions it. */
   readonly define: number;
   readonly mention: number;
   /** Share of its score that a good chunk passes on to the functions it calls, and how many of the best chunks do so. */
   readonly callee: number;
   readonly spread: number;
-  /** Multipliers for tests, for files that are not code, and for the opening section (imports) of a code file. */
+  /** Multipliers for tests, for files that are not code, and for imports. */
   readonly test: number;
   readonly prose: number;
-  readonly preamble: number;
+  readonly imports: number;
   /** Chunks taken from the inverted index to be read and scored. */
   readonly pool: number;
 }
-export const DEFAULT_WEIGHTS: Weights = { k1: 2, b: 0.75, sym: 3, path: 1, define: 2, mention: 1, callee: 0.25, spread: 16, test: 0.35, prose: 0.3, preamble: 0.25, pool: 80 };
+export const DEFAULT_WEIGHTS: Weights = { k1: 2, b: 0.75, sym: 3, path: 1, around: 1, define: 2, mention: 1, callee: 0.25, spread: 16, test: 0.35, prose: 0.3, imports: 0.1, pool: 80 };
 
 export interface SearchOptions {
   /** Hits in the list. */
@@ -94,8 +96,10 @@ export interface SearchResult {
 const MAX_TERMS = 24;
 const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|spec|specs|fixtures?|e2e|testdata)\/|\.(?:test|spec)\.[a-z0-9]+$|(?:^|\/)test_[^/]+$|_test\.[a-z0-9]+$/i;
 export const isTestFile = (file: string): boolean => TEST_FILE.test(file);
-const idfOf = (n: number, df: number): number => Math.log(1 + (n - df + 0.5) / (df + 0.5));
-const quote = (t: string): string => `"${t}"`;
+export const idfOf = (n: number, df: number): number => Math.log(1 + (n - df + 0.5) / (df + 0.5));
+/** The columns of the full text that hold words; `refs` holds names. */
+export const WORDS = "{body sym path around}";
+export const quote = (t: string): string => `"${t}"`;
 
 class LiveFile {
   readonly path: string;
@@ -167,8 +171,8 @@ export class LiveFiles {
  * The best k chunks of one FTS query. Equal scores are ordered by path and line, never by row id: row ids depend on the order in which files were edited.
  * If a run of equal scores crosses the cut, more rows are read until the run ends (or 4,000 rows).
  */
-export function topChunks(ix: HfyIndex, match: string, weights: readonly [number, number, number, number], k: number): { id: number; s: number }[] {
-  const stmt = ix.db.prepare("SELECT rowid AS id, bm25(fts, ?, ?, ?, ?) AS s FROM fts WHERE fts MATCH ? ORDER BY s LIMIT ?");
+export function topChunks(ix: HfyIndex, match: string, weights: readonly [number, number, number, number, number], k: number): { id: number; s: number }[] {
+  const stmt = ix.db.prepare("SELECT rowid AS id, bm25(fts, ?, ?, ?, ?, ?) AS s FROM fts WHERE fts MATCH ? ORDER BY s LIMIT ?");
   let rows: { id: number; s: number }[] = [];
   for (let n = k + 20; ; n *= 4) {
     rows = stmt.all(...weights, match, n) as { id: number; s: number }[];
@@ -184,8 +188,8 @@ export function topChunks(ix: HfyIndex, match: string, weights: readonly [number
     .sort((a, b) => a.s - b.s || byPlace(at.get(a.id) as Place, at.get(b.id) as Place))
     .slice(0, k);
 }
-type Place = { path: string; start: number };
-const byPlace = (a: Place, b: Place): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.start - b.start);
+export type Place = { path: string; start: number };
+export const byPlace = (a: Place, b: Place): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.start - b.start);
 
 interface Term { term: string; idf: number; df: number }
 interface Name { text: string; key: string; idf: number; defs: number[]; parts: string[] }
@@ -264,11 +268,11 @@ function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult 
   const use = walk.length > 0 || names.size > 0 ? walk : present.slice(0, 2);
   if (use.length > 0) {
     const m = use.map((t) => quote(t.term)).join(" OR ");
-    for (const r of topChunks(ix, `{body sym path} : (${m})`, [1, w.sym, w.path, 0], w.pool)) ids.add(r.id);
+    for (const r of topChunks(ix, `${WORDS} : (${m})`, [1, w.sym, w.path, 0, w.around], w.pool)) ids.add(r.id);
   }
   for (const n of names.values()) {
     for (const id of n.defs) ids.add(id);
-    for (const r of topChunks(ix, `refs : ${quote(n.key)}`, [0, 0, 0, 1], 40)) ids.add(r.id);
+    for (const r of topChunks(ix, `refs : ${quote(n.key)}`, [0, 0, 0, 1, 0], 40)) ids.add(r.id);
   }
 
   // stage 2: score the live text
@@ -286,14 +290,15 @@ function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult 
     for (const t of toks) if (idfBy.has(t)) tf.set(t, (tf.get(t) ?? 0) + 1);
     for (const t of c.symbol === null ? [] : new Set(tokenize(c.symbol))) if (idfBy.has(t)) tf.set(t, (tf.get(t) ?? 0) + w.sym);
     for (const t of new Set(tokenize(c.path))) if (idfBy.has(t)) tf.set(t, (tf.get(t) ?? 0) + w.path);
+    for (const t of c.around === "" ? [] : new Set(tokenize(c.around))) if (idfBy.has(t)) tf.set(t, (tf.get(t) ?? 0) + w.around);
     const norm = w.k1 * (1 - w.b + (w.b * toks.length) / 150);
     let score = 0;
     for (const [t, n] of tf) score += ((idfBy.get(t) as number) * n * (w.k1 + 1)) / (n + norm);
     const code = isCodeFile(c.path);
-    score *= (skipTest(c.path) ? w.test : 1) * (!code && !specQ ? w.prose : 1) * (code && c.kind === "preamble" ? w.preamble : 1);
+    score *= (skipTest(c.path) ? w.test : 1) * (!code && !specQ ? w.prose : 1) * (code && c.kind === "imports" ? w.imports : 1);
     const refs = names.size === 0 ? null : new Set(references(text, c.symbol));
     const key = c.symbol === null ? "" : keyOf(c.path, c.symbol);
-    for (const n of names.values()) score += n.idf * (n.key === key ? w.define : refs?.has(n.key) === true ? w.mention : 0) * (skipTest(c.path) ? w.test : 1) * (c.kind === "preamble" ? w.preamble : 1);
+    for (const n of names.values()) score += n.idf * (n.key === key ? w.define : refs?.has(n.key) === true ? w.mention : 0) * (skipTest(c.path) ? w.test : 1) * (c.kind === "imports" ? w.imports : 1);
     const cand: Cand = { id, path: c.path, start: c.start, end: c.end, symbol: c.symbol, score, text };
     cands.set(id, cand);
     return cand;

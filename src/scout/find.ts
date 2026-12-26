@@ -304,7 +304,7 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
   let held: Finding | null = null;
   if (db !== null && current && (held = finding(db, id)) !== null) {
     const first = searchIndex(ix, held.question);
-    if (digestOf(pieces(ix, held.question, held.names ?? [], held.guesses ?? [], first)) === held.digest) {
+    if (digestOf(pieces(ix, held.question, held.names ?? [], held.guesses ?? [])) === held.digest) {
       const parts = allowing(ix, pathsOf(db, held.eids), () => (held as Finding).eids.map((eid) => ({ eid, now: evidence(ix, db, eid) })));
       if (parts.every((p) => p.now.lines !== null)) {
         try {
@@ -327,9 +327,9 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
     const call = scout(t.ask, t.timeout, t.until);
     const had = held !== null && held.names !== null && held.guesses !== null ? { names: held.names, said: held.guesses } : null;
     const named = had ?? (await call(namesPrompt(ix, question, s), '{"names": ["..."], "words": ["..."]}', readNames));
-    const names = [...new Set(named.names)].filter((n) => occurs(ix, n)).sort();
+    const names = inCode(ix, named.names);
     const guesses = inCode(ix, named.said);
-    const list = pieces(ix, question, names, guesses, s);
+    const list = pieces(ix, question, names, guesses);
     if (list.length === 0) throw new Error("the candidates are too long to send");
     const picks = await call(picksPrompt(question, list), '{"picks": [{"piece": 1, "from": 1, "to": 2, "anchor": "name"}], "none": false}', readPicks);
     t.talk?.last();

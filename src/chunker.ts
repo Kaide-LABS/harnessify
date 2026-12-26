@@ -13,7 +13,7 @@ export interface Chunk {
   readonly endLine: number;
   /** The symbol (function/class/heading) this chunk starts at, or `null` for preamble / plain windows. */
   readonly symbol: string | null;
-  readonly kind: "symbol" | "preamble" | "window";
+  readonly kind: "symbol" | "preamble" | "window" | "imports" | "block";
   /** The symbol this one is nested in (the class of a method), found by indentation, or absent. */
   readonly parent?: string | undefined;
   /** Last line of the whole symbol. Beyond `endLine` when this chunk is only its first piece: a long function, or a class, whose methods are chunks of their own. */
@@ -22,6 +22,8 @@ export interface Chunk {
   readonly unsure?: boolean;
   /** Functions defined inside this one (1-based lines). */
   readonly inner?: readonly { readonly symbol: string; readonly line: number; readonly end: number; readonly unsure?: boolean }[];
+  /** The definitions that this piece lies in, the outermost first, at most `MOST_AROUND` of them; for a method of Go also its receiver. */
+  readonly around?: readonly string[];
   readonly text: string;
 }
 
@@ -404,9 +406,77 @@ const TYPE_IN_USE = /^\s*(?:struct|enum|class)\s+\w+(?:\s*[*&]|\s+(?!final\b)\w)
 /** Definitions that have a body, or end in ";". */
 const NEEDS_BODY = /\b(?:class|interface|enum|trait|impl|namespace|function|fn|struct)\b/;
 
+const BLOCK_LINES = 14;
+const BLOCK_LEAST = 6;
+/** A function longer than this is not taken for one: its pieces are cut like the head of a file. */
+const LONG_FUNCTION = 400;
+const MOST_AROUND = 8;
+/** Lines that only bring in other code, and licence texts: they hold many words and answer nothing. */
+const IMPORT = /^\s*(?:import\b|from\s+\S+\s+import|use\s|using\s|require\b|package\b|#include|alias\s|extern crate|mod \w+;|namespace\b|export \* from|\}\s*from\s|"[\w./-]+"$)|^\s*(?:\/\/|\*|\/\*|#(?!\[)).{0,120}(?:copyright|licen[sc]e|warranties)/i;
+
+/**
+ * What stands outside functions (heads of files, constants, settings) in blocks of at most 14 lines, cut at a blank line from the sixth line on, with imports and
+ * licences apart: a setting is found by the few lines around it and not lost in a long head. Every piece gets the names of the definitions it lies in.
+ */
+function finer(path: string, lines: readonly string[], chunks: readonly Chunk[]): Chunk[] {
+  type Span = { name: string; start: number; end: number };
+  const spans: Span[] = chunks.flatMap((c) => [...(c.symbol !== null && c.kind === "symbol" ? [{ name: c.symbol, start: c.startLine, end: c.symbolEnd ?? c.endLine }] : []), ...(c.inner ?? []).map((n) => ({ name: n.symbol, start: n.line, end: n.end }))]);
+  spans.sort((a, b) => a.start - b.start || b.end - a.end);
+  const code = isCodeFile(path);
+  const open: Span[] = [];
+  let next = 0;
+  const holding = (from: number, to: number): Span[] => {
+    while (next < spans.length && (spans[next] as Span).start < from) open.push(spans[next++] as Span);
+    while (open.length > 0 && (open[open.length - 1] as Span).end < from) open.pop();
+    const out: Span[] = [];
+    for (let i = open.length - 1; i >= 0 && i > open.length - 65 && out.length < MOST_AROUND; i--) if ((open[i] as Span).start < from && (open[i] as Span).end >= to) out.unshift(open[i] as Span);
+    return out;
+  };
+  const out: Chunk[] = [];
+  const put = (c: Chunk, held: readonly Span[]): void => {
+    const names = [...new Set([...(c.parent === undefined ? [] : [c.parent]), ...held.map((h) => h.name)])].filter((n) => n !== c.symbol);
+    out.push(names.length === 0 ? c : { ...c, around: names });
+  };
+  for (const c of [...chunks].sort((a, b) => a.startLine - b.startLine)) {
+    const held = holding(c.startLine, c.endLine);
+    const inFunction = held.some((h) => h.end - h.start < LONG_FUNCTION && !/^[A-Z]/.test(h.name));
+    if (!code || c.symbol !== null || (inFunction && c.kind !== "preamble")) {
+      put(c, held);
+      continue;
+    }
+    let from = c.startLine;
+    let imports: boolean | null = null;
+    const flush = (to: number): void => {
+      let [a, b] = [from, to];
+      from = to + 1;
+      while (a <= b && (lines[a - 1] as string).trim() === "") a++;
+      while (b >= a && (lines[b - 1] as string).trim() === "") b--;
+      if (a <= b) put({ path, startLine: a, endLine: b, symbol: null, kind: imports === true ? "imports" : "block", ...(c.parent === undefined ? {} : { parent: c.parent }), text: lines.slice(a - 1, b).join("\n") }, holding(a, b));
+    };
+    for (let n = from; n <= c.endLine; n++) {
+      const l = lines[n - 1] as string;
+      const blank = l.trim() === "";
+      const is: boolean | null = blank ? imports : IMPORT.test(head(l));
+      if (imports !== null && is !== imports && n > from) flush(n - 1);
+      imports = is;
+      if (n - from + 1 >= BLOCK_LINES || (blank && n - from + 1 >= BLOCK_LEAST)) {
+        flush(n);
+        imports = null;
+      }
+    }
+    flush(c.endLine);
+  }
+  return out;
+}
+
 /** Chunks `content` (the file at repo-relative `path`). Pure. */
 export function chunkFile(path: string, content: string): Chunk[] {
   const lines = content.split(/\r?\n/);
+  return finer(path, lines, bySymbol(path, lines));
+}
+
+function bySymbol(path: string, given: readonly string[]): Chunk[] {
+  const lines = [...given];
   while (lines.length > 0 && (lines[lines.length - 1] as string).trim() === "") lines.pop();
   if (lines.length === 0) return [];
   const finderName = EXT_TO_FINDER[extensionOf(path)];
