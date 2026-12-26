@@ -36,6 +36,7 @@ const PART = String.raw`[\p{L}\p{M}\p{N}-]{1,200}`;
 const FILLER = new RegExp(String.raw`^(?:${any("now | still | just | also | already | again | always | only | here | there | actually | probably | currently | basically | simply | really | literally | apparently | temporarily | jetzt | gerade | halt | übrigens | ahora | actualmente | maintenant | toujours | adesso | agora | nu | teraz | сейчас")})[.!?)]*$`, "i");
 /** One of our own labels: what stood there is gone, and it is no word of the person's. */
 const LABEL = /\[\[[A-Z]+_\d+\]\]/;
+const LABELS = new RegExp(LABEL, "g");
 /** Looks like a password even far from its telling word: letters with digits, or with a sign. Not a version or a file. */
 const strong = (v: string): boolean => {
   const t = v.replace(/[.!?)\]}:]+$/, "");
@@ -124,17 +125,17 @@ export const RULES: Rule[] = [
   ["KEY", /\beyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*){0,4}/g],
   ["KEY", /(?<=\b(?:bearer|basic) )[A-Za-z0-9._~+/=-]{8,}/gi, (m) => !/^(?:auth\w*|functions?|functionality|settings|elements?|structure|javascript|typescript|security|validation|operations?)[.]?$/i.test(m)],
   // on a command line
-  ["PASSWORD", /\b(?:mysql\w*|mariadb\w*|sshpass|docker login|podman login)\b[^\n]{0,80}?\s-p\s?("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/gi],
-  ["PASSWORD", /\b(?:curl|wget|http)\b[^\n]{0,120}?\s(?:-u|--user)[ =][^\s:]{1,64}:([^\s"'`]+)/gi],
-  ["PASSWORD", /\b(?:zip|unzip|sqlcmd|bcp|mosquitto\w*)\b[^\n|;&]{0,80}?\s-P\s?("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g, (_, v) => !/^(?:is|option|flag)$/.test(v as string)],
-  ["PASSWORD", /\b7za?\b[^\n|;&]{0,80}?\s-p("[^"\n]+"|'[^'\n]+'|[^\s"'`]+)/g],
-  ["PASSWORD", /\bredis-cli\b[^\n|;&]{0,80}?\s(?:-a|--pass)\s+("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g],
-  ["PASSWORD", /\bldap[a-z]+\b[^\n|;&]{0,120}?\s-w\s*("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g],
-  ["PASSWORD", /\b(?:smbclient|smbget|smbmount|rpcclient|net rpc)\b[^\n|;&]{0,120}?\s(?:-U|--user)[ =]?[^\s%"']{1,64}%([^\s"'`]+)/g],
+  ["PASSWORD", /\b(?:mysql\w*|mariadb\w*|sshpass|docker login|podman login)\b[^\n]*?\s-p\s?("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/gi],
+  ["PASSWORD", /\b(?:curl|wget|http)\b[^\n]*?\s(?:-u|--user)[ =][^\s:]{1,64}:([^\s"'`]+)/gi],
+  ["PASSWORD", /\b(?:zip|unzip|sqlcmd|bcp|mosquitto\w*)\b[^\n|;&]*?\s-P\s?("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g, (_, v) => !/^(?:is|option|flag)$/.test(v as string)],
+  ["PASSWORD", /\b7za?\b[^\n|;&]*?\s-p("[^"\n]+"|'[^'\n]+'|[^\s"'`]+)/g],
+  ["PASSWORD", /\bredis-cli\b[^\n|;&]*?\s(?:-a|--pass)\s+("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g],
+  ["PASSWORD", /\bldap[a-z]+\b[^\n|;&]*?\s-w\s*("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g],
+  ["PASSWORD", /\b(?:smbclient|smbget|smbmount|rpcclient|net rpc)\b[^\n|;&]*?\s(?:-U|--user)[ =]?[^\s%"']{1,64}%([^\s"'`]+)/g],
   ["PASSWORD", /\becho\s+(?:-n\s+)?("[^"\n]+"|'[^'\n]+'|[^\s"'`|$-][^\s"'`|]*)(?=\s*\|[^\n|]{0,80}?(?:\bsudo\s+(?:-\w+\s+)*-S\b|--password-stdin\b|\bpasswd\s+--stdin\b))/g],
   ["PASSWORD", /\s-pass(?:in|out)?\s+pass:([^\s"'`]+)/g],
   ["PASSWORD", /\bnet\s+use\s+(?:[A-Za-z*]:\s+)?\\\\[^\s"']+\s+("[^"\n]+"|[^\s"'`/*][^\s"'`]*)/gi],
-  ["PASSWORD", /\bhttps?\b[^\n|;&]{0,120}?\s(?:-a|--auth)[ =][^\s:]{1,64}:([^\s"'`]+)/g],
+  ["PASSWORD", /\bhttps?\b[^\n|;&]*?\s(?:-a|--auth)[ =][^\s:]{1,64}:([^\s"'`]+)/g],
   // in a tag, a table, behind an arrow
   ["PASSWORD", new RegExp(String.raw`<[\w.:-]{0,40}(?:password|passwd|passwort|pwd|secret|token|api_?-?key)[\w.:-]{0,20}(?:\s[^<>]{0,120})?(?<!\/)>([^<\n]{1,200})(?=<\/)`, "gi"), value],
   ["PASSWORD", new RegExp(String.raw`\|[ \t*\x60]*${WORD}s?[ \t*\x60]*\|[ \t*\x60]*([^\s|*\x60]+)(?=[ \t*\x60]*\|)`, "giu"), (_, v) => odd(v as string) || digits(v as string) >= 3],
@@ -206,19 +207,25 @@ function luhn(text: string): boolean {
   return digits.length >= 13 && sum % 10 === 0;
 }
 
-/** Whole words of the person's own list, whatever the case and the accents. */
+/** Writings without blanks between words: Chinese, Japanese, Thai. The three signs at the end are used in Japanese only, but Unicode counts them to no writing. */
+const DENSE = String.raw`[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\u30fc\u3099\u309a]`;
+/** The person's own list, whatever the case, the accents and what joins the words of a name. It is found anywhere in a word; one of three letters or fewer only with no letter beside it, or "Ed" would take every "edit". */
 const listed = (names: readonly string[]): Rule[] =>
-  names.map((n) => n.normalize("NFD").replace(/\p{M}/gu, "").trim()).filter((n) => n !== "").sort((a, b) => b.length - a.length)
-    .map((n) => ["LISTED", new RegExp(`(?<![\\p{L}\\p{N}])${[...n].map((c) => (/\s/.test(c) ? "\\s+" : `${c.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&")}\\p{M}*`)).join("")}(?![\\p{L}\\p{N}])`, "giu")]);
+  names.map((n) => n.normalize("NFD").replace(/\p{M}/gu, "").replace(/[\s_.-]+/g, " ").trim()).filter((n) => n !== "").sort((a, b) => b.length - a.length).map((n) => {
+    const find = [...n].map((c) => (c === " " ? "[\\s_.-]*" : `${c.replace(/[\\^$*+?()[\]{}|/]/g, "\\$&")}\\p{M}*`)).join("");
+    const letter = `(?!${DENSE})[\\p{L}\\p{M}]`;
+    return ["LISTED", new RegExp(n.length > 3 || new RegExp(DENSE, "u").test(n) ? find : `(?<!${letter})${find}(?!${letter})`, "giu")];
+  });
 
 export interface Filtered { readonly text: string; readonly count: number; /** How many characters were taken away. */ readonly taken: number }
 
 /** Nothing but our own labels, and signs between them. */
 const DONE = /^(?:\[\[[A-Z]+_\d+\]\]|[^\p{L}\p{N}])*$/u;
-/** A word ends at a blank; in writings without blanks between words, at each of their signs. */
-const APART = /[\s\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}]/u;
-/** What may stay between a label and the end of its word: a sign or two, as in `acme),`. */
-const stays = (rest: string): boolean => rest.length < 3 && !/[\p{L}\p{M}\p{N}]/u.test(rest);
+/** Where a word ends: at a blank, or at a full-width stop, comma, colon or bracket. */
+const END = /[\s\u3001\u3002\u3008-\u3011\u3014-\u301b\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f]/;
+const OUTER = new RegExp(DENSE, "u");
+/** What may stay between a label and the end of its word: a sign or two, as in `acme),`. Not the brackets of a label. */
+const stays = (rest: string): boolean => rest.length < 3 && !/[\p{L}\p{M}\p{N}]|\[\[|\]\]/u.test(rest);
 
 /** A range of the text that a rule wants taken away. */
 interface Mark { from: number; to: number; label: string; rank: number }
@@ -243,12 +250,13 @@ function marks(text: string, rules: readonly Rule[]): Mark[] {
   });
   return found;
 }
-/** To whole words: no letter or digit of a word with a secret in it stays. */
+/** The one rule for what goes: the whole word around what was found. At its two ends stay a sign or two, and letters of a writing without blanks, where the sentence goes on in the same "word". */
 function widen(text: string, m: Mark): void {
-  let from = m.from;
-  let to = m.to;
-  while (from > 0 && !APART.test(text[from] as string) && !APART.test(text[from - 1] as string)) from--;
-  while (to < text.length && !APART.test(text[to - 1] as string) && !APART.test(text[to] as string)) to++;
+  let { from, to } = m;
+  while (from > 0 && !END.test(text[from - 1] as string)) from--;
+  while (to < text.length && !END.test(text[to] as string)) to++;
+  while (from < m.from && OUTER.test(text[from] as string)) from++;
+  while (to > m.to && OUTER.test(text[to - 1] as string)) to--;
   if (!stays(text.slice(from, m.from))) m.from = from;
   if (!stays(text.slice(m.to, to))) m.to = to;
 }
@@ -266,7 +274,10 @@ function joined(all: readonly Mark[]): Mark[] {
   return out;
 }
 
-/** Labels are numbered inside one text: the same value gets the same label there. Throws if it can not vouch for the result; then nothing may be stored. `name`: the name of a model or a tool, in which a number is no telephone. */
+/**
+ * Labels are numbered inside one text: the same value gets the same label there. What only shows after a round of hiding is hidden in the next one; each takes letters away, so there is an end.
+ * `name`: the name of a model or a tool, in which a number is no telephone.
+ */
 export function filter(input: string, names: readonly string[] = [], name = false): Filtered {
   if (input.length > LONGEST) throw new Error("text too long for the filter");
   const rules = [...listed(names), ...RULES.filter(([label]) => !name || label !== "NUMBER")];
@@ -274,24 +285,28 @@ export function filter(input: string, names: readonly string[] = [], name = fals
   const numbers = new Map<string, number>();
   let count = 0;
   let taken = 0;
-  const source = input.replace(HIDDEN, "").normalize("NFD");
-  const found = marks(source, rules);
-  for (const m of found) widen(source, m);
-  let out = "";
-  let done = 0;
-  for (const m of joined(found)) {
-    const value = source.slice(m.from, m.to);
-    let put = seen.get(value);
-    if (put === undefined) {
-      numbers.set(m.label, (numbers.get(m.label) ?? 0) + 1);
-      seen.set(value, (put = `[[${m.label}_${numbers.get(m.label)}]]`));
+  let text = input.replace(HIDDEN, "").normalize("NFD");
+  for (let round = 1; ; round++) {
+    const labels = [...text.matchAll(LABELS)].map((l) => [l.index, l.index + l[0].length] as const);
+    const found = marks(text, rules).filter((m) => !labels.some(([from, to]) => m.from >= from && m.to <= to)); // "email" on the list means no label of ours
+    for (const m of found) widen(text, m);
+    const ranges = joined(found).filter((m) => !DONE.test(text.slice(m.from, m.to)));
+    if (ranges.length === 0) return { text: text.normalize("NFC"), count, taken };
+    if (round > 9) ranges.splice(1, Infinity, { ...(ranges[0] as Mark), to: text.length }), ranges.shift(); // no prompt needs more than three; a text made to need hundreds would take seconds
+    let out = "";
+    let done = 0;
+    for (const m of ranges) {
+      const value = text.slice(m.from, m.to);
+      let put = seen.get(value);
+      if (put === undefined) {
+        numbers.set(m.label, (numbers.get(m.label) ?? 0) + 1);
+        seen.set(value, (put = `[[${m.label}_${numbers.get(m.label)}]]`));
+      }
+      count++;
+      taken += value.replace(LABELS, "").length;
+      out += text.slice(done, m.from) + put;
+      done = m.to;
     }
-    count++;
-    taken += value.length;
-    out += source.slice(done, m.from) + put;
-    done = m.to;
+    text = out + text.slice(done);
   }
-  const text = (out + source.slice(done)).normalize("NFC");
-  if (marks(text.normalize("NFD"), rules).length > 0) throw new Error("the filter still finds something in its own result");
-  return { text, count, taken };
 }

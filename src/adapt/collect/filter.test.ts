@@ -54,9 +54,11 @@ test("a card is called a card, and another long number is not", () => {
   assert.equal(filter("order 4111 1111 1111 1112").text, "order [[NUMBER_1]]");
 });
 
-test("the last look: what only shows after the first round is not let through", () => {
-  // a listed word that is also the name of a label is found again in the label
-  assert.throws(() => filter("to jane@example.org now", ["email"]), /still finds something/);
+test("the last look: what only shows after the first round is hidden as well, and nothing is refused", () => {
+  // a listed word that is also the name of a label does not find our own label
+  assert.equal(filter("to jane@example.org now", ["email"]).text, "to [[EMAIL_1]] now");
+  // the value of `echo ... | sudo -S` is one word only after the key in it is a label
+  assert.equal(filter(`echo \u0e44\u0e01\u0e489'${"AK" + "IAQWERTYUIOPAS"} | sudo -S ls`).text, "echo [[PASSWORD_1]] | sudo -S ls");
 });
 
 test("hidden characters do not hide a key", () => {
