@@ -1,0 +1,352 @@
+{
+ "id": "run-sheet-1-L",
+ "phase": "run",
+ "task": "sheet",
+ "repeat": 1,
+ "arm": "L",
+ "place": 1,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.5458507,
+ "cost_cli": 0.5458507,
+ "cost_listed": 0.5458506999999999,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 16,
+  "cache_write": 43877,
+  "cache_read": 257807,
+  "output": 34453
+ },
+ "write5m": 0,
+ "turns": 22,
+ "seconds": 231,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "arithmetic",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "texts_and_comparisons",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "functions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "show_and_get",
+   "label": "feature",
+   "pass": false,
+   "why": "got [['Item', 'Price'], ['Tea, green', '2.50'], ['Sum', '5']], wanted [['Item', 'Price'], ['Tea, green', '2.5'], ['Sum', '5']]"
+  },
+  {
+   "name": "set_grows",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "copy_moves_references",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "insert_row",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "delete_row",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "ranges_at_their_ends",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "references_inside_texts_stay",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "copy_off_the_sheet",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "empty_and_mixed_values",
+   "label": "edge",
+   "pass": false,
+   "why": "got 1, wanted 0"
+  },
+  {
+   "name": "columns_after_z",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "long_chain",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "error_values",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "errors_pass_on",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "cycles",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_command_line",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "odd_content",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 5683,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 2971,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 5313,
+  "code_nc": 5313,
+  "comments": 370,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "sheet.py",
+    "class": "code",
+    "added": 5683,
+    "removed": 0
+   },
+   {
+    "path": "test_sheet.py",
+    "class": "test",
+    "added": 2971,
+    "removed": 0
+   }
+  ],
+  "findings": [
+   {
+    "id": "golf:nested-conditional",
+    "blocking": false,
+    "count": 3,
+    "where": [
+     "sheet.py:18",
+     "sheet.py:21",
+     "sheet.py:454"
+    ]
+   }
+  ],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": {
+  "command": "hfy-limit plan --lines 420 --kind new",
+  "chained": true
+ },
+ "ledger": [
+  {
+   "v": 1,
+   "task": "a7481640-791a-4f8f-b8d7-ee39e4921e5e.1",
+   "enabled": true,
+   "mode": "limit",
+   "verdict": "accept",
+   "reasons": [],
+   "kind": "new",
+   "units_per_line": 10,
+   "estimate": 4200,
+   "estimate_source": "agent",
+   "factor": 1,
+   "ceiling": 12000,
+   "first_cap": 4200,
+   "cap": 4200,
+   "budget": 2100,
+   "refuse_above": 4200,
+   "send_back_above": 4200,
+   "counted": 5313,
+   "code_nc": 5313,
+   "comments": 370,
+   "fetched": 0,
+   "over_by": 3213,
+   "size": {
+    "code": {
+     "added": 5683,
+     "removed": 0,
+     "files": 1
+    },
+    "test": {
+     "added": 2971,
+     "removed": 0,
+     "files": 1
+    },
+    "docs": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "config": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "data": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "generated": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "vendored": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "lock": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "uncounted": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "binary": {
+     "files": 0,
+     "bytes": 0
+    }
+   },
+   "charges": {
+    "dependencies": 0,
+    "code_in_data": 0,
+    "code_in_tests": 0,
+    "outside_writes": 0,
+    "inline_scripts": 0
+   },
+   "findings": [
+    {
+     "id": "golf:nested-conditional",
+     "blocking": false,
+     "count": 3,
+     "where": [
+      "sheet.py:18",
+      "sheet.py:21",
+      "sheet.py:454"
+     ]
+    },
+    {
+     "id": "over-line",
+     "blocking": false,
+     "count": 1113,
+     "where": []
+    }
+   ],
+   "new_dependencies": [],
+   "plan_refused": false,
+   "refusals": 0,
+   "cuts": 3,
+   "refused_units": 0,
+   "units_after_cap": 0,
+   "send_backs_used": 1,
+   "replan": null,
+   "exception": null,
+   "notes": [
+    "over-line",
+    "over-estimate"
+   ],
+   "closed_at": "2026-12-26T10:00:10.080Z",
+   "agent": "claude-code",
+   "agent_version": "2.1.358",
+   "counter": "1.1.0",
+   "duration_s": 230,
+   "seal": "1e2c727f33c23eb7b214cdc5c9fc9662e335cb9661cabe59aeca1723ed5d3d34"
+  }
+ ]
+}

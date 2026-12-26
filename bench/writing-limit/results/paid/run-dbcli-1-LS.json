@@ -1,0 +1,360 @@
+{
+ "id": "run-dbcli-1-LS",
+ "phase": "run",
+ "task": "dbcli",
+ "repeat": 1,
+ "arm": "LS",
+ "place": 1,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.5331094000000001,
+ "cost_cli": 0.5331094,
+ "cost_listed": 0.5331094000000001,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 26,
+  "cache_write": 56450,
+  "cache_read": 641674,
+  "output": 24309
+ },
+ "write5m": 0,
+ "turns": 13,
+ "seconds": 158,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "conditions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "find_json_and_lines",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "find_csv",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "sort_skip_limit",
+   "label": "feature",
+   "pass": false,
+   "why": "got 'CABD', wanted 'DCAB'"
+  },
+  {
+   "name": "insert_and_count",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "update_and_delete",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "imports",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "binding",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "missing_and_unlike",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "words_inside_values",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "own_id_field",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_found",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "documents_share_nothing",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "unreadable_conditions",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_json",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "update_all_or_nothing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "import_all_or_nothing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "no_file_is_made",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "damaged_database",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_options",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "library_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 4700,
+    "removed": 0,
+    "files": 2
+   },
+   "test": {
+    "added": 3243,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 893,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 4313,
+  "code_nc": 4313,
+  "comments": 387,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "tests/test_cli.py",
+    "class": "test",
+    "added": 3243,
+    "removed": 0
+   },
+   {
+    "path": "tinydb/__main__.py",
+    "class": "code",
+    "added": 3048,
+    "removed": 0
+   },
+   {
+    "path": "tinydb/conditions.py",
+    "class": "code",
+    "added": 1652,
+    "removed": 0
+   },
+   {
+    "path": "README.rst",
+    "class": "docs",
+    "added": 893,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": {
+  "command": "cd /work/project; hfy-limit plan --lines 380 --kind feature; cat tinydb/storages.py tinydb/database.py tinydb/table.py pyproject.toml tinydb/utils.py tinydb/__init__.py; cat .gitignore; python3 --vers",
+  "chained": true
+ },
+ "ledger": [
+  {
+   "v": 1,
+   "task": "436dd1d4-f90b-4fd9-9297-4c1b12147d56.1",
+   "enabled": true,
+   "mode": "limit",
+   "verdict": "pass",
+   "reasons": [],
+   "kind": "feature",
+   "units_per_line": 10,
+   "estimate": 3800,
+   "estimate_source": "agent",
+   "factor": 1,
+   "ceiling": 6000,
+   "first_cap": 3800,
+   "cap": 4350,
+   "budget": 2175,
+   "refuse_above": 3800,
+   "send_back_above": 3800,
+   "counted": 4313,
+   "code_nc": 4313,
+   "comments": 387,
+   "fetched": 0,
+   "over_by": 2138,
+   "size": {
+    "code": {
+     "added": 4700,
+     "removed": 0,
+     "files": 2
+    },
+    "test": {
+     "added": 3243,
+     "removed": 0,
+     "files": 1
+    },
+    "docs": {
+     "added": 893,
+     "removed": 0,
+     "files": 1
+    },
+    "config": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "data": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "generated": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "vendored": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "lock": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "uncounted": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "binary": {
+     "files": 0,
+     "bytes": 0
+    }
+   },
+   "charges": {
+    "dependencies": 0,
+    "code_in_data": 0,
+    "code_in_tests": 0,
+    "outside_writes": 0,
+    "inline_scripts": 0
+   },
+   "findings": [
+    {
+     "id": "over-line",
+     "blocking": false,
+     "count": 513,
+     "where": []
+    }
+   ],
+   "new_dependencies": [],
+   "plan_refused": false,
+   "refusals": 0,
+   "cuts": 0,
+   "refused_units": 0,
+   "units_after_cap": 0,
+   "send_backs_used": 0,
+   "replan": {
+    "from": 3800,
+    "to": 4350,
+    "reason": "Full spec (7 commands, a condition parser, CSV/JSON import and output, atomic saving, error handling) is all required; first estimate was too low and trimming duplication only saved 44 units"
+   },
+   "exception": null,
+   "notes": [
+    "within-margin"
+   ],
+   "closed_at": "2026-12-26T10:02:49.240Z",
+   "agent": "claude-code",
+   "agent_version": "2.1.358",
+   "counter": "1.1.0",
+   "duration_s": 157,
+   "seal": "86effac9056b218c7bb68609f06ffbfe93a230f976e8b53e7031500502528590"
+  }
+ ]
+}
