@@ -171,6 +171,7 @@ function stop(child: ChildProcess): void {
   }
 }
 
+const ENDS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /** Runs the program in an empty folder of its own, with the prompt on its standard input. */
 async function run(command: readonly string[], project: string, prompt: string, ms: number): Promise<Answer> {
   let file = locate(command[0] as string, project);
@@ -200,7 +201,8 @@ async function run(command: readonly string[], project: string, prompt: string, 
     let size = 0;
     const end = (done: () => void): void => {
       clearTimeout(timer);
-      process.off("SIGINT", cut).off("SIGTERM", cut);
+      for (const s of ENDS) process.off(s, cut);
+      if (process.platform !== "win32") stop(child); // what it started and left behind
       child.stdout.destroy();
       clear();
       done();
@@ -208,7 +210,7 @@ async function run(command: readonly string[], project: string, prompt: string, 
     const fail = (why: Error): void => (stop(child), end(() => reject(why)));
     const cut = (): void => (stop(child), clear(), process.exit(130));
     const timer = setTimeout(() => fail(late(ms)), ms);
-    process.once("SIGINT", cut).once("SIGTERM", cut);
+    for (const s of ENDS) process.once(s, cut);
     child.on("error", () => fail(new Error("the scout's program could not be started")));
     child.stdout.on("data", (b: Buffer) => {
       parts.push(b);

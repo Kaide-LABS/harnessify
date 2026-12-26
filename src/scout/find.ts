@@ -2,7 +2,7 @@
 // (call B); it has no tools, and plain code holds every pick against the piece it was given. What is printed comes from the disk. Of the scout's text nothing is
 // ever printed, kept as text or followed.
 
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
@@ -10,6 +10,7 @@ import { fetchEvidence, serveEvidence } from "../fetch.ts";
 import type { FetchResult } from "../fetch.ts";
 import { askGit } from "../git.ts";
 import { guardLines } from "../guard.ts";
+import { sha256 } from "../hash.ts";
 import { HfyIndex } from "../index.ts";
 import { buildPack } from "../pack.ts";
 import { queryTerms } from "../query-terms.ts";
@@ -22,7 +23,7 @@ import type { Ask, Config } from "./back.ts";
 import { DEFAULTS, find as whereOn } from "./install.ts";
 import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, keyOf, normal, pieces, pointer, size, store, touch } from "./layer.ts";
 import type { Finding, Piece, Pointer, Thresholds } from "./layer.ts";
-import { redactor } from "./redact.ts";
+import { outgoing, redact } from "./redact.ts";
 import { layer, project } from "./state.ts";
 import type { Project } from "./state.ts";
 
@@ -35,11 +36,13 @@ const AROUND = 200;
 
 /** One line of hfy's own that holds a path or a word of the project: no line break, no hidden sign, and nothing that reads like an order. */
 const plain = (s: string): string => guardLines([s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "?")]).lines[0] as string;
+/** A path as hfy prints it. One that could be read as a sentence stands in quotes, so that a file's name can not speak for hfy. */
+const place = (path: string): string => plain(/[\s"'`:;\p{Cc}\p{Cf}]/u.test(path) ? JSON.stringify(path) : path);
 const tokens = (s: string): number => Math.ceil(s.length / 4);
 
 export interface Shown { readonly key: string; readonly path: string; readonly from: number; readonly to: number; /** "" or where it was before. */ readonly moved: string; readonly lines: readonly string[] }
 const words = (...all: string[]): string => all.filter((w) => w !== "").join(" ");
-const block = (r: Shown): string => `${words(`${plain(r.path)}:${r.from}-${r.to}`, r.key, r.moved === "" ? "" : `MOVED: ${plain(r.moved)}`)}\n${r.lines.map((l, i) => `${r.from + i}| ${l}\n`).join("")}`;
+const block = (r: Shown): string => `${words(`${place(r.path)}:${r.from}-${r.to}`, r.key, r.moved === "" ? "" : `MOVED: ${plain(r.moved)}`)}\n${r.lines.map((l, i) => `${r.from + i}| ${l}\n`).join("")}`;
 const shown = (key: string, r: FetchResult): Shown => ({ key, path: r.path, from: r.start, to: r.end, moved: r.status === "MOVED" ? r.reason : "", lines: r.lines ?? [] });
 
 export interface Result {
@@ -90,7 +93,7 @@ Answer with only this JSON: {"picks": [{"piece": 3, "from": 10, "to": 24, "ancho
 - If no piece answers the question: {"picks": [], "none": true}
 ${DATA}`;
 
-const outgoing = (s: string): string => redactor(true)(plain(s));
+const clean = (s: string): string => outgoing([plain(s)])[0] as string;
 
 /** The names in the files of the candidates, the best file first; each file gets an equal share of the room and what the files before it left over. */
 function namesPrompt(ix: HfyIndex, question: string, s: SearchResult): string {
@@ -107,21 +110,14 @@ function namesPrompt(ix: HfyIndex, question: string, s: SearchResult): string {
     }
     if (line.length > share) return;
     room -= line.length + 1;
-    out.push(outgoing(line.replace(/,$/, "")));
+    out.push(clean(line.replace(/,$/, "")));
   });
-  return `${ASK_NAMES}\n${DIVIDE}\nquestion: ${outgoing(question)}\n${out.join("\n")}\n`;
+  return `${ASK_NAMES}\n${DIVIDE}\nquestion: ${clean(question)}\n${out.join("\n")}\n`;
 }
 
 function picksPrompt(question: string, list: readonly Piece[]): string {
-  // a file is cleaned from its first line on: a private key may begin above the piece
-  const clean = new Map<object, string[]>();
-  const linesOf = (p: Piece): string[] => {
-    let l = clean.get(p.file);
-    if (l === undefined) clean.set(p.file, (l = guardLines(p.file.lines).lines.map(redactor(true))));
-    return l;
-  };
-  const shownAs = list.map((p, i) => `piece ${i + 1}: ${outgoing(p.path)}\n${linesOf(p).slice(p.start - 1, p.end).map((l, j) => `${p.start + j}| ${l}`).join("\n")}`);
-  return `${ASK_PICKS}\n${DIVIDE}\nquestion: ${outgoing(question)}\n\n${shownAs.join("\n\n")}\n`;
+  const shownAs = list.map((p, i) => `piece ${i + 1}: ${clean(p.path)}\n${guardLines(outgoing(p.file.lines, p.start, p.end)).lines.map((l, j) => `${p.start + j}| ${l}`).join("\n")}`);
+  return `${ASK_PICKS}\n${DIVIDE}\nquestion: ${clean(question)}\n\n${shownAs.join("\n\n")}\n`;
 }
 
 /** The one JSON object in an answer; what stands around it is ignored. */
@@ -179,7 +175,7 @@ export function checked(picks: readonly unknown[], list: readonly Piece[]): { pi
     if (mark.length < 3 || !/[\p{L}\p{N}]{2}/u.test(mark) || !p.file.lines.slice(a - 1, b).some((l) => l.includes(mark))) continue;
     let at = out.length;
     for (;;) {
-      const i = out.findIndex((o) => o.piece.path === p.path && o.from <= b + 1 && a <= o.to + 1);
+      const i = out.findIndex((o) => o.piece.path === p.path && o.from <= b && a <= o.to);
       if (i < 0) break;
       const [o] = out.splice(i, 1) as [(typeof out)[number]];
       a = Math.min(a, o.from);
@@ -206,7 +202,7 @@ function holdsName(ix: HfyIndex, question: string): boolean {
 export async function find(t: Tools, asked: string, budget: number, current = true): Promise<Result> {
   const { ix, db } = t;
   const id = keyOf(asked);
-  const question = redactor()(asked.replace(/\s+/g, " ").trim()); // from here on without secrets: this is what is kept and sent
+  const question = redact(asked.replace(/\s+/g, " ").trim()); // from here on without secrets: this is what is kept and sent
   const nothing = { key: "", reason: "", ranges: [], cut: [], stale: 0, notes: [], notFound: [], nearest: [], files: ix.totalFiles() };
 
   /** What today's search finds, cut to the budget. */
@@ -216,7 +212,7 @@ export async function find(t: Tools, asked: string, budget: number, current = tr
   };
   /** Stored or just chosen ranges, read from the disk now. The first ones have the first right to the budget; they are printed by place. */
   const chosen = (path: 1 | 5, parts: readonly { eid: string; now: FetchResult }[], s: SearchResult): Result => {
-    if (parts.length === 0) return { ...nothing, key: id, path, scout: path === 5 ? "used" : "none", notFound: s.notFound, nearest: [...new Map(s.hits.map((h) => [h.path, `${h.path}:${h.start}-${h.end}`])).values()].slice(0, 3) };
+    if (parts.length === 0) return { ...nothing, key: id, path, scout: path === 5 ? "used" : "none", notFound: s.notFound, nearest: [...new Map(s.hits.map((h) => [h.path, `${place(h.path)}:${h.start}-${h.end}`])).values()].slice(0, 3) };
     let room = budget - 130; // the lines around the ranges
     const good = parts.filter((p) => p.now.lines !== null).map((p) => shown(p.eid, p.now));
     const fits = good.filter((r) => {
@@ -225,8 +221,16 @@ export async function find(t: Tools, asked: string, budget: number, current = tr
       room -= cost;
       return true;
     });
+    // one range longer than all the room: its beginning, and the whole is named with its key
+    const whole = [...fits];
+    const top = good[0];
+    if (fits.length === 0 && top !== undefined) {
+      let n = top.lines.length;
+      while (n > 0 && tokens(block({ ...top, lines: top.lines.slice(0, n) })) > room) n--;
+      if (n > 0) fits.push({ ...top, to: top.from + n - 1, lines: top.lines.slice(0, n) });
+    }
     const byPlace = (a: { path: string; from: number }, b: { path: string; from: number }): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.from - b.from);
-    return { ...nothing, key: id, path, scout: path === 5 ? "used" : "none", ranges: fits.sort(byPlace), cut: good.filter((r) => !fits.includes(r)).map(({ key, path: at, from, to }) => ({ key, path: at, from, to })), stale: parts.length - good.length };
+    return { ...nothing, key: id, path, scout: path === 5 ? "used" : "none", ranges: fits.sort(byPlace), cut: good.filter((r) => !whole.includes(r)).map(({ key, path: at, from, to }) => ({ key, path: at, from, to })), stale: parts.length - good.length };
   };
 
   // 1. the same question, and the code it touches is unchanged
@@ -236,7 +240,11 @@ export async function find(t: Tools, asked: string, budget: number, current = tr
     if (digestOf(pieces(ix, held.question, held.names ?? [], first)) === held.digest) {
       const parts = held.eids.map((eid) => ({ eid, now: evidence(ix, db, eid) }));
       if (parts.every((p) => p.now.lines !== null)) {
-        touch(db, id);
+        try {
+          touch(db, id);
+        } catch {
+          // another process is writing; reading does not wait for it
+        }
         return chosen(1, parts, first);
       }
     }
@@ -253,8 +261,10 @@ export async function find(t: Tools, asked: string, budget: number, current = tr
   // 5. the scout
   try {
     const call = scout(t.ask, t.timeout);
-    const names = (held?.names ?? (await call(namesPrompt(ix, question, s), '{"names": ["..."]}', readNames))).filter((n) => occurs(ix, n));
+    const named = held?.names ?? (await call(namesPrompt(ix, question, s), '{"names": ["..."]}', readNames));
+    const names = [...new Set(named)].filter((n) => occurs(ix, n)).sort();
     const list = pieces(ix, question, names, s);
+    if (list.length === 0) throw new Error("the candidates are too long to send");
     const picks = await call(picksPrompt(question, list), '{"picks": [{"piece": 1, "from": 1, "to": 2, "anchor": "name"}], "none": false}', readPicks);
     const rows = checked(picks, list).map((c): Pointer => pointer(ix, c.piece.path, c.piece.file, c.from, c.to));
     if (picks.length > 0 && rows.length === 0) throw new Error("no valid range");
@@ -262,7 +272,7 @@ export async function find(t: Tools, asked: string, budget: number, current = tr
     if (rows.length > 0 && parts.every((p) => p.now.lines === null)) throw new Error("the files changed meanwhile");
     let result = chosen(5, parts, s);
     try {
-      store(db, id, question, rows, [...new Set(names)].sort(), digestOf(pieces(ix, question, [...new Set(names)].sort(), s)));
+      store(db, id, question, rows, names, digestOf(list)); // of what the scout was shown, not of what is there by now
     } catch {
       result = { ...result, key: "", notes: ["not kept: the layer could not be written, so the keys below are not known later."] };
     }
@@ -276,12 +286,12 @@ export async function find(t: Tools, asked: string, budget: number, current = tr
 const SEARCHED = "checked: these lines are current. not checked: that nothing else decides the answer.";
 /** The answer as text. Every line that is not hfy's own has a line number in front of it. */
 export function render(r: Result): string {
-  const out = [`find ${r.key || "-"} path=${r.path} ranges=${r.ranges.length + r.cut.length + r.stale} shown=${r.ranges.length} scout=${r.scout}${r.stale > 0 ? ` stale=${r.stale}` : ""}`];
+  const out = [`find ${r.key || "-"} path=${r.path} ranges=${new Set([...r.ranges, ...r.cut].map((x) => x.key)).size + r.stale} shown=${r.ranges.length} scout=${r.scout}${r.stale > 0 ? ` stale=${r.stale}` : ""}`];
   if (r.reason !== "") out.push(`scout: ${r.scout} (${plain(r.reason)})`);
   out.push(...r.notes.map(plain));
   if (r.ranges.length + r.cut.length === 0) {
     out.push("no range chosen. Search yourself: this does not mean that it is not there.");
-    const facts = [...r.nearest.map((n) => `nearest: ${plain(n)}`), ...(r.notFound.length > 0 ? [`in no indexed file: ${plain(r.notFound.slice(0, 8).join(", "))}`] : [])];
+    const facts = [...r.nearest.map((n) => `nearest: ${n}`), ...(r.notFound.length > 0 ? [`in no indexed file: ${plain(r.notFound.slice(0, 8).join(", "))}`] : [])];
     let room = 380;
     for (const f of facts) if ((room -= f.length + 1) >= 0) out.push(f);
     out.push(`searched: ${r.files} files.`);
@@ -289,7 +299,7 @@ export function render(r: Result): string {
   }
   out.push("");
   for (const range of r.ranges) out.push(block(range));
-  if (r.cut.length > 0) out.push(`not shown, over the budget: ${r.cut.map((c) => `${plain(c.path)}:${c.from}-${c.to} ${c.key}`).join(", ")}`);
+  if (r.cut.length > 0) out.push(`not shown, over the budget: ${r.cut.map((c) => `${place(c.path)}:${c.from}-${c.to} ${c.key}`).join(", ")}`);
   out.push(`searched: ${r.files} files. more lines: hfy get <key> --around 40`, SEARCHED);
   return `${out.join("\n")}\n`;
 }
@@ -311,14 +321,14 @@ export function get(ix: HfyIndex, db: DatabaseSync | null, key: string, around: 
     return real !== null && (statSync(join(ix.repoDir, real), { throwIfNoEntry: false })?.size ?? 0) > GET_BYTES;
   };
   const id = isId ? `E${key.slice(1).toLowerCase()}` : key;
-  const place = isId ? null : key.replace(/:\d+-\d+$/, "");
+  const given = isId ? null : key.replace(/:\d+-\d+$/, "");
   const known = isId ? ((db?.prepare("SELECT path FROM evidence WHERE eid = ?").get(id) ?? ix.db.prepare("SELECT path FROM evidence WHERE eid = ?").get(id)) as { path: string } | undefined) : undefined;
   if (isId && known === undefined) return { text: "", code: 1 };
-  const path = place ?? (known as { path: string }).path;
+  const path = given ?? (known as { path: string }).path;
   const name = isId ? id : "";
-  if (big(path)) return { text: `${words("STALE", name, plain(path))}: the file is larger than 2 MB; nothing is read from it.\n`, code: 4 };
+  if (big(path)) return { text: `${words("STALE", name, place(path))}: the file is larger than 2 MB; nothing is read from it.\n`, code: 4 };
   let r = db !== null && isId ? evidence(ix, db, id) : fetchEvidence(ix, id);
-  if (r.lines === null) return { text: `${words("STALE", name, plain(isId ? path : key))}: ${plain(r.reason)}\n`, code: 4 };
+  if (r.lines === null) return { text: `${words("STALE", name, isId ? place(path) : `${place(path)}${key.slice(path.length)}`)}: ${plain(r.reason)}\n`, code: 4 };
   const { status, reason } = r;
   if (around > 0) {
     const wide = fetchEvidence(ix, `${r.path}:${Math.max(1, r.start - around)}-${r.end + around}`);
@@ -358,15 +368,26 @@ export function openIndex(p: Project): HfyIndex {
   return brought ? new HfyIndex(p.root, join(p.dir, "index.db")) : new HfyIndex(p.root);
 }
 
+/** Whether a helper file that `on` wrote lies here unchanged. Another project may stand where one stood that the person agreed for. */
+const bears = (changes: readonly { kind: string; path: string; written: string }[]): boolean =>
+  changes.some((c) => {
+    try {
+      return c.kind === "own" && sha256(readFileSync(c.path)) === c.written;
+    } catch {
+      return false;
+    }
+  });
+
 /** Who may be asked, by what the person has switched on. */
 export function tools(p: Project, ix: HfyIndex, db: DatabaseSync | null): Tools {
   const on = whereOn(p);
   const limits = on?.record.settings ?? DEFAULTS;
   const off = (why: string): Tools => ({ ix, db, ask: null, why, limits, timeout: 0 });
-  if (on === null || on.how !== "here" || db === null) return off("not switched on in this folder; the person can: hfy scout on");
+  if (on === null || on.how !== "here" || !bears(on.record.changes)) return off("not switched on in this folder; the person can: hfy scout on");
+  if (db === null) return off("the layer can not be used, so nothing counts what is spent");
   const c = config();
   if (on.record.settings.find !== destination(c)) return off("the person has not agreed to where it sends code now: hfy scout on");
-  if (spent(db) + most(c, "") > c.dailyCap) return off(`the day's limit of $${c.dailyCap} is reached`);
+  if (c.dailyCap === 0 || spent(db) + most(c, "") > c.dailyCap) return off(`the day's limit of $${c.dailyCap} is reached`);
   return { ix, db, ask: capped(db, c, back(c, p.root)), why: "", limits, timeout: c.timeout };
 }
 
@@ -392,6 +413,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     const p = project(o.repo ?? process.cwd());
     try {
       if (existsSync(join(p.dir, "layer.db")) || whereOn(p) !== null) db = layer(p);
+      db?.exec("PRAGMA busy_timeout=2000");
     } catch (e) {
       say(new Error(`warning: the layer can not be used (${(e as Error).message})`), 0);
     }

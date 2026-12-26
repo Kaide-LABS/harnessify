@@ -118,3 +118,27 @@ test("L-6: the layer does not grow without end", async () => {
   assert.ok(count("finding") <= 5000 && count("evidence") <= 30_000);
   assert.equal((await b.go(`${WIDE} now`)).r.path, 1);
 });
+
+test("code that changes while the scout chooses is asked again next time, also where only a name led to it", async () => {
+  const b = bench();
+  const q = `${WIDE} meanwhile`;
+  await b.go(q, (p, ms) => {
+    if (isPicks(p)) for (const s of seen(p).slice(2)) writeFileSync(join(b.d.dir, s.path), readFileSync(join(b.d.dir, s.path), "utf8").replace("renewed before", "renewed long before"));
+    return honest()(p, ms);
+  });
+  assert.equal((await b.go(q, honest())).r.path, 5);
+  assert.equal((await b.go(q, honest())).r.path, 1);
+});
+
+test("a layer that another process is writing to does not hold a kept answer back", async () => {
+  const b = bench();
+  await b.go(WIDE, honest());
+  const { DatabaseSync } = await import("node:sqlite");
+  const other = new DatabaseSync(join(b.d.home, "state/hfy/test/layer.db"));
+  other.exec("BEGIN IMMEDIATE");
+  b.db!.exec("PRAGMA busy_timeout=200");
+  assert.equal((await b.go(WIDE)).r.path, 1);
+  assert.match((await b.go(`${WIDE} new`, honest())).text, /path=5 .*scout=used[^]*not kept/);
+  other.exec("ROLLBACK");
+  other.close();
+});

@@ -10,6 +10,7 @@ import { back, config, destination } from "./back.ts";
 import type { Config } from "./back.ts";
 import { GOOD, WIDE, bench, configure, honest, program, project } from "./findkit.ts";
 import { HFY, NODE, leader } from "./texts.ts";
+import { outgoing } from "./redact.ts";
 import { desk } from "./testkit.ts";
 
 type Desk = ReturnType<typeof desk>;
@@ -254,4 +255,46 @@ test("Claude Code itself as the scout: the default command, a sign-in of its own
   const main = asked.find((x) => JSON.stringify(x.messages).includes("THE PROMPT"));
   assert.match(main.model, /haiku/);
   assert.deepEqual(main.tools ?? [], []);
+});
+
+test("X-7: a password is taken out however the language writes it, and a hostile line costs no time", () => {
+  const p = "corr-horse!42";
+  const forms = [`SECRET_KEY = "${p}"`, `password := "${p}"`, `$password => "${p}"`, `const secret: string = "${p}"`, `{"client_secret_value": "${p}"}`, `<password>${p}</password>`, `setPassword("${p}")`, `password = "abc \\"${p}\\" rest"`, `config['db_password'] = '${p}'`, "let token = `" + p + "`", `password =\n    "${p}"`, `password: (\n  '${p}'`, `-----BEGIN PGP PRIVATE KEY BLOCK-----\n${p}\n-----END PGP PRIVATE KEY BLOCK-----`];
+  for (const f of forms) assert.ok(!outgoing(f.split("\n")).join("\n").includes(p), f);
+  assert.ok(!outgoing(["-----BEGIN PRIVATE KEY-----", "x", p, "-----END PRIVATE KEY-----"], 3, 3).join("").includes(p), "a piece that begins inside a key");
+  assert.equal(outgoing(['{"password": check(u)}'])[0], '{"password": check(u)}', "the name stays");
+  const t = performance.now();
+  for (const bad of ["-eyJabcdefgh", "sk-", '"', "password", "\\", "-----BEGIN ", "a_", "://a:", "token=("]) outgoing([bad.repeat(56_000 / bad.length)]);
+  assert.ok(performance.now() - t < 3000, `${performance.now() - t}`);
+});
+
+test("a limit of 0 asks nobody, also when the price is 0", () => {
+  assert.match(open(GOOD, { dailyCap: 0 }).hfy("find", WIDE).stdout, /path=4 .*scout=off/);
+});
+
+test("another project at the place of one that agreed has not agreed", async () => {
+  const d = open();
+  const { renameSync, mkdirSync } = await import("node:fs");
+  const { commit, git } = await import("../limit/testkit.ts");
+  renameSync(d.dir, `${d.dir} before`);
+  mkdirSync(d.dir);
+  git(d.dir, "init", "-q", "-b", "main");
+  commit(d.dir, project());
+  assert.match(d.hfy("find", WIDE).stdout, /path=4 .*scout=off/);
+});
+
+test("nothing that the scout's program started stays behind", { skip: process.platform === "win32" }, async () => {
+  const d = open(`const c = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); c.unref(); require("fs").appendFileSync(process.env.PIDS, c.pid + "\\n");${GOOD}`);
+  d.env.PIDS = join(d.base, "pids");
+  assert.match(d.hfy("find", WIDE).stdout, /scout=used/);
+  await new Promise((ok) => setTimeout(ok, 300));
+  const gone = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    return existsSync(`/proc/${pid}/stat`) && / Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8")); // ended, and not yet collected by the system
+  };
+  for (const pid of readFileSync(d.env.PIDS, "utf8").trim().split("\n")) assert.ok(gone(Number(pid)), pid);
 });
