@@ -69,6 +69,7 @@ adapt on history             # the recorder: then `adapt count` says how often y
 adapt start --numbers        # the mirror: what each request costs before your first word
 adapt read --once            # the reader: what you keep saying; asks a small model, at most 1.00 dollar in all
 adapt sizes                  # how big your jobs were, in numbers
+adapt servers                # connected servers and claude.ai connectors: cost, use, take away; check-servers: what they send
 adapt forget everything      # removes all that adapt keeps
 ```
 

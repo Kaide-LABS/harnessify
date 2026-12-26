@@ -52,7 +52,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --no-warnings --test src/adapt/layer/again.test.ts src/adapt/layer/join.test.ts src/adapt/layer/read.test.ts src/adapt/layer/reader.test.ts src/adapt/layer/reader-repair.test.ts src/adapt/layer/size.test.ts src/adapt/layer/whole.test.ts src/adapt/collect/vscode.test.ts # the mirror's run in mirror.yml
+      - run: node --no-warnings --test src/adapt/layer/again.test.ts src/adapt/layer/join.test.ts src/adapt/layer/read.test.ts src/adapt/layer/reader.test.ts src/adapt/layer/reader-repair.test.ts src/adapt/layer/servers.test.ts src/adapt/layer/size.test.ts src/adapt/layer/whole.test.ts src/adapt/collect/vscode.test.ts # the mirror's run in mirror.yml
   # adapt, the collector. The unit tests on Linux run in the job `test` above.
   collect-windows:
     strategy:
@@ -104,7 +104,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: sh src/adapt/collect/claude-test.sh
       - if: runner.os == 'Windows'
-        run: node --no-warnings --test src/adapt/collect/claude.test.ts
+        run: node --no-warnings --test src/adapt/collect/claude.test.ts src/adapt/layer/servers.claude.test.ts
   collect-types:
     runs-on: ubuntu-latest
     permissions: { contents: read }

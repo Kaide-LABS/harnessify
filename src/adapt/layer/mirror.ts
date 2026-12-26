@@ -31,6 +31,8 @@ export interface Mirror {
   /** Tokens of each part (estimated); absent: the session files do not show it. */
   readonly parts: Partial<Record<PartName, number>>;
   readonly perToken: number;
+  /** Characters of the part `mcp` of the newest measured session, by server. */
+  readonly servers: Readonly<Record<string, number>>;
   /** `perToken` could not be measured and is the figure `/doctor` counts with. */
   readonly assumed: boolean;
   /** Sessions of the last 30 days, the skills in the list and those called in them. */
@@ -133,7 +135,7 @@ export function look(p: Places, now = Date.now()): Mirror {
     }
   const byPrice = (a: Item, b: Item): number => b.tokens - a.tokens || a.name.localeCompare(b.name);
   return {
-    start, newest: newest?.start ?? null, startHigh, newestHigh: newest?.high ?? null, measured: measured.length, headless: from !== typed && measured.length > 0, parts, perToken, assumed: ratio === null,
+    start, newest: newest?.start ?? null, startHigh, newestHigh: newest?.high ?? null, measured: measured.length, headless: from !== typed && measured.length > 0, parts, perToken, servers: newest?.servers ?? {}, assumed: ratio === null,
     recent: recent.length, listed: listing.length, used: listing.filter((s) => calls(s) > 0).length,
     offers: [...chosen.values()].sort(byPrice), early: (enough ? [] : unused.filter((i) => !chosen.has(i.name))).sort(byPrice), elsewhere, cut, unknown, unread, refused: notRead(p),
   };

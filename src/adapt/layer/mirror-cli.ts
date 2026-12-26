@@ -24,10 +24,10 @@ export interface Io {
 const n = (x: number): string => x.toLocaleString("en");
 const some = (x: number, word: string): string => `${n(x)} ${word}${x === 1 ? "" : "s"}`;
 /** Names come from files that others can write: no control characters reach the screen. */
-const clean = (t: string): string => t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "?");
+export const clean = (t: string): string => t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "?");
 
 /** The whole repository; a home folder that is in git as a whole is not one project. */
-function projectOf(given: string | undefined): string {
+export function projectOf(given: string | undefined): string {
   const here = full(resolve(given ?? "."));
   if (statSync(here, { throwIfNoEntry: false })?.isDirectory() !== true) throw new Refused("That project folder does not exist.");
   const home = full(homedir());
@@ -37,7 +37,7 @@ function projectOf(given: string | undefined): string {
   }
 }
 
-const PART = { rules: "rule files and memory notes", hooks: "what your SessionStart hooks add", skills: "the list of skills", agents: "the list of subagents", mcp: "what connected servers add" } as const;
+export const PART = { rules: "rule files and memory notes", hooks: "what your SessionStart hooks add", skills: "the list of skills", agents: "the list of subagents", mcp: "what connected servers add" } as const;
 const span = (low: number, high: number): string => (low === high ? n(low) : `${n(low)} to ${n(high)}`);
 /** What items free: one figure, or a range when descriptions of unknown length may take the room. */
 const amount = (m: Mirror, items: readonly Item[]): string => span(freed(m, items), most(m, items));
@@ -138,6 +138,7 @@ async function start(p: Places, io: Io): Promise<void> {
   io.say(`Done, written down as ${c.id}. To put the file back as it was: adapt undo ${c.id}`);
 }
 
+const what = (c: { readonly skills: readonly unknown[]; readonly server?: { readonly name: string } }): string => (c.server === undefined ? `${some(c.skills.length, "skill")} to name-only` : `server "${c.server.name}" taken away`);
 async function back(id: string | undefined, given: string | undefined, io: Io): Promise<void> {
   const home = adaptHome(io.env);
   // a ledger that can not be opened at all is a fault, said as one
@@ -146,8 +147,8 @@ async function back(id: string | undefined, given: string | undefined, io: Io): 
   if (id === undefined) {
     if (damaged > 0) io.say(`${some(damaged, "damaged line")} in the ledger, not read.`);
     else if (unsure) io.say("The list of changes can not be read: ledger.jsonl in your .adapt folder.");
-    if (changes.length === 0) return io.say(unsure ? "No change can be listed." : "No change by `adapt start` is on record on this computer. (What it set before `adapt forget everything` removed the record stays in the settings files.)");
-    for (const c of changes) io.say(clean(`${c.id}  ${c.accepted_at.slice(0, 10)}  ${some(c.skills.length, "skill")} to name-only, about ${n(c.saves)} tokens  ${c.ended === null ? "" : `(${c.ended}) `}${c.project}`));
+    if (changes.length === 0) return io.say(unsure ? "No change can be listed." : "No change by `adapt start` or `adapt servers` is on record on this computer. (What it set before `adapt forget everything` removed the record stays in the settings files.)");
+    for (const c of changes) io.say(clean(`${c.id}  ${c.accepted_at.slice(0, 10)}  ${what(c)}, about ${n(c.saves)} tokens  ${c.ended === null ? "" : `(${c.ended}) `}${c.project}`));
     return io.say("To put one back: adapt undo CHANGE");
   }
   if (!io.keyboard) throw new Refused(NOT_HERE);
@@ -160,11 +161,11 @@ async function back(id: string | undefined, given: string | undefined, io: Io): 
     } catch {
       // the folder we stand in is gone
     }
-    io.say(clean(`${c.id} of ${c.accepted_at.slice(0, 10)}: ${some(c.skills.length, "skill")} to name-only, in ${c.project}${same(here) === same(c.project) ? "" : " (not the folder you are in)"}`));
+    io.say(clean(`${c.id} of ${c.accepted_at.slice(0, 10)}: ${what(c)}, in ${c.project}${same(here) === same(c.project) ? "" : " (not the folder you are in)"}`));
     if (!YES.test((await io.ask(`Put the settings file there back as it was before ${c.id}? Type yes: `)) ?? "")) return io.say("Nothing was changed.");
   }
   const r = undo(home, id);
-  if (r.done) return io.say("Put back as it was. It counts from the next session on.");
+  if (r.done) return io.say(r.entryOnly === true ? "Taken out again. The file was changed since, so only Adapt's entry went and the rest stayed. It counts from the next session on." : "Put back as it was. It counts from the next session on.");
   io.say("Nothing was written: .claude/settings.local.json is no longer as Adapt left it.");
   for (const d of r.differs) io.say(clean(`  ${d}`));
   io.say('To take the change out by hand, remove the lines marked "still name-only" from "skillOverrides" in that file.');
@@ -208,11 +209,11 @@ export async function run(argv: readonly string[], io: Io): Promise<number> {
   }
 }
 
-export async function main(argv: readonly string[]): Promise<number> {
+export async function main(argv: readonly string[], command: (argv: readonly string[], io: Io) => Promise<number> = run): Promise<number> {
   const input = createInterface({ input: process.stdin });
   const lines = input[Symbol.asyncIterator]();
   process.stdout.on("error", () => process.exit(0)); // the reader of a pipe went away
-  const code = await run(argv, {
+  const code = await command(argv, {
     env: process.env,
     keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined,
     say: (text = "") => void process.stdout.write(`${text}\n`),

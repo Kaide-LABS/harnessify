@@ -43,7 +43,10 @@ It changes nothing about how Claude Code behaves. Only "adapt read" sends what y
   adapt ask                three questions about you (source: about)
   adapt forget EVENT       one event; or: forget project, forget everything
   adapt start              what a request costs before your first word, and what could go (start --help)
-  adapt undo [CHANGE]      put back what adapt start changed
+  adapt undo [CHANGE]      put back what adapt start or adapt servers changed
+
+  adapt servers            the connected servers and claude.ai connectors: where from, cost, use; take one away (servers --help)
+  adapt check-servers [NAME]  what a server starts and the texts it sends Claude; starts nothing
 
   adapt read --once        ask a small model what you keep saying; shows everything first, sends after your yes
   adapt sends [N]          what was sent
@@ -61,6 +64,7 @@ class Problem extends Error {}
 const argv = process.argv.slice(2);
 // the commands of the adapt layer have their own words and options
 if (argv[0] === "start" || argv[0] === "undo") process.exit(await (await import("../layer/mirror-cli.ts")).main(argv));
+if (argv[0] === "servers" || argv[0] === "check-servers") process.exit(await (await import("../layer/servers.ts")).main(argv));
 const words: string[] = [];
 const flags = new Map<string, string>();
 for (let i = 0; i < argv.length; i++) {

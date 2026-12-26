@@ -31,13 +31,15 @@ export interface Session {
   /** Characters of each part that the file shows. */
   readonly parts: Partial<Record<PartName, number>>;
   readonly listing: readonly Skill[] | null;
+  /** Of the part `mcp`: characters by server, under the name its tools carry (`serverKey`). */
+  readonly servers: Readonly<Record<string, number>>;
   /** Skills called: `key` is the same for a call that a copy of the session repeats. */
   readonly calls: readonly { key: string; name: string }[];
 }
 
 type Obj = Record<string, any>;
 const LONGEST = 16_000_000;
-function* lines(file: string): Generator<string> {
+export function* lines(file: string): Generator<string> {
   const fd = openSync(file, "r");
   try {
     const chunk = Buffer.allocUnsafe(1 << 20);
@@ -63,6 +65,13 @@ function* lines(file: string): Generator<string> {
     closeSync(fd);
   }
 }
+
+/** The name of a server as it stands in the names of its tools, `mcp__<this>__<tool>` (tried with 2.1.358). */
+export const serverKey = (name: string): string => {
+  const plain = name.replace(/[^A-Za-z0-9_-]/g, "_");
+  return name.startsWith("claude.ai ") ? plain.replace(/_+/g, "_").replace(/_$/, "") : plain;
+};
+export const ofTool = (name: string): string | null => /^mcp__(.+?)__/.exec(name)?.[1] ?? null;
 
 const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -107,7 +116,7 @@ export function entries(content: string, names: readonly string[]): Skill[] {
 }
 
 /** Folders in which Claude Code keeps sessions of this folder or of one below it. Which one it really was is said inside the file. */
-function folders(p: Places): string[] {
+export function folders(p: Places): string[] {
   const root = join(p.claude, "projects");
   const name = p.project.replace(/[^A-Za-z0-9]/g, "-").slice(0, 180).toLowerCase();
   return names(root).filter((f) => f.toLowerCase().startsWith(name)).map((f) => join(root, f));
@@ -135,6 +144,9 @@ function session(p: Places, file: string, seen: Set<string>): Session | null {
   let tools: number | null = null;
   let server = 0;
   const parts: Session["parts"] = {};
+  const servers: Record<string, number> = {};
+  const upfront: (readonly [string, number])[] = [];
+  const of = (key: string | null, n: number): void => void (key !== null && n > 0 && (servers[key] = (servers[key] ?? 0) + n));
   const calls: { key: string; name: string }[] = [];
   const add = (part: PartName, n: number): void => void (n > 0 && (parts[part] = (parts[part] ?? 0) + n));
   const helpers = join(file.slice(0, -".jsonl".length), "subagents");
@@ -189,6 +201,7 @@ function session(p: Places, file: string, seen: Set<string>): Session | null {
           tools = sizes.reduce((n, [, size]) => n + size, 0);
           system = sum(list(a.systemPrompt)) + str(a.cliPrefix).length;
           server = sizes.reduce((n, [name, size]) => n + (name.startsWith("mcp__") ? size : 0), 0);
+          upfront.splice(0, upfront.length, ...sizes.filter(([name]) => name.startsWith("mcp__")));
         }
         continue;
       }
@@ -202,9 +215,9 @@ function session(p: Places, file: string, seen: Set<string>): Session | null {
       else if (str(a.type).startsWith("hook_")) add("hooks", shown);
       if (a.type === "instructions") add("rules", sum(list(a.files).map((f) => f?.content)));
       if (a.type === "agent_listing_delta") add("agents", sum(list(a.addedLines)));
-      if (a.type === "mcp_instructions_delta") add("mcp", sum(list(a.addedBlocks)));
+      if (a.type === "mcp_instructions_delta") add("mcp", sum(list(a.addedBlocks))), list(a.addedBlocks).forEach((b, i) => of(serverKey(str(list(a.addedNames)[i])), str(b).length));
       // the tools that are only named: Claude Code's own are among them
-      if (a.type === "deferred_tools_delta") add("mcp", sum(list(a.addedLines).filter((l) => str(l).startsWith("mcp__"))));
+      if (a.type === "deferred_tools_delta") add("mcp", sum(list(a.addedLines).filter((l) => str(l).startsWith("mcp__")))), list(a.addedLines).forEach((l) => of(ofTool(str(l)), str(l).length));
       if (a.type === "skill_listing") {
         const more = entries(str(a.content), list(a.names).map(str).filter((n) => n !== ""));
         listing = a.isInitial === false && listing !== null ? [...listing.filter((s) => !more.some((m) => m.name === s.name)), ...more] : more;
@@ -218,13 +231,14 @@ function session(p: Places, file: string, seen: Set<string>): Session | null {
   let high: number | null = null;
   if (!compacted && !copy && !picture) {
     add("mcp", server);
+    for (const [name, size] of upfront) of(ofTool(name), size);
     // only if all that was sent is in the file does it say how many characters a token are
     const measured = tools === null || system === 0 ? NaN : (system + tools + rendered + said) / total;
     ratio = measured >= 2 && measured <= 6 ? measured : null;
     start = Math.max(0, Math.round(total - (typed + unsure) / (ratio ?? 4)));
     high = Math.max(0, Math.round(total - typed / (ratio ?? 4)));
   }
-  return { at, last: statSync(file).mtimeMs, copy, headless, start, high, ratio, parts: copy ? {} : parts, listing: copy ? null : listing, calls };
+  return { at, last: statSync(file).mtimeMs, copy, headless, start, high, ratio, parts: copy ? {} : parts, listing: copy ? null : listing, calls, servers: copy ? {} : servers };
 }
 
 /** All sessions of this project that Claude Code still has, the newest first. `unread`: files that could not be read. */
