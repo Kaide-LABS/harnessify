@@ -1,0 +1,113 @@
+Figures of the trying out, on the used sets only ($0.6256). The answers themselves are not kept here: they paraphrase questions of the used sets.
+
+Set 2, 30 plain questions, the same stored first answers. GPE: grouped, by parts, question at the end. L2: the new order of the list, and whole blocks asked for.
+questions in all: 30 places 84
+raw/order-1.jsonl          found 41 48.8% listed 52 picked 79% prec 40.2% tok 802 ranges 5.1 med s 2.75 cent 0.67 out 220 failed 0
+raw/order-2.jsonl          found 43 51.2% listed 56 picked 77% prec 41.0% tok 830 ranges 5.5 med s 2.928 cent 0.67 out 239 failed 0
+out/GPE-q2.jsonl           found 34 40.5% listed 52 picked 65% prec 53.0% tok 410 ranges 3.8 med s 1.955 cent 0.57 out 236 failed 0
+out/GPEL2-q2.jsonl         found 42 50.0% listed 57 picked 74% prec 51.2% tok 648 ranges 4.2 med s 1.952 cent 0.60 out 259 failed 1
+raw/order-2.jsonl minus raw/order-1.jsonl found 95% -5.1 to 9.8 prec -6.0 to 7.8
+out/GPE-q2.jsonl minus raw/order-1.jsonl found 95% -16.3 to -1.2 prec 3.5 to 22.9
+out/GPEL2-q2.jsonl minus raw/order-1.jsonl found 95% -7.8 to 11.1 prec 1.1 to 22.6
+
+Set 1, 24 plain questions (the first four of each project, fixed before)
+questions in all: 24 places 57
+out/old-q1.jsonl           found 36 63.2% listed 52 picked 69% prec 56.5% tok 590 ranges 4.0 med s 1.534 cent 0.56 out 183 failed 0
+out/prod-q1.jsonl          found 38 66.7% listed 52 picked 73% prec 62.6% tok 601 ranges 3.1 med s 1.646 cent 0.58 out 231 failed 0
+out/prod-q1.jsonl minus out/old-q1.jsonl found 95% -4.5 to 12.7 prec -5.8 to 19.1
+
+The picks of the last variant recounted with the rules of b7100a8, old against new (95% of 4,000 draws)
+set 1 24 places 63.2 -> 70.2 (-2.8 to 18.2)  precision 56.5 -> 63.3 (-5.3 to 19.6)  tokens 590 -> 635
+set 2 30 places 50.0 -> 54.8 (-2.9 to 14.2)  precision 40.6 -> 50.6 (2.6 to 19.0)  tokens 816 -> 749
+both 54 places 55.3 -> 61.0 (-0.4 to 12.9)  precision 46.4 -> 55.7 (2.3 to 16.7)  tokens 716 -> 698
+
+Places on the list, both sets, by how much the bytes of a piece count (p) and how many bytes go out; no model
+plain 70               q1 90.0 q2 67.3 both 78.6 pieces 62 kB 68
+plain 80               q1 91.1 q2 67.9 both 79.5 pieces 71 kB 78
+plain 85               q1 92.2 q2 69.0 both 80.6 pieces 76 kB 82
+plain 90               q1 94.4 q2 69.0 both 81.7 pieces 81 kB 87
+plain 100              q1 94.4 q2 70.8 both 82.6 pieces 91 kB 97
+file top3 0.1 70       q1 93.3 q2 67.3 both 80.3 pieces 64 kB 68
+file top3 0.2 70       q1 92.2 q2 66.7 both 79.4 pieces 67 kB 68
+file top3 0.4 70       q1 91.1 q2 63.1 both 77.1 pieces 70 kB 68
+file best 0.2 70       q1 93.3 q2 66.7 both 80.0 pieces 63 kB 68
+file best 0.5 70       q1 91.1 q2 65.5 both 78.3 pieces 65 kB 68
+near 5,5 70            q1 90.0 q2 67.9 both 78.9 pieces 64 kB 68
+near 10,5 70           q1 88.9 q2 66.1 both 77.5 pieces 67 kB 68
+near 10,40 70          q1 91.1 q2 58.3 both 74.7 pieces 79 kB 67
+file top3 0.1 85       q1 94.4 q2 68.5 both 81.4 pieces 79 kB 83
+file top3 0.2 85       q1 94.4 q2 67.9 both 81.2 pieces 83 kB 83
+file top3 0.4 85       q1 93.3 q2 67.3 both 80.3 pieces 87 kB 83
+file best 0.2 85       q1 93.3 q2 67.9 both 80.6 pieces 78 kB 83
+file best 0.5 85       q1 92.2 q2 68.5 both 80.3 pieces 81 kB 83
+near 5,5 85            q1 93.3 q2 68.5 both 80.9 pieces 78 kB 82
+near 10,5 85           q1 91.1 q2 69.0 both 80.1 pieces 80 kB 83
+near 10,40 85          q1 92.2 q2 65.5 both 78.8 pieces 93 kB 83
+70 p0 least200 most100       q1 90.0 q2 67.3 won 0 lost 0 of 258 pieces 62
+70 p0.1 least200 most100     q1 93.3 q2 69.0 won 7 lost 1 of 258 pieces 70
+70 p0.15 least200 most100    q1 93.3 q2 70.8 won 9 lost 0 of 258 pieces 75
+70 p0.2 least200 most100     q1 93.3 q2 70.2 won 10 lost 2 of 258 pieces 80
+70 p0.25 least200 most100    q1 91.1 q2 70.2 won 11 lost 5 of 258 pieces 85
+70 p0.3 least200 most100     q1 88.9 q2 67.3 won 11 lost 12 of 258 pieces 89
+70 p0.35 least200 most100    q1 87.8 q2 63.7 won 11 lost 19 of 258 pieces 93
+80 p0 least200 most100       q1 91.1 q2 67.9 won 2 lost 0 of 258 pieces 70
+80 p0.1 least200 most100     q1 93.3 q2 70.8 won 9 lost 0 of 258 pieces 79
+80 p0.15 least200 most100    q1 93.3 q2 70.8 won 9 lost 0 of 258 pieces 83
+80 p0.2 least200 most100     q1 93.3 q2 71.4 won 11 lost 1 of 258 pieces 87
+80 p0.25 least200 most100    q1 93.3 q2 70.8 won 11 lost 2 of 258 pieces 92
+80 p0.3 least200 most100     q1 90.0 q2 70.2 won 13 lost 8 of 258 pieces 95
+80 p0.35 least200 most100    q1 88.9 q2 65.5 won 12 lost 16 of 258 pieces 97
+
+How a pick is widened (pm: lines on both sides; shortN: only picks up to N lines; def: whole definition up to N lines)
+
+out/GPEL2-q2.jsonl
+none           44 52.4% prec 54.3% tok 618
+pm2            46 54.8% prec 51.9% tok 713
+pm3            46 54.8% prec 50.7% tok 793
+pm5            48 57.1% prec 48.3% tok 947
+pm8            49 58.3% prec 45.0% tok 1150
+def15+0        44 52.4% prec 54.5% tok 623
+def15+3        44 52.4% prec 51.5% tok 759
+def25+0        44 52.4% prec 53.5% tok 650
+def25+3        44 52.4% prec 51.0% tok 764
+def35+0        44 52.4% prec 51.4% tok 709
+def35+3        44 52.4% prec 48.9% tok 798
+def50+0        44 52.4% prec 48.8% tok 763
+def50+3        44 52.4% prec 46.9% tok 834
+clamp3         44 52.4% prec 51.4% tok 700
+clamp5         44 52.4% prec 49.6% tok 758
+clamp8         44 52.4% prec 47.9% tok 816
+short10:pm3    46 54.8% prec 51.3% tok 713
+short10:pm5    47 56.0% prec 49.2% tok 797
+short20:pm3    46 54.8% prec 50.6% tok 749
+short20:pm5    48 57.1% prec 47.9% tok 866
+atleast8       45 53.6% prec 51.5% tok 687
+atleast12      47 56.0% prec 49.9% tok 762
+atleast16      47 56.0% prec 47.8% tok 852
+atleast20      48 57.1% prec 46.1% tok 952
+
+out/prod-q1.jsonl
+none           38 66.7% prec 60.3% tok 579
+pm2            40 70.2% prec 61.1% tok 649
+pm3            41 71.9% prec 60.7% tok 700
+pm5            42 73.7% prec 60.6% tok 792
+pm8            43 75.4% prec 60.6% tok 918
+def15+0        39 68.4% prec 60.5% tok 586
+def15+3        41 71.9% prec 60.6% tok 684
+def25+0        39 68.4% prec 60.1% tok 593
+def25+3        40 70.2% prec 60.1% tok 681
+def35+0        39 68.4% prec 60.4% tok 609
+def35+3        40 70.2% prec 60.7% tok 676
+def50+0        40 70.2% prec 61.1% tok 665
+def50+3        41 71.9% prec 60.9% tok 715
+clamp3         39 68.4% prec 61.4% tok 640
+clamp5         40 70.2% prec 61.7% tok 671
+clamp8         40 70.2% prec 62.0% tok 711
+short10:pm3    39 68.4% prec 60.9% tok 630
+short10:pm5    39 68.4% prec 61.1% tok 667
+short20:pm3    41 71.9% prec 61.6% tok 663
+short20:pm5    42 73.7% prec 62.1% tok 725
+atleast8       38 66.7% prec 60.9% tok 613
+atleast12      39 68.4% prec 61.0% tok 646
+atleast16      39 68.4% prec 61.0% tok 682
+atleast20      42 73.7% prec 61.7% tok 740

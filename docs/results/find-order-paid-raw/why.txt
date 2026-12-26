@@ -1,0 +1,29 @@
+both rounds, plain questions; pieces on a list, mean: 58; places that were on the list before and are not now: 14
+
+listed places that were picked, by where they stand
+  piece 01 to 10              55 of 58 (95%)
+  piece 11 to 25              14 of 21 (67%)
+  piece 26 to 45              11 of 21 (52%)
+  piece 46 and later          4 of 8 (50%)
+
+listed places that were picked, by whether the old list had them
+  new on the list             22 of 40 (55%)
+  on the list before too      62 of 68 (91%)
+
+tokens that belong, by the order of the picks: before
+  pick 1 to 3                 6605 of 14376 (46%)
+  pick 4 and 5                1422 of 5574 (26%)
+  pick 6 and later            236 of 2823 (8%)
+
+tokens that belong, by the order of the picks: now
+  pick 1 to 3                 16811 of 31265 (54%)
+  pick 4 and 5                2951 of 12937 (23%)
+  pick 6 and later            918 of 7933 (12%)
+
+places found, by project half of the building
+  developed on, before        30 of 52 (58%)
+  developed on, now           60 of 104 (58%)
+  held back, before           26 of 51 (51%)
+  held back, now              58 of 102 (57%)
+
+on the list and not picked, both rounds, by question: ntfy-n02 2, kanboard-n01 2, livebook-n02 3, medplum-n01 6, medplum-n05 5, fineract-n04 1, ntfy-n01 1, atuin-n01 1, livebook-n05 2, fineract-n05 1

@@ -41,18 +41,20 @@ export const answer = (v: unknown) => Promise.resolve({ text: typeof v === "stri
 export interface Seen { n: number; path: string; from: number; to: number; lines: string[] }
 /** The numbered pieces, as a scout reads them from its prompt. */
 export function seen(prompt: string): Seen[] {
+  let path = "";
   return prompt.split(/^(?=piece \d+: )/m).slice(1).map((t) => {
     const [head = "", ...rest] = t.trimEnd().split("\n");
     const m = /^piece (\d+): (.*)$/.exec(head) as RegExpExecArray;
     const lines = rest.filter((l) => /^\d+\| ?/.test(l));
     const no = (l: string | undefined): number => Number(/^\d+/.exec(l ?? "")?.[0]);
-    return { n: Number(m[1]), path: m[2] as string, from: no(lines[0]), to: no(lines.at(-1)), lines: lines.map((l) => l.replace(/^\d+\| ?/, "")) };
+    if (m[2] !== "(same file)") path = m[2] as string;
+    return { n: Number(m[1]), path, from: no(lines[0]), to: no(lines.at(-1)), lines: lines.map((l) => l.replace(/^\d+\| ?/, "")) };
   });
 }
-export const isPicks = (prompt: string): boolean => prompt.includes('{"picks": [{"piece": 3');
+export const isPicks = (prompt: string): boolean => prompt.includes('"picks": [{"piece": 3');
 export const pick = (p: Seen, more: object = {}): object => ({ piece: p.n, from: p.from, to: p.to, anchor: /[A-Za-z_$][\w$]{2,}/.exec(p.lines.join("\n"))?.[0], ...more });
-/** A scout that does its work: names and guesses nothing special and takes the first `n` pieces. */
-export const honest = (n = 2): Ask => (prompt) => answer(isPicks(prompt) ? { picks: seen(prompt).slice(0, n).map((p) => pick(p)), none: false } : { names: ["renewSession3", "no_such_name"], words: ["ttl", "extend", "blorpness"] });
+/** A scout that does its work: names and guesses nothing special and takes the first piece of each of the first `n` files. */
+export const honest = (n = 2): Ask => (prompt) => answer(isPicks(prompt) ? { picks: seen(prompt).filter((p, i, all) => all[i - 1]?.path !== p.path).slice(0, n).map((p) => pick(p)), none: false } : { names: ["renewSession3", "no_such_name"], words: ["ttl", "extend", "blorpness"] });
 
 /** A program for the `command` kind, and the settings that name it. `body` gets the whole prompt as `prompt`. */
 export function program(d: ReturnType<typeof desk>, body: string, more: object = {}): void {
@@ -65,7 +67,7 @@ export function configure(d: ReturnType<typeof desk>, scout: unknown): void {
 }
 /** The body of a program that answers well. */
 export const GOOD = `
-if (!prompt.includes('{"picks": [{"piece": 3')) return console.log('Sure! \`\`\`json\\n{"names": ["renewSession3"]}\\n\`\`\`');
+if (!prompt.includes('"picks": [{"piece": 3')) return console.log('Sure! \`\`\`json\\n{"names": ["renewSession3"]}\\n\`\`\`');
 const m = /^piece (\\d+): .*session3\\.js\\n([^]*?)\\n\\n/m.exec(prompt);
 const nos = m[2].split("\\n").map((l) => parseInt(l));
 console.log(JSON.stringify({ picks: [{ piece: Number(m[1]), from: nos[0], to: nos.at(-1), anchor: "session", why: "SCOUT-WORDS" }], none: false }));`;
