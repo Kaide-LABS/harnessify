@@ -112,6 +112,7 @@ const WORDS: Record<string, string[][]> = {
   start: [["start"], ["start", "--numbers"]],
   undo: [["undo"], ["undo", "chg_0001"], ["undo", "chg_0099"]],
   "check-skills": [["check-skills"], ["check-skills", "--help"], ["check-skills", "--details"]],
+  pack: [["pack", "--help"]],
 };
 const HELP = spawnSync(process.execPath, ["--no-warnings", CLI, "--help"], { encoding: "utf8" }).stdout;
 const COMMANDS = [...new Set([...HELP.matchAll(/^ {2}adapt ([\w-]+)/gm)].map((m) => m[1] as string))];
@@ -279,7 +280,7 @@ const SUSPECT = /\b(?:nothing|no|none|not|gone|empty|off|0 events)\b/i;
 
 /** Gives what is false or unknown in what was said. */
 function judge(w: World, args: string[], said: string): string[] {
-  if (args[0] === "check-skills") return LOOKING.some((l) => l.test(said)) ? [] : [`a screen of check-skills that this test does not know: ${said}`];
+  if (args[0] === "check-skills" || args[0] === "pack") return LOOKING.some((l) => l.test(said)) ? [] : [`a screen of check-skills that this test does not know: ${said}`];
   const wrong: string[] = [];
   // the help and what a source collects are not about what is held
   let rest = said.replace(/^ {2}(?:Collects|For): .*$/gm, "").replace(/^(?:It collects|For): .*$/gm, "");
@@ -362,6 +363,7 @@ const USED: Record<string, (d: Desk, adapt: (...args: string[]) => void) => unkn
   },
   sends: (_d, adapt) => adapt("sends"),
   "check-skills": (d, adapt) => (adapt("check-skills"), adapt("check-skills", join(d.project, ".claude/skills/heron"))),
+  pack: async (d) => assert.equal(spawnSync(process.execPath, ["--no-warnings", CLI, "pack", "look", d.project], { cwd: d.home, env: d.env, timeout: 60_000 }).status, 0),
   sizes: (_d, adapt) => adapt("sizes"),
   off: (_d, adapt) => adapt("off", "about"),
   forget: () => {}, // it is what is asked about here

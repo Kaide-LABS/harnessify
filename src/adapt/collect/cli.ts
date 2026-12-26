@@ -48,6 +48,7 @@ It changes nothing about how Claude Code behaves. Only "adapt read" sends what y
   adapt sends [N]          what was sent
 
   adapt check-skills       what Claude Code loads here, and what of it runs by itself (check-skills --help)
+  adapt pack look FOLDER   what is in a pack that somebody else made, and what of it runs by itself (pack --help)
 
   adapt sizes              how big your jobs of the last 30 days were: numbers only, nothing is sent or changed
 
