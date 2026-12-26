@@ -1,12 +1,15 @@
 // Scores Opus beside the two stored rounds of Haiku, with the functions of bench/score.ts. No model calls. Rules: RULES.md.
-//   node --no-warnings score.mjs <work> [folder with pick.jsonl and free.jsonl] [--each]
+//   node --no-warnings score.mjs <work> [folder with pick.jsonl and free.jsonl] [--each]      SET=1: the questions of labels/find-new
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isFound, precisionOf, toLines } from "../../../bench/score.ts";
 
 const here = new URL(".", import.meta.url).pathname;
 const [work, raw = here] = process.argv.slice(2).filter((a) => a !== "--each");
-const qs = JSON.parse(readFileSync(join(work, "labels/questions.json"), "utf8")).queries.filter((q) => !["exact-name", "callers"].includes(q.kind));
+const ONE = process.env.SET === "1", TAG = ONE ? "-1" : "";
+const h1name = ONE ? join(raw, "haiku-1.jsonl") : join(here, "../find-order-paid-raw/order-1.jsonl");
+const did = new Set((existsSync(h1name) ? readFileSync(h1name, "utf8") : "").split("\n").filter(Boolean).map((l) => JSON.parse(l).id));
+const qs = JSON.parse(readFileSync(join(work, `labels/questions${TAG}.json`), "utf8")).queries.filter((q) => did.has(q.id) && !["exact-name", "callers"].includes(q.kind));
 const files = new Map();
 const linesOf = (repo, path) => files.get(`${repo}/${path}`) ?? files.set(`${repo}/${path}`, toLines(readFileSync(join(work, "repos", repo, path), "utf8"))).get(`${repo}/${path}`);
 const read = (file) => new Map((existsSync(file) ? readFileSync(file, "utf8") : "").split("\n").filter(Boolean).map((l) => JSON.parse(l)).map((x) => [x.id, x]));
@@ -16,8 +19,8 @@ const mark = (rows, list) => new Map(qs.filter((q) => rows.has(q.id)).map((q) =>
   return [q.id, { ...x, found: q.expect.map((e) => isFound(e, x.ranges)), listed: q.expect.map((e) => isFound(e, (list ?? rows).get(q.id).list)), good: p.good, all: p.all,
     lines: new Set(x.ranges.flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, i) => `${r.path}:${r.start + i}`))).size }];
 }));
-const h1 = read(join(here, "../find-order-paid-raw/order-1.jsonl")), h2 = read(join(here, "../find-order-paid-raw/order-2.jsonl"));
-const H1 = mark(h1), H2 = mark(h2), P = mark(read(join(raw, "pick.jsonl"))), F = mark(read(join(raw, "free.jsonl")), h1);
+const h1 = read(h1name), h2 = ONE ? h1 : read(join(here, "../find-order-paid-raw/order-2.jsonl")); // for set 1 there is one round: both columns are the same
+const H1 = mark(h1), H2 = mark(h2), P = mark(read(join(raw, `pick${TAG}.jsonl`))), F = mark(read(join(raw, `free${TAG}.jsonl`)), h1);
 const sum = (a) => a.reduce((n, x) => n + x, 0);
 const f = (x) => (Number.isFinite(x) ? (Number.isInteger(x) ? String(x) : x.toFixed(1)) : "-");
 const measure = (r, set) => {
@@ -44,7 +47,7 @@ const chance = (name, a, b, set) => {
   const [x, y] = [measure(a, set), measure(b, set)];
   console.log(`${name}: places ${f(y["found %"] - x["found %"])} (${range(0)}), precision ${f(y["precision %"] - x["precision %"])} (${range(1)}), picked of listed ${f(y["picked %"] - x["picked %"])} (${range(2)})`);
 };
-const pick = qs.filter((q) => P.has(q.id)), freed = qs.filter((q) => F.has(q.id)), both = pick.filter((q) => F.has(q.id));
+const pick = qs.filter((q) => P.has(q.id)), freed = qs.filter((q) => F.has(q.id)), both = (pick.length === 0 ? qs : pick).filter((q) => F.has(q.id));
 const four = [["Haiku 1", H1], ["Haiku 2", H2], ["Opus list", P]];
 table("the same list (Opus had the list of Haiku 1)", pick, four);
 table("free search", both, [...four, ["Opus free", F]]);

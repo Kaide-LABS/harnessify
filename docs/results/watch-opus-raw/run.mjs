@@ -1,6 +1,7 @@
 // Opus on the plain questions of set 2: "pick" gives it the very texts that Haiku got in round 1, "free" lets it search the bare project by itself. Rules: RULES.md.
 //   node --no-warnings run.mjs <work> trial|pick|free
 //   <work> holds repos/ (git checkouts), bare/ (the same files without .git), idx/, labels/queries.json (questions without keys), prompts/ (from lists.mjs)
+//   SET=1: the questions of labels/find-new instead ("haiku" first: hfy as it is, one round, as nothing is stored for the new order there); needs labels/queries-1.json
 //   FAKE=ok|dear|noprice|broken: a listener on this computer plays the model, nothing is paid, and all is written under <work>/fake/
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -16,6 +17,8 @@ const PICK_OUT = 16000, FREE_OUT = 8000;
 const FREE_USD = 0.35; // shown to Opus while it searches; Claude Code stops the search there
 const FREE_MOST = 0.8; // set aside for a search: its limit, one last turn that passes it, and the closing answer
 const FAKE = process.env.FAKE ?? "";
+const ONE = process.env.SET === "1";
+const TAG = ONE ? "-1" : "", TEXTS = ONE ? "set1" : "1"; // names of the files
 const [workArg, mode] = process.argv.slice(2);
 const work = resolve(workArg);
 const src = (f) => import(new URL(`../../../src/${f}`, import.meta.url).href);
@@ -120,7 +123,7 @@ async function pickCall(id, before, answer, prompt) {
   const top = await reserve(((Buffer.byteLength(before) + Buffer.byteLength(prompt)) / 2 + 8000) * PRICE.input / 1e6 + (PICK_OUT * PRICE.output) / 1e6);
   if (top === null) throw new Error("the money for this test is spent");
   const more = { DISABLE_PROMPT_CACHING: "1", CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(PICK_OUT) };
-  const fake = FAKE === "" ? null : await stand(FAKE === "broken" && Math.random() < 0.3 ? [null] : [[json(`prompts/1-${id}.json`).was ?? '{"picks": [], "none": true}']], FAKE === "dear" ? { input_tokens: 100000, output_tokens: 8000 } : { input_tokens: 27000, output_tokens: 1000 });
+  const fake = FAKE === "" ? null : await stand(FAKE === "broken" && Math.random() < 0.3 ? [null] : [[json(`prompts/${mode === "trial" ? "1" : TEXTS}-${id}.json`).was ?? '{"picks": [], "none": true}']], FAKE === "dear" ? { input_tokens: 100000, output_tokens: 8000 } : { input_tokens: 27000, output_tokens: 1000 });
   const t = performance.now();
   const b = await claude(["--tools", "", "--resume", session], { cwd, env: fake === null ? real(more) : { ...fake.env, ...more }, input: prompt, ms: 300_000 });
   fake?.close();
@@ -142,7 +145,7 @@ let kit = null;
 const ixs = new Map();
 async function pick(q, attempt = 1) {
   kit ??= { ...(await src("index.ts")), ...(await src("scout/find.ts")), ...(await src("scout/install.ts")), state: await src("scout/state.ts") };
-  const p = json(`prompts/1-${q.id}.json`);
+  const p = json(`prompts/${TEXTS}-${q.id}.json`);
   const root = join(work, "repos", q.repo);
   let ix = ixs.get(q.repo);
   if (ix === undefined) { ix = new kit.HfyIndex(root, join(work, "idx", `${q.repo}.db`)); ix.update(); ixs.set(q.repo, ix); }
@@ -155,7 +158,7 @@ async function pick(q, attempt = 1) {
     }
     // a second time only with hfy's own words that the answer was not usable, as for Haiku
     if (!prompt.startsWith(p.picks) || (calls.length === 0 && prompt !== p.picks)) throw new Error("not the text that Haiku got");
-    list = JSON.parse(readFileSync(new URL("../find-order-paid-raw/order-1.jsonl", import.meta.url), "utf8").split("\n").find((l) => l.startsWith(`{"id":"${q.id}"`))).list;
+    list = JSON.parse(readFileSync(ONE ? join(out, "haiku-1.jsonl") : new URL("../find-order-paid-raw/order-1.jsonl", import.meta.url), "utf8").split("\n").find((l) => l.startsWith(`{"id":"${q.id}"`))).list;
     try {
       const c = await pickCall(q.id, p.before[0], p.beforeAnswers[0], prompt);
       calls.push(c);
@@ -175,6 +178,50 @@ async function pick(q, attempt = 1) {
     ranges: r.ranges.map((x) => ({ path: x.path, start: x.from, end: x.to })), cut: r.cut.map((x) => ({ path: x.path, start: x.from, end: x.to })) };
   if (error !== "" && attempt === 1) return { ...(await pick(q, 2)), first: row };
   return row;
+}
+
+/** hfy as it is, with Haiku; what it sent is kept for Opus. */
+async function haiku(q) {
+  kit ??= { ...(await src("index.ts")), ...(await src("scout/find.ts")), ...(await src("scout/install.ts")), state: await src("scout/state.ts") };
+  const { config, most } = await src("scout/back.ts");
+  const { talk } = await src("scout/talk.ts");
+  const c = config("/none");
+  const root = join(work, "repos", q.repo);
+  let ix = ixs.get(q.repo);
+  if (ix === undefined) { ix = new kit.HfyIndex(root, join(work, "idx", `${q.repo}.db`)); ix.update(); ixs.set(q.repo, ix); }
+  const calls = [], sent = [], list = [];
+  let broke = false;
+  const pay = (ask, before) => async (prompt, ms) => {
+    const top = await reserve(2 * most(c, prompt) + (2 * (before() / 3) * c.price.input) / 1e6);
+    if (top === null) { broke = true; throw new Error("the money for this test is spent"); }
+    sent.push(prompt);
+    const t = performance.now();
+    try {
+      const r = FAKE === "" ? await ask(prompt, ms) : { text: /^piece 1: /m.test(prompt) ? '{"picks": [], "none": true}' : '{"names": ["limit"], "words": ["max"]}', usd: 0.003 };
+      calls.push({ ms: Math.round(performance.now() - t), usd: settle(top, r.usd, { part: mode, id: q.id }), priced: r.usd !== null, model: r.model, text: r.text });
+      return r;
+    } catch (e) {
+      calls.push({ ms: Math.round(performance.now() - t), usd: settle(top, e.usd ?? null, { part: mode, id: q.id }), priced: typeof e.usd === "number", error: e.message });
+      throw e;
+    }
+  };
+  const db = kit.state.layer({ root, dir: join(work, "layers", `haiku-${q.id}-${randomUUID().slice(0, 8)}`), exclude: null });
+  const line = talk(c, root, pay);
+  const t = performance.now();
+  const r = await kit.findNow({ ix, db, ask: line.ask, why: "", limits: kit.DEFAULTS, timeout: c.timeout, talk: line }, q.query, 2500);
+  const ms = Math.round(performance.now() - t);
+  await line.close();
+  db.close();
+  if (broke) return null;
+  const at = sent.findIndex((p) => /^piece 1: /m.test(p));
+  for (const l of (sent[at] ?? "").split("\n")) {
+    const head = /^piece \d+: (.*)$/.exec(l), num = /^(\d+)\| /.exec(l);
+    if (head !== null) list.push({ path: head[1], start: 0, end: 0 });
+    else if (num !== null && list.length > 0) { const p = list.at(-1); p.start ||= Number(num[1]); p.end = Number(num[1]); }
+  }
+  writeFileSync(join(work, "prompts", `set1-${q.id}.json`), JSON.stringify({ before: sent.slice(0, at), beforeAnswers: calls.slice(0, at).map((x) => x.text), picks: sent[at] }));
+  return { id: q.id, repo: q.repo, kind: q.kind, version: "haiku", run: 1, attempt: 1, ms, path: r.path, scout: r.scout, reason: r.reason, usd: calls.reduce((n, x) => n + x.usd, 0), sha256: at < 0 ? null : createHash("sha256").update(sent[at]).digest("hex"), calls, list,
+    ranges: r.ranges.map((x) => ({ path: x.path, start: x.from, end: x.to })), cut: r.cut.map((x) => ({ path: x.path, start: x.from, end: x.to })) };
 }
 
 // ---- part 2: free search ---------------------------------------------------------------------------------------------------------------
@@ -264,10 +311,11 @@ async function free(q, attempt = 1) {
 }
 
 // ---- the run ---------------------------------------------------------------------------------------------------------------------------
-const all = json("labels/queries.json").queries;
+const all = json(`labels/queries${TAG}.json`).queries;
 const order = JSON.parse(readFileSync(new URL("order.json", import.meta.url), "utf8"));
 const byId = (id) => all.find((q) => q.id === id);
 const ORDER = ["fineract", "medplum", "atuin", "ntfy", "kanboard", "livebook"];
+const ORDER1 = ["sqlite-utils", "miniflux", "jsoup", "actual"];
 let jobs, work1, file;
 if (mode === "trial") {
   // questions of our own about hfy itself, outside every set; the first is a list of two pieces
@@ -278,12 +326,13 @@ if (mode === "trial") {
   jobs = ["pick", "free"];
   work1 = async (j) => (j === "pick" ? { id: "trial", part: j, call: await pickCall("trial", before, '{"names": ["add"], "words": ["plus"]}', prompt) } : free({ id: "trial", repo: "trial", kind: "trial", query: "When does the program stop spending money on the cheap model for the day, and where is that limit set?" }));
 } else {
-  if (mode !== "pick" && mode !== "free") throw new Error("trial, pick or free");
-  file = `${mode}.jsonl`;
+  if (!["pick", "free"].includes(mode) && !(ONE && mode === "haiku")) throw new Error("trial, pick or free");
+  file = `${mode}${TAG}.jsonl`;
   // after a break only what has no stored answer is asked
   const have = new Set(existsSync(join(out, file)) ? readFileSync(join(out, file), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).id) : []);
-  jobs = (mode === "pick" ? ORDER.flatMap((r) => all.filter((q) => q.repo === r && !["exact-name", "callers"].includes(q.kind))) : [...order.never, ...order.once, ...order.whole].map(byId)).filter((q) => !have.has(q.id));
-  work1 = mode === "pick" ? pick : free;
+  const plain = (names) => names.flatMap((r) => all.filter((q) => q.repo === r && !["exact-name", "callers", "not-in-repo"].includes(q.kind)));
+  jobs = (ONE ? plain(mode === "pick" ? ORDER1.slice(0, 3) : ORDER1) : mode === "pick" ? ORDER.flatMap((r) => all.filter((q) => q.repo === r && !["exact-name", "callers"].includes(q.kind))) : [...order.never, ...order.once, ...order.whole].map(byId)).filter((q) => !have.has(q.id));
+  work1 = { pick, free, haiku }[mode];
 }
 const before = ledger.spent, left = [];
 await Promise.all([0, 1, 2].map(async () => {

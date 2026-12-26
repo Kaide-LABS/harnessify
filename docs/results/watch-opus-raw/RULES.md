@@ -37,3 +37,11 @@ Only a technical failure (the call itself ended in an error) is asked once more,
 ## Before the paid run
 
 With a stand-in, no money: a full run of both parts; dear calls (stopped by itself at $11.34) and calls without a price ($11.20); calls that fail now and then (asked once more). Then one paid trial of each part on questions of our own about hfy itself. If it shows that the runner does not work, only the runner is repaired.
+
+## Added after the 30 questions, before the first paid call on set 1
+
+All 30 were answered for $6.89, so the rest goes to plain questions of `labels/find-new` (`SET=1`; five a project), counted apart from set 2 and not part of the verdict:
+
+- `sqlite-utils`, `miniflux`, `jsoup` (the projects of that set on which the order of the list was *not* built): one round of hfy as it is (Haiku, as nothing is stored there for the new order), then Opus on the same texts, then Opus free.
+- `actual`, last: hfy with Haiku and the free search, if the money reaches.
+- Two more paid calls of Haiku for each question, about 0.7 cent; the ledger and the limit of $11.70 are the same.
