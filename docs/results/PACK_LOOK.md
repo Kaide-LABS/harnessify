@@ -4,6 +4,8 @@
 
 You download a pack that somebody made for AI assistants and point one command at the folder. It tells you what is in it, what would start by itself, what it needs, what it costs, and what it did not understand. It only reads: it starts, installs and writes nothing, and uses no network and no AI model.
 
+It knows the usual starters of Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and Windsurf. No such list is complete, so finding nothing is no proof.
+
 ```
 node --no-warnings src/adapt/cli.ts pack look FOLDER        (more: --details, --json, --for cursor)
 ```
@@ -62,7 +64,7 @@ This tells what is there, not whether it is good or harmless.
 | every starter found | 119 of 119, by a search of my own, **on these six packs and in forms the command reads** | the same |
 | loose share within 5 points | **not met in 1 of 6**: said 1%, about 10% is right | 11% |
 
-**Too strong, as a later review showed** ([review](https://github.com/Kaide-LABS/harnessify/blob/review/pack-look/docs/results/PACK_LOOK_REVIEW.md)): on a fresh pack, starters in forms the command does not read were passed over and the screen said "I found nothing". Repaired: [PACK_LOOK_REPAIR.md](PACK_LOOK_REPAIR.md). The stop line (under 75, or a starter missed twice) was not reached on these six packs. Two faults made 19 of the 21 misses: folders only mentioned in the maker's description counted as "read by a part", and rules in a folder called `prompts` were taken for prompts. **No fresh pack was tried after the repair.**
+**Too strong, as a later review showed** ([review](https://github.com/Kaide-LABS/harnessify/blob/review/pack-look/docs/results/PACK_LOOK_REVIEW.md)): on a fresh pack, starters in forms the command does not read were passed over and the screen said "I found nothing". Repaired: [PACK_LOOK_REPAIR.md](PACK_LOOK_REPAIR.md), and once more after the second review: [PACK_LOOK_REPAIR_2.md](PACK_LOOK_REPAIR_2.md). The stop line (under 75, or a starter missed twice) was not reached on these six packs. Two faults made 19 of the 21 misses: folders only mentioned in the maker's description counted as "read by a part", and rules in a folder called `prompts` were taken for prompts. **No fresh pack was tried after the repair.**
 
 Still wrong: some pages for the maker are called "read by a part". Of 40 needs drawn by lot, 35 were right; the others took a file of your project for one of the pack. Connector files in a form of their own, 18 in one unseen pack, are not recognised. Hooks that an install program writes are not seen; the screen says so. **For you: twenty links to judge yourself**, with the lots and all numbers, in [pack-look/APPENDIX.md](pack-look/APPENDIX.md).
 
