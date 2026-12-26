@@ -11,13 +11,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-15-intel] # macos-latest (arm64) found no free machine
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 20 # held.test.ts starts several hundred processes
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --no-warnings --test src/adapt/layer/mirror.test.ts src/adapt/layer/repair.test.ts src/adapt/layer/repair2.test.ts
+      - run: node --no-warnings --test src/adapt/layer/mirror.test.ts src/adapt/layer/repair.test.ts src/adapt/layer/repair2.test.ts src/adapt/layer/held.test.ts
   mirror-types:
     runs-on: ubuntu-latest
     steps:

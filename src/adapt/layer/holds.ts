@@ -158,7 +158,7 @@ export function held(home: string, folder: string | null): Held {
 export const clear = (h: Held): boolean => [h.on, h.records, h.gone, h.unmatched, h.changes, h.lost, h.blind].every((a) => a.length === 0) && !h.ledger.unsure;
 
 /** The sentence that nothing is on, or that this can not be seen. `where`: "on this computer" or "for <folder>". */
-export const off = (h: Held, where: string): string => (h.settings && h.open ? `No source is switched on ${where}.` : `Whether a source is switched on ${where} can not be seen.`);
+export const off = (h: Held, where: string): string => (h.settings && h.open ? `No source is switched on${where.startsWith("on ") ? "," : ""} ${where}.` : `Whether a source is switched on ${where} can not be seen.`);
 
 const lines = (all: readonly string[]): string => all.map((p) => `\n  ${p}`).join("");
 /** What is held, as sentences that each begin with a new line; "" if there is nothing to add. `records` false: they are spoken of already. */

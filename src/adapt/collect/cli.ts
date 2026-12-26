@@ -125,8 +125,13 @@ function mine(c = settings()): [string, Project] {
 /** The project of this folder, for a command that reads its record: one that can not be read is named. */
 function reading(): [string, Project] {
   const [id, p] = mine();
-  if (orNull(() => store.read(id)) === null) throw new Problem(`The record for ${p.path} can not be read: ${store.events(id)}`);
+  mustRead(id, p.path);
   return [id, p];
+}
+/** A folder that can not be looked into reads as empty: so it is asked first. */
+const readable = (id: string): ReturnType<Store["read"]> | null => (look(store.dir(id)) === "blind" ? null : orNull(() => store.read(id)));
+function mustRead(id: string, path: string): void {
+  if (readable(id) === null) throw new Problem(`The record for ${path} can not be read: ${store.events(id)}`);
 }
 const named = (name: string): Source => {
   const s = sources.find((s) => s.manifest.name === name);
@@ -210,6 +215,7 @@ function switchOn(name: string): void {
     const c: Config = { v: 1, person: old?.person ?? newId("p"), key: old?.key ?? newId("p") + newId("p") + newId("p"), projects: old?.projects ?? {}, git: findGit(path) ?? old?.git ?? null, claude: claudeHome() };
     const known = Object.entries(c.projects).find(([, p]) => p.path === path);
     id = known?.[0] ?? newId("proj");
+    mustRead(id, path); // before anything is written
     const on = { ...known?.[1].on, [name]: known?.[1].on[name] ?? { grant: newId("g"), since: new Date().toISOString() } };
     const next = { ...c, projects: { ...c.projects, [id]: { path, on } } };
     store.saveConfig(next);
@@ -318,7 +324,7 @@ function status(): void {
   }
   for (const [id, p] of Object.entries(c.projects)) {
     const on = Object.keys(p.on);
-    const read = orNull(() => store.read(id));
+    const read = readable(id);
     const { records, unknown, damaged } = read ?? { records: [], unknown: 0, damaged: 0 };
     const size = orNull(() => statSync(store.events(id), { throwIfNoEntry: false })?.size) ?? 0;
     say(`${p.path}`);
@@ -536,6 +542,7 @@ async function ask(): Promise<void> {
   const { answers, fileOf, QUESTIONS, write: put } = await import("./sources/about.ts");
   const c = settings();
   const [id, p] = mine(c);
+  mustRead(id, p.path);
   if (p.on.about === undefined) throw new Problem(`First switch the source on for ${p.path}: adapt on about`);
   const { desk } = room(store, c, id, "about");
   const all = answers(desk);
