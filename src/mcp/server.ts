@@ -2,7 +2,7 @@
 // runs in worker.ts, which is started at the first call. So the handshake is answered at once, whatever the size of the project, and an unused server costs little.
 
 import { readFileSync } from "node:fs";
-import { Worker } from "node:worker_threads";
+import { SHARE_ENV, Worker } from "node:worker_threads";
 import type { Call, Said } from "./worker.ts";
 
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]; // the newest first: it answers a version that is not known
@@ -64,7 +64,8 @@ let calls = 0;
 
 function started(): Worker {
   // installed, this code lies below node_modules, where Node does not take types out by itself
-  const w = new Worker(new URL("./worker.ts", import.meta.url), { execArgv: ["--no-warnings", "--import", new URL("../../bin/hook.mjs", import.meta.url).href], stdout: true, stderr: false });
+  // SHARE_ENV: on Windows a copy of the variables tells "Path" from "PATH", and then neither git nor the scout's program is found
+  const w = new Worker(new URL("./worker.ts", import.meta.url), { env: SHARE_ENV, execArgv: ["--no-warnings", "--import", new URL("../../bin/hook.mjs", import.meta.url).href], stdout: true, stderr: false });
   w.on("message", (m: Said) => {
     if (m === "stopped") return;
     const it = waiting.get(m.n);

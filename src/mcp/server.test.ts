@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join, parse } from "node:path";
+import { delimiter, dirname, join, parse } from "node:path";
 import { short } from "../hash.ts";
 import { ROOT, git, put, tmp } from "../limit/testkit.ts";
 import { home, launch } from "../setup/testkit.ts";
@@ -301,6 +301,31 @@ test("nothing outside the project and no tracked secret is shown (AC32, AC33)", 
     const { text } = await tool(s, "find", { question });
     assert.doesNotMatch(text, /HIDDEN|^\d+\| .*(?:zzq|OUTSIDE)/m, text);
   }
+  await s.close();
+});
+
+test("git is found, whatever the case of the PATH variable: what it ignores is neither searched nor served, and the scout is found by its bare name", TIME, async () => {
+  const h = wide(GOOD);
+  put(h.project, { ".gitignore": "hidden.js\n", "hidden.js": "export const zzqhidden = 1;\n" });
+  // node itself stands for the scout; its folder is put on the PATH, which Windows calls "Path"
+  const old = Object.keys(h.env).find((k) => k.toLowerCase() === "path") as string;
+  const value = `${dirname(process.execPath)}${delimiter}${h.env[old]}`;
+  delete h.env[old];
+  h.env[process.platform === "win32" ? "Path" : "PATH"] = value;
+  put(h.env.XDG_CONFIG_HOME as string, { "hfy/config.json": JSON.stringify({ scout: { kind: "command", command: ["node", join(h.dir, "a scout.cjs")], price: { input: 1, output: 1 } } }) });
+  assert.equal(launch(h, "hfy", "scout", "on").status, 0);
+  const s = start(h);
+  assert.doesNotMatch((await tool(s, "find", { question: "zzqhidden" })).text, /^\d+\| /m);
+  assert.match((await tool(s, "get", { ref: "hidden.js:1-1" })).text, /^STALE .*git ignores this file/);
+  assert.match((await tool(s, "find", { question: WIDE })).text, /path=5 .*scout=used/);
+  await s.close();
+});
+
+test("where nothing says which files are private, the answer says so", TIME, async () => {
+  const h = home();
+  put(h.project, { ...CODE, ".env": "A=1\n" });
+  const s = start(h);
+  assert.match((await tool(s, "find", { question: "greet" })).text, /\nWARNING: this folder is in no git repository, so nothing says which of its files are private\./);
   await s.close();
 });
 

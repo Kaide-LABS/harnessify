@@ -89,7 +89,7 @@ async function answer(c: Call): Promise<{ text: string; isError: boolean }> {
     parentPort?.postMessage({ n: c.n, ready: true } satisfies Said);
     const t = { ...scoutOf(p, ix, db), until: c.until - 3000 };
     const r = await find(t, c.args.question, BUDGET.usual);
-    const text = render(p.root === asked ? r : { ...r, notes: [`paths begin at ${p.root}`, ...r.notes] }, "get with a key");
+    const text = render({ ...r, notes: [...(p.root === asked ? [] : [`paths begin at ${p.root}`]), ...(ix.warning === "" ? [] : [`WARNING: ${ix.warning}.`]), ...r.notes] }, "get with a key");
     log(r.path, text, t.paid?.usd);
     return { text, isError: false };
   } catch (e) {
