@@ -14,6 +14,8 @@ const RULES: readonly [RegExp, string][] = [
   [/\bSG\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}/g, "[removed]"],
   [/\b(hooks\.slack\.com\/)[^\s"'`<>]+/g, "$1[removed]"],
   [/((?:password|passwd|[_-](?:pass|pwd)|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)["']?\s*[=:]\s*)(?:"[^"\n]{8,}"|'[^'\n]{8,}'|[^\s"',;]{12,})/gi, "$1[removed]"],
+  // Elixir: password: ~s(...), and ~c, ~S with any of the brackets
+  [/((?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[\w"'\]]{0,40}\s{0,9}(?:=>|[:=])\s{0,9}~[a-zA-Z][([{<|/"'])(?!\[removed)[^)\]}>|/"'\n]{4,}/gi, "$1[removed]"],
   // an assignment whose name says it holds a password: any length
   [/\b((?:[A-Za-z][A-Za-z0-9_]*_(?:pass|pwd|password|passwd|secret|token|api_?key))|PGPASSWORD|password|passwd)=(?!\[removed)(?:"[^"\n]*"|'[^'\n]*'|[^\s"',;&|`]+)/gi, "$1=[removed]"],
 ];

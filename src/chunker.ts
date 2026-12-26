@@ -4,6 +4,7 @@
 // by design (no tree-sitter): it errs on the side of a few more, smaller chunks rather than missing a boundary.
 
 import { languageOf, lex } from "./lexer.ts";
+import { nameKey } from "./tokenize.ts";
 
 /** One retrievable piece of a file. Line numbers are 1-based and inclusive. */
 export interface Chunk {
@@ -64,6 +65,15 @@ const FINDERS: Readonly<Record<string, SymbolFinder>> = {
   py: (l) => first(l.match(/^\s*(?:async\s+)?def\s+(\w+)/), 1) ?? first(l.match(/^\s*class\s+(\w+)/), 1),
   go: (l) => first(l.match(/^func\s+(?:\([^)]*\)\s*)?(\w+)/), 1) ?? first(l.match(/^type\s+(\w+)\s+(?:struct|interface)/), 1),
   rust: (l) => first(l.match(/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)/), 1) ?? first(l.match(/^\s*(?:pub\s+)?(?:struct|enum|trait|impl)\s+(\w+)/), 1),
+  elixir: (l) => {
+    const name =
+      first(l.match(/^\s*def(?:module|protocol|impl)\s+([A-Z_][\w.]*)/), 1) ??
+      // not "def left <> right", which defines an operator
+      first(l.match(/^\s*def(?:p|macro|macrop|guard|guardp|delegate)?\s+([a-z_]\w*[?!]?)(?=\(|\s*$|\s*,|\s+(?:do|when)\b)/), 1) ??
+      first(l.match(/^\s*@(?:callback|macrocallback|type|typep|opaque)\s+([a-z_]\w*[?!]?)/), 1) ??
+      first(l.match(/^\s*(defstruct|defexception)\b(?!\s*[:=])/), 1);
+    return name === "unquote" ? null : name; // a name that is made at run time
+  },
   generic,
   keyword: (l) => (KEYWORD.test(l) ? generic(l) : null),
   md: (l) => first(l.match(/^#{1,3}\s+(.+?)\s*#*\s*$/), 1),
@@ -74,6 +84,7 @@ const EXT_TO_FINDER: Readonly<Record<string, string>> = {
   py: "py", go: "go", rs: "rust",
   java: "generic", cs: "generic", kt: "keyword", kts: "keyword", swift: "keyword", php: "keyword", rb: "keyword", scala: "keyword", c: "generic", h: "generic", cpp: "generic", hpp: "generic", cc: "generic",
   md: "md", markdown: "md", mdx: "md",
+  ex: "elixir", exs: "elixir",
 };
 
 /** File extensions worth indexing. */
@@ -109,6 +120,14 @@ export const definedOn = (path: string, line: string): string | null => {
   const f = EXT_TO_FINDER[extensionOf(path)];
   return f === undefined || f === "md" ? null : (FINDERS[f] as SymbolFinder)(head(line));
 };
+
+/**
+ * The key under which a definition is found. An Elixir name is found by its last part and without "?" or "!", as a question writes it: "Shop.Cart" by "cart",
+ * "%Shop.Cart{}" by "cart", "valid?" by "valid". The name itself is kept as it is written. `bare`: that part, not folded.
+ */
+export const bare = (path: string, name: string): string =>
+  languageOf(path) === "elixir" ? name.replace(/^%|\{\}$/g, "").slice(name.replace(/^%|\{\}$/g, "").lastIndexOf(".") + 1).replace(/[?!]$/, "") : name;
+export const keyOf = (path: string, name: string): string => nameKey(bare(path, name));
 
 /** Is this a language whose functions and classes are recognised (so: code, not prose or data)? */
 export const isCodeFile = (path: string): boolean => (EXT_TO_FINDER[extensionOf(path)] ?? "md") !== "md";
@@ -148,14 +167,24 @@ const CONTAINER = /\b(?:class|interface|struct|enum|trait|impl|namespace|object|
 const LEADING = /^\s*(?:\/\/|\/\*|\*|#(?!#{0,3}\s)|@\w|"""|\/\/\/|--)/;
 
 /** HFY change: doc comments and decorators directly above a symbol belong to that symbol, so a chunk starts at them, not at the definition line (the labelled ranges include them). */
-function attachLeadingComments(lines: readonly string[], starts: { line: number; symbol: string }[], finderName: string): void {
+function attachLeadingComments(lines: readonly string[], starts: Start[], finderName: string, inside: ReadonlySet<number>): void {
   if (finderName === "md") return;
   for (let i = 0; i < starts.length; i++) {
-    const s = starts[i] as { line: number; symbol: string };
-    const floor = i === 0 ? 0 : (starts[i - 1] as { line: number }).line + 1;
+    const s = starts[i] as Start;
+    const floor = i === 0 ? 0 : (starts[i - 1] as Start).line + 1;
     let l = s.line;
     if (l - 1 > floor && (lines[l - 1] as string).trim() === "" && /\*\/\s*$/.test(lines[l - 2] as string)) l -= 1; // "*/", one blank line, definition
-    while (l > floor && s.line - l < MAX_CHUNK_LINES && LEADING.test(lines[l - 1] as string)) l -= 1;
+    // Elixir writes the text of "@doc" above the function: its lines go with it, as far as the definition before does not hold them
+    const text = (n: number): boolean => finderName === "elixir" && inside.has(n) && n > (starts[i - 1]?.def ?? -1);
+    while (l > floor && s.line - l < MAX_CHUNK_LINES && (LEADING.test(lines[l - 1] as string) || text(l - 1))) l -= 1;
+    // "@moduledoc" says what the module is, not what the function below it does
+    for (let m = s.line - 1; finderName === "elixir" && m >= l; m--) {
+      if (!/^\s*@moduledoc\b/.test(lines[m] as string)) continue;
+      l = m + 1;
+      while (l < s.line && inside.has(l)) l++;
+      break;
+    }
+    while (finderName === "elixir" && l < s.line && inside.has(l)) l += 1; // the cap stopped in the middle of a text: a chunk does not start there
     s.line = l;
   }
 }
@@ -246,6 +275,124 @@ function endFinder(path: string, lines: readonly string[], code: readonly string
   };
 }
 
+/** "do", "fn" and "end" as words of their own: not "do:", ":end", "x.end" or "end?". */
+const ELIXIR_NESTS = /[([{]|[)\]}]|(?<![\p{L}\p{N}_.:@?&])(?:do|fn|end)(?![\p{L}\p{N}_?!]|:(?!:))/gu;
+/** The line ends in the middle of an expression. */
+const ELIXIR_OPEN = /(?:,|=|\||&&|\+\+|<>|::|->|<-|[+*\/]|\s-|\s[<>]=?|(?<![\w.])do:|(?<![\w.:])(?:and|or|not|in|when))$/;
+/** The line goes on with the expression of the lines before. */
+const ELIXIR_GOES_ON = /^\s*(?:(?:do|when|and|or)\b|\|>|\||::|&&|<>|\+\+|->)/;
+
+/**
+ * Where the Elixir definition on a line ends: at the "end" of its "do", or, for one with ", do:" or without a body ("@type", "defstruct", "defdelegate"), where its
+ * expression ends. Brackets, "do", "fn" and "end" are counted in code only, so that none of them counts in a string, a sigil or a comment.
+ */
+function elixirEnds(lines: readonly string[], code: readonly string[], inside: ReadonlySet<number>, limited: boolean): (def: number) => { end: number; sure: boolean } {
+  const n = lines.length;
+  const before: number[] = [];
+  const after: number[] = [];
+  let depth = 0;
+  for (let i = 0; i < n; i++) {
+    before.push(depth);
+    for (const [t] of (code[i] ?? "").matchAll(ELIXIR_NESTS)) depth += t === "(" || t === "[" || t === "{" || t === "do" || t === "fn" ? 1 : -1;
+    after.push(depth);
+  }
+  // for each line the first line from it on after which no more is open than before it, or -1. From the end, with the lines that can still be the answer
+  const closes: number[] = new Array<number>(n).fill(-1);
+  const stack: number[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    while (stack.length > 0 && (after[stack[stack.length - 1] as number] as number) >= (after[i] as number)) stack.pop();
+    stack.push(i);
+    let lo = 0;
+    let hi = stack.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((after[stack[mid] as number] as number) <= (before[i] as number)) lo = mid + 1;
+      else hi = mid;
+    }
+    closes[i] = lo === 0 ? -1 : (stack[lo - 1] as number);
+  }
+  const indents = lines.map(width);
+  const nextCode: number[] = new Array<number>(n + 1).fill(n);
+  for (let i = n - 1; i >= 0; i--) nextCode[i] = (code[i] ?? "").trim() === "" ? (nextCode[i + 1] as number) : i;
+  let steps = 10_000 + 20 * n;
+  return (def) => {
+    const own = indents[def] as number;
+    let from = def;
+    for (;;) {
+      let end = closes[from] as number;
+      if (end < 0) {
+        // never closed: what is indented deeper
+        let last = def;
+        for (let i = def + 1; i < n && --steps >= 0; i++) {
+          if ((lines[i] as string).trim() === "") continue;
+          if ((indents[i] as number) <= own && !/^\s*end\b/.test(code[i] as string)) break;
+          last = i;
+        }
+        return { end: last, sure: false };
+      }
+      while (end + 1 < n && inside.has(end + 1) && --steps >= 0) end++;
+      const tail = (code[end] ?? "").trimEnd();
+      const rest = (lines[end] as string).slice(tail.length).trim(); // a string or a sigil at the end of the line is a value
+      const open = (rest === "" || rest.startsWith("#")) && !inside.has(end) && ELIXIR_OPEN.test(tail);
+      const next = nextCode[end + 1] as number;
+      if (next >= n || !(open || (indents[next] as number) > own || ELIXIR_GOES_ON.test(code[next] as string))) return { end, sure: !limited };
+      if (--steps < 0) return { end, sure: false };
+      from = next;
+    }
+  };
+}
+
+/** How many parameters the function that is defined on this line takes. */
+function elixirArity(lines: readonly string[], code: readonly string[], def: number, name: string): number {
+  const text = code.slice(def, def + 20).join("\n").slice(0, 2000);
+  const raw = lines.slice(def, def + 20).join("\n").slice(0, 2000);
+  const at = text.indexOf(name, /^\s*\S+\s*/.exec(text)?.[0].length ?? 0) + name.length; // behind "def": a function may be called "f"
+  if (text[at] !== "(") return 0;
+  let depth = 0;
+  let commas = 0;
+  for (let i = at; i < text.length; i++) {
+    const c = text[i] as string;
+    if ("([{".includes(c) || text.startsWith("<<", i)) depth++;
+    else if (")]}".includes(c) || (text.startsWith(">>", i) && depth > 1)) {
+      if (--depth === 0) return raw.slice(at + 1, i).trim() === "" ? 0 : commas + 1;
+    } else if (c === "," && depth === 1) commas++;
+    if (text.startsWith("<<", i) || text.startsWith(">>", i)) i++;
+  }
+  return commas + 1;
+}
+
+/**
+ * Clauses of one function, the same name and number of parameters in the same module, are one definition if nothing but blank lines, comments and attributes
+ * ("@doc", "@impl") stands between them.
+ */
+function joinClauses(lines: readonly string[], code: readonly string[], inside: ReadonlySet<number>, starts: readonly Start[]): Start[] {
+  const out: Start[] = [];
+  const last = new Map<string, Start>();
+  for (const s of starts) {
+    if (!/^\s*def(?:p|macro|macrop|guard|guardp)?\s/.test(lines[s.line] as string)) {
+      out.push(s);
+      continue;
+    }
+    const key = `${s.parent ?? ""} ${s.symbol}/${elixirArity(lines, code, s.line, s.symbol)}`;
+    const had = last.get(key);
+    let joins = had !== undefined && s.line > had.end;
+    let attribute = false;
+    for (let i = (had?.end ?? 0) + 1; joins && i < s.line; i++) {
+      if ((code[i] as string).trim() === "" || inside.has(i)) continue;
+      if (/^\s*@/.test(code[i] as string)) attribute = true;
+      else joins = attribute && width(lines[i] as string) > width(lines[s.line] as string);
+    }
+    if (joins && had !== undefined) {
+      had.end = s.end;
+      had.unsure ||= s.unsure;
+    } else {
+      out.push(s);
+      last.set(key, s);
+    }
+  }
+  return out;
+}
+
 /** A line that goes on with the expression of the line before: ".join()", "? a", "&& b". */
 const GOES_ON = /^\s*(?:\.[\w?]|\?\.|[?:]\s|&&|\|\||[+*]\s)/;
 /** Ruby: "def x; 1; end" and "def x(a) = 1", but not "def x(a = 1)". */
@@ -264,7 +411,9 @@ export function chunkFile(path: string, content: string): Chunk[] {
   if (finderName === undefined) return windows(path, lines, 1, null, "window");
   const find = FINDERS[finderName] as SymbolFinder;
   const { code, inside, limited } = lex(path, lines.join("\n"));
-  const endOf = endFinder(path, lines, code.split("\n"), inside, limited);
+  const codeLines = code.split("\n");
+  const elixir = finderName === "elixir";
+  const endOf = elixir ? elixirEnds(lines, codeLines, inside, limited) : endFinder(path, lines, codeLines, inside, limited);
 
   // Boundaries: every line where a symbol starts. Markdown headings and code symbols alike.
   let starts: Start[] = [];
@@ -273,16 +422,19 @@ export function chunkFile(path: string, content: string): Chunk[] {
   lines.forEach((l, idx) => {
     if (finderName === "md" && /^\s*(```|~~~)/.test(l)) inFence = !inFence;
     if (inFence || inside.has(idx)) return; // text in a string or comment defines nothing
-    const s = find(head(l));
+    let s = find(head(l));
     if (s === null) return;
     const indent = finderName === "md" ? (/^#+/.exec(l)?.[0].length ?? 0) : (/^\s*/.exec(l) as RegExpExecArray)[0].length;
     while (open.length > 0 && (open[open.length - 1] as { indent: number }).indent >= indent) open.pop();
     const parent = finderName === "go" ? /^func\s+\([^)]*?(\w+)(?:\[[^\]]*\])?\)/.exec(l)?.[1] : open[open.length - 1]?.symbol;
+    if (elixir && (s === "defstruct" || s === "defexception") && parent !== undefined) s = `%${parent}{}`;
     const { end, sure } = finderName === "md" ? { end: idx, sure: true } : endOf(idx);
     starts.push({ line: idx, def: idx, end, unsure: !sure, symbol: s, ...(parent !== undefined ? { parent } : {}) });
     open.push({ indent, symbol: s });
   });
   if (starts.length === 0) return windows(path, lines, 1, null, "window");
+
+  if (elixir) starts = joinClauses(lines, codeLines, inside, starts);
 
   // A function that fits in one chunk stays whole: functions defined inside it are listed as its inner symbols, not cut out of it.
   const all = starts;
@@ -295,11 +447,11 @@ export function chunkFile(path: string, content: string): Chunk[] {
       continue;
     }
     starts2.push(s);
-    if (finderName === "md" || CONTAINER.test(lines[s.line] as string)) continue;
+    if (finderName === "md" || (elixir ? /^\s*def(?:module|protocol|impl)\b/ : CONTAINER).test(lines[s.line] as string)) continue;
     if (s.end - s.line < MAX_CHUNK_LINES) whole = s.end;
   }
   starts = starts2;
-  attachLeadingComments(lines, starts, finderName);
+  attachLeadingComments(lines, starts, finderName, inside);
   const chunks: Chunk[] = [];
   const preamble = lines.slice(0, starts[0]?.line ?? 0);
   if (preamble.join("").trim() !== "") {
