@@ -21,7 +21,7 @@ const project = (units: number, count: number, name = (i: number) => `src/f${i}.
 const of = (files: Record<string, string>) => rateOf(Object.keys(files), (path) => files[path] ?? null);
 
 test("the rate is that of the product files of the language that has most of them", () => {
-  assert.deepEqual(of(project(21, 6)), { rate: 21, language: "TypeScript", files: 6, lines: 600 });
+  assert.deepEqual(of(project(21, 6)), { rate: 21, language: "TypeScript", files: 6, lines: 600, measured: 21 });
   assert.equal(of({ ...project(21, 6), ...project(15, 7, (i) => `p/m${i}.py`) }).language, "Python");
   assert.equal(of({ ...project(21, 6), ...project(15, 7, (i) => `p/m${i}.py`) }).rate, 15);
   assert.equal(of({}), PLAIN);
@@ -36,7 +36,7 @@ test("tests, made and vendored files, packed files and comments say nothing of t
     ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`src/packed${i}.ts`, code(301, 20)])),
   };
   const commented = Object.fromEntries(Object.entries(project(15, 6)).map(([path, text]) => [path, `${"// one two three four five six seven eight nine ten\n".repeat(200)}\n\n${text}`]));
-  assert.deepEqual(of({ ...others, ...commented }), { rate: 15, language: "TypeScript", files: 6, lines: 600 });
+  assert.deepEqual(of({ ...others, ...commented }), { rate: 15, language: "TypeScript", files: 6, lines: 600, measured: 15 });
 });
 
 test("too little code gives the starting value of the language, and no project gets less or more than three times it", () => {
@@ -45,7 +45,7 @@ test("too little code gives the starting value of the language, and no project g
   assert.equal(of(Object.fromEntries(Object.entries(project(21, 6)).map(([p, t]) => [p, t.split("\n").slice(0, 80).join("\n")]))).rate, 10); // 480 lines
   assert.equal(of(project(3, 8)).rate, 10);
   assert.equal(of(project(59, 8)).rate, 30);
-  assert.equal(of(project(5, 8, (i) => `f${i}.go`)).rate, 9);
+  assert.equal(of(project(5, 8, (i) => `f${i}.go`)).rate, 8);
   assert.equal(of(project(5, 8, (i) => `f${i}.cs`)).rate, 8);
 });
 

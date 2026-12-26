@@ -8,8 +8,8 @@ import { UNITS_PER_LINE, units } from "./units.ts";
 
 /** The starting value of each language: the upper quartile of what several open source projects have (RATE_FIX.md). It holds where a project has too little to tell, and no project gets less. */
 const LANGUAGES: readonly (readonly [string, RegExp, number])[] = [
-  ["TypeScript", /\.(ts|tsx|mts|cts)$/, 10], ["JavaScript", /\.(js|jsx|mjs|cjs|vue|svelte)$/, 9], ["Python", /\.pyi?$/, 11], ["Go", /\.go$/, 9], ["Rust", /\.rs$/, 9],
-  ["Java", /\.java$/, 8], ["C", /\.(c|h)$/, 9], ["C++", /\.(cc|cpp|cxx|hpp|hh)$/, 12], ["C#", /\.cs$/, 8], ["Ruby", /\.rb$/, 8], ["PHP", /\.php$/, 8], ["Kotlin", /\.kts?$/, 8],
+  ["TypeScript", /\.(ts|tsx|mts|cts)$/, 10], ["JavaScript", /\.(js|jsx|mjs|cjs|vue|svelte)$/, 9], ["Python", /\.pyi?$/, 10], ["Go", /\.go$/, 8], ["Rust", /\.rs$/, 9],
+  ["Java", /\.java$/, 9], ["C", /\.(c|h)$/, 9], ["C++", /\.(cc|cpp|cxx|hpp|hh)$/, 10], ["C#", /\.cs$/, 8], ["Ruby", /\.rb$/, 8], ["PHP", /\.php$/, 8], ["Kotlin", /\.kts?$/, 8],
   ["Swift", /\.swift$/, 9], ["shell", /\.(sh|bash|zsh)$/, 11],
 ];
 /** A project can raise its rate to this many times the starting value, and no further, however densely it is written. */
@@ -24,8 +24,9 @@ const MADE = /DO NOT EDIT|@generated|auto-?generated|automatically generated/i;
 /** A mean line length above this is packed code, not code a person or an agent writes. */
 const PACKED = 200;
 
-export interface Rate { readonly rate: number; readonly language: string | null; readonly files: number; readonly lines: number }
-export const PLAIN: Rate = { rate: UNITS_PER_LINE, language: null, files: 0, lines: 0 };
+/** `measured` is what the sample itself says, before the bounds; 0 where there is none. */
+export interface Rate { readonly rate: number; readonly language: string | null; readonly files: number; readonly lines: number; readonly measured: number }
+export const PLAIN: Rate = { rate: UNITS_PER_LINE, language: null, files: 0, lines: 0, measured: 0 };
 
 /** The rate of the language that has the most product files. `read` gives null for what cannot be read as a file of the project. */
 export function rateOf(paths: readonly string[], read: (path: string) => string | null, facts: PathFacts = {}): Rate {
@@ -56,7 +57,8 @@ export function rateOf(paths: readonly string[], read: (path: string) => string 
     for (const line of code) total += Math.min(units(line), LINE_UNITS);
   }
   const enough = files >= FEWEST.files && lines >= FEWEST.lines;
-  return { rate: enough ? Math.min(Math.max(Math.round(total / lines), start), MOST * start) : start, language, files, lines };
+  const measured = lines === 0 ? 0 : total / lines;
+  return { rate: enough ? Math.min(Math.max(Math.round(measured), start), MOST * start) : start, language, files, lines, measured };
 }
 
 /** The settings that stand for a number of lines are written as units at 10 a line; here they are brought to the rate of the project. */
