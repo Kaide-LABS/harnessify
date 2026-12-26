@@ -301,9 +301,14 @@ export function trim(layer: string, now = Date.now()): void {
   if ((statSync(offers, { throwIfNoEntry: false })?.mtimeMs ?? now) < oldest) rmSync(offers, { force: true });
   const file = join(layer, "sends.jsonl");
   if (!existsSync(file)) return;
-  const lines = readFileSync(file, "utf8").split("\n").filter((l) => l !== "");
-  const kept = lines.filter((l) => Date.parse(/"at":"([^"]+)"/.exec(l)?.[1] ?? "") >= oldest);
-  if (kept.length < lines.length) replaceFile(file, kept.map((l) => `${l}\n`).join(""));
+  const old = (): { all: number; kept: string[] } => {
+    const lines = readFileSync(file, "utf8").split("\n").filter((l) => l !== "");
+    return { all: lines.length, kept: lines.filter((l) => Date.parse(/"at":"([^"]+)"/.exec(l)?.[1] ?? "") >= oldest) };
+  };
+  const first = old();
+  if (first.kept.length === first.all) return;
+  // under the lock of `read`, so that no line that it adds meanwhile is lost
+  new Store(layer).alone("money", 5000, () => replaceFile(file, old().kept.map((l) => `${l}\n`).join("")));
 }
 
 /** The real path, also of a folder that is not there any more: then as far as it is. */

@@ -16,7 +16,8 @@ import { idOf } from "./seal.ts";
 import { full, homeOf, LARGEST, newId, replaceFile, same, Store, trim, WHERE } from "./store.ts";
 import type { Config, Project } from "./store.ts";
 import type { Envelope, Source } from "./types.ts";
-import { markForgotten } from "../layer/forgotten.ts";
+import { foldersOf, staying } from "../layer/forget.ts";
+import { damaged, markForgotten } from "../layer/forgotten.ts";
 import { fromHost } from "../layer/hosts/claude.ts";
 import { forgetLayer, layerHome, readerStatus, run as layer } from "../layer/screens.ts";
 
@@ -85,6 +86,14 @@ function settings(): Config {
   const c = store.config();
   if (c === null) throw new Problem("Nothing is recorded: no source was ever switched on. `adapt on` shows what there is.");
   return c;
+}
+/** Where each project lies, also one that the settings no longer name or that can not be read from them. */
+function known(c: Config | null): Config {
+  const beside = store.projects().flatMap((id) => {
+    const path = orNull(() => readFileSync(join(store.dir(id), WHERE), "utf8"));
+    return path === null ? [] : [[id, { path, on: {} }] as const];
+  });
+  return { ...(c as Config), projects: { ...Object.fromEntries(beside), ...c?.projects } };
 }
 /** The settings, or null and why there are none. For what has to work whatever became of them. */
 function anySettings(): { c: Config | null; why: string } {
@@ -564,26 +573,32 @@ function forgetEvent(c: Config | null, id: string, what: string): number {
   return n;
 }
 async function forgetProject(c: Config | null, why: string): Promise<void> {
-  let ids: string[];
-  let path = meant();
-  if (c !== null) {
-    const [id, p] = mine(c);
-    [ids, path] = [[id], p.path];
-  } else {
-    ids = store.projects().filter((id) => same(orNull(() => readFileSync(join(store.dir(id), WHERE), "utf8")) ?? "") === same(path));
-    if (ids.length === 0) throw new Problem(`Nothing was found that is recorded for ${path}. \`adapt forget everything\` removes all there is.`);
-  }
-  await sure(`All records of ${path} will be removed, and its sources switched off.`);
-  markForgotten(layerHome(process.env), path); // so that `read` does not take it from Claude Code's files again
-  if (c === null || Object.keys(c.projects[ids[0] as string]?.on ?? {}).length > 0) switchOff(undefined);
+  const all = known(c);
+  const at = store.at(all, meant());
+  const recorded = at === null ? null : (all.projects[at] as Project).path;
+  const ids = recorded === null ? [] : Object.keys(all.projects).filter((id) => same((all.projects[id] as Project).path) === same(recorded));
+  // with records or without: `read` takes its words from Claude Code's own files, so the folder is noted in any case
+  const noted = recorded === null ? foldersOf(meant(), Object.values(all.projects).map((p) => p.path)) : [recorded];
+  const path = noted.join(" and ");
+  const layerDir = layerHome(process.env);
+  const lost = damaged(layerDir) ? " The note of what was forgotten before is damaged, so from now on nothing typed before now is sent, in any project." : "";
+  const absent = noted.every((p) => !isThere(p)) && recorded === null ? " That folder is not there. If you meant another one, its words can still be sent." : "";
+  await sure(`${recorded === null ? "" : `All records of ${path} will be removed, and its sources switched off. `}\`adapt read\` will send nothing typed until now in ${path} or a folder below it. The log of what was sent and the offers, of all projects, go.${lost}${absent}`);
+  for (const p of noted) markForgotten(layerDir, p);
+  forgetLayer(process.env, false); // first: these hold words, and what follows can fail
+  if (ids.length > 0 && (c === null || ids.some((id) => Object.keys(c.projects[id]?.on ?? {}).length > 0))) switchOff(undefined);
   // the records first: if somebody holds them, the next try has to find the project again
   for (const id of ids) if (existsSync(store.dir(id)) && store.alone(id, 5000, () => (rmSync(store.dir(id), { recursive: true, force: true }), true)) === null) throw new Problem(BUSY);
-  if (c !== null)
+  if (c !== null && ids.length > 0)
     change(() => {
       const now = settings();
       store.saveConfig({ ...now, projects: Object.fromEntries(Object.entries(now.projects).filter(([k]) => !ids.includes(k))) });
     });
-  say(`All records of ${path} are gone from our files. Claude Code's own session files were not touched.`);
+  say(`\`adapt read\` now sends nothing typed until now in ${path} or a folder below it, and the log of what was sent and the offers are gone. If the folder had another name in the last 30 days, give that one too, with --project.${lost}${absent}`);
+  say(recorded === null ? "The recorder had no records of it." : `All records of ${path} are gone from our files.`);
+  const others = Object.entries(all.projects).filter(([id]) => !ids.includes(id)).map(([, p]) => p.path);
+  say(`Claude Code's own session files were not touched; they still hold the words.${staying(noted, others)}`);
+  if (store.projects().some((id) => !ids.includes(id) && all.projects[id] === undefined)) say("There are records that can not be matched to a folder: `adapt forget everything` removes them.");
   if (why !== "") say("Our settings can not be read and may still name the folder. `adapt forget everything` removes them.");
 }
 async function forgetEverything(): Promise<void> {

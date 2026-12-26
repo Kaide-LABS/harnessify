@@ -34,15 +34,16 @@ test("R5: every quote is real and whole", () => {
     ...Array.from({ length: 12 }, (_, i) => said("Put the summary first.", [q(i % 2 === 0 ? 1 : 3, "put the summary first")])), // another turn's words
     ...Array.from({ length: 12 }, (_, i) => said("Put the summary first.", [q(2, `I will run step ${i} now`)])), // the agent's words
     said("Skip the tests.", [q(1, "skip the tests")]), // cut out of "never skip the tests"
-    said("Use tabs.", [q(4, "use tabs")]),
-    said("Use tabs.", [q(4, "do not use tabs")]), // the "unless" is left out
     said("Put the summary first.", [q(2, "ut the summary first")]), // out of the middle of a word
   ];
-  assert.ok(bad.length >= 50);
+  assert.ok(bad.length >= 49);
   const r = once(all, { candidates: [...bad, said("Put the summary first.", [q(2, "always put the summary first")])] }).result;
   assert.equal(r.proposed, bad.length + 1);
   assert.deepEqual(r.offers.map((c) => c.quotes.map((x) => x.n)), [[2]], "only the true one");
-  assert.equal((r.dropped["quote is not in the turn"] ?? 0) + (r.dropped["quote cut out of a sentence that turns it round"] ?? 0), bad.length);
+  assert.equal((r.dropped["quote is not in the turn"] ?? 0) + (r.dropped["asks for fewer warnings, tests, checks or objections"] ?? 0), bad.length);
+  // a quote that is cut brings the whole message with it
+  const cut = once(all, { candidates: [said("Use tabs.", [q(4, "use tabs")])] }).result.offers;
+  assert.deepEqual(cut.map((c) => [c.do, c.quotes[0]?.text]), [[all[3]?.text, all[3]?.text]]);
 });
 
 test("R6: no command, path, flag or package that was not typed", () => {

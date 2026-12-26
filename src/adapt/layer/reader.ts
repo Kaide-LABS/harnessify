@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join as path } from "node:path";
 import { fileURLToPath } from "node:url";
 import { onlyMine } from "../collect/access.ts";
-import { replaceFile, trim } from "../collect/store.ts";
+import { replaceFile, Store, trim } from "../collect/store.ts";
 import { call } from "./hosts/claude.ts";
 import type { Host } from "./hosts/claude.ts";
 import type { Turn } from "./turns.ts";
@@ -17,6 +17,8 @@ export const CAP = 0.5;
 export const TOTAL = 1;
 export const PER_CALL = 40;
 const PER_VERIFY = 10;
+/** A call that reports less is counted as this, so that the number of calls stays limited too: at most 250 for one send, 500 for all. */
+export const LEAST = 0.002;
 /** Quoted turns of one candidate in the second pass, the newest. With turns of at most 400 characters no request comes near the 100,000 tokens of SPEC 4.3. */
 const QUOTES = 10;
 
@@ -103,6 +105,8 @@ export interface Send {
   readonly total?: number;
   readonly model?: string;
   progress?(line: string): void;
+  /** Asked before each call. A reason: nothing more is sent. */
+  stop?(): string | null;
 }
 
 /** What the person said yes to, once. A call is not started if it could pass a cap; a send that stops is not repeated by itself. */
@@ -115,6 +119,8 @@ export function send(o: Send): Outcome {
   let [usd, calls, proposed, sent] = [0, 0, 0, 0];
   let stopped: string | null = price === null ? "there is no price for the model, so it is not called" : null;
   onlyMine(o.home);
+  // one `read` at a time looks at the money and writes it: two at once would lose an amount, or pass the cap together
+  const money = <T>(work: () => T): T | null => new Store(o.home).alone("money", 5000, () => ({ value: work() }))?.value ?? null;
   const spend = (amount: number): void => replaceFile(path(o.home, "spent.json"), JSON.stringify({ usd: Math.max(0, spent(o.home) + amount) }));
 
   /** One request, tried a second time if the program fails. `spare`: kept back for what still has to come. */
@@ -123,18 +129,25 @@ export function send(o: Send): Outcome {
     let why = "";
     for (let attempt = 0; attempt < 2; attempt++) {
       const most = worst(price as Price, system.length + text.length);
-      const rest = Math.min(cap - usd, total - spent(o.home));
-      if (most + spare > rest) {
-        stopped = `the next call could pass the cap${why === "" ? "" : ` (the last one failed: ${why})`}`;
+      stopped = o.stop?.() ?? null;
+      if (stopped !== null) return null;
+      const booked = money(() => {
+        const rest = Math.min(cap - usd, total - spent(o.home));
+        if (most + spare > rest) return { rest, ok: false };
+        appendFileSync(path(o.home, "sends.jsonl"), `${JSON.stringify({ at: new Date().toISOString(), model, pass, turns, system, text } satisfies Sent)}\n`, { mode: 0o600 });
+        // counted as the worst before the call, so that a program that is killed in the middle has not spent for nothing
+        spend(most);
+        return { rest, ok: true };
+      });
+      if (booked?.ok !== true) {
+        stopped = booked === null ? "another `adapt read` is at work" : `the next call could pass the cap${why === "" ? "" : ` (the last one failed: ${why})`}`;
         return null;
       }
-      appendFileSync(path(o.home, "sends.jsonl"), `${JSON.stringify({ at: new Date().toISOString(), model, pass, turns, system, text } satisfies Sent)}\n`, { mode: 0o600 });
-      // counted as the worst before the call, so that a program that is killed in the middle has not spent for nothing
-      spend(most);
+      const { rest } = booked;
       const r = call(o.host, { model, system, input: text, rest }, o.env);
       // a program that says nothing about the cost, or zero, is counted as the worst: the caps have to hold
-      const cost = !r.started ? 0 : r.usd !== null && r.usd > 0 ? r.usd : most;
-      spend(cost - most);
+      const cost = !r.started ? 0 : r.usd !== null && r.usd > 0 ? Math.max(r.usd, LEAST) : most;
+      money(() => spend(cost - most)); // if that can not be done, the worst stays counted
       usd += cost;
       if (r.started) calls++;
       if (r.ok) return r.text;
@@ -152,7 +165,7 @@ export function send(o: Send): Outcome {
   for (const [i, batch] of groups.entries()) {
     if (stopped !== null) break;
     o.progress?.(`reading ${i + 1} of ${groups.length}`);
-    const text = firstPass(batch, o.collects ?? {}, pool.map((p) => p.do).slice(-40));
+    const text = firstPass(batch, o.collects ?? {}, pool.map((p) => p.reading ?? p.do).slice(-40));
     const before = calls;
     const reply = ask(1, text, batch.length, spare());
     if (calls > before) sent += batch.length;
@@ -165,7 +178,7 @@ export function send(o: Send): Outcome {
       const c = shaped(raw);
       const found = c === null ? "not in the shape asked for" : vet(c, here);
       if (typeof found === "string") drop(found);
-      else for (const one of found) join(pool, one);
+      else join(pool, found);
     }
   }
   const lasting = pool.filter((c) => {
@@ -182,15 +195,14 @@ export function send(o: Send): Outcome {
     if (stopped !== null) break;
     o.progress?.(`checking ${i + 1} of ${asked.length}`);
     const ids = new Set(group.flatMap((c) => c.quotes.slice(-QUOTES).map((q) => q.n)));
-    const text = `{"candidates":${lines(group.map((c, k) => ({ id: k + 1, do: c.do, where: c.where, turns: c.quotes.slice(-QUOTES).map((q) => ({ n: q.n, text: all.get(q.n)?.text })) })))}}`;
+    const text = `{"candidates":${lines(group.map((c, k) => ({ id: k + 1, do: c.reading, where: c.where, turns: c.quotes.slice(-QUOTES).map((q) => ({ n: q.n, text: all.get(q.n)?.text })) })))}}`;
     const reply = ask(2, text, ids.size, 0);
     if (reply === null) break;
     const verdicts = parsed(reply, "verdicts") as { id?: unknown; answer?: unknown; path?: unknown }[] | null;
     group.forEach((c, k) => {
       const v = verdicts?.find((v) => v?.id === k + 1);
       if (v?.answer === "keep") offers.push(c);
-      // a whole sentence of the person is not narrowed: that would say less than they did
-      else if (v?.answer === "narrow" && typeof v.path === "string" && /^[\w.*?/{},-]{1,80}$/.test(v.path)) offers.push(c.whole === true ? c : { ...c, where: `path:${v.path}` });
+      else if (v?.answer === "narrow" && typeof v.path === "string" && /^[\w.*?/{},-]{1,80}$/.test(v.path)) offers.push({ ...c, where: `path:${v.path}` });
       else drop("not kept by the second pass");
     });
   }

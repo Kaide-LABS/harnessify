@@ -1,12 +1,12 @@
 // `adapt read --once` and `adapt sends`: what the person sees, and the one yes before anything leaves. It changes nothing but Adapt's own log, spend, offers and numbers.
 
 import { randomInt } from "node:crypto";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { onlyMine } from "../collect/access.ts";
 import { full, homeOf, replaceFile, same, Store } from "../collect/store.ts";
-import { forgotten } from "./forgotten.ts";
+import { forgotten, stamp } from "./forgotten.ts";
 import { find, route } from "./hosts/claude.ts";
 import { batches, CAP, firstPass, MODEL, PER_CALL, priceOf, send, sends, spent, systemOf, TOTAL, worst } from "./reader.ts";
 import type { Price } from "./reader.ts";
@@ -30,7 +30,10 @@ export const layerHome = (env: NodeJS.ProcessEnv): string => dirname(homeOf(env)
 const WORDS = ["sends.jsonl", "offers.txt"];
 /** For `forget`: the log and the offers hold typed words of every project, so they go as a whole. */
 export function forgetLayer(env: NodeJS.ProcessEnv, everything: boolean): void {
-  for (const f of everything ? [...WORDS, "lastread.json", "measurement.txt", "prices.json"] : WORDS) rmSync(join(layerHome(env), f), { force: true });
+  const home = layerHome(env);
+  // also the half-made copies that a killed program left
+  const halves = existsSync(home) ? readdirSync(home).filter((f) => f.endsWith(".tmp") && WORDS.some((w) => f.startsWith(`${w}.`))) : [];
+  for (const f of [...halves, ...(everything ? [...WORDS, "lastread.json", "measurement.txt", "prices.json"] : WORDS)]) rmSync(join(home, f), { force: true });
 }
 const count = (all: Readonly<Record<string, number>>): number => Object.values(all).reduce((a, b) => a + b, 0);
 const listed = (all: Readonly<Record<string, number>>): string => Object.entries(all).map(([k, v]) => `${k} ${v}`).join(", ");
@@ -67,19 +70,23 @@ const FORMS = ["", "a check: the agent is stopped when it does this", "a command
 function offer(d: Desk, c: Candidate, i: number, turns: ReadonlyMap<number, Turn>, again: readonly Turn[] | undefined): void {
   const form = formOf(c);
   d.say(`\n--- ${i} ---`);
-  d.say(`do:    ${safe(c.do)}`);
-  if (c.when !== "") d.say(`when:  ${safe(c.when)}`);
-  d.say(`where: ${c.command === true ? "project" : c.where}`);
-  d.say("your words:");
-  for (const t of again ?? []) d.say(`  ${t.at.slice(0, 10)}  ${safe(t.text)}`);
-  for (const q of c.quotes) {
-    const t = turns.get(q.n) as Turn;
-    const whole = safe(t.text).replace(/\s+/g, " ");
-    const quote = safe(q.text).replace(/\s+/g, " ").trim();
-    d.say(`  ${t.at.slice(0, 10)}  ${whole.replace(quote, () => `>>${quote}<<`)}`);
+  // the person's words first, whole and as typed; what a model wrote comes after and is marked
+  const line = (t: Turn): void => d.say(`  ${t.at.slice(0, 10)}  ${safe(t.text)}`);
+  if (again === undefined) {
+    d.say("your words, as you typed them (a rule would be these):");
+    for (const q of c.quotes) line(turns.get(q.n) as Turn);
+    if (new Set(c.quotes.map((q) => q.text)).size > 1) d.say("  These were put together as one wish. Which of them a rule would be is yours to choose.");
+  } else {
+    // the wording that is offered is always on the screen, however long ago it was typed
+    d.say("your words, as you typed them most often (a command would be these):");
+    line(again.findLast((t) => t.text === c.do) as Turn);
+    const others = [...new Map(again.filter((t) => t.text !== c.do).map((t) => [t.text, t])).values()].slice(-4);
+    if (others.length > 0) d.say("nearly alike, also typed:");
+    others.forEach(line);
   }
+  if (c.reading !== undefined) d.say(`the AI's reading of them (a note, not your words, never saved): ${safe(c.reading)}${c.when === "" ? "" : `  [when: ${safe(c.when)}]`}${c.where === "project" ? "" : `  [where: ${safe(c.where)}]`}`);
+  d.say(`form:  ${form}, ${FORMS[form]}${c.check === null ? "" : ` (the AI's reading: ${c.check.kind} ${safe(JSON.stringify(c.check.data))})`}`);
   const chars = c.do.length;
-  d.say(`form:  ${form}, ${FORMS[form]}${c.check === null ? "" : ` (${c.check.kind} ${safe(JSON.stringify(c.check.data))})`}`);
   d.say(`adds:  ${form === 1 || form === 2 ? "nothing while idle" : `${chars} characters, about ${tokens(c.do)} tokens${form === 3 ? ", when it matches" : ", in every session"}`}`);
   if (form >= 3) d.say("       This adds text. After 30 days of use with nothing to show it would be switched off, unless you pin it.");
   if (c.command !== true && !screened(c)) d.say("       not screened in this language");
@@ -103,7 +110,7 @@ function measurement(all: number, left: Readonly<Record<string, number>>, untied
     `candidates of the reader: ${o.proposed}; dropped: ${count(o.dropped) === 0 ? "none" : listed(o.dropped)}`,
     `rules found: ${offers.length}`,
     `by form: ${forms}`,
-    `by kind of check: ${Object.entries(kinds).map(([k, n]) => `${k} ${n} (${share(n, offers.length)})`).join(", ") || "none"}`,
+    `by kind of check, as the AI reads it: ${Object.entries(kinds).map(([k, n]) => `${k} ${n} (${share(n, offers.length)})`).join(", ") || "none"}`,
     `fit forms 1 to 3, of all found: ${offers.filter(fit).length} of ${offers.length}`,
     `asked "is this real?": ${real.length}; called real: ${real.filter(Boolean).length}; of those fit forms 1 to 3: ${first.filter((c, i) => real[i] && fit(c)).length}`,
   ].join("\n");
@@ -129,6 +136,8 @@ export async function read(d: Desk): Promise<void> {
     // then every repository is a project of its own, and nothing else
   }
   const projectOf = projectsBy(known);
+  const then = stamp(store, home);
+  const changed = (): boolean => stamp(store, home) !== then;
   const forgot = forgotten(store, home);
   const others = await extra(store, projectOf, forgot);
   const prompts = [...history(claude, projectOf, forgot), ...others.prompts];
@@ -186,8 +195,11 @@ export async function read(d: Desk): Promise<void> {
     else return say("Nothing was sent.");
   }
 
-  const result = send({ home, host, env, turns, collects: others.collects, progress: (line) => say(line) });
+  if (changed()) return say("Something was forgotten while this was open. Nothing was sent; run it again.");
+  const result = send({ home, host, env, turns, collects: others.collects, stop: () => (changed() ? "something was forgotten meanwhile" : null), progress: (line) => say(line) });
   if (result.stopped !== null) say(`\nStopped early: ${result.stopped}. Nothing is repeated by itself.`);
+  // what was read before the `forget` is neither shown nor kept
+  if (changed()) return say("Something was forgotten while this was open, so nothing of it is shown or kept.");
   const byNumber = new Map(turns.map((t) => [t.n, t]));
   const again = repeated(repeatable);
   const times = new Map<Candidate, number>([...result.offers.map((c): [Candidate, number] => [c, sessionsOf(c, byNumber)]), ...again.map((r): [Candidate, number] => [r.candidate, new Set(r.turns.map((t) => t.session)).size])]);
@@ -196,7 +208,7 @@ export async function read(d: Desk): Promise<void> {
   const shown: string[] = [];
   const keep: Desk = { ...d, say: (t = "") => (shown.push(t), say(t)), question: d.question, keyboard: d.keyboard, env };
   keep.say(offers.length === 0 ? "\nNo offer: nothing was found that you said more than once or for good." : `\n${offers.length} offer${offers.length === 1 ? "" : "s"}. Nothing is changed by any of them; this build places no rule.`);
-  offers.forEach((c, i) => offer(keep, c, i + 1, byNumber, again.find((r) => r.candidate === c)?.turns.slice(-5)));
+  offers.forEach((c, i) => offer(keep, c, i + 1, byNumber, again.find((r) => r.candidate === c)?.turns));
   if (offers.length > 0) {
     replaceFile(join(home, "offers.txt"), `${shown.join("\n")}\n`);
     say(`\nThe offers are also in ${join(home, "offers.txt")}; it holds your words and goes after 30 days or with any \`adapt forget\`.`);

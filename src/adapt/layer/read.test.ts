@@ -159,7 +159,7 @@ test("R12: one yes is one send; the text is shown first and is what is sent", as
   f.plan({ candidates: [{ do: "Always end with a summary.", lasting: "said", about_answers: true, quotes: [{ find: "end with a summary", say: "always end with a summary" }] }] });
   const yes = await read(f, ["all", "all", "p", "yes", "maybe", "y"]);
   assert.ok(yes.out.includes(f.calls()[0]?.input as string), "what was shown is what was sent, to the byte");
-  assert.match(yes.out, />>always end with a summary<</);
+  assert.match(yes.out, /your words[\s\S]*\n +[\d-]{10}  always end with a summary\n/);
   assert.match(yes.out, /form: {2}4, an output style[\s\S]*After 30 days/);
   assert.match(yes.out, /rules found: 1[\s\S]*by form: 1: 0, 2: 0, 3: 0, 4: 1, 5: 0[\s\S]*called real: 1; of those fit forms 1 to 3: 0/);
   const report = readFileSync(join(d.home, "adapt/measurement.txt"), "utf8");

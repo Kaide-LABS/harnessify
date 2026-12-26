@@ -11,29 +11,37 @@ export const FORGOTTEN = "forgotten.json";
 interface Marks { all?: string; projects?: Record<string, string> }
 const print = (path: string): string => createHash("sha256").update(same(path)).digest("hex");
 
-/** Throws if the note is there and can not be read: then nothing may be sent. */
-function marks(layer: string): Marks {
+const moments = (v: unknown): boolean => v === undefined || typeof v === "string";
+const object = (v: unknown): v is object => typeof v === "object" && v !== null && !Array.isArray(v);
+/** Null: the note is there and can not be read. */
+function marks(layer: string): Marks | null {
   const file = join(layer, FORGOTTEN);
   if (!existsSync(file)) return {};
   try {
     const m = JSON.parse(readFileSync(file, "utf8")) as Marks;
-    if (m !== null && typeof m === "object") return m;
+    if (object(m) && moments(m.all) && (m.projects === undefined || (object(m.projects) && Object.values(m.projects).every(moments)))) return m;
   } catch {
     // below
   }
-  throw new Error(`The note of what you told Adapt to forget can not be read, so nothing is sent. It is ${file}`);
+  return null;
 }
+export const damaged = (layer: string): boolean => marks(layer) === null;
 
-/** `path`: the project that is forgotten; null: everything. */
+/**
+ * `path`: the project that is forgotten; null: everything. A damaged note does not stop it: what it held can not be known, so it is taken to have held everything until now, and
+ * nothing that was typed before is sent from then on.
+ */
 export function markForgotten(layer: string, path: string | null, now = new Date()): void {
-  const m = marks(layer);
   const at = now.toISOString();
-  replaceFile(join(layer, FORGOTTEN), JSON.stringify(path === null ? { all: at } : { ...m, projects: { ...m.projects, [print(path)]: at } }));
+  const m = path === null ? null : marks(layer);
+  const next: Marks = path === null ? { all: at } : { ...(m ?? { all: at }), projects: { ...m?.projects, [print(path)]: at } };
+  replaceFile(join(layer, FORGOTTEN), JSON.stringify(next));
 }
 
 /** May this still be sent? `key`: the number of the event in Claude Code's file, "" for a record of ours, which is gone with its `forget`. `path`: its project. */
 export function forgotten(store: Store, layer: string): (key: string, path: string, at: string) => boolean {
   const m = marks(layer);
+  if (m === null) throw new Error(`The note of what you told Adapt to forget can not be read, so nothing is sent. \`adapt forget everything\` clears this. It is ${join(layer, FORGOTTEN)}`);
   const ids = new Set(store.projects().flatMap((id) => [...store.forgotten(id)]));
   let secret = "";
   if (ids.size > 0) {
@@ -55,4 +63,10 @@ export function forgotten(store: Store, layer: string): (key: string, path: stri
     }
     return false;
   };
+}
+
+/** Changes with every `forget`: a `read` that is open meanwhile must not go on with what it read before. */
+export function stamp(store: Store, layer: string): string {
+  const file = join(layer, FORGOTTEN);
+  return JSON.stringify([existsSync(file) ? readFileSync(file, "utf8") : "", store.projects().map((id) => [...store.forgotten(id)])]);
 }

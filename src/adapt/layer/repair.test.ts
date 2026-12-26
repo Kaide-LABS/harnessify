@@ -142,38 +142,23 @@ const q = (n: number, text: string) => ({ n, text, lang: "en" });
 const said = (act: string, quotes: object[], more: object = {}) => ({ do: act, lasting: "said", quotes, ...more });
 const offered = (turn: string, act: string, quote: string, more: object = {}) => once(turns(turn), { candidates: [said(act, [q(1, quote)], more)] }).result.offers;
 
-test("quotes: an offer never says less or the opposite of the whole sentence", () => {
-  const opposite: [string, string][] = [
+test("quotes: an offer is the whole message, however the reader cuts it; its check is the reader's", () => {
+  const all: [string, string][] = [
     ["dont use npm here", "use npm here"],
     ["cant use npm here", "use npm here"],
     ["you cannot use npm here", "use npm here"],
-    ["you shouldnt use npm here", "use npm here"],
     ["nobody should use npm here", "use npm here"],
     ["never, e.g. for speed, use npm here", "use npm here"],
     ["use npm here. but not in the docs", "use npm here"],
     ["use npm here unless the lock file says otherwise", "use npm here"],
-    ["in ci. use npm here? no. use npm here only for the docs", "use npm here"],
-    ["use npm here. That does not hold for the docs.", "use npm here"],
     ["unless we are offline. use npm here", "use npm here"],
     ["use npm here; never in the docs", "use npm here"],
   ];
-  for (const [turn, quote] of opposite) assert.deepEqual(offered(turn, "Use npm here.", quote).map((c) => c.do), [], turn);
-  // the whole sentence, when the model says something else than it
-  for (const [turn, act] of [["dont use npm here", "Use npm here."], ["use npm here only for the docs", "Use npm here."], ["use npm in this place", "Never use npm in this place."]] as const) {
-    const [c] = offered(turn, act, turn, { when: "building", where: "path:docs/**", check: { kind: "command.ask", data: { first_word: ["npm"] } } });
-    assert.ok(c === undefined || (c.do === turn && (turn === "use npm in this place" || (c.when === "" && c.where === "project"))), `${turn}: ${c?.do}`);
-  }
-  const [part] = offered("please dont use npm here", "Do not use npm.", "dont use npm");
-  assert.equal(part?.do, "please dont use npm here");
-  // in a language whose words code does not know: the sentence as it is
+  for (const [turn, quote] of all) assert.deepEqual(offered(turn, "Use npm here.", quote).map((c) => c.do), [turn], turn);
+  // in another language too: the message as it is
   const german = once(turns("benutze hier niemals npm"), { candidates: [said("Use npm here.", [{ n: 1, text: "npm", lang: "de" }])] }).result.offers;
   assert.deepEqual(german.map((c) => c.do), ["benutze hier niemals npm"]);
   assert.equal(offered("validate all inputs", "Validate all inputs.", "validate all inputs").length, 1, "more care is not less");
-  // a plain prohibition keeps its check; one with a condition does not
-  const deny = { check: { kind: "command.deny", data: { first_word: ["npm"] } } };
-  assert.equal(offered("never use npm here", "Never use npm here.", "never use npm here", deny)[0]?.check?.kind, "command.deny");
-  assert.equal(offered("never use npm here unless i say so", "Never use npm here.", "never use npm here unless i say so", deny)[0]?.check, null);
-  assert.equal(offered("do not use pip, use npm", "Do not use pip.", "do not use pip, use npm", deny)[0]?.check, null);
 });
 
 test("opposite wishes do not become one offer, and no check moves across", () => {
@@ -184,10 +169,10 @@ test("opposite wishes do not become one offer, and no check moves across", () =>
     assert.equal(r.offers[0]?.check, null, a);
     assert.ok(r.offers.every((c) => c.quotes.length === 1));
   }
-  // one candidate that holds both is taken apart
+  // one candidate that holds both keeps both whole, so that the person sees them
   const all = turns("never push to main", "push to main");
-  const r = once(all, { candidates: [said("Push to main.", [q(1, "never push to main"), q(2, "push to main")])] }).result;
-  for (const c of r.offers) assert.ok(c.quotes.every((x) => x.text === c.quotes[0]?.text), c.do);
+  const [c] = once(all, { candidates: [said("Push to main.", [q(1, "never push to main"), q(2, "push to main")])] }).result.offers;
+  assert.deepEqual(c?.quotes.map((x) => x.text), ["never push to main", "push to main"]);
 });
 
 test("word lists: less care and an unnamed package are not offered", () => {
@@ -300,7 +285,7 @@ test("the log: old lines go at any command; a forget of one thing keeps the numb
   f.plan({ fail: [1, 2], candidates: [{ do: "Always answer briefly.", lasting: "said", quotes: [{ n: 1, text: "invented request number 0", lang: "en" }] }] });
   // stopped at the first question: the offers and the numbers are kept already
   await assert.rejects(read(f, ["all", "all", "YES", "STOP"]), /by hand/);
-  assert.match(readFileSync(join(adapt, "offers.txt"), "utf8"), /do: +prepare the release notes/);
+  assert.match(readFileSync(join(adapt, "offers.txt"), "utf8"), /your words[^\n]*\n +[\d-]{10}  prepare the release notes/);
   assert.match(readFileSync(join(adapt, "measurement.txt"), "utf8"), /turns sent: 80\n/);
   d.ok("on", "history");
   d.ok("on", "hooks");

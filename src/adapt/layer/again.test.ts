@@ -1,12 +1,12 @@
 // The faults of the second review of phase 1 (docs/adapt-layer/READER_REVIEW_2.md), each on a made-up case. All words here are invented.
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { Desk, git, put, tmp } from "../collect/testkit.ts";
+import { CLI, Desk, git, put, tmp } from "../collect/testkit.ts";
 import type { Session } from "../collect/testkit.ts";
 import { find } from "./hosts/claude.ts";
 import { send, spent } from "./reader.ts";
@@ -55,10 +55,12 @@ const typedIn = (d: Desk, place: string, text: string): void => {
   s.place = place;
   wish(s, text);
 };
-/** `adapt ...` in a folder. */
-const adapt = (d: Desk, folder: string, ...args: string[]) => d.adapt([...args, "--yes", "--project", folder]);
+/** `adapt ...` for a folder. */
+const adapt = (d: Desk, folder: string, ...args: string[]) => {
+  const r = spawnSync(process.execPath, ["--no-warnings", CLI, ...args, "--yes", "--project", folder], { encoding: "utf8", env: d.env, cwd: d.home });
+  return { status: r.status, out: r.stdout, err: r.stderr };
+};
 function forgetIt(d: Desk, folder: string): string {
-  // the last --project counts
   const r = adapt(d, folder, "forget", "project");
   assert.equal(r.status, 0, r.err);
   return r.out;
@@ -221,6 +223,14 @@ test("a repeated prompt is offered only in a wording that was typed twice", () =
   const c = `${a} too`;
   assert.deepEqual(repeated(turns(b, b, a)).map((r) => r.candidate.do), [b]);
   assert.deepEqual(repeated(turns(a, b, c)).map((r) => r.candidate.do), []);
+});
+
+test("a repeated prompt: the wording that is offered is on the screen, also when five others came after it", async () => {
+  const { d, f } = world();
+  const base = "commit all of the changed files and push them to the main branch now";
+  for (const text of [base, base, ...["one", "two", "three", "four", "five", "six"].map((w) => `${base} ${w}`)]) wish(d.session(), text);
+  const out = await read(f, ALL);
+  assert.match(out, new RegExp(`a command would be these\\):\\n +[\\d-]{10}  ${base}\\n`));
 });
 
 test("cap: a tiny reported cost counts as a smallest cost, so calls and money stay limited", () => {
