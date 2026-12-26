@@ -1,0 +1,218 @@
+
+the same list (Opus had the list of Haiku 1): 30 questions
+                          Haiku 1    Haiku 2  Opus list
+  places                       84         84         84
+  found                        41         43         50
+  found %                    48.8       51.2       59.5
+  precision %                40.2       41.0       60.1
+  on list                      52         56         52
+  of these found               41         43         50
+  picked %                   78.8       76.8       96.2
+  not on list, found            0          0          0
+  pieces, mean                5.1        5.5        3.5
+  lines, mean                74.3       76.2       58.8
+  tokens, mean              801.9      830.4      625.5
+  whole answers                 9          9         13
+  cent, mean                  0.7        0.7       13.6
+  seconds, mean               2.8        2.8        3.3
+
+free search: 30 questions
+                          Haiku 1    Haiku 2  Opus list  Opus free
+  places                       84         84         84         84
+  found                        41         43         50         75
+  found %                    48.8       51.2       59.5       89.3
+  precision %                40.2       41.0       60.1       61.7
+  on list                      52         56         52         52
+  of these found               41         43         50         45
+  picked %                   78.8       76.8       96.2       86.5
+  not on list, found            0          0          0         30
+  pieces, mean                5.1        5.5        3.5        3.5
+  lines, mean                74.3       76.2       58.8       93.3
+  tokens, mean              801.9      830.4      625.5      946.5
+  whole answers                 9          9         13         21
+  cent, mean                  0.7        0.7       13.6        9.0
+  seconds, mean               2.8        2.8        3.3       10.8
+
+free search, questions with a place that was on neither list: 15 questions
+                          Haiku 1    Haiku 2  Opus list  Opus free
+  places                       46         46         46         46
+  found                        12         13         14         42
+  found %                    26.1       28.3       30.4       91.3
+  precision %                30.9       31.5       51.7       58.0
+  on list                      16         18         16         16
+  of these found               12         13         14         14
+  picked %                     75       72.2       87.5       87.5
+  not on list, found            0          0          0         28
+  pieces, mean                4.9        5.4        2.9        3.9
+  lines, mean                74.1       80.5       53.1      117.5
+  tokens, mean              832.2      874.8      571.2     1196.7
+  whole answers                 0          0          0         11
+  cent, mean                  0.7        0.7       13.3        9.6
+  seconds, mean               2.8        2.8        3.1       11.0
+
+free search, the others: 15 questions
+                          Haiku 1    Haiku 2  Opus list  Opus free
+  places                       38         38         38         38
+  found                        29         30         36         33
+  found %                    76.3       78.9       94.7       86.8
+  precision %                50.3       51.6       67.1       68.0
+  on list                      36         38         36         36
+  of these found               29         30         36         31
+  picked %                   80.6       78.9        100       86.1
+  not on list, found            0          0          0          2
+  pieces, mean                5.3        5.7        4.1        3.1
+  lines, mean                74.4       71.9       64.6       69.1
+  tokens, mean              771.6      785.9      679.8      696.3
+  whole answers                 9          9         13         10
+  cent, mean                  0.7        0.7       13.9        8.5
+  seconds, mean               2.8        2.8        3.5       10.6
+
+ntfy: 5 questions
+                          Haiku 1    Haiku 2  Opus list  Opus free
+  places                       10         10         10         10
+  found                         8          8          9          8
+  found %                      80         80         90         80
+  precision %                44.1       47.2       60.5       71.6
+  on list                       9         10          9          9
+  of these found                8          8          9          7
+  picked %                   88.9         80        100       77.8
+  not on list, found            0          0          0          1
+  pieces, mean                  6        5.6        3.6        2.2
+  lines, mean                77.8       68.2       53.2       50.6
+  tokens, mean                833      765.8      632.6      557.6
+  whole answers                 3          3          4          3
+  cent, mean                  0.7        0.7       14.7        6.9
+  seconds, mean               2.8        2.7        3.2        8.8
+
+kanboard: 5 questions
+                          Haiku 1    Haiku 2  Opus list  Opus free
+  places                       14         14         14         14
+  found                         5          6          5         13
+  found %                    35.7       42.9       35.7       92.9
+  precision %                51.5       50.7       72.1       61.9
+  on list                       6          7          6          6
+  of these found                5          6          5          5
+  picked %                   83.3       85.7       83.3       83.3
+  not on list, found            0          0          0          8
+  pieces, mean                3.8        4.4        2.2        3.4
+  lines, mean                47.2         49       35.8      101.2
+  tokens, mean              406.3      460.3      306.7      840.8
+  whole answers                 1          1          1          4
+  cent, mean                  0.6        0.6       12.6        5.8
+  seconds, mean               2.3        2.4        2.3        8.0
+
+atuin: 5 questions
+                          Haiku 1    Haiku 2  Opus list  Opus free
+  places                       14         14         14         14
+  found                         5          6          5         13
+  found %                    35.7       42.9       35.7       92.9
+  precision %                23.5       31.0       50.0       65.1
+  on list                       5          7          5          5
+  of these found                5          6          5          5
+  picked %                    100       85.7        100        100
+  not on list, found            0          0          0          8
+  pieces, mean                  5          6        2.6        3.4
+  lines, mean                78.6       81.2       52.6       83.4
+  tokens, mean              929.7      903.8      617.6      903.2
+  whole answers                 2          2          2          4
+  cent, mean                  0.7        0.7       13.5        9.9
+  seconds, mean               2.7        2.7        3.2       11.1
+
+livebook: 5 questions
+                          Haiku 1    Haiku 2  Opus list  Opus free
+  places                       15         15         15         15
+  found                         8          7          9         12
+  found %                    53.3       46.7         60         80
+  precision %                38.5       34.4       45.0       51.8
+  on list                      10         10         10         10
+  of these found                8          7          9          8
+  picked %                     80         70         90         80
+  not on list, found            0          0          0          4
+  pieces, mean                7.2        7.2        5.8        4.4
+  lines, mean                82.4       93.2       70.2       91.8
+  tokens, mean              708.7      800.6      608.5      730.4
+  whole answers                 0          0          1          2
+  cent, mean                  0.7        0.7       13.6        8.9
+  seconds, mean               2.8        3.1        3.3       11.4
+
+medplum: 5 questions
+                          Haiku 1    Haiku 2  Opus list  Opus free
+  places                       18         18         18         18
+  found                         7          8         13         17
+  found %                    38.9       44.4       72.2       94.4
+  precision %                37.9       41.6       59.4       52.6
+  on list                      13         13         13         13
+  of these found                7          8         13         12
+  picked %                   53.8       61.5        100       92.3
+  not on list, found            0          0          0          5
+  pieces, mean                4.6          5          4        3.8
+  lines, mean                87.6       76.6       84.6      130.2
+  tokens, mean              944.0      747.9        818     1294.8
+  whole answers                 1          1          2          4
+  cent, mean                  0.7        0.7       13.5       11.6
+  seconds, mean               3.1        3.0        3.6       11.7
+
+fineract: 5 questions
+                          Haiku 1    Haiku 2  Opus list  Opus free
+  places                       13         13         13         13
+  found                         8          8          9         12
+  found %                    61.5       61.5       69.2       92.3
+  precision %                51.5       44.7       75.7       69.2
+  on list                       9          9          9          9
+  of these found                8          8          9          8
+  picked %                   88.9       88.9        100       88.9
+  not on list, found            0          0          0          4
+  pieces, mean                  4          5        2.8        3.8
+  lines, mean                  72         89       56.6      102.8
+  tokens, mean              989.8     1303.8      769.5     1352.2
+  whole answers                 2          2          3          4
+  cent, mean                  0.7        0.7       13.7       11.2
+  seconds, mean               3.0        3.1        4.2       13.5
+
+differences in points, with the middle 95% of the draws
+Opus with the list minus Haiku 1 (same text): places 10.7 (1.2 to 21.7), precision 19.8 (12.6 to 28.0), picked of listed 17.3 (2.0 to 32.8)
+Haiku 2 minus Haiku 1 (other list): places 2.4 (-5.1 to 9.8), precision 0.8 (-6.0 to 7.7), picked of listed -2.1 (-14.4 to 8.0)
+Opus free minus Haiku 1: places 40.5 (25 to 55.7), precision 21.4 (9.9 to 33.3), picked of listed 7.7 (-8.9 to 24.1)
+Opus free minus Opus with the list: places 29.8 (13.6 to 46.3), precision 1.6 (-6.3 to 9.2), picked of listed -9.6 (-17.5 to -2.5)
+
+places on the list of round 1, by the number of the piece: all, Haiku 1, Opus
+  01 to 10         26   24   26
+  11 to 25         11    8   11
+  26 to 45         11    7   10
+  46 and later      4    2    3
+
+places that Opus had with the list and Haiku 1 not: ntfy-n02 1, livebook-n02 2, medplum-n01 3, medplum-n05 3, fineract-n04 1
+places that Haiku 1 had and Opus not: livebook-n04 1
+places on the list that neither took: kanboard-n01 1
+
+out of the ordinary: none
+ntfy-n01       listed xx     xx  64%      x.  35%      xx  51%      x.  60%     
+ntfy-n02       listed xxx    .xx  76%     .xx  75%     xxx  80%     .xx  90%    
+ntfy-n03       listed xx     xx  32%      xx  38%      xx  41%      xx  54%     
+ntfy-n04       listed x.     x.  32%      xx  27%      x.  36%      xx  53%     
+ntfy-n05       listed x      x  28%       x  54%       x 100%       x 100%      
+kanboard-n01   listed x.x    x..  37%     x..  33%     x.. 100%     xx. 100%    
+kanboard-n02   listed x.     x.  74%      x.  95%      x. 100%      xx 100%     
+kanboard-n03   listed ....   ....   0%    ....   0%    ....   0%    xxxx  72%   
+kanboard-n04   listed ..     ..  94%      .x  61%      ..  94%      xx  37%     
+kanboard-n05   listed xxx    xxx  59%     xxx  59%     xxx  59%     xxx  59%    
+atuin-n01      listed ....   ....  16%    ....   0%    ....  22%    xxxx  57%   
+atuin-n02      listed ...    ...   0%     ...   0%     ...   0%     xxx 100%    
+atuin-n03      listed xx     xx  49%      xx  50%      xx  67%      xx  63%     
+atuin-n04      listed x..    x..  29%     xx.  57%     x..  43%     xx.  56%    
+atuin-n05      listed xx     xx  59%      xx  80%      xx  74%      xx 100%     
+livebook-n01   listed x.     x.  39%      x.  41%      x.  45%      xx  54%     
+livebook-n02   listed xxxx   x.x.  12%    x.xx  28%    xxxx  35%    xxxx  44%   
+livebook-n03   listed .x.    .x.  53%     .x.  41%     .x.  57%     .xx  75%    
+livebook-n04   listed .xx    .xx  78%     .x.  30%     .x.  46%     xx.  42%    
+livebook-n05   listed xx.    xx.  25%     x..  22%     xx.  30%     x.x  35%    
+medplum-n01    listed .xxx   ....   0%    ....   0%    .xxx  53%    xxxx  72%   
+medplum-n02    listed xxxx   xxxx  66%    xxxx  59%    xxxx  66%    xxxx  60%   
+medplum-n03    listed ...    ...   0%     ...   0%     ...   0%     xxx  36%    
+medplum-n04    listed xx.    xx.  70%     xx.  79%     xx.  74%     xxx  32%    
+medplum-n05    listed xxxx   ..x.  54%    x.x.  46%    xxxx 100%    xxx. 100%   
+fineract-n01   listed xx     xx 100%      xx  76%      xx 100%      xx 100%     
+fineract-n02   listed x..    x..  40%     x..  20%     x.. 100%     xxx  82%    
+fineract-n03   listed x.x.   x.x.  38%    x.x.  38%    x.x.  48%    xxxx  44%   
+fineract-n04   listed xx     .x 100%      xx 100%      xx 100%      xx  94%     
+fineract-n05   listed xx     xx  30%      x.  24%      xx  61%      x.  43%     

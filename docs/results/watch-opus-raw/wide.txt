@@ -1,0 +1,24 @@
+
+set 2, Haiku, both rounds: 319 picks, 58% beside the point, 37% in a file without a needed place, 12% of 1 to 3 lines
+  at least  1 lines a pick: places 84 of 168 (50.0%), precision 40.6%, tokens 816
+  at least  8 lines a pick: places 85 of 168 (50.6%), precision 39.7%, tokens 884
+  at least 12 lines a pick: places 86 of 168 (51.2%), precision 38.8%, tokens 966
+  at least 20 lines a pick: places 92 of 168 (54.8%), precision 35.7%, tokens 1191
+
+set 2, Opus: 105 picks, 37% beside the point, 22% in a file without a needed place, 9% of 1 to 3 lines
+  at least  1 lines a pick: places 50 of 84 (59.5%), precision 60.1%, tokens 626
+  at least  8 lines a pick: places 50 of 84 (59.5%), precision 58.6%, tokens 673
+  at least 12 lines a pick: places 51 of 84 (60.7%), precision 57.8%, tokens 725
+  at least 20 lines a pick: places 54 of 84 (64.3%), precision 54.8%, tokens 868
+
+set 1, Haiku: 119 picks, 40% beside the point, 19% in a file without a needed place, 19% of 1 to 3 lines
+  at least  1 lines a pick: places 54 of 74 (73.0%), precision 61.5%, tokens 747
+  at least  8 lines a pick: places 56 of 74 (75.7%), precision 60.2%, tokens 798
+  at least 12 lines a pick: places 57 of 74 (77.0%), precision 59.1%, tokens 866
+  at least 20 lines a pick: places 59 of 74 (79.7%), precision 57.3%, tokens 1042
+
+set 1, Opus: 58 picks, 21% beside the point, 9% in a file without a needed place, 3% of 1 to 3 lines
+  at least  1 lines a pick: places 39 of 45 (86.7%), precision 79.3%, tokens 666
+  at least  8 lines a pick: places 39 of 45 (86.7%), precision 78.1%, tokens 682
+  at least 12 lines a pick: places 39 of 45 (86.7%), precision 77.1%, tokens 728
+  at least 20 lines a pick: places 40 of 45 (88.9%), precision 74.0%, tokens 872
