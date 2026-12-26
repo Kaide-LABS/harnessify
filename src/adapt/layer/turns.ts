@@ -6,7 +6,7 @@ import { join, resolve, sep } from "node:path";
 import { loadSources } from "../collect/core.ts";
 import { filter } from "../collect/filter.ts";
 import { full, same, Store, tie } from "../collect/store.ts";
-import { facts, start } from "../collect/transcript.ts";
+import { facts, start, tagged } from "../collect/transcript.ts";
 import SHAPES from "./shapes.json" with { type: "json" };
 
 export const DAYS = 30;
@@ -187,7 +187,7 @@ export function admit(prompts: readonly Prompt[], chosen: ReadonlySet<string>, s
         continue;
       }
       // The one gate to what is sent and offered: what the steps before made of the message is the message as typed, or it is left out. Every turn is made here, and every offer is a turn's text.
-      if (squash(p.text ?? "") !== squash(p.raw) || clean !== p.raw.normalize("NFC")) {
+      if (squash(p.text ?? "") !== squash(p.raw) || clean !== p.raw.normalize("NFC") || tagged(p.raw)) {
         out(lost(p.raw, clean));
         continue;
       }

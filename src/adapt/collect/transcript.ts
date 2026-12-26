@@ -41,12 +41,15 @@ type Entry = Record<string, any>;
 /** The model writes the name of a tool or a skill, so it can be any text. One is believed if the call went through, as only what exists can; or if it is one of Claude Code's own. */
 const OWN = new Set("Agent AskUserQuestion Bash BashOutput Edit EnterPlanMode EnterWorktree ExitPlanMode ExitWorktree Glob Grep KillShell LSP Monitor MultiEdit NotebookEdit NotebookRead PowerShell Read SendMessage Skill Task TaskCreate TaskGet TaskList TaskOutput TaskStop TaskUpdate TodoWrite ToolSearch WebFetch WebSearch Workflow Write".split(" "));
 const word = (n: unknown): string | null => (typeof n === "string" && /^[\w.:@/+[\]-]{1,100}$/.test(n) ? n : null);
-const HOST = /<(system-reminder|ide_[a-z_]+|task-notification|local-command-[a-z]+|bash-[a-z]+|command-message|user-prompt-submit-hook)\b[^>]*>[^]*?(?:<\/\1>|$)/g;
+const NAMES = "system-reminder|ide_[a-z_]+|task-notification|local-command-[a-z]+|bash-[a-z]+|command-message|user-prompt-submit-hook";
+const HOST = new RegExp(String.raw`<(${NAMES})\b[^>]*>[^]*?(?:<\/\1>|$)`, "g");
 
 // What the program itself is known to add to a typed prompt: these blocks, closed, on lines of their own before or after the person's words. Nothing else may be taken off `raw`.
 const ADDED = String.raw`<(system-reminder|ide_[a-z_]+|user-prompt-submit-hook)\b[^<>]*>(?:(?!<\/?\1\b)[^])*<\/\1>`;
 const BEFORE = new RegExp(String.raw`^[ \t\n]*${ADDED}[ \t]*(?=\n|$)`);
 const AFTER = new RegExp(String.raw`(?<=^|\n)[ \t]*${ADDED}[ \t\n]*$`);
+/** After that, a line that begins with a tag can be a block that we do not know, and any tag of the program a piece of one that ended early: whose words these are can not be known. */
+export const tagged = (raw: string): boolean => new RegExp(String.raw`^[ \t]*<\/?[^\s<>][^<>]*>|<\/?(?:${NAMES})\b`, "m").test(raw);
 function unadded(input: string): string {
   let text = input.replace(/\r\n/g, "\n");
   for (const block of [BEFORE, AFTER]) while (block.test(text)) text = text.replace(block, "");

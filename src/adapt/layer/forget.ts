@@ -7,6 +7,13 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { full, same } from "../collect/store.ts";
 import { projects } from "./turns.ts";
 
+const gitdir = (file: string): string | undefined => /^gitdir: (.+?)[\\/]?\s*$/m.exec(readFileSync(file, "utf8"))?.[1];
+/** Does the `.git` file of this folder lead to that repository? */
+function leads(folder: string, repository: string): boolean {
+  const git = join(folder, ".git");
+  const st = statSync(git, { throwIfNoEntry: false });
+  return st?.isFile() === true && st.size < 5000 && same(full(resolve(folder, gitdir(git) ?? ""))) === same(full(repository));
+}
 /** The repository that a worktree belongs to, if this folder lies in one; null: it does not. */
 function main(folder: string): string | null {
   for (let here = folder; ; here = dirname(here)) {
@@ -14,11 +21,12 @@ function main(folder: string): string | null {
     const st = statSync(git, { throwIfNoEntry: false });
     if (st !== undefined) {
       if (!st.isFile() || st.size >= 5000) return null;
-      const dir = /^gitdir: (.*[\\/]worktrees[\\/][^\\/]+?)[\\/]?\s*$/m.exec(readFileSync(git, "utf8"))?.[1];
-      if (dir === undefined) return null;
-      // a bare repository is its own folder; what holds it is not part of it
+      const dir = gitdir(git);
+      if (dir === undefined || !/[\\/]worktrees[\\/][^\\/]+$/.test(dir)) return null;
+      // a bare repository is its own folder; what holds it is not part of it, unless its `.git` leads there
       const common = resolve(here, dir, "..", "..");
-      return full(basename(common) === ".git" ? dirname(common) : common);
+      const top = dirname(common);
+      return full(basename(common) === ".git" || leads(top, common) ? top : common);
     }
     if (dirname(here) === here) return null;
   }
