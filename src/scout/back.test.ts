@@ -10,7 +10,7 @@ import { back, config, destination } from "./back.ts";
 import type { Config } from "./back.ts";
 import { GOOD, WIDE, bench, configure, honest, program, project } from "./findkit.ts";
 import { HFY, NODE, leader } from "./texts.ts";
-import { kindOf, outgoing } from "./redact.ts";
+import { kindOf, outgoing, typed } from "./redact.ts";
 import { desk } from "./testkit.ts";
 
 type Desk = ReturnType<typeof desk>;
@@ -319,10 +319,60 @@ test("source code keeps its words: variables, types, members, ports, and names b
 });
 
 test("long hostile lines cost no time in any kind of file", () => {
-  const bad = ["password:", "password: x ", "pass=a ", "secret - ", "token \t", "token;", "://a:", "://:", "://a:b@", " -u a:", "mysql ", "mysql -p", "sshpass -p ", "--pass ", "--a-", "login a ", "login a password", "authorization: ", "A_KEY=", "A_", "SG.", "ENV ", "key: ", "name: password ", "[", "{", "<a>", ">a<", "value: ", "'", "- ", " ", "# "];
+  const bad = ["password:", "password: x ", "pass=a ", "secret - ", "token \t", "token;", "://a:", "://:", "://a:b@", " -u a:", "mysql ", "mysql -p", "sshpass -p ", "--pass ", "--a-", "login a ", "login a password", "authorization: ", "A_KEY=", "A_", "SG.", "ENV ", "key: ", "name: password ", "[", "{", "<a>", ">a<", "value: ", "'", "- ", " ", "# ", "docker login ", "docker login -p", "identified by ", "getConnection(", "getConnection(a,", "PDO(", "auth=(a,", "auth=(", "basicAuth(", "basicAuth: a:", "basicAuth: 'a", "key: ", '"--password', "default='", "a,"];
   const t = performance.now();
   for (const kind of ["settings", "code", "text"] as const) for (const b of bad) for (const end of ["", " x;"]) outgoing([b.repeat(100_000 / b.length) + end], 1, 1, kind);
   assert.ok(performance.now() - t < 6000, `${performance.now() - t}`);
+});
+
+test("a quoted text without an end costs no time, and a very long one is still taken out whole", () => {
+  const t = performance.now();
+  for (const kind of ["settings", "code", "text"] as const) for (const sign of ['"', "'", "`"]) {
+    const bad = `password: ${sign}${`\\${sign}`.repeat(150_000)}`;
+    outgoing([bad], 1, 1, kind);
+    outgoing([bad, "port: 80"], 2, 2, kind); // above the piece that is sent
+    const all = outgoing([`password: ${sign}${"a b ".repeat(20_000)}${PW}${sign}, ${sign}x ${PW}${sign}`], 1, 1, kind).join("");
+    assert.ok(!all.includes(PW) && all.startsWith("password: "), all.slice(0, 200));
+  }
+  assert.ok(performance.now() - t < 5000, `${performance.now() - t}`);
+  assert.deepEqual(outgoing([`say("it's here", 'a "b" c', "\\"")`], 1, 1, "code"), [`say("it's here", 'a "b" c', "\\"")`]);
+});
+
+test("a password typed into the question is in no prompt, no answer and not in the layer; the rest of the question is", async () => {
+  const b = bench();
+  for (const said of [`password: ${PW}`, `password = ${PW}`, `the db_password: "${PW}"`, `auth: '${PW}'`, `api_key=${PW}`, `password: \`${PW}\``]) {
+    b.calls = [];
+    const { text } = await b.go(`${WIDE} with ${said} fail when striped`, honest());
+    const sent = b.calls.join("\n");
+    assert.equal(b.calls.length, 2);
+    assert.ok(!(sent + text).includes("Winter2024"), said);
+    assert.equal(sent.match(/^question: how is a session renewed before it runs out with .*\[removed\] fail when striped$/gm)?.length, 2, sent.slice(0, 1500));
+  }
+  assert.doesNotMatch(JSON.stringify(b.db!.prepare("SELECT * FROM finding").all()), /Winter2024/);
+  for (const q of ["where is token: string declared", "how is Session::token::renew called", "what if token == other", "who sets token = self.token here", "where does the author: field come from"]) assert.equal(typed(q), q);
+});
+
+test("the seven forms of the second review are taken out, and the code around them stays", () => {
+  gone([
+    ["appsettings.json", `"Jwt": {"Key": "${PW}"}`], ["appsettings.json", `"Jwt": {\n  "Issuer": "shop",\n  "Key": "${PW}"\n}`], ["a.yml", `jwt:\n  key: ${PW}`],
+    ["A.java", `DriverManager.getConnection(url, "shop", "${PW}");`], ["A.java", `getConnection("jdbc:x:y,z", user(), "${PW}")`], ["a.php", `new PDO($dsn, 'shop', '${PW}');`],
+    ["a.sh", `docker login -u shop -p ${PW} registry.example.com`], ["a.yml", `run: docker login -p "${PW}" -u shop`],
+    ["a.sql", `CREATE USER shop IDENTIFIED BY '${PW}';`], ["a.sql", `alter user shop identified with caching_sha2_password by "${PW}";`],
+    ["a.py", `requests.get(url, auth=("shop", "${PW}"))`], ["a.py", `HTTPBasicAuth("shop", "${PW}")`], ["a.go", `req.SetBasicAuth("shop", "${PW}")`],
+    ["a.yml", `basicAuth: "shop:${PW}"`], ["a.yml", `basic_auth: shop:${PW}`], ["a.js", `basicAuth: 'shop:my ${PW}',`],
+    ["a.py", `add(\n    "--db-password",\n    default="${PW}",\n)`], ["a.py", `add(\n    "--db-password",\n    type=str,\n    default='${PW}',\n)`],
+  ]);
+  assert.ok(!outgoing(["add(", '  "--db-password",', `  default="${PW}",`], 3, 3, "code").join("").includes(PW), "a piece that begins below the name");
+  const kept: [string, string][] = [
+    ["A.java", "DriverManager.getConnection(url, user, pass);"], ["A.java", 'getConnection("main")'], ["a.py", "requests.get(url, auth=(user, secret))"], ["a.go", "req.SetBasicAuth(user, pass)"], ["a.ts", 'connect("click", "handler")'],
+    ["a.sh", 'docker login -u "$USER" -p "$REGISTRY"'], ["a.sh", "docker run -p 8080:80 shop"], ["a.js", "basicAuth: basicAuth(options),"], ["a.yml", "basicAuth: true"], ["a.md", "a user is identified by a number"],
+    ["a.yml", "key: name"], ["a.yml", "- key: app.k8s.io/name"], ["a.yml", "key: ${{ runner.os }}-node22"], ["a.xml", '<add key="PageSize2024" value="20" />'], ["a.js", 'const key = "session2024";'],
+    ["a.py", 'add(\n    "--db-password",\n    help="x",\n)\nadd(\n    "--host",\n    default="localhost",\n)'], ["a.py", 'add(\n    "--db-password",\n    default=os.environ.get("DB_NAME"),\n)'],
+  ];
+  for (const [path, text] of kept) {
+    const lines = text.split("\n");
+    assert.deepEqual(outgoing(lines, 1, lines.length, kindOf(path)).filter((l) => !l.includes("--db-") && !/^ {4}"\[removed\]",$/.test(l)), lines.filter((l) => !l.includes("--db-")), path);
+  }
 });
 
 test("the four secrets of the review, in the files they stood in, are in no prompt", async () => {
