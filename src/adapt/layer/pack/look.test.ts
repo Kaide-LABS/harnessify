@@ -50,7 +50,7 @@ syncBuiltinESMExports();` }), "guard.mjs");
     const r = spawnSync(process.execPath, ["--no-warnings", "--import", new URL(`file://${guard.startsWith("/") ? "" : "/"}${guard.replaceAll("\\", "/")}`).href, CLI, "pack", "look", root, ...more], { encoding: "utf8", cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home, ADAPT_HOME: join(home, ".adapt") } });
     assert.equal(r.status, 0, r.stderr);
     assert.ok(!r.stdout.includes("OUTSIDE WORDS") && !r.stdout.includes("pa55word9"));
-    if (more.length === 0) for (const w of ["link not followed: skills/out", "film.big is larger than 20 MB", "post-checkout", "fsmonitor", "postinstall", "when a session starts", "when it is loaded", "1 connector: far", "commit a1a1a1a"]) assert.ok(r.stdout.includes(w), `${w}\n${r.stdout}`);
+    if (more.length === 0) for (const w of ["link not followed: skills/out", "film.big is larger than 20 MB", "post-checkout", "fsmonitor", "postinstall", "when a session starts", "when it is loaded", "1 connector starts with the assistant: far", "commit a1a1a1a"]) assert.ok(r.stdout.includes(w), `${w}\n${r.stdout}`);
   }
   assert.deepEqual([root, outside].map(state), before);
   assert.deepEqual(readdirSync(home), []);
@@ -157,6 +157,15 @@ test("K2: a command in a text, in a header, in a role and in a place that only a
   assert.deepEqual(l.starters.map((s) => s.command).sort(), ["echo header", "echo hidden", "echo loaded", "echo market", "echo named", "echo role"]);
   assert.equal(l.doubts.length, 2, l.doubts.join("\n"));
   assert.match(short(l), /2 places may start something and could not be read/);
+});
+
+test("K2: a pattern in the header counts more than a folder called prompts, and a map of the pack makes no references", async () => {
+  const l = await look({
+    "prompts/a.md": "---\nglobs: *.ts\n---\nUse types.", "prompts/b.md": "Tell a story.", "skills/s/SKILL.md": skill("s", "Read `texts/style.md`."), "texts/style.md": "Be plain.",
+    "CLAUDE.md": "The pack:\n- `modes/` holds modes\n- `docs/x.md` is a page\n- read `KNOW.md`\n", "KNOW.md": "See `modes/`.", "modes/one.md": "Be deep.", "docs/x.md": "A page.", ".gitignore": "never\nonly\nalways\n",
+  });
+  const kind = (p: string) => l.files.find((f) => f.path === p)?.kind;
+  assert.deepEqual(["prompts/a.md", "prompts/b.md", "texts/style.md", "KNOW.md", "modes/one.md", "docs/x.md", ".gitignore"].map(kind), [4, 1, 9, 9, 11, 10, 10]);
 });
 
 test("K2: tables with quotes, tabs and JSON, and lists that are no prompts", () => {

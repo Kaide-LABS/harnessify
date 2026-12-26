@@ -31,3 +31,16 @@ for i, (p, fs) in enumerate(zip(packs, lists)):
     b = rnd.sample([f for f in texts if f not in a], n - n // 2)
     for f in a + b: print(f"{p}\t{f}")
 ```
+
+## 3. What the first lot showed, and the one repair
+
+As frozen in commit `ba7e61c`: **79 of 100 right** (known packs 44 of 50, unseen packs 35 of 50). Below the pass line of 90, above the stop line of 75.
+
+| Fault | Of the 21 | Repair |
+|---|---|---|
+| Folders and pages that only stand in a description of the pack (`CLAUDE.md`, "`modes/` holds the modes") counted as read by a part. So text that nothing loads was called "reference" and not "loose" | 13 | A standing text, and what it leads to, makes a reference only of a single file it names, never of a folder or of a page of the site; a page of the site is not followed further |
+| Rules with a file pattern in the header lay in a folder called `prompts`, and the folder won | 6 | The pattern wins |
+| The description file of a plug-in was called a reference, because its folder was named | 1 | It is about the pack |
+| A text with name and description, in a folder that no AI tool reads, is called "offered". That is the rule of the plan; I judged "reference" | 1 | none |
+
+After the repair the same lot gives 95 of 100, but that number is worth little: the repair was made from it. So a second lot is drawn after the repair is committed, with seed 20261227 and the same script, and judged in the same way.

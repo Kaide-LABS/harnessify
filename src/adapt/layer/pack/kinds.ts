@@ -51,7 +51,7 @@ const LICENCE = /^(?:licen[cs]e|copying|notice)(?:[-._][\w.-]+)?$/i;
 const README = /^readme(?:[-._][\w.-]+)?$/i;
 const ABOUT = /^(?:change-?log|changes|history|release-?notes|contributing|contributors|authors|maintainers|governance|code[-_]of[-_]conduct|security|support|roadmap|citation|codeowners|version|third[-_]party[-_\w]*)(?:\.\w+)?$/i;
 /** Folders for the maker's own work and for a web site, at any depth. */
-const SITE = /(?:^|\/)(?:docs?|docs?-site|website|site|\.github|\.changeset|\.vscode|\.devcontainer|changelog\.d|changelogs?|\.husky|\.circleci|\.gitlab)\//i;
+export const SITE = /(?:^|\/)(?:docs?|docs?-site|website|site|\.github|\.changeset|\.vscode|\.devcontainer|changelog\.d|changelogs?|\.husky|\.circleci|\.gitlab)\//i;
 const LANGUAGE = /^[a-z]{2}(?:[-_][a-z]{2,4})?$/i;
 
 type Form = { readonly path: RegExp; readonly kind: number | string; readonly bare?: number; readonly described?: number; readonly host?: string; readonly exact?: boolean };
@@ -164,14 +164,17 @@ export class Sorter {
     const role = (f.name ?? "") !== "" && (f.description ?? "") !== "" && (f.tools !== undefined || f.model !== undefined || /(?:^|\/)agents\//i.test(path));
     if (owner !== "") return { kind: role ? 3 : 9 };
     if (SITE.test(path)) return { kind: this.references.has(path) ? 9 : 10 };
+    // a pattern in the header tells more than the name of the folder: rules often lie in one called `prompts`
+    if (f.globs || f.applyto || f.alwaysapply) return { kind: ruleKind(f, { bare: 1, described: 2 }) };
     const folder = formOf(path, FOLDERS);
     if (folder !== undefined) return { kind: kindBy(folder) };
     if (role) return { kind: 3 };
     if ((f.name ?? "") !== "" && (f.description ?? "") !== "") return { kind: 2 };
-    if (f.globs !== undefined || f.applyto !== undefined || f.alwaysapply !== undefined) return { kind: ruleKind(f, { bare: 1, described: 2 }) };
     const rows = /\.(?:[ct]sv|json)$/i.test(path) ? promptTable(text() ?? "", path) : [];
     if (rows.length > 0) return { kind: 1, rows };
     if (this.references.has(path)) return { kind: 9 };
+    // `.gitignore` and the like set up the maker's own tools
+    if (/^\.[^.]+$/.test(name)) return { kind: 10 };
     if (PROSE.test(path) || /\.[ct]sv$/i.test(path)) return { kind: 11 };
     // a file for building the pack, unless it is full of orders
     return { kind: (text()?.length ?? 0) >= 400 && !/lock(?:\.\w+)?$|\.(?:s?css|svg|xml)$/i.test(name) && instructionWords(text() as string) >= 3 ? 11 : 10 };

@@ -7,7 +7,7 @@ import { commandHits } from "../../screens.ts";
 import { rank } from "../../states.ts";
 import { show } from "../../text.ts";
 import forms from "./forms.json" with { type: "json" };
-import { MEDIA, PROSE, Sorter, headOf, hostOf, isKnownForm, isProgram, isText, promptsInProgram, wordsOf, type Host, type Kind, type Placed } from "./kinds.ts";
+import { MEDIA, PROSE, SITE, Sorter, headOf, hostOf, isKnownForm, isProgram, isText, promptsInProgram, wordsOf, type Host, type Kind, type Placed } from "./kinds.ts";
 import { Finder, filesNamed, needsOf, pulledIn, type Need } from "./needs.ts";
 import { LIMITS, PackFiles, gitFacts, lastOf, parentOf, type Limits } from "./read.ts";
 
@@ -177,16 +177,20 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
   const below = new Map<string, string[]>();
   for (const p of files.sizes.keys()) for (let d = parentOf(p); d !== ""; d = parentOf(d)) below.get(d)?.push(p) ?? below.set(d, [p]);
   const followed = new Set<string>();
-  /** Everything these texts name, and what that names in turn. */
+  /** Everything these texts name, and what that names in turn. A page of the maker's site leads to the whole site, so it is not followed. A standing text describes the pack for those who work on it, and so do
+   * the texts it leads to: a folder or a page of the site that stands there is not read because of it. The other parts go first, so that what they name counts in full. */
   const follow = (from: readonly string[]): void => {
-    const todo = [...from];
-    for (let p = todo.pop(); p !== undefined && Date.now() < end; p = todo.pop()) {
-      if (followed.has(p)) continue;
-      followed.add(p);
-      for (const { to } of namedIn(p, sorter.owner(p))) {
-        if (to === undefined) continue;
-        const found = files.sizes.has(to) ? [to] : (below.get(to) ?? []).slice(0, 2000);
-        for (const x of found) if (!sorter.references.has(x)) sorter.references.add(x), PROSE.test(x) && todo.push(x);
+    const isStanding = (p: string): boolean => /^(?:claude|agents|gemini)\.md$/i.test(lastOf(p)) || kinds.get(p)?.kind === 5;
+    for (const standing of [false, true]) {
+      const todo = from.filter((p) => isStanding(p) === standing);
+      for (let p = todo.pop(); p !== undefined && Date.now() < end; p = todo.pop()) {
+        if (followed.has(p)) continue;
+        followed.add(p);
+        if (SITE.test(p) && sorter.owner(p) === "") continue;
+        for (const { to } of namedIn(p, sorter.owner(p))) {
+          if (to === undefined || (standing && (!files.sizes.has(to) || SITE.test(to)))) continue;
+          for (const x of files.sizes.has(to) ? [to] : (below.get(to) ?? []).slice(0, 2000)) if (!sorter.references.has(x)) sorter.references.add(x), PROSE.test(x) && !isStanding(x) && todo.push(x);
+        }
       }
     }
   };
@@ -206,7 +210,7 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
   }
   follow(all.filter((p) => isPart((kinds.get(p) as Placed).kind)));
   for (const p of sorter.references) if ((kinds.get(p)?.kind ?? 0) >= 9) kinds.set(p, sorter.place(p));
-  for (const p of settings.keys()) if (!sorter.isTest(p) && roleOf(p) !== "market" && roleOf(p) !== "manifest") kinds.set(p, { kind: roleOf(p) === "mcp" ? 8 : 6 });
+  for (const [p, role] of settings) if (!sorter.isTest(p)) kinds.set(p, { kind: role === "market" || role === "manifest" ? 10 : role === "mcp" ? 8 : 6 });
 
   // ---- settings by what is in them, and texts that start something
   for (const p of all) {

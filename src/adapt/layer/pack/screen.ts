@@ -37,7 +37,7 @@ export function verdict(l: FullLook): Verdict {
   const more = l.unfinished.length > 0 ? " The look is not whole, see the end." : "";
   if (l.parts.length === 0) first.push("I can not take this apart: I found no part in it that an assistant could use.");
   if (share > 0.5) first.push("I understood less than half of this.");
-  if (l.text.all > 0) first.push(share === 0 ? `I could place all of its text.${more}` : `I could place ${placed}% of its text. ${100 - placed}% (${s(l.loose.length, "file")}) is loose: I do not know what it is for.${more}`);
+  if (l.text.all > 0) first.push(share === 0 ? `I could place all of its text${l.loose.length > 0 ? `, but not ${s(l.loose.length, "settings or data file")} full of instructions` : ""}.${more}` : `I could place ${placed}% of its text. ${100 - placed}% (${s(l.loose.length, "file")}) is loose: I do not know what it is for.${more}`);
   else if (more !== "") first.push(more.trim());
   if (l.parts.length < 5 && l.programs.characters > read) first.push("The method of this pack lies in its program. That can not be taken out.");
   if (l.parts.length > 0 && l.parts.filter(isKnot).length * 2 > l.parts.length) first.push("This works as one thing. Take it whole, in its own way, or not at all.");
@@ -74,10 +74,11 @@ const head = (l: FullLook): string => `The pack ${q(l.name)}${l.address === unde
 export function renderShort(l: FullLook, again: string): string {
   const v = verdict(l);
   const out = [head(l), "", ...v.first, "", "WHAT STARTS BY ITSELF"];
-  if (l.starters.length === 0 && l.doubts.length === 0) out.push("  I found nothing. What its programs do when they are started, I did not look at.");
+  if (l.starters.length === 0 && l.doubts.length === 0) out.push("  I found nothing.");
   out.push(...starting(l, 4, 200));
   if (l.doubts.length > 0) out.push(`  ${s(l.doubts.length, "place")} may start something and could not be read: ${cut(l.doubts[0] as string, 200)}${l.doubts.length > 1 ? ", and more (--details)" : ""}`);
-  if (l.connectors.length > 0) out.push(`  With the assistant ${l.connectors.length === 1 ? "starts 1 connector" : `start ${l.connectors.length} connectors`}: ${some(l.connectors.map((c) => c.name), 6)}`);
+  if (l.connectors.length > 0) out.push(`  ${s(l.connectors.length, "connector")} ${l.connectors.length === 1 ? "starts" : "start"} with the assistant: ${some(l.connectors.map((c) => c.name), 6)}`);
+  if (l.files.some((f) => f.kind === 7)) out.push("  What its programs do when they are started, I did not look at. One that installs the pack may set up more.");
 
   const kinds = (k: Kind): Part[] => l.parts.filter((p) => p.kind === k);
   out.push("", "WHAT IS IN IT");
