@@ -97,7 +97,20 @@ export class HfyIndex {
     }
     this.db = new DatabaseSync(dbPath);
     this.db.exec(`PRAGMA busy_timeout=${BUSY_TIMEOUT_MS};`); // first: every later statement may meet another process that is writing
-    this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-65536;");
+    // SQLite does not wait, whatever busy_timeout says, while another process is switching a new file to WAL; so that is tried again
+    for (const end = Date.now() + BUSY_TIMEOUT_MS; ; ) {
+      try {
+        this.db.exec("PRAGMA journal_mode=WAL;");
+        break;
+      } catch (e) {
+        if (!/database is locked|busy/i.test((e as Error).message) || Date.now() > end) {
+          this.db.close();
+          throw e;
+        }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 + Math.floor(Math.random() * 20));
+      }
+    }
+    this.db.exec("PRAGMA synchronous=OFF; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-65536;");
     this.migrate();
   }
 

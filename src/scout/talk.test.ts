@@ -272,6 +272,20 @@ test("an index that the project brings along is still not opened", () => {
   });
 });
 
+test("many programs that open a new index at the same moment all get it", { timeout: 100_000 }, async () => {
+  const d = desk();
+  const code = `const { HfyIndex } = await import(${JSON.stringify(new URL("../index.ts", import.meta.url).href)});
+for (let i = 0; i < 25; i++) { const at = Number(process.argv[1]) + i * 80; while (Date.now() < at); new HfyIndex(${JSON.stringify(d.dir)}, ${JSON.stringify(join(d.base, "many"))} + i + ".db").close(); }`;
+  const at = String(Date.now() + 2500);
+  const said = await Promise.all(Array.from({ length: 6 }, () => new Promise<string>((done) => {
+    const p = spawn(NODE, ["--no-warnings", "--input-type=module", "-e", code, at], { env: d.env });
+    let errors = "";
+    p.stderr.on("data", (b) => (errors += b));
+    p.on("close", () => done(errors));
+  })));
+  assert.deepEqual(said, said.map(() => ""));
+});
+
 test("looking folders up once for a search lets no file through that leads elsewhere", { skip: process.platform === "win32" }, () => {
   const d = desk({ "src/a.js": "export const a = 1;\n" });
   writeFileSync(join(d.base, "secret.js"), "no\n");
