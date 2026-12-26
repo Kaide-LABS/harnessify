@@ -367,13 +367,14 @@ test("as shipped: a little over lands with a remark, more over lands with the re
   const d = desk({ margin: 0.25, cut_up_to: 0.5 });
   const s = await run(d, [[PLAN(2000)], [file(d, "b.ts", units(2300))], [file(d, "c.ts", units(500, "c"))], [file(d, "e.ts", units(3000, "e"))], [file(d, "e.ts", units(3000, "e"))], [say("ready")], [say("ready")]]);
   // What reached the model, by the request that carried it.
-  const last_ = (i: number): string => textOf(s.asked[i]?.messages.at(-1)?.content);
+  // Claude Code may put a note of its own after it, so the last two messages are read.
+  const last_ = (i: number): string => (s.asked[i]?.messages.slice(-2) ?? []).map((m) => textOf(m.content)).join("\n");
   assert.match(last_(2), /this write went through, about 30 lines \(300 units\) over the line of 2,000 units\. That is within the margin/);
   assert.match(last_(3), /this write went through, and the task is now about 80 lines \(800 units\) over its limit[^]*Do not write the file again/);
   assert.match(last_(4), /Write refused; nothing was written\. It would add 3,000 units to 2,800/);
-  // The same file again is not thrown away a second time.
-  assert.match(last_(5), /this write went through[^]*over its limit/);
-  assert.deepEqual(["b.ts", "c.ts", "e.ts"].map((f) => existsSync(join(d.dir, f))), [true, true, true]);
+  // The same file again is as far over as before.
+  assert.match(last_(5), /Write refused; nothing was written\. It would add 3,000 units to 2,800/);
+  assert.deepEqual(["b.ts", "c.ts", "e.ts"].map((f) => existsSync(join(d.dir, f))), [true, true, false]);
 });
 
 });

@@ -113,15 +113,21 @@ export function raise(t: Task, units: number, reason: string): void {
   draw(t);
 }
 
+/** How many writes of this size were refused. */
+export const refusalsOf = (t: Task, small: boolean): number => (small ? t.small_refusals : t.refusals - t.small_refusals);
+
 /** Where the margin ends: up to here a write passes, and nothing is sent back at the end. */
 export const marginOf = (t: Task, line: number): number => line + Math.round(line * t.settings.margin);
 
 /**
  * May a write that adds `projected` units to the file at `path` go ahead (steps 4 and 5 of 9.5)? What it decides goes into the record. `text` with "allow" is for
  * the agent to read after the write. A little over the line passes. More over, but not by much, passes with the request to cut what now stands: that costs less
- * than the same file written twice. Only far over is a write refused, and the same file is not thrown away twice.
+ * than the same file written twice. Far over is refused, by its size alone: the same file sent again is as far over as before.
+ *
+ * What ends the refusals is their number, so that nothing can go round for ever. Only refusals are in it: a request to cut holds nothing up and uses up none.
+ * A write that itself adds no more than the margin is small, and small ones have a number of their own, so that they cannot use up the stop for a large one.
  */
-export function admit(t: Task, projected: number, path = ""): { decision: "allow" | "refuse" | "ask"; text: string } {
+export function admit(t: Task, projected: number): { decision: "allow" | "refuse" | "ask"; text: string } {
   const allow = { decision: "allow", text: "" } as const;
   const { settings: s } = t;
   const counted = t.counted ?? 0;
@@ -131,7 +137,6 @@ export function admit(t: Task, projected: number, path = ""): { decision: "allow
   if (t.plan === null && total > marginOf(t, s.plan_above)) {
     if (!t.plan_refused) {
       t.plan_refused = true;
-      t.refused.push({ path, total });
       return { decision: "refuse", text: w4(s, t.rate) };
     }
     assume(t);
@@ -142,19 +147,20 @@ export function admit(t: Task, projected: number, path = ""): { decision: "allow
     t.remarked = true;
     return said ? allow : { decision: "allow", text: w3m(t, total) };
   }
-  if (t.refusals + t.cuts < s.max_refusals) {
-    // A file that was refused, and comes again no larger, has been paid for twice: now it stays and is cut.
-    const again = t.refused.some((r) => r.path === path && total <= r.total);
-    if (again || total <= t.refuse_above * (1 + s.cut_up_to)) {
-      t.cuts++;
-      return { decision: "allow", text: w3c(t, total) };
-    }
-    t.refusals++;
-    t.refused_units += projected;
-    t.refused.push({ path, total });
-    return { decision: "refuse", text: w3(t, counted, projected) };
+  if (total <= t.refuse_above * (1 + s.cut_up_to)) {
+    // Asked as often as a write is refused, and no more: each time is paid for.
+    if (t.cuts >= s.max_refusals) return allow;
+    t.cuts++;
+    return { decision: "allow", text: w3c(t, total) };
   }
-  if (s.after_refusals === "ask") return { decision: "ask", text: w3a(t, counted + projected) };
+  const small = projected <= marginOf(t, t.refuse_above) - t.refuse_above;
+  if (refusalsOf(t, small) < s.max_refusals) {
+    t.refusals++;
+    if (small) t.small_refusals++;
+    t.refused_units += projected;
+    return { decision: "refuse", text: w3(t, counted, projected, small) };
+  }
+  if (s.after_refusals === "ask") return { decision: "ask", text: w3a(t, total) };
   t.units_after_cap += projected;
   if (!t.notes.includes("cap-exhausted")) t.notes.push("cap-exhausted");
   return allow;

@@ -75,44 +75,32 @@ const planned = (estimate = 4000): Task => {
 test("a little over passes with one remark; more over passes with the request to cut; far over is refused", () => {
   const t = planned();
   assert.equal(marginOf(t, 4000), 5000);
-  assert.deepEqual(admit(t, 4000, "a"), { decision: "allow", text: "" });
-  const little = admit(t, 5000, "a");
+  assert.deepEqual(admit(t, 4000), { decision: "allow", text: "" });
+  const little = admit(t, 5000);
   assert.equal(little.decision, "allow");
   assert.match(little.text, /about 100 lines \(1,000 units\) over the line of 4,000 units\. That is within the margin/);
-  assert.deepEqual(admit(t, 4500, "a"), { decision: "allow", text: "" });
-  const more = admit(t, 6000, "b");
+  assert.deepEqual(admit(t, 4500), { decision: "allow", text: "" });
+  const more = admit(t, 6000);
   assert.equal(more.decision, "allow");
-  assert.match(more.text, /about 200 lines \(2,000 units\) over its limit[^]*Do not write the file again: cut that much[^]*2 more refusals/);
-  const far = admit(t, 6005, "c");
+  assert.match(more.text, /about 200 lines \(2,000 units\) over its limit[^]*Do not write the file again: cut that much[^]*3 more refusals/);
+  const far = admit(t, 6005);
   assert.equal(far.decision, "refuse");
-  assert.match(far.text, /Write refused; nothing was written[^]*over\.[^]*do not write a file again to shorten it[^]*1 more refusal can/);
+  assert.match(far.text, /Write refused; nothing was written[^]*over\.[^]*do not write a file again to shorten it[^]*2 more refusals can/);
   assert.deepEqual([t.refusals, t.cuts, t.refused_units], [1, 1, 6005]);
 });
 
-test("a file refused once is not thrown away again: no larger, it lands and is cut; larger is another matter", () => {
-  const t = planned();
-  assert.equal(admit(t, 9000, "a").decision, "refuse");
-  assert.equal(admit(t, 9005, "a").decision, "refuse");
-  assert.equal(admit(t, 9000, "b").decision, "refuse"); // another file
-  const u = planned();
-  assert.equal(admit(u, 9000, "a").decision, "refuse");
-  const again = admit(u, 9000, "a");
-  assert.equal(again.decision, "allow");
-  assert.match(again.text, /cut that much from what stands/);
-});
-
-test("after a request for a plan the same file is not refused a second time", () => {
+test("after a request for a plan the same file is not refused where its size is within the step to be cut", () => {
   const t = newTask("t", DEFAULTS);
-  assert.equal(admit(t, 2090, "report.ts").decision, "refuse");
+  assert.equal(admit(t, 2090).decision, "refuse");
   plan(t, 1250, "feature", "agent");
-  assert.equal(admit(t, 2090, "report.ts").decision, "allow");
+  assert.equal(admit(t, 2090).decision, "allow");
 });
 
-test("refusals and requests to cut together are no more than the refusals were", () => {
+test("the request to cut is said no more often than a write is refused, and leaves the refusals as they are", () => {
   const t = planned();
-  const said = [admit(t, 6000, "a"), admit(t, 6000, "b"), admit(t, 9000, "c"), admit(t, 9000, "d")];
-  assert.deepEqual(said.map((d) => [d.decision, d.text === ""]), [["allow", false], ["allow", false], ["refuse", false], ["allow", true]]);
-  assert.deepEqual([t.refusals, t.cuts, t.units_after_cap], [1, 2, 9000]);
+  const said = [1, 2, 3, 4].map(() => admit(t, 6000));
+  assert.deepEqual(said.map((d) => [d.decision, d.text === ""]), [["allow", false], ["allow", false], ["allow", false], ["allow", true]]);
+  assert.deepEqual([admit(t, 9000).decision, t.refusals, t.cuts], ["refuse", 1, 3]);
 });
 
 test("what passed within the margin is not sent back; what was to be cut and was not is", () => {
