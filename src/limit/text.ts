@@ -63,7 +63,7 @@ export function w3(t: Task, counted: number, projected: number, small = false): 
   return (
     `Write refused; nothing was written. It would add ${n(projected)} units to ${n(counted)}, ${over(t, counted + projected)} over. ${limits(t)}. ` +
     (room === 0 ? "There is no room left: first remove code of this task that the job does not need. " : `Make it add at most about ${n(room)} units (lines: ${lines(room, t.rate)}): leave parts out, or first remove code of this task that the job does not need. `) +
-    `Then change what stands with small Edits, and do not write a file again to shorten it.${ways(t)} ${NOT_TO_CUT} ${NO_TRICKS} ${next(t, small)}`
+    `If you are moving or splitting code, cut it from the original first, then write the new file. Then change what stands with small Edits, and do not write a file again to shorten it.${ways(t)} ${NOT_TO_CUT} ${NO_TRICKS} ${next(t, small)}`
   );
 }
 /** W3c: a write that went ahead, to be cut. */
