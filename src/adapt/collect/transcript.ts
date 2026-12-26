@@ -35,7 +35,7 @@ const CHUNK = 1 << 20;
 /** Longer text is hardly typed by hand. Versions before 2.1.3xx did not mark what was pasted. */
 const TYPED = { chars: 1000, lines: 6 };
 /** Commands that can change files without saying so. */
-const CHANGES = /\b(?:git\s+(?:\S+\s+)*?(?:checkout|restore|reset|stash|revert|apply|am|pull|merge|rebase|switch|clean|cherry-pick)|sed|perl|awk|mv|rm|cp|tee|patch|truncate|dd|python3?|node|npx|prettier|eslint|biome|ruff|black|gofmt|rustfmt|(?:\S*\s)?(?:format|fmt|fix))\b|>/;
+export const CHANGES = /\b(?:git\s+(?:\S+\s+)*?(?:checkout|restore|reset|stash|revert|apply|am|pull|merge|rebase|switch|clean|cherry-pick)|sed|perl|awk|mv|rm|cp|tee|patch|truncate|dd|python3?|node|npx|prettier|eslint|biome|ruff|black|gofmt|rustfmt|(?:\S*\s)?(?:format|fmt|fix))\b|>/;
 
 type Entry = Record<string, any>;
 /** The model writes the name of a tool or a skill, so it can be any text. One is believed if the call went through, as only what exists can; or if it is one of Claude Code's own. */
@@ -177,7 +177,7 @@ function* result(e: Entry, b: Entry, c: Cursor, base: { cwd: string; at: string;
 
 export interface Skipped { damaged: number; long: number; /** There is more, but the time was up. */ more?: boolean }
 /** `go`: may we read on? It is asked after every line, so each call gets on by one line at least. `print`: makes a fingerprint of a name. */
-export interface Reader { go(): boolean; print(text: string): string }
+export interface Reader { go(): boolean; print(text: string): string; /** Takes each entry instead: then no facts are made. */ raw?(entry: Record<string, any>): void }
 /** The facts after the cursor, which moves on. A last line without an end is still being written: it is left for the next time. */
 export function* facts(file: string, c: Cursor, skipped: Skipped, by: Reader): Generator<Fact> {
   if (lstatSync(file, { throwIfNoEntry: false })?.isFile() !== true) return; // a pipe would hold us for ever
@@ -199,7 +199,7 @@ export function* facts(file: string, c: Cursor, skipped: Skipped, by: Reader): G
         from = end + 1;
         if (c.skip === true) c.skip = false;
         else if (line.length > LONGEST_LINE) skipped.long++;
-        else yield* one(line, c, skipped, by.print);
+        else yield* one(line, c, skipped, by);
         c.offset = at - n + from;
         if (!by.go()) return void (skipped.more = true);
       }
@@ -221,7 +221,7 @@ export function* facts(file: string, c: Cursor, skipped: Skipped, by: Reader): G
   }
 }
 const WANTED = ['"type":"user"', '"type":"assistant"', '"queued_command"', '"turn_duration"'];
-function* one(line: Buffer, c: Cursor, skipped: Skipped, print: (text: string) => string): Generator<Fact> {
+function* one(line: Buffer, c: Cursor, skipped: Skipped, by: Reader): Generator<Fact> {
   if (line.length === 0) return;
   // most of a session file is not for us, and some of its lines are megabytes long
   if (!WANTED.some((w) => line.includes(w))) {
@@ -231,7 +231,7 @@ function* one(line: Buffer, c: Cursor, skipped: Skipped, print: (text: string) =
   let found: Fact[];
   try {
     const e = JSON.parse(line.toString("utf8")) as Entry;
-    found = e !== null && typeof e === "object" ? [...entry(e, c, print)] : [];
+    found = e === null || typeof e !== "object" ? [] : by.raw === undefined ? [...entry(e, c, by.print)] : (by.raw(e), []);
   } catch {
     skipped.damaged++;
     return;

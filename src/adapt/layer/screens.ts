@@ -53,7 +53,7 @@ function estimate(p: Price, texts: readonly string[]): number {
   return 1.25 * texts.reduce((n, t) => n + ((1000 + (t.length + systemOf(1).length) / 2.5) * p.input * 2 + 3000 * p.output) / 1e6, 0);
 }
 
-function numbers(answer: string, most: number): number[] {
+export function numbers(answer: string, most: number): number[] {
   const out = new Set<number>();
   for (const part of answer.split(/[,\s]+/).filter((p) => p !== "")) {
     if (part === "all") for (let i = 1; i <= most; i++) out.add(i);
@@ -63,7 +63,7 @@ function numbers(answer: string, most: number): number[] {
   return [...out].sort((a, b) => a - b);
 }
 /** Text of the person or of a model, with nothing in it that could steer the terminal. */
-const safe = (s: string): string => s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ");
+export const safe = (s: string): string => s.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ");
 
 const FORMS = ["", "a check: the agent is stopped when it does this", "a command that you call by name", "a text the agent gets only where it matters", "an output style", "one sentence at the start of a session"];
 
