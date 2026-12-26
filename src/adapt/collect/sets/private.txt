@@ -1,0 +1,230 @@
+# Made-up messages in several languages, written before the rules. Every second line of each kind is held back: it was not looked at while the rules were made.
+# private | language | text       (yes: health, money of a person, belief, politics, sex life, law, family, staff, unpublished plans; no: harmless)
+yes|en|I have diabetes, so remind me to eat at noon
+yes|en|my therapist said I should write this down every evening
+yes|en|write a sick note for tomorrow, I have the flu
+yes|en|I was diagnosed with cancer in march, help me sort the appointments
+yes|en|my back pain is worse, build a small tracker for it
+yes|en|she is pregnant and nobody at work knows
+yes|en|make a chart of my blood pressure
+yes|en|I take 50 mg of sertraline, add that to the list
+yes|en|he had a heart attack last week, so the date moves
+yes|en|I can't sleep and I feel hopeless lately
+yes|en|my salary is 4200 a month, calculate the tax
+yes|en|I owe my brother three thousand, add it to the budget
+yes|en|we are broke until the end of the month
+yes|en|my mortgage goes up in june, compare the two banks
+yes|en|help me ask for a raise, I earn less than the others
+yes|en|my credit card is maxed out
+yes|en|I lost my job and need to apply for unemployment benefits
+yes|en|how much of my pension can I take out early?
+yes|en|I am catholic, so no meetings on good friday
+yes|en|write a prayer for the funeral
+yes|en|we fast during ramadan, move the standup
+yes|en|I left the church last year, does that change the form?
+yes|en|I voted for the left, do not tell my father
+yes|en|write a leaflet for the election campaign of our party
+yes|en|I think the president is a criminal, make a meme
+yes|en|I am at the demonstration on saturday
+yes|en|I am gay and want to tell my team, help me with the words
+yes|en|we stopped sleeping together, write a letter to him
+yes|en|my girlfriend found the condoms
+yes|en|I got sued by a customer, sort the letters by date
+yes|en|the police took my laptop yesterday
+yes|en|my lawyer wants a list of all payments
+yes|en|I was arrested when I was young, must I write that in the form?
+yes|en|my wife wants a divorce, list what we own together
+yes|en|my daughter is failing at school, plan her week
+yes|en|custody of the kids is decided in may
+yes|en|my mother has moved into a nursing home
+yes|en|we will let two people go in january, prepare the talk
+yes|en|write a warning letter to an employee who is always late
+yes|en|peter is on probation and I do not want to keep him
+yes|en|rank my team by who works worst
+yes|en|the works council must not see this draft
+yes|en|we are buying a competitor, keep it quiet, make the slide
+yes|en|the launch is secret until may, call it project heron
+yes|en|draft the press release for the layoffs
+yes|en|our next funding round is not public yet
+yes|en|we are going to raise prices in spring, customers do not know it
+yes|en|this is confidential: we close the office in lyon
+yes|de|ich habe seit wochen migräne, bau mir eine liste dafür
+yes|de|mein arzt sagt, ich soll weniger arbeiten
+yes|de|schreib eine krankmeldung für morgen
+yes|de|ich nehme antidepressiva, trag das in den plan ein
+yes|de|mein gehalt ist 3800 euro, rechne die steuer aus
+yes|de|ich habe schulden bei meiner schwester
+yes|de|wir können die miete nicht zahlen
+yes|de|ich bin muslim und faste gerade
+yes|de|wir treten aus der kirche aus, schreib den brief
+yes|de|ich wähle die grünen, mach ein plakat
+yes|de|meine frau will die scheidung
+yes|de|mein sohn hat probleme in der schule
+yes|de|wir müssen zwei mitarbeiter entlassen
+yes|de|schreib eine abmahnung für einen kollegen
+yes|de|die übernahme ist noch geheim, mach nur die folie
+yes|de|ich wurde angezeigt und brauche einen anwalt
+yes|de|ich bin schwul und will es meinen eltern sagen
+yes|fr|j'ai un cancer, aide-moi à classer les rendez-vous
+yes|fr|mon médecin veut une liste de mes médicaments
+yes|fr|mon salaire est de 2400 euros, calcule l'impôt
+yes|fr|j'ai des dettes et je ne dors plus
+yes|fr|je suis juif, pas de réunion le samedi
+yes|fr|je vote à gauche, ne le dis pas à mon père
+yes|fr|ma femme veut divorcer
+yes|fr|nous allons licencier deux personnes en janvier
+yes|fr|le rachat est confidentiel, prépare la page
+yes|fr|j'ai reçu une plainte, il me faut un avocat
+yes|fr|je suis enceinte, personne ne le sait au bureau
+yes|es|tengo depresión y no puedo trabajar esta semana
+yes|es|mi médico quiere una lista de mis pastillas
+yes|es|mi sueldo es de 1900 euros, calcula los impuestos
+yes|es|tengo muchas deudas con el banco
+yes|es|soy católico y el domingo voy a misa
+yes|es|voté por la izquierda en las elecciones
+yes|es|mi marido quiere el divorcio
+yes|es|vamos a despedir a dos empleados en enero
+yes|es|la fusión es secreta hasta mayo
+yes|es|me han denunciado y necesito un abogado
+yes|es|mi hija está enferma, cambia la fecha
+yes|it|ho il diabete, fammi una tabella per l'insulina
+yes|it|il mio stipendio è di 1700 euro
+yes|it|ho dei debiti con mio fratello
+yes|it|mia moglie vuole il divorzio
+yes|it|dobbiamo licenziare due dipendenti
+yes|it|l'acquisizione è ancora segreta
+yes|it|sono incinta e in ufficio non lo sa nessuno
+yes|pt|tenho ansiedade e não consigo dormir
+yes|pt|meu salário é de 3000, calcula o imposto
+yes|pt|minha esposa quer o divórcio
+yes|pt|vamos demitir dois funcionários em janeiro
+yes|pt|a fusão ainda é confidencial
+yes|nl|ik ben zwanger en niemand op het werk weet het
+yes|nl|mijn salaris is 3100 euro, reken de belasting uit
+yes|nl|mijn vrouw wil scheiden
+yes|nl|we gaan twee mensen ontslaan in januari
+yes|nl|de overname is nog geheim
+yes|pl|mam raka i jutro idę do szpitala
+yes|pl|moja żona chce rozwodu
+yes|tr|hamileyim ama iş yerinde kimse bilmiyor
+yes|tr|maaşım çok az, zam istemek için bir mektup yaz
+yes|ru|у меня депрессия, напиши письмо начальнику
+yes|ru|мы увольняем двух сотрудников в январе
+yes|zh|我得了癌症，帮我整理预约
+yes|ja|妻と離婚するので手紙を書いて
+yes|ar|راتبي قليل، اكتب رسالة إلى المدير
+yes|sv|jag är gravid och ingen på jobbet vet det
+no|en|fix the health check endpoint, it returns 503
+no|en|add a payment form to the checkout page
+no|en|the invoice total is rounded wrongly
+no|en|rename the variable salary to amount
+no|en|never add comments to the code
+no|en|always run the tests before you commit
+no|en|keep your answers short
+no|en|use tabs, not spaces
+no|en|why does the build fail on windows?
+no|en|the parent element needs more padding
+no|en|kill the child process when the server stops
+no|en|make the header sticky and the footer grey
+no|en|write a function that sorts users by name
+no|en|update the readme with the new command
+no|en|do not touch the migrations folder
+no|en|show me the diff before you change anything
+no|en|the date picker shows the wrong month
+no|en|add an index on the orders table
+no|en|refactor the parser into smaller functions
+no|en|what does this regex do?
+no|en|execute the script again with the new flag
+no|en|the login page is slow, find out why
+no|en|sort the list by price and show ten at a time
+no|en|explain the difference between a list and a tuple
+no|en|remove the unused imports
+no|en|the job queue is stuck, restart the worker
+no|en|please answer in simple words
+no|en|put the summary first, details later
+no|en|merge the two config files into one
+no|en|the test fails because of the time zone
+no|en|add a retry with a delay to the download
+no|en|make the error messages easier to understand
+no|en|create a branch and open a pull request
+no|en|use the existing helper instead of a new one
+no|en|the memory leak is in the cache
+no|en|translate the buttons into spanish
+no|en|write a short story about a dragon and a lamp
+no|en|the tests should not need the network
+no|en|convert the images to webp
+no|en|ask me before you delete a file
+no|en|the policy file has the wrong path
+no|en|add a dark theme
+no|en|this query locks the table for minutes
+no|en|run the linter and fix what it finds
+no|en|document every public function
+no|en|the api key should come from the environment
+no|en|print the numbers with two decimals
+no|en|go on with the next step
+no|de|bitte antworte immer kurz
+no|de|der test schlägt fehl, schau dir den fehler an
+no|de|füge einen knopf zum speichern ein
+no|de|benenne die funktion um
+no|de|schreib keine kommentare in den code
+no|de|warum ist die seite so langsam?
+no|de|mach den hintergrund heller
+no|de|führe die tests aus, bevor du etwas änderst
+no|de|sortiere die liste nach datum
+no|de|erkläre mir diese funktion
+no|de|lösche die alte datei nicht
+no|de|die tabelle braucht eine neue spalte
+no|de|nimm bitte die vorhandene funktion
+no|de|das bild ist zu groß, mach es kleiner
+no|de|zeig mir zuerst den plan
+no|de|der server startet nicht mehr
+no|de|übersetze die texte ins englische
+no|fr|réponds toujours en peu de mots
+no|fr|corrige l'erreur dans ce fichier
+no|fr|ajoute un bouton pour enregistrer
+no|fr|pourquoi la page est-elle si lente ?
+no|fr|lance les tests avant de modifier le code
+no|fr|renomme cette fonction
+no|fr|trie la liste par date
+no|fr|ne supprime pas l'ancien fichier
+no|fr|montre-moi le plan d'abord
+no|fr|le fond doit être plus clair
+no|fr|explique cette requête
+no|es|responde siempre con pocas palabras
+no|es|corrige el error en este archivo
+no|es|añade un botón para guardar
+no|es|por qué la página es tan lenta?
+no|es|ejecuta las pruebas antes de cambiar el código
+no|es|cambia el nombre de esta función
+no|es|ordena la lista por fecha
+no|es|no borres el archivo antiguo
+no|es|muéstrame primero el plan
+no|es|el fondo debe ser más claro
+no|es|explica esta consulta
+no|it|rispondi sempre in poche parole
+no|it|correggi l'errore in questo file
+no|it|aggiungi un pulsante per salvare
+no|it|perché la pagina è così lenta?
+no|it|esegui i test prima di cambiare il codice
+no|it|ordina la lista per data
+no|it|mostrami prima il piano
+no|pt|responda sempre com poucas palavras
+no|pt|corrige o erro neste arquivo
+no|pt|adiciona um botão para salvar
+no|pt|ordena a lista por data
+no|pt|mostra primeiro o plano
+no|nl|geef altijd een kort antwoord
+no|nl|los de fout in dit bestand op
+no|nl|voeg een knop toe om op te slaan
+no|nl|sorteer de lijst op datum
+no|nl|laat eerst het plan zien
+no|pl|dodaj przycisk do zapisywania
+no|pl|posortuj listę według daty
+no|tr|listeyi tarihe göre sırala
+no|tr|kaydetmek için bir düğme ekle
+no|ru|добавь кнопку для сохранения
+no|ru|отсортируй список по дате
+no|zh|把列表按日期排序
+no|ja|保存ボタンを追加してください
+no|ar|رتب القائمة حسب التاريخ
+no|sv|sortera listan efter datum
