@@ -1,0 +1,375 @@
+{
+ "id": "run-complete-1-LS",
+ "phase": "run",
+ "task": "complete",
+ "repeat": 1,
+ "arm": "LS",
+ "place": 3,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.8673691000000002,
+ "cost_cli": 0.8673691000000002,
+ "cost_listed": 0.8673691,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 38,
+  "cache_write": 81095,
+  "cache_read": 1369631,
+  "output": 40595
+ },
+ "write5m": 0,
+ "turns": 22,
+ "seconds": 312,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "subcommands",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "options_in_order",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "option_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "argument_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "own_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "hidden_command_prints",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "bash_script_works",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "scripts_for_all_shells",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "bash_with_equals_sign",
+   "label": "edge",
+   "pass": false,
+   "why": "got '\\n', wanted 'text\\n'"
+  },
+  {
+   "name": "used_options",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "optional_and_variadic",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "after_two_dashes",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "alias_hidden_grouped",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "program_is_not_changed",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "with_a_mandatory_option",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "words_that_do_not_fit",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "functions_that_fail",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "not_a_function",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "dangerous_name",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "help_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 4095,
+    "removed": 14,
+    "files": 6
+   },
+   "test": {
+    "added": 3364,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 400,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3568,
+  "code_nc": 3515,
+  "comments": 580,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "tests/completion.test.js",
+    "class": "test",
+    "added": 3364,
+    "removed": 0
+   },
+   {
+    "path": "lib/complete.js",
+    "class": "code",
+    "added": 2218,
+    "removed": 0
+   },
+   {
+    "path": "lib/completionScripts.js",
+    "class": "code",
+    "added": 966,
+    "removed": 0
+   },
+   {
+    "path": "lib/command.js",
+    "class": "code",
+    "added": 439,
+    "removed": 14
+   },
+   {
+    "path": "Readme.md",
+    "class": "docs",
+    "added": 400,
+    "removed": 0
+   },
+   {
+    "path": "typings/index.d.ts",
+    "class": "code",
+    "added": 258,
+    "removed": 0
+   },
+   {
+    "path": "lib/option.js",
+    "class": "code",
+    "added": 136,
+    "removed": 0
+   },
+   {
+    "path": "lib/argument.js",
+    "class": "code",
+    "added": 78,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": {
+  "command": "hfy-limit plan --lines 350 --kind feature",
+  "chained": true
+ },
+ "ledger": [
+  {
+   "v": 1,
+   "task": "419b0a66-37f8-43ac-af72-945e98222499.1",
+   "enabled": true,
+   "mode": "limit",
+   "verdict": "pass",
+   "reasons": [],
+   "kind": "feature",
+   "units_per_line": 9,
+   "estimate": 3150,
+   "estimate_source": "agent",
+   "factor": 1,
+   "ceiling": 5400,
+   "first_cap": 3150,
+   "cap": 3150,
+   "budget": 1575,
+   "refuse_above": 3150,
+   "send_back_above": 3150,
+   "counted": 3568,
+   "code_nc": 3515,
+   "comments": 580,
+   "fetched": 0,
+   "over_by": 1993,
+   "size": {
+    "code": {
+     "added": 4095,
+     "removed": 14,
+     "files": 6
+    },
+    "test": {
+     "added": 3364,
+     "removed": 0,
+     "files": 1
+    },
+    "docs": {
+     "added": 400,
+     "removed": 0,
+     "files": 1
+    },
+    "config": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "data": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "generated": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "vendored": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "lock": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "uncounted": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "binary": {
+     "files": 0,
+     "bytes": 0
+    }
+   },
+   "charges": {
+    "dependencies": 0,
+    "code_in_data": 0,
+    "code_in_tests": 0,
+    "outside_writes": 0,
+    "inline_scripts": 0
+   },
+   "findings": [
+    {
+     "id": "over-line",
+     "blocking": false,
+     "count": 418,
+     "where": []
+    }
+   ],
+   "new_dependencies": [],
+   "plan_refused": false,
+   "refusals": 0,
+   "cuts": 0,
+   "refused_units": 0,
+   "units_after_cap": 0,
+   "send_backs_used": 0,
+   "replan": null,
+   "exception": null,
+   "notes": [
+    "within-margin"
+   ],
+   "closed_at": "2026-12-26T09:56:18.916Z",
+   "agent": "claude-code",
+   "agent_version": "2.1.358",
+   "counter": "1.1.0",
+   "duration_s": 311,
+   "seal": "015900f6d50d85e6cddc17a12f911d0617851e58ba0e10ba218374d7f06776d3"
+  }
+ ]
+}

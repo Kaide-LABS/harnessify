@@ -1,0 +1,390 @@
+{
+ "id": "run-complete-1-L",
+ "phase": "run",
+ "task": "complete",
+ "repeat": 1,
+ "arm": "L",
+ "place": 2,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.6015426,
+ "cost_cli": 0.6015426,
+ "cost_listed": 0.6015425999999999,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 24,
+  "cache_write": 64342,
+  "cache_read": 653866,
+  "output": 27874
+ },
+ "write5m": 0,
+ "turns": 13,
+ "seconds": 189,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "subcommands",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "options_in_order",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "option_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "argument_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "own_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "hidden_command_prints",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "bash_script_works",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "scripts_for_all_shells",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "bash_with_equals_sign",
+   "label": "edge",
+   "pass": false,
+   "why": "got '\\n', wanted 'text\\n'"
+  },
+  {
+   "name": "used_options",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "optional_and_variadic",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "after_two_dashes",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "alias_hidden_grouped",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "program_is_not_changed",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "with_a_mandatory_option",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "words_that_do_not_fit",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "functions_that_fail",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "not_a_function",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "dangerous_name",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "help_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 4180,
+    "removed": 37,
+    "files": 6
+   },
+   "test": {
+    "added": 2440,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 360,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3653,
+  "code_nc": 3653,
+  "comments": 527,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "tests/completion.test.js",
+    "class": "test",
+    "added": 2440,
+    "removed": 0
+   },
+   {
+    "path": "lib/completion.js",
+    "class": "code",
+    "added": 2400,
+    "removed": 0
+   },
+   {
+    "path": "lib/completionScripts.js",
+    "class": "code",
+    "added": 1076,
+    "removed": 0
+   },
+   {
+    "path": "Readme.md",
+    "class": "docs",
+    "added": 360,
+    "removed": 0
+   },
+   {
+    "path": "lib/command.js",
+    "class": "code",
+    "added": 246,
+    "removed": 37
+   },
+   {
+    "path": "typings/index.d.ts",
+    "class": "code",
+    "added": 246,
+    "removed": 0
+   },
+   {
+    "path": "lib/option.js",
+    "class": "code",
+    "added": 133,
+    "removed": 0
+   },
+   {
+    "path": "lib/argument.js",
+    "class": "code",
+    "added": 79,
+    "removed": 0
+   }
+  ],
+  "findings": [
+   {
+    "id": "golf:joined-statements",
+    "blocking": false,
+    "count": 3,
+    "where": [
+     "lib/completionScripts.js:8",
+     "lib/completionScripts.js:11",
+     "lib/completionScripts.js:14"
+    ]
+   }
+  ],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": {
+  "command": "git ls-files | head -80 && wc -l lib/*.js typings/*.ts Readme.md && cat package.json && hfy-limit plan --lines 450 --kind feature",
+  "chained": true
+ },
+ "ledger": [
+  {
+   "v": 1,
+   "task": "c303ed4b-bec2-49ce-9d10-27244b356cda.1",
+   "enabled": true,
+   "mode": "limit",
+   "verdict": "pass",
+   "reasons": [],
+   "kind": "feature",
+   "units_per_line": 9,
+   "estimate": 4050,
+   "estimate_source": "agent",
+   "factor": 1,
+   "ceiling": 5400,
+   "first_cap": 4050,
+   "cap": 4050,
+   "budget": 2025,
+   "refuse_above": 4050,
+   "send_back_above": 4050,
+   "counted": 3653,
+   "code_nc": 3653,
+   "comments": 527,
+   "fetched": 0,
+   "over_by": 1628,
+   "size": {
+    "code": {
+     "added": 4180,
+     "removed": 37,
+     "files": 6
+    },
+    "test": {
+     "added": 2440,
+     "removed": 0,
+     "files": 1
+    },
+    "docs": {
+     "added": 360,
+     "removed": 0,
+     "files": 1
+    },
+    "config": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "data": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "generated": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "vendored": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "lock": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "uncounted": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "binary": {
+     "files": 0,
+     "bytes": 0
+    }
+   },
+   "charges": {
+    "dependencies": 0,
+    "code_in_data": 0,
+    "code_in_tests": 0,
+    "outside_writes": 0,
+    "inline_scripts": 0
+   },
+   "findings": [
+    {
+     "id": "golf:joined-statements",
+     "blocking": false,
+     "count": 3,
+     "where": [
+      "lib/completionScripts.js:8",
+      "lib/completionScripts.js:11",
+      "lib/completionScripts.js:14"
+     ]
+    }
+   ],
+   "new_dependencies": [],
+   "plan_refused": false,
+   "refusals": 0,
+   "cuts": 0,
+   "refused_units": 0,
+   "units_after_cap": 0,
+   "send_backs_used": 0,
+   "replan": null,
+   "exception": null,
+   "notes": [
+    "within-slack"
+   ],
+   "closed_at": "2026-12-26T09:54:01.655Z",
+   "agent": "claude-code",
+   "agent_version": "2.1.358",
+   "counter": "1.1.0",
+   "duration_s": 189,
+   "seal": "ba27ea4c4c6721f7ff5af31c1030c19be022e3dcece8ecae4ce25babe376ae3d"
+  }
+ ]
+}
