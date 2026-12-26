@@ -11,8 +11,9 @@ import { layer, stateHome } from "./state.ts";
 import type { Project } from "./state.ts";
 import { CLI, HOOK, MARK, NODE, checker, reader } from "./texts.ts";
 
-export interface Settings { model: string; minFiles: number; minTokens: number }
-export const DEFAULTS: Settings = { model: "haiku", minFiles: 3, minTokens: 6000 };
+/** `find`: where the scout of `hfy find` may send code, in the words the person was shown; "" for nowhere. */
+export interface Settings { model: string; minFiles: number; minTokens: number; find: string }
+export const DEFAULTS: Settings = { model: "haiku", minFiles: 3, minTokens: 6000, find: "" };
 export const HELPERS = ["reader", "checker"] as const;
 const TAG = "hfy-scout";
 

@@ -21,8 +21,8 @@ const decide = (permissionDecision: "allow" | "deny", permissionDecisionReason: 
 /** What the leading model wrote in backticks or on a line of its own, as hashes: a task may hold a secret, and none is to stay on disk. */
 const given = (prompt: string): string => [...prompt.split("`").slice(1, -1), ...prompt.split("\n").map((l) => l.trim())].map((c) => sha256(c)).join("\n");
 
-/** The commands of the leading model that only read. They run without a question to the person. */
-const reads = (a: readonly string[]): boolean => a[0] === "pack" || a[0] === "fetch" || (a[0] === "scout" && ["get", "log", "status"].includes(a[1] ?? ""));
+/** The commands of the leading model that only read. They run without a question to the person, who agreed to what `find` sends when the scout was switched on. */
+const reads = (a: readonly string[]): boolean => ["pack", "fetch", "find", "get"].includes(a[0] ?? "") || (a[0] === "scout" && ["get", "log", "status"].includes(a[1] ?? ""));
 
 async function main(i: Input): Promise<void> {
   const p = project(process.env.CLAUDE_PROJECT_DIR || i.cwd || process.cwd());

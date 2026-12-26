@@ -2,26 +2,36 @@
 
 import { parseArgs } from "node:util";
 import { HfyIndex } from "../index.ts";
-import { off, on, status } from "./install.ts";
+import { find, off, on, status } from "./install.ts";
 import type { Settings } from "./install.ts";
 import { keep, served } from "./layer.ts";
+import { config, destination } from "./back.ts";
+import { spent } from "./find.ts";
 import { check, log } from "./run.ts";
 import { layer, project } from "./state.ts";
 
-const USAGE = "usage: hfy scout on [--model M] [--min-files N] [--min-tokens N] | off | status | keep --question Q REF... [--say TEXT] | get Q | check 'COMMAND' [--timeout SECONDS] | log R [--lines A-B] [--grep TEXT]   (all take --repo DIR)";
+const USAGE = "usage: hfy scout on [--model M] [--min-files N] [--min-tokens N] | off | status | keep --question Q REF... | get Q | check 'COMMAND' [--timeout SECONDS] | log R [--lines A-B] [--grep TEXT]   (all take --repo DIR)";
 
 export async function main(argv: string[]): Promise<number> {
   try {
-    const { values: o, positionals } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(["repo", "model", "min-files", "min-tokens", "question", "say", "timeout", "lines", "grep"].map((n) => [n, { type: "string" as const }])) });
+    const { values: o, positionals } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(["repo", "model", "min-files", "min-tokens", "question", "timeout", "lines", "grep"].map((n) => [n, { type: "string" as const }])) });
     const [command = "", ...rest] = positionals;
     const text = o as Record<string, string | undefined>;
     const p = project(text.repo ?? process.cwd());
     const whole = (name: string): number | undefined => (text[name] === undefined ? undefined : /^\d+$/.test(text[name]) ? Number(text[name]) : Number.NaN);
     if (command === "on") {
-      const wanted = { model: text.model, minFiles: whole("min-files"), minTokens: whole("min-tokens") };
+      const c = config();
+      const wanted = { find: destination(c), model: text.model, minFiles: whole("min-files"), minTokens: whole("min-tokens") };
       console.log(on(p, Object.fromEntries(Object.entries(wanted).filter(([, v]) => v !== undefined)) as Partial<Settings>));
+      console.log(`\nFrom now on \`hfy find\` may ask a cheap model. It sends the question, names and pieces of this project's code (keys and passwords of common forms taken out; nothing that git ignores)\nto: ${destination(c)}.\nAt most $${c.dailyCap} a day for this repository. \`hfy find --no-scout\` sends nothing. Another provider: docs/FIND.md. To stop: hfy scout off.`);
     } else if (command === "off") console.log(off(p));
-    else if (command === "status") console.log(status(p));
+    else if (command === "status") {
+      console.log(status(p));
+      const to = find(p)?.record.settings.find || "nowhere";
+      const db = layer(p);
+      console.log(`hfy find may send code to: ${to}${to === "nowhere" ? "" : to === destination(config()) ? `. Set aside or spent today: $${spent(db).toFixed(4)}` : ". WARNING: config.json now names another place; hfy find asks nobody until you run `hfy scout on` again"}`);
+      db.close();
+    }
     else if (command === "log" && rest[0] !== undefined) process.stdout.write(log(p, rest[0], { lines: text.lines, grep: text.grep }));
     else if (command === "check" && rest.length === 1) {
       const db = layer(p);
@@ -40,7 +50,7 @@ export async function main(argv: string[]): Promise<number> {
       try {
         ix.update();
         if (command === "keep") {
-          const kept = keep(ix, db, text.question as string, rest, text.say ?? "");
+          const kept = keep(ix, db, text.question as string, rest);
           process.stdout.write(kept.text);
           return kept.id === "" ? 1 : 0;
         }
