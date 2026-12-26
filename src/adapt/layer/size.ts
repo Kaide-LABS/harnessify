@@ -7,6 +7,7 @@ import { basename, join, resolve, sep } from "node:path";
 import { full, homeOf, same, Store } from "../collect/store.ts";
 import { CHANGES, facts, start, typed } from "../collect/transcript.ts";
 import { forgotten } from "./forgotten.ts";
+import { Refused } from "./ledger.ts";
 import { layerHome, numbers, safe } from "./screens.ts";
 import type { Desk } from "./screens.ts";
 import { DAYS, projects as projectsBy } from "./turns.ts";
@@ -287,9 +288,9 @@ export function measurement(c: Counted, projects: number, history: Pick<History,
 
 export async function sizes(word: string | undefined, d: Desk): Promise<void> {
   const { say, env } = d;
-  if (word !== undefined) throw new Error("Too many words. adapt --help shows what there is");
+  if (word !== undefined) throw new Refused("Too many words. adapt --help shows what there is.");
   // the list of projects shows paths, and a session of an agent would take them to its model
-  if (!d.keyboard) throw new Error("`adapt sizes` asks you which projects take part. Run it yourself in a terminal (on Windows: PowerShell or Windows Terminal), not through a pipe and not inside Claude Code");
+  if (!d.keyboard) throw new Refused("`adapt sizes` asks you which projects take part. Run it yourself in a terminal (on Windows: PowerShell or Windows Terminal), not through a pipe and not inside Claude Code.");
   const store = new Store(homeOf(env));
   let settings: ReturnType<Store["config"]> = null;
   try {

@@ -113,8 +113,8 @@ function known(c: Config | null): Config {
 function nothing(c: Config | null, words: string): Problem {
   const here = meant();
   const h = heldIn(here);
-  const unnamed = orNull(() => store.at(known(c), here)) !== null;
-  const more = `${unnamed ? "\nThere are records of it that our settings no longer name: `adapt forget project` removes them." : ""}${told(h, !unnamed)}`;
+  const id = orNull(() => store.at(known(c), here));
+  const more = `${id === null ? "" : `\n${UNNAMED(known(c).projects[id]?.path ?? here)}`}${told(h, id === null)}`;
   return new Problem(more === "" ? `${words} is recorded for ${here}.` : `${off(h, `for ${here}`)} No event can be shown for it.${more}`);
 }
 /** The settings, or null and why there are none. For what has to work whatever became of them. */
@@ -141,7 +141,11 @@ function reading(): [string, Project] {
 const readable = (id: string): ReturnType<Store["read"]> | null => (look(store.dir(id)) === "blind" ? null : orNull(() => store.read(id)));
 function mustRead(id: string, path: string): void {
   if (readable(id) === null) throw new Problem(`The record for ${path} can not be read: ${store.events(id)}`);
+  if (unnamed(id, path)) throw new Problem(`${UNNAMED(path)} Then a source can be switched on again.`);
 }
+/** Is there another folder of records for this project? So it is when our settings were lost: a second folder beside it would hide it, so none is begun, and nothing is said about one alone. */
+const unnamed = (id: string, path: string): boolean => Object.entries(known(anySettings().c).projects).some(([other, p]) => other !== id && same(p.path) === same(path));
+const UNNAMED = (path: string): string => `There are records of ${path} that our settings no longer name: \`adapt forget project\` removes them.`;
 const named = (name: string): Source => {
   const s = sources.find((s) => s.manifest.name === name);
   if (broken.includes(name)) throw new Problem(`The source ${name} can not be loaded.`);
@@ -342,7 +346,8 @@ function status(): void {
     if (look(p.path) === "blind") say("  this folder can not be looked at");
     if (look(p.path) === "gone") say(`  this folder is not there any more. If it was renamed: \`adapt off --project "${p.path}"\`, or \`forget project\` with the same; then switch on at the new place`);
     if (read === null) say("  the record can not be read");
-    if (read !== null) say(`  ${one(records.length, "event")}, ${Math.ceil(size / 1000).toLocaleString("en")} KB${records.length === 0 ? "" : `, the newest recorded ${day(records.reduce((a, r) => (r.recorded_at > a ? r.recorded_at : a), ""))} (UTC)`}`);
+    if (unnamed(id, p.path)) say(`  ${UNNAMED(p.path)}`);
+    else if (read !== null) say(`  ${one(records.length, "event")}, ${Math.ceil(size / 1000).toLocaleString("en")} KB${records.length === 0 ? "" : `, the newest recorded ${day(records.reduce((a, r) => (r.recorded_at > a ? r.recorded_at : a), ""))} (UTC)`}`);
     if (unknown > 0) say(`  ${one(unknown, "line")} of another version, kept but not read`);
     if (damaged > 0) say(`  ${one(damaged, "damaged line")}, not read`);
     if (size > LARGEST) say("  THE RECORD IS FULL (50 MB): nothing more is added until you forget something");
@@ -398,7 +403,7 @@ function show(word: string | undefined): void {
   const some = records.filter((r) => word === undefined || r.source.adapter === word).sort((a, b) => (a.at < b.at ? -1 : 1));
   const last = Number(flags.get("--last") ?? 30);
   if (!Number.isInteger(last) || last < 1) throw new Problem("--last needs a whole number above 0.");
-  say(`Recorded for ${p.path}: ${one(some.length, "event")}${some.length > last ? `, here the last ${last} (--last N for more)` : ""}. Times are UTC.`);
+  say(`Recorded for ${p.path}${word === undefined ? "" : ` by ${word}`}: ${one(some.length, "event")}${some.length > last ? `, here the last ${last} (--last N for more)` : ""}. Times are UTC.`);
   for (const [kind, n] of [...some.reduce((m, r) => m.set(r.kind, (m.get(r.kind) ?? 0) + 1), new Map<string, number>())].sort()) say(`  ${String(n).padStart(6)}  ${kind}`);
   for (const r of some.slice(-last)) say(`${day(r.at)}  ${r.id}  ${plainWords(r)}`);
   const more = some.length === 0 ? told(heldIn(p.path), false) : "";
@@ -411,7 +416,8 @@ function count(): void {
   const [id, p] = reading();
   pull(id);
   const read = store.read(id);
-  const { turns, cases, unanswered, others } = countTurns(read.records, labels(id).labels);
+  const said = orNull(() => labels(id));
+  const { turns, cases, unanswered, others } = countTurns(read.records, said?.labels);
   if (read.damaged + read.unknown > 0) say(`Not counted: ${one(read.damaged, "damaged line")}, ${one(read.unknown, "line")} of another version.`);
   if (flags.has("--aa")) return aa(turns);
   if (flags.has("--compare")) return compare(id, cases);
@@ -428,7 +434,7 @@ function count(): void {
     say(`  ${r.unclear} of ${one(turns.length, "answer")} ${r.unclear === 1 ? "is" : "are"} unclear to the rules${part > 0.2 ? ". THAT IS TOO MANY FOR ONE FIGURE" : ""}. \`adapt count --settle\` lets you decide them.`);
     say(`  If all of those were corrections: ${number(r.high)}. Without them: ${number(r.rate)}`);
   }
-  say(`  You judged ${turns.filter((t) => t.judged === true).length} of ${one(turns.length, "answer")} yourself; the rules alone judged the rest.`);
+  say(said === null ? `  ${UNREAD(id)} So the rules alone judged all.` : `  You judged ${turns.filter((t) => t.judged === true).length} of ${one(turns.length, "answer")} yourself; the rules alone judged the rest.`);
   say(`  ${one(turns.length, "answer")} to prompts that you typed, in ${one(new Set(turns.map((t) => t.session)).size, "session")}: ${r.yes} corrected, ${r.no} not, ${r.unclear} unclear`);
   say("  The rules mostly miss polite corrections, and all that are not in English. The true figure is likely higher, and being more polite looks like fewer corrections.");
   const why = new Map<string, number>();
@@ -454,9 +460,12 @@ function aa(turns: readonly Turn[]): void {
 interface Labels { drawn: string[]; labels: Record<string, "yes" | "no" | "unclear"> }
 const labelFile = (id: string): string => join(store.dir(id), "labels.json");
 function labels(id: string): Labels {
+  if (!existsSync(labelFile(id))) return { drawn: [], labels: {} };
   const all = orNull(() => JSON.parse(readFileSync(labelFile(id), "utf8")) as Labels);
-  return Array.isArray(all?.drawn) && typeof all.labels === "object" && all.labels !== null ? all : { drawn: [], labels: {} };
+  if (Array.isArray(all?.drawn) && typeof all.labels === "object" && all.labels !== null) return all;
+  throw new Problem(UNREAD(id));
 }
+const UNREAD = (id: string): string => `Your labels can not be read: ${labelFile(id)}. Without that file they begin anew.`;
 const keepLabel = (id: string, event: string, answer: string, drawn: string[]): void =>
   write(id, () => replaceFile(labelFile(id), JSON.stringify({ drawn, labels: { ...labels(id).labels, [event]: /y/i.test(answer) ? "yes" : /n/i.test(answer) ? "no" : "unclear" } })));
 
@@ -591,6 +600,7 @@ async function forget(what: string | undefined): Promise<void> {
   const stuck: string[] = [];
   for (const id of recorded()) {
     try {
+      if (look(store.dir(id)) === "blind") throw new Error("not looked into");
       const n = store.alone(id, 5000, () => forgetEvent(c, id, what));
       if (n === null) throw new Problem(BUSY);
       removed += n;
@@ -609,8 +619,8 @@ function forgetEvent(c: Config | null, id: string, what: string): number {
   const n = store.remove(id, (line) => line.includes(`"${what}"`));
   if (n === 0) return 0;
   store.addForgotten(id, [what]); // so that it does not come back when the session files are read again
-  const all = labels(id);
-  if (all.drawn.includes(what) || all.labels[what] !== undefined) {
+  const all = orNull(() => labels(id));
+  if (all !== null && (all.drawn.includes(what) || all.labels[what] !== undefined)) {
     delete all.labels[what];
     replaceFile(labelFile(id), JSON.stringify({ drawn: all.drawn.filter((e) => e !== what), labels: all.labels }));
   }
@@ -712,7 +722,10 @@ async function main(): Promise<void> {
   const [command, word, ...more] = words;
   if (command === undefined || flags.has("--help") || flags.has("-h")) return say(USAGE);
   try {
-    trim(layerHome(process.env)); // old copies of typed words go, whatever is asked for
+    // old copies of typed words and events past their date go, whatever is asked for
+    trim(layerHome(process.env));
+    // those of a project that is named go with `count` and when a session starts
+    for (const id of recorded()) if (anySettings().c?.projects[id] === undefined) orNull(() => store.alone(id, 0, () => store.expire(id)));
   } catch {
     // not ours to fail a command for
   }
