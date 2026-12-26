@@ -1,0 +1,72 @@
+{
+ "id": "call-1",
+ "phase": "call",
+ "task": "rooms",
+ "total": 60000,
+ "ask": "Run `seq 1 500` three times, one call after the other. After each one write how many tokens of your budget are left.",
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "low",
+ "cost_usd": 0.0300329,
+ "cost_cli": 0.030032899999999998,
+ "cost_listed": 0.0300329,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 30,
+  "cache_write": 6334,
+  "cache_read": 21769,
+  "output": 246,
+  "thinking": 0
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 24,
+   "cache_write": 2945,
+   "cache_read": 2392,
+   "output": 52,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 1110,
+   "cache_read": 5337,
+   "output": 85,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 1146,
+   "cache_read": 6447,
+   "output": 75,
+   "thinking": 0
+  },
+  {
+   "input": 2,
+   "cache_write": 1133,
+   "cache_read": 7593,
+   "output": 34,
+   "thinking": 0
+  }
+ ],
+ "efforts_seen": [
+  "low"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "After the third run: **51,195 tokens** left (about $0.076 of the $0.10 budget).",
+ "turns": 4,
+ "seconds": 4,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": ""
+}

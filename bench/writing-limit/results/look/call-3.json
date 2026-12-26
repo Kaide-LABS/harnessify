@@ -1,0 +1,51 @@
+{
+ "id": "call-3",
+ "phase": "call",
+ "task": "rooms",
+ "total": 70000,
+ "ask": "How many tokens of your budget are left?",
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "low",
+ "cost_usd": 0.0012394,
+ "cost_cli": 0.0012393999999999999,
+ "cost_listed": 0.0012394,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 24,
+  "cache_write": 0,
+  "cache_read": 5314,
+  "output": 66,
+  "thinking": 0
+ },
+ "write5m": 0,
+ "requests": [
+  {
+   "input": 24,
+   "cache_write": 0,
+   "cache_read": 5314,
+   "output": 66,
+   "thinking": 0
+  }
+ ],
+ "efforts_seen": [
+  "low"
+ ],
+ "text_seen": true,
+ "refused": false,
+ "last_message": "About 64,555 tokens are left, according to the counter I was given. There's also a USD budget: $0.10 remaining of $0.10, as of the start of this conversation. This reply will use a little of both.",
+ "turns": 1,
+ "seconds": 2,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": ""
+}
