@@ -6,7 +6,7 @@
   "type": "module",
   "license": "Apache-2.0",
   "engines": { "node": ">=22.18" },
-  "bin": { "hfy": "src/cli.ts", "hfy-limit": "src/limit/cli.ts", "adapt": "src/adapt/cli.ts" },
+  "bin": { "hfy": "bin/hfy.mjs", "hfy-limit": "bin/hfy-limit.mjs", "adapt": "bin/adapt.mjs" },
   "scripts": {
     "cost": "node src/cost/run.js",
     "test": "node --no-warnings --test \"src/**/*.test.ts\"",

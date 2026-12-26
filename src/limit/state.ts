@@ -331,6 +331,21 @@ export function allTasks(box: Box): { tasks: Task[]; bad: Error[] } {
   return { tasks, bad };
 }
 
+/** Would closing what is open change the records in this folder? Only reads, and takes no lock. */
+export function unsettled(dir: string): boolean {
+  const list = (of: string): string[] => (existsSync(join(dir, of)) ? readdirSync(join(dir, of)) : []);
+  const open = (file: string): boolean => {
+    try {
+      const t = unseal(readFileSync(join(dir, "tasks", file), "utf8"));
+      return t === null || t.closed !== true;
+    } catch {
+      return true;
+    }
+  };
+  const names = list("tasks");
+  return names.some((f) => f.endsWith(".json") && open(f)) || list("base").some((id) => !names.includes(`${id}.json`) && !names.includes(`${id}.json.bad`));
+}
+
 export function storeOf(dir: string, id: string): Store {
   const folder = copiesOf(dir, id);
   return {

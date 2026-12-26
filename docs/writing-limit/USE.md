@@ -64,7 +64,7 @@ node /path/to/harnessify/src/limit/cli.ts raise --lines 100 --reason "more was a
 node /path/to/harnessify/src/limit/cli.ts off
 ```
 
-Type it yourself, in a terminal; Claude cannot do it for you. After the last folder is switched off, nothing of the tool is left in Claude Code. If you keep something of your own in its folder, `skills/hfy-limit`, that stays, and `off` names it; but `on` refuses while it is there. Do not change the tool's own files there: under their own names they are replaced and removed. Sessions that are still open are no longer limited, but may report a failed hook until you start them anew. Your settings of Claude Code are never opened or changed, neither by `on` nor by `off`.
+Type it yourself, in a terminal; Claude cannot do it for you. After the last folder is switched off, nothing of the tool is left in Claude Code. If you keep something of your own in its folder, `skills/hfy-limit`, that stays, and `off` names it; but `on` refuses while it is there. If you changed one of the tool's own files there, it is kept too and `off` names it, and `on` refuses while it is there. Sessions that are still open are no longer limited, but may report a failed hook until you start them anew. Your settings of Claude Code are never opened or changed, neither by `on` nor by `off`.
 
 ## Compare two ways of refusing
 

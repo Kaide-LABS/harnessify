@@ -1,5 +1,5 @@
 #!/usr/bin/env -S node --no-warnings
-// hfy index | update | pack "<query>" --budget N | fetch E1a2b3c4d | fetch path:10-40 | stats | cost
+// hfy index | update | pack "<query>" --budget N | fetch E1a2b3c4d | fetch path:10-40 | stats | cost | features | on | off | remove
 import { HfyIndex } from "./index.ts";
 import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
@@ -11,11 +11,22 @@ const words: string[] = [];
 
 function usage(problem = ""): never {
   if (problem !== "") console.error(problem);
-  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | stats | cost --help (see docs/COST.md)');
+  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | stats | cost --help (see docs/COST.md) | features | on <id> [--yes] | off <id> [--yes] | remove [--data] [--yes]');
   process.exit(2);
 }
 
 const argv = process.argv.slice(2);
+// The features have their own options and need no index; their code is loaded only for them.
+if (["features", "on", "off", "remove"].includes(argv[0] ?? "")) {
+  const { main } = await import("./setup/main.ts");
+  process.exitCode = await main(argv);
+  await new Promise((done) => process.stdout.write("", done)); // nothing is lost where stdout is a pipe
+  process.exit();
+}
+if (argv[0] === "mcp") {
+  console.error("hfy: `hfy mcp` is not built yet.");
+  process.exit(2);
+}
 // `cost` reads session records, not this repository: it has its own options and needs no index.
 if (argv[0] === "cost") {
   const { main } = await import("./cost/main.js");
