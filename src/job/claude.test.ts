@@ -2,7 +2,7 @@
 // HFY_CLAUDE names the program; without it only the last test runs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -156,8 +156,8 @@ test("R5: a history that can not be written does not fail the job", options, asy
   assert.match(r.stdout, /^done\nhfy-job: 50 output/);
 });
 
-test("asked to end by a program, or by a closed terminal, Claude Code says what it used until then, and nothing runs on", { ...options, skip: CLAUDE === "" || process.platform === "win32" }, async () => {
-  for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"] as const) {
+for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"] as const)
+  test(`${signal} to this command alone: Claude Code says what it used until then, and nothing runs on`, { ...options, skip: CLAUDE === "" || process.platform === "win32" }, async () => {
     const d = desk();
     const r = await run(d, [[use("Bash", { command: "echo $PPID > ../claude.pid", description: "x" })], "hang"], [...JOB, "--dangerously-skip-permissions"], {
       env: { IS_SANDBOX: "1" }, // else it does not run as root without asking
@@ -175,14 +175,16 @@ test("asked to end by a program, or by a closed terminal, Claude Code says what 
     const pid = Number(readFileSync(join(d.base, "claude.pid"), "utf8"));
     assert.ok(pid > 1);
     assert.throws(() => process.kill(pid, 0), signal);
-  }
-});
+  });
 
 test("a claude in the project is not started", async () => {
   const d = desk();
   if (process.platform === "win32") copyFileSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "where.exe"), join(d.dir, "claude.exe"));
   else writeFileSync(join(d.dir, "claude"), "#!/bin/sh\necho taken\n", { mode: 0o755 });
-  const r = await run(d, [], ["run", "request.md"], { env: { PATH: join(d.base, "nothing") } });
+  const nothing = { PATH: join(d.base, "nothing") };
+  // the control: left to itself Windows does take it
+  if (process.platform === "win32") assert.equal(spawnSync("claude", [], { cwd: d.dir, env: { SystemRoot: process.env.SystemRoot, ...nothing } }).error, undefined);
+  const r = await run(d, [], ["run", "request.md"], { env: nothing });
   assert.match(r.stderr, /claude could not be started \(ENOENT\)/);
   assert.equal(r.status, 127);
   assert.equal(r.history[0].new, null, "without git it is not known");
