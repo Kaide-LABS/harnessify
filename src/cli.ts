@@ -3,7 +3,7 @@
 import { HfyIndex } from "./index.ts";
 import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { stateHome } from "./scout/state.ts";
 
 const SWITCHES = new Set(["json", "no-grep", "no-update"]); // --no-grep is accepted and ignored: there is no grep channel any more;
@@ -92,15 +92,24 @@ const positive = (name: string, fallback: string): number => {
 };
 const cmd = words[0];
 const positional = words.slice(1);
-const repo = flag("repo", process.cwd());
-
-if (cmd === undefined) usage();
-let ix: HfyIndex;
-try {
-  ix = new HfyIndex(repo, flag("db", process.env.HFY_DB ?? `${repo}/.hfy/index.db`));
-} catch (e) {
-  console.error(`hfy: ${(e as Error).message}`);
+// Before anything is opened: a word that is no command, or a folder that is not there, must not leave a new folder with an empty index behind.
+if (cmd === undefined || !["index", "update", "pack", "fetch", "stats"].includes(cmd)) usage(cmd === undefined ? "" : `there is no command ${JSON.stringify(cmd)}`);
+if ((cmd === "pack" && positional.join(" ") === "") || (cmd === "fetch" && positional[0] === undefined)) usage();
+/** One sentence for the person, and no trace of the program. */
+function refuse(e: unknown, file = ""): never {
+  const said = (e as Error).message;
+  console.error(`hfy: ${file !== "" && /not a database|malformed/i.test(said) ? `the index ${file} is damaged. Delete this file and ask again: it is built anew from the project, nothing else is lost` : said}`);
   process.exit(2);
+}
+let ix: HfyIndex;
+let db = "";
+try {
+  const repo = flag("repo", process.cwd());
+  if (statSync(repo, { throwIfNoEntry: false })?.isDirectory() !== true) throw new Error(`there is no folder ${JSON.stringify(repo)}`);
+  db = flag("db", process.env.HFY_DB ?? `${repo}/.hfy/index.db`);
+  ix = new HfyIndex(repo, db);
+} catch (e) {
+  refuse(e, db);
 }
 /** Only while the scout is on for this folder; without a state folder nothing is loaded and nothing differs. */
 const scout = async () => {
@@ -115,7 +124,6 @@ try {
     console.log(JSON.stringify({ ...s, scanMs: Math.round(s.scanMs), workMs: Math.round(s.workMs), totalMs: Math.round(s.totalMs) }));
   } else if (cmd === "pack") {
     const q = positional.join(" ");
-    if (q === "") usage();
     if (!has("no-update")) ix.update();
     const s = has("json") ? null : await scout();
     const known = s?.known(q, !has("no-update"));
@@ -131,8 +139,7 @@ try {
     else process.stdout.write(p.text + (s?.rule(p.search) ?? ""));
     s?.close();
   } else if (cmd === "fetch") {
-    const spec = positional[0];
-    if (spec === undefined) usage();
+    const spec = positional[0] as string;
     let r = fetchEvidence(ix, spec, has("pack") ? positive("pack", "") : undefined);
     if (r.status === "STALE" && /^E[0-9a-f]{8}$/i.test(spec) && !has("pack")) {
       const s = await scout();
@@ -143,7 +150,9 @@ try {
     process.exitCode = r.status === "STALE" ? 3 : 0;
   } else if (cmd === "stats") {
     console.log(JSON.stringify({ files: ix.totalFiles(), chunks: ix.totalChunks(), dbBytes: ix.dbBytes() }));
-  } else usage();
+  }
+} catch (e) {
+  refuse(e, db);
 } finally {
   ix.close();
 }

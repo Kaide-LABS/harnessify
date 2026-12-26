@@ -145,6 +145,8 @@ function fitDefinitions(hits: readonly Hit[], linesOf: (path: string) => readonl
 function notesOf(s: SearchResult, items: readonly { path: string; start: number; end: number; note?: string }[]): string[] {
   const has = (path: string, line: number): boolean => items.some((i) => i.path === path && i.start <= line && line <= i.end);
   const notes = s.callers.map((c) => describeCallers(c, (c.calls.length > 0 ? c.calls : c.values.length > 0 ? c.values : c.imports).filter((p) => has(p.path, p.line)).length));
+  // else an empty pack would look as if the code held nothing: "New" and "default" are words of most languages and are searched only as names
+  if (s.hits.length === 0 && [s.terms, s.notFound, s.unknownNames, s.callers].every((l) => l.length === 0)) notes.push('nothing was searched: the question holds only words that are too common. To look up a name, write it with brackets, such as "New()", or ask `hfy find`');
   let at = 0;
   for (const d of s.definitions) {
     const mine = s.hits.slice(at, (at += d.listed));

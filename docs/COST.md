@@ -7,7 +7,7 @@ It reads Claude Code's own session records and says what was paid for, and what 
 You need [Node](https://nodejs.org) 22 or newer (any 22) and git. Nothing is installed and there is no `npm install`. In PowerShell:
 
 ```powershell
-git clone --branch feat/hfy-cost https://github.com/Kaide-LABS/harnessify.git
+git clone https://github.com/Kaide-LABS/harnessify.git
 cd harnessify
 node src\cost\run.js --all
 ```

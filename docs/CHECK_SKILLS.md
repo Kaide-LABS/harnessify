@@ -21,7 +21,7 @@ It never contacts another computer that a project, a skill or a link names (`\\c
 ## How to run it on Windows
 
 1. Install **Node.js** version 22.18 or newer from <https://nodejs.org> (the "LTS" button). If you have it, skip this.
-2. Download <https://github.com/Kaide-LABS/harnessify/archive/refs/heads/feat/check-skills.zip>, right-click the file and choose **Extract All**.
+2. Download <https://github.com/Kaide-LABS/harnessify/archive/refs/heads/main.zip>, right-click the file and choose **Extract All**.
 3. Open the extracted folder until you see a file called `package.json`. Click in the address bar at the top, type `powershell` and press Enter. A blue or black window opens.
 4. Type this line and press Enter:
 

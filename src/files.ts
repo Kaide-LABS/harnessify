@@ -131,7 +131,14 @@ export function gitIgnores(repoDir: string): string[] | null {
 function walkFiles(repoDir: string): string[] {
   const res: string[] = [];
   const walk = (rel: string): void => {
-    for (const e of readdirSync(rel === "" ? repoDir : `${repoDir}/${rel}`, { withFileTypes: true })) {
+    let entries;
+    try {
+      entries = readdirSync(rel === "" ? repoDir : `${repoDir}/${rel}`, { withFileTypes: true });
+    } catch (e) {
+      if (rel === "") throw e;
+      return void res.push(`${rel}/`); // not readable, or gone meanwhile: it is there and not looked at, and the rest goes on
+    }
+    for (const e of entries) {
       const p = rel === "" ? e.name : `${rel}/${e.name}`;
       if (e.isDirectory()) {
         if (!EXCLUDED_DIRS.includes(`${e.name}/`)) walk(p);
