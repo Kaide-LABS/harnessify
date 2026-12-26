@@ -287,6 +287,7 @@ export const state = (c: Check): string =>
 function checked(v: Picture, name: string | undefined, say: Io["say"]): number {
   const rows = name === undefined ? v.rows : v.rows.filter((r) => r.server.name === name || r.server.key === name);
   if (name !== undefined && rows.length === 0) throw new Refused("There is no server of that name here. `adapt servers` lists them.");
+  if (rows.length === 0) say("There are 0 servers here.");
   for (const { server: s } of rows) {
     const c = check(s, v.seen);
     say(`\n${named(s.name)}  (${FROM[s.source]}${s.off === null ? "" : `; off here: ${s.off}`})`);

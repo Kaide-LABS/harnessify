@@ -347,13 +347,13 @@ const stays = (l: Listed): string => (l.link === null ? "" : ` ledger.jsonl is a
 export function beforeForgetting(l: Listed): string {
   const open = inEffect(l);
   const unknown = l.unsure ? " The list of changes by `adapt start` can not be read in full: undo ends also for changes that can not be named here, and what they set stays in the .claude/settings.local.json of those projects." : "";
-  const known = open.length === 0 ? "" : ` With the list of changes by \`adapt start\` and its copies of settings files goes undo: \`adapt undo\` can not put back ${open.map((c) => `${c.id} (in ${c.project})`).join(", ")} any more.`;
+  const known = open.length === 0 ? "" : ` With the list of changes by \`adapt start\` and \`adapt servers\` and its copies of settings files goes undo: \`adapt undo\` can not put back ${open.map((c) => `${c.id} (in ${c.project})`).join(", ")} any more.`;
   return `${known}${unknown}${stays(l)}${known === "" && unknown === "" ? "" : " To undo first, answer no."}`;
 }
 /** And after: what stays in the settings files, which are the person's and not ours. */
 export function staying(l: Listed): string {
   const named = inEffect(l).map((c) => ` What ${c.id} set stays in ${settingsOf(c.project)} if that file is still there; to take it out, remove ${leftBy(c)}.`).join("");
-  return `${named}${l.unsure ? ' The list of changes could not be read in full: what else `adapt start` set stays in .claude/settings.local.json of those projects; look for "name-only" under "skillOverrides". Copies that a stopped command left in their .git or .claude folders could not be looked for.' : ""}`;
+  return `${named}${l.unsure ? ' The list of changes could not be read in full: what else `adapt start` set stays in .claude/settings.local.json of those projects; look for "name-only" under "skillOverrides", and for entries under "deniedMcpServers" and "disabledMcpjsonServers". Copies that a stopped command left in their .git or .claude folders could not be looked for.' : ""}`;
 }
 /** Removes the ledger (of a link, only the link) and copies that a killed command left. `left`: projects where such a copy could not be removed. */
 export function forgetLedger(home: string): { removed: boolean; left: string[] } {

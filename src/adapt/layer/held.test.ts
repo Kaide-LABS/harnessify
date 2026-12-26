@@ -13,6 +13,7 @@ import { CLI as RECORDER, Home, SETTINGS } from "./testkit.ts";
 import { readRecord } from "../record.ts";
 import { fake } from "./reader-testkit.ts";
 import { run as reader } from "./screens.ts";
+import { run as servers } from "./servers.ts";
 
 /** The one program that a person starts: it reaches every command, also those that are not the recorder's. */
 const CLI = join(import.meta.dirname, "../main.ts");
@@ -271,6 +272,11 @@ const OTHER = [
   /`adapt read` now sends nothing typed until now in .+? and the offers are gone\./g,
   /In .+? stay two notes without words: .*? what sends have cost\./g,
   /Nothing was sent in the last 30 days\./g,
+  // `adapt servers`: what it has not on record, and what it can not list
+  /No session of this project is on record, so use and cost are not measured\./g,
+  /With fewer than 20 sessions in 30 days, "not called" says little\./g,
+  /claude\.ai connectors: listed are those this computer has on record as connected once \(.*?\)\. One that never connected in Claude Code, .*? is not listed\./g,
+  /To take one away, run `adapt servers` yourself in a terminal, not inside Claude Code\./g,
   /`adapt sizes` asks you which projects take part\. .*? not through a pipe and not inside Claude Code\./g,
   /`adapt read` sends words that you typed, .*? not through a pipe and not inside Claude Code\./g,
   /Not what ledger\.jsonl holds/g,
@@ -365,6 +371,12 @@ const USED: Record<string, (d: Desk, adapt: (...args: string[]) => void) => unkn
   "check-skills": (d, adapt) => (adapt("check-skills"), adapt("check-skills", join(d.project, ".claude/skills/heron"))),
   pack: async (d) => assert.equal(spawnSync(process.execPath, ["--no-warnings", CLI, "pack", "look", d.project], { cwd: d.home, env: d.env, timeout: 60_000 }).status, 0),
   sizes: (_d, adapt) => adapt("sizes"),
+  // at the keyboard it keeps the person's word of a server
+  servers: async (d) => {
+    put(d.project, { ".mcp.json": JSON.stringify({ mcpServers: { heron: { command: "node" } } }) });
+    await servers(["servers", "--tool", "heron", "--project", d.project], { env: d.env, keyboard: true, say: () => {}, ask: async () => "yes" }, { home: d.home, managed: join(d.home, "managed") });
+  },
+  "check-servers": (_d, adapt) => adapt("check-servers"),
   off: (_d, adapt) => adapt("off", "about"),
   forget: () => {}, // it is what is asked about here
 };
@@ -394,7 +406,7 @@ test("what any command keeps is gone after `forget`, or named by it", async () =
     left[c] = Object.entries(print(d.home)).filter(([f, sum]) => there[f] !== sum).map(([f]) => relative(d.home, f));
   }
   const says = JSON.stringify(left, null, 1);
-  for (const c of ["on", "ask", "start", "read", "check-skills"]) assert.ok((left[c] as string[]).length > 0, `${c} was to keep something here: ${says}`);
+  for (const c of ["on", "ask", "start", "read", "check-skills", "servers"]) assert.ok((left[c] as string[]).length > 0, `${c} was to keep something here: ${says}`);
   assert.ok((left.ask as string[]).some((f) => readFileSync(join(d.home, f), "utf8").includes(PLANTED)), says);
   adapt(other.project)("check-skills");
 

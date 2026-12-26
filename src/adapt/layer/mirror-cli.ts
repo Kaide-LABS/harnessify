@@ -147,7 +147,7 @@ async function back(id: string | undefined, given: string | undefined, io: Io): 
   if (id === undefined) {
     if (damaged > 0) io.say(`${some(damaged, "damaged line")} in the ledger, not read.`);
     else if (unsure) io.say("The list of changes can not be read: ledger.jsonl in your .adapt folder.");
-    if (changes.length === 0) return io.say(unsure ? "No change can be listed." : "No change by `adapt start` or `adapt servers` is on record on this computer. (What it set before `adapt forget everything` removed the record stays in the settings files.)");
+    if (changes.length === 0) return io.say(unsure ? "No change can be listed." : "No change by `adapt start` is on record on this computer. (What it set before `adapt forget everything` removed the record stays in the settings files.)");
     for (const c of changes) io.say(clean(`${c.id}  ${c.accepted_at.slice(0, 10)}  ${what(c)}, about ${n(c.saves)} tokens  ${c.ended === null ? "" : `(${c.ended}) `}${c.project}`));
     return io.say("To put one back: adapt undo CHANGE");
   }
