@@ -7,7 +7,6 @@ import type { Kind } from "./state.ts";
 import type * as Switch from "./switch.ts";
 import type * as Tasks from "./task.ts";
 import { readChanges } from "./tree.ts";
-import { UNITS_PER_LINE } from "./units.ts";
 
 function usage(problem: string): never {
   console.error(`${problem.split("\n")[0]} (usage: hfy-limit ${Object.hasOwn(COMMANDS, name) ? `${name} ${takes}` : Object.keys(COMMANDS).join("|")})`);
@@ -16,24 +15,26 @@ function usage(problem: string): never {
 
 const need = (option: string): string => one[option] ?? usage(`--${option} is needed`);
 const whole = (option: string): number => (/^\d{1,9}$/.test(need(option)) ? Number(need(option)) : usage(`--${option} must be a whole number`));
-const units = (): number => {
+/** Lines are turned into units by the task, which knows how many make a line in its project. */
+const size = (): Tasks.Asked => {
   if (one.units !== undefined && one.lines !== undefined) usage("give --lines or --units, not both");
-  const n = one.lines === undefined ? whole("units") : whole("lines") * UNITS_PER_LINE;
-  return n >= 1 && n <= 10_000_000 ? n : usage("the size must be from 1 to 10,000,000 units");
+  const n = one.lines === undefined ? whole("units") : whole("lines");
+  if (n < 1 || n > (one.lines === undefined ? 10_000_000 : 100_000)) usage("the size must be from 1 to 10,000,000 units, or 100,000 lines");
+  return one.lines === undefined ? n : { lines: n };
 };
 const kind = (): Kind | undefined => (/^(fix|feature|refactor|new)?$/.test(one.kind ?? "") ? (one.kind as Kind | undefined) : usage("--kind must be one of fix, feature, refactor, new"));
 
 /** What each command takes and does. Every option is in its usage line: `--name WORD` takes a value, `WORD...` several, `--name` alone none. All but `measure` also take --repo, and all but the switches --task. */
 const COMMANDS: Record<string, readonly [string, (a: Tasks.At, t: typeof Tasks) => string | object]> = {
   measure: ["--base REV [--head REV] [--repo DIR] [--max-units N]", () => ""],
-  plan: ["--lines N | --units N [--kind K] [--json]", (a, t) => t.plan(a, units(), kind() ?? "feature", flags.json === true)],
-  replan: ['--lines N | --units N --reason "WHY" [--kind K]', (a, t) => t.replan(a, units(), kind(), need("reason"))],
+  plan: ["--lines N | --units N [--kind K] [--json]", (a, t) => t.plan(a, size(), kind() ?? "feature", flags.json === true)],
+  replan: ['--lines N | --units N --reason "WHY" [--kind K]', (a, t) => t.replan(a, size(), kind(), need("reason"))],
   except: ['--reason "WHY"', (a, t) => t.except(a, need("reason"))],
   status: ["[--json]", (a, t) => t.status(a)[flags.json ? "json" : "text"]],
-  start: ["--task T [--units N --kind K]", (a, t) => t.start(a, one.units === undefined ? undefined : { units: units(), kind: kind() ?? "feature" })],
+  start: ["--task T [--units N --kind K]", (a, t) => t.start(a, one.units === undefined ? undefined : { units: size(), kind: kind() ?? "feature" })],
   check: ["[--final]", (a, t) => t.check(a, flags.final === true)],
   close: ["", (a, t) => t.close(a)],
-  raise: ['--units N --reason "WHY"', (a, t) => t.raise(a, units(), need("reason"))],
+  raise: ['--lines N | --units N --reason "WHY"', (a, t) => t.raise(a, size(), need("reason"))],
   on: ["", () => ""],
   off: ["", () => ""],
   forgive: ["--paths P...", (a, t) => t.forgive(a, [need("paths"), ...more])],

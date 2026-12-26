@@ -118,7 +118,7 @@ test("after compaction the texts come again, with the budget if there is one, an
   prompt(d);
   assert.match(compact(), /^The person you work for measures/);
   plan(d, 3000);
-  assert.match(compact(), /^Size plan of the current task: budget 1,500 .* above 3,000 is refused\.\nThe person you work for measures/);
+  assert.match(compact(), /^Size plan of the current task: budget 1,500 .* The line is 3,000 units, about 300 lines: do not write past it\.\nThe person you work for measures/);
   send(d, "UserPromptSubmit", {}, "another-session");
   assert.equal(compact(), "");
   const shown = desk(undefined, { mode: "show" });
@@ -136,7 +136,7 @@ test("writes are added up without a count until they reach the line; then the fi
   assert.deepEqual([writes(d, "e.ts", units(1500, "e")), tasks(d)[0].most], ["", 2500]);
   put(d.dir, { "shell.ts": units(1000, "s") });
   assert.equal(writes(d, "f.ts", units(100, "f")), ""); // not seen yet
-  assert.match(writes(d, "g.ts", units(500, "g")), /It would add 500 units to 3,600\. Budget 1,500; refused above 3,000\./);
+  assert.match(writes(d, "g.ts", units(500, "g")), /It would add 500 units to 3,600, about 110 lines \(1,100 units\) over\. Budget 1,500; refused above 3,000\./);
   assert.equal(tasks(d)[0].most, 3600); // what was refused is not in the sum
   // Removing is never refused, nor is code that git ignores, a test, or a file of another place.
   assert.equal(writes(d, "e.ts", units(100, "e")), "");

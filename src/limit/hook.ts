@@ -122,7 +122,9 @@ function answer(e: Event): object | null {
         if (typeof from !== "string" || typeof to !== "string" || !plain.includes(from)) return null;
         return input.replace_all === true ? plain.split(from).join(to) : plain.replace(from, () => to);
       });
-      return decision === "allow" ? null : says({ permissionDecision: decision === "ask" ? "ask" : "deny", permissionDecisionReason: text });
+      // A write that goes ahead gets no decision of ours, so that the person's own rules and questions stay as they are.
+      if (decision === "allow") return text === "" ? null : says({ additionalContext: text });
+      return says({ permissionDecision: decision === "ask" ? "ask" : "deny", permissionDecisionReason: text });
     }
     case "Stop": {
       if (!open || e.background_tasks?.some((b) => AGENTS.includes(b.type ?? ""))) return null;
