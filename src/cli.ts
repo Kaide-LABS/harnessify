@@ -1,5 +1,5 @@
 #!/usr/bin/env -S node --no-warnings
-// hfy index | update | pack "<query>" --budget N | fetch E1a2b3c4d | fetch path:10-40 | stats | cost
+// hfy index | update | pack "<query>" --budget N | fetch E1a2b3c4d | fetch path:10-40 | stats | cost | features | on | off | remove | mcp [--repo DIR]
 import { HfyIndex } from "./index.ts";
 import { buildPack } from "./pack.ts";
 import { fetchEvidence } from "./fetch.ts";
@@ -13,11 +13,28 @@ const words: string[] = [];
 
 function usage(problem = ""): never {
   if (problem !== "") console.error(problem);
-  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | find "<question>" | get <key> | stats | cost --help (see docs/COST.md) | scout on|off|status');
+  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | find "<question>" | get <key> | stats | cost --help (see docs/COST.md) | features | on <id> [--yes] | off <id> [--yes] | remove [--data] [--yes] | scout on|off|status | log [on|off] | mcp [--repo DIR]');
   process.exit(2);
 }
 
 const argv = process.argv.slice(2);
+// The features have their own options and need no index; their code is loaded only for them.
+if (["features", "on", "off", "remove"].includes(argv[0] ?? "")) {
+  const { main } = await import("./setup/main.ts");
+  process.exitCode = await main(argv);
+  await new Promise((done) => process.stdout.write("", done)); // nothing is lost where stdout is a pipe
+  process.exit();
+}
+// The server for other AI tools has its own option and makes its own index; its code is loaded only for it.
+if (argv[0] === "mcp") {
+  if (argv.length !== 1 && !(argv.length === 3 && argv[1] === "--repo")) {
+    console.error("hfy: `hfy mcp` takes nothing but --repo DIR.");
+    process.exit(2);
+  }
+  const { serve } = await import("./mcp/server.ts");
+  await serve(argv[2]);
+  process.exit();
+}
 // `cost` reads session records, not this repository: it has its own options and needs no index.
 if (argv[0] === "cost") {
   const { main } = await import("./cost/main.js");
@@ -28,6 +45,11 @@ if (argv[0] === "cost") {
 if (argv[0] === "scout") {
   const { main } = await import("./scout/cli.ts");
   process.exit(await main(argv.slice(1)));
+}
+// The person's own log of the search.
+if (argv[0] === "log") {
+  const { main } = await import("./scout/log.ts");
+  process.exit(main(argv.slice(1)));
 }
 if (argv[0] === "find" || argv[0] === "get") {
   const { main } = await import("./scout/find.ts");

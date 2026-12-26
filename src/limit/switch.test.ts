@@ -3,9 +3,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { NAMES } from "./copy.ts";
-import { ROOT, desk, later, print, put, repo, tmp } from "./testkit.ts";
+import { dirname, join, sep } from "node:path";
+import { NAMES, intact, sign } from "./copy.ts";
+import { unsettled } from "./state.ts";
+import { isOn, mayOff, offAll, planOff, planOn, replace, skills } from "./switch.ts";
+import type { Changes } from "./switch.ts";
+import { host } from "./task.ts";
+import { ROOT, desk, later, print, put, refused, repo, tmp } from "./testkit.ts";
 import type { Desk, Files, Ran } from "./testkit.ts";
 
 /** The sentence that every file of ours holds. */
@@ -333,4 +337,226 @@ test("a full disk: on leaves nothing half done, and off works all the same", asy
     // Off that could not be written down says why.
     if (config(d).repos[d.dir].enabled) assert.match(r.stdout, /^The writing limit is off, for every folder: ENOSPC: no space left on device, \w+\. Nothing of it is left/);
   });
+});
+
+/** The parts of switch.ts, called in this process with the variables of this home. */
+function here<T>(d: Home, work: () => T): T {
+  const names = ["CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "HFY_LIMIT", "HFY_LIMIT_HOST_KEY", "CLAUDE_CODE_SESSION_ID"];
+  const was = names.map((n) => process.env[n]);
+  const set = (values: readonly (string | undefined)[]): void => names.forEach((n, i) => void (values[i] === undefined ? delete process.env[n] : (process.env[n] = values[i])));
+  set(names.map((n) => d.env[n]));
+  try {
+    return work();
+  } finally {
+    set(was);
+  }
+}
+/** Every file and folder of the home and the project, with what it holds. */
+function everything(d: Home): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const top of [d.home, d.dir])
+    for (const e of readdirSync(top, { recursive: true, withFileTypes: true })) {
+      const path = join(e.parentPath, e.name);
+      if (!path.includes(`${d.dir}/.git`)) found.set(path, e.isFile() ? readFileSync(path, "latin1") : "");
+    }
+  return found;
+}
+/** Is each path that changed named in the plan, or does it lie in a named folder of records; and does each named path change? */
+function matches(d: Home, plan: Changes, work: () => void): void {
+  const before = everything(d);
+  work();
+  const after = everything(d);
+  const records = plan.change.filter((p) => existsSync(p) && statSync(p).isDirectory());
+  const changed = [...new Set([...before.keys(), ...after.keys()])].filter((p) => before.get(p) !== after.get(p));
+  const named = [...plan.make, ...plan.change, ...plan.remove];
+  assert.deepEqual(changed.filter((p) => !named.includes(p) && !records.some((r) => p.startsWith(r + sep))), []);
+  assert.deepEqual(named.filter((p) => !changed.includes(p) && !records.includes(p)), []);
+}
+const EMPTY = { make: [], change: [], remove: [] };
+const work = ({ make, change, remove }: Changes) => ({ make, change, remove });
+
+test("a tool file that was changed stays and stops on; one without a fingerprint and a half-written one are ours", () => {
+  const d = home();
+  ok(d.run("on"));
+  const hook = join(d.plugin, "lib/hook.mjs");
+  const signed = readFileSync(hook, "utf8");
+  assert.ok(intact(signed, MARK));
+  assert.match(signed, /^\/\/ Made by .*off`\. \[[0-9a-f]{16}\]\n/);
+  put(d.plugin, { "lib/hook.mjs": `${signed}// mine\n` });
+  assert.match(d.run("on").stderr, /did not come from this tool/);
+  assert.ok(ok(d.run("off")).includes(`${hook} in its folder did not come`));
+  assert.deepEqual(Object.keys(print(d.plugin)), [hook]);
+  put(d.plugin, { "lib/hook.mjs": `// ${MARK}\nold\n`, "lib/tree.mjs.5.tmp": sign(`// ${MARK}\nwhole\n`, MARK).slice(0, -3) });
+  assert.match(ok(d.run("off")), /Nothing of it is left/);
+});
+
+test("sign and intact: the fingerprint fits the text as it was; JSON stays JSON", () => {
+  const text = JSON.stringify({ description: `x ${MARK}`, other: MARK });
+  const signed = sign(text, MARK);
+  assert.equal(JSON.parse(signed).other, MARK);
+  assert.deepEqual([intact(text, MARK), intact(signed, MARK), intact(signed.replace("other", "mine!"), MARK), intact("nothing", MARK)], [true, true, false, false]);
+});
+
+test("planOn and planOff change nothing, and name what on and off then change", () => {
+  const d = home();
+  rmSync(join(d.home, "config"), { recursive: true });
+  d.env.CLAUDE_CONFIG_DIR = join(d.home, "new/claude");
+  here(d, () => {
+    const untouched = everything(d);
+    const first = planOn(d.dir);
+    assert.deepEqual([everything(d), isOn(d.dir), work(planOff(d.dir))], [untouched, false, EMPTY]);
+    assert.ok(first.make.includes(join(d.home, "new")) && first.make.includes(join(d.home, "config/hfy-limit/config.json")));
+    matches(d, first, () => ok(d.run("on")));
+    assert.deepEqual([isOn(d.dir), work(planOn(d.dir))], [true, EMPTY]);
+    // A plugin that is out of date is renewed; the settings are not touched.
+    put(skills(), { "hfy-limit/hooks/hooks.json": `{"description":"${MARK}"}` });
+    const again = planOn(d.dir);
+    assert.deepEqual(work(again), { make: [], change: [join(skills(), "hfy-limit/hooks/hooks.json")], remove: [] });
+    matches(d, again, () => ok(d.run("on")));
+    d.env.HFY_LIMIT_HOST_KEY = KEY;
+  });
+  put(d.home, { "config/hfy-limit/config.json": JSON.stringify({ host_key: KEY, repos: { [d.dir]: { enabled: true } } }) });
+  here(d, () => matches(d, planOff(d.dir), () => ok(d.run("off"))));
+});
+
+test("planOff with task records: an open one names the records folder, closed ones do not, and records are never work by themselves", () => {
+  const d = home();
+  ok(d.run("on"));
+  d.json("start", "--task", "t");
+  here(d, () => {
+    const plan = planOff(d.dir);
+    assert.ok(plan.change.includes(d.records()));
+    assert.ok(planOff(null).change.includes(d.records()));
+    matches(d, plan, () => ok(d.run("off")));
+  });
+  ok(d.run("on"));
+  here(d, () => {
+    const plan = planOff(d.dir);
+    assert.ok(!plan.change.includes(d.records()));
+    const before = print(d.records());
+    matches(d, plan, () => ok(d.run("off")));
+    assert.deepEqual(print(d.records()), before);
+    for (const record of [null, '{"closed":false}', "damaged"]) {
+      if (record !== null) put(d.records(), { "tasks/u.json": record });
+      for (const folder of [d.dir, null]) assert.deepEqual(work(planOff(folder)), EMPTY, `${record} ${folder}`);
+    }
+  });
+});
+
+test("planOff with a setting that nobody knows names no records folder, since off makes none then", () => {
+  const d = home();
+  ok(d.run("on"));
+  put(d.home, { "config/hfy-limit/config.json": JSON.stringify({ unknown: 1, repos: { [d.dir]: { enabled: true } } }) });
+  here(d, () => {
+    host.here = true;
+    try {
+      const plan = planOff(null);
+      assert.deepEqual(plan.make, []);
+      matches(d, plan, () => void offAll());
+    } finally {
+      host.here = false;
+    }
+  });
+});
+
+test("unsettled: a missing folder, and an open, a closed, a damaged and a lost record; no file changes", () => {
+  const d = home();
+  ok(d.run("on"));
+  assert.equal(unsettled(join(d.home, "nowhere")), false);
+  d.json("start", "--task", "t");
+  const dir = d.records();
+  const is = (expected: boolean): void => {
+    const before = print(dir);
+    assert.deepEqual([unsettled(dir), print(dir)], [expected, before]);
+  };
+  is(true);
+  d.json("close", "--task", "t");
+  is(false);
+  const sound = readFileSync(join(dir, "tasks/t.json"), "utf8");
+  put(dir, { "tasks/t.json": sound.replace('"closed":true', '"closed":true ,"x":1') });
+  is(true);
+  put(dir, { "tasks/t.json": sound, "base/lost/x": "x" });
+  is(true);
+  put(dir, { "tasks/lost.json.bad": "" });
+  is(false);
+});
+
+test("planOff and offAll where the manifest is gone: on by the settings, and off afterwards", () => {
+  const d = home();
+  ok(d.run("on"));
+  rmSync(join(d.plugin, ".claude-plugin"), { recursive: true });
+  here(d, () => {
+    assert.equal(isOn(d.dir), false);
+    const plan = planOff(d.dir);
+    assert.equal(plan.change.length, 1);
+    matches(d, planOff(null), () => void offAll());
+    assert.deepEqual([config(d).repos, existsSync(d.plugin)], [{ [d.dir]: { enabled: false } }, false]);
+  });
+});
+
+test("offAll: folders that are there and gone, the general switch, key order and unknown keys; refused without key or terminal", () => {
+  const d = home();
+  const two = repo();
+  const gone = join(d.home, "gone");
+  ok(d.run("on"));
+  ok(d.run("on", "--repo", two));
+  const settings = (all: object): void => put(d.home, { "config/hfy-limit/config.json": JSON.stringify(all) });
+  settings({ host_key: KEY, enabled: true, repos: { [gone]: { enabled: true }, [two]: { enabled: true, factor: 1.1 }, [d.dir]: {} } });
+  here(d, () => {
+    delete process.env.HFY_LIMIT_HOST_KEY;
+    const before = everything(d);
+    for (const call of [() => mayOff(null), () => mayOff(d.dir), () => offAll()]) assert.throws(call, /^Error: This command is for the person or the host\./);
+    assert.deepEqual(everything(d), before);
+    process.env.HFY_LIMIT_HOST_KEY = KEY;
+    assert.match(offAll(), /^The writing limit is off everywhere\. Nothing of it is left/);
+    const after = config(d);
+    assert.deepEqual([after.enabled, Object.keys(after.repos), after.repos[gone], after.repos[two]], [false, [gone, two, d.dir], { enabled: false }, { enabled: false, factor: 1.1 }]);
+    assert.equal(existsSync(d.plugin), false);
+    // An unknown key is kept. Its folder's key cannot be read then, so only the host may.
+    settings({ mystery: 1, enabled: true });
+    host.here = true;
+    try {
+      offAll();
+    } finally {
+      host.here = false;
+    }
+    assert.deepEqual(config(d), { mystery: 1, enabled: false });
+  });
+});
+
+test("settings that are no JSON: one sentence with the path, before anything is changed", () => {
+  const d = home();
+  const file = join(d.home, "config/hfy-limit/config.json");
+  for (const text of ["{ no", "[]", '{"repos":{"a":1}}']) {
+    put(d.home, { "config/hfy-limit/config.json": text });
+    here(d, () => {
+      for (const call of [() => planOn(d.dir), () => planOff(d.dir), () => planOff(null), () => mayOff(null), () => offAll(), () => isOn(d.dir)]) assert.throws(call, { message: `${file} is not readable JSON` });
+    });
+    assert.deepEqual([readFileSync(file, "utf8"), existsSync(d.plugin)], [text, false]);
+  }
+});
+
+test("a settings file that is a link: the plan names the real file", { skip: process.platform === "win32" }, () => {
+  const d = home();
+  const [link, kept] = [join(d.home, "config/hfy-limit/config.json"), join(tmp(), "kept.json")];
+  cpSync(link, kept);
+  rmSync(link);
+  symlinkSync(kept, link);
+  here(d, () => {
+    assert.ok(planOn(d.dir).change.includes(kept));
+    ok(d.run("on"));
+    assert.ok(planOff(d.dir).change.includes(kept));
+    ok(d.run("off"));
+    assert.equal(readlinkSync(link), kept);
+  });
+});
+
+test("a rename that Windows refuses for a moment is tried again; one that is refused for good ends with its own error and the old file", () => {
+  const dir = tmp();
+  const file = join(dir, "a.json");
+  put(dir, { "a.json": "old" });
+  assert.throws(() => refused(Infinity, file, () => replace(file, "new", 0o600)), { code: "EPERM", message: /operation not permitted, rename/ });
+  assert.deepEqual([readFileSync(file, "utf8"), readdirSync(dir)], ["old", ["a.json"]]);
+  assert.equal(refused(3, file, () => replace(file, "new", 0o600)), 4);
+  assert.deepEqual([readFileSync(file, "utf8"), readdirSync(dir)], ["new", ["a.json"]]);
 });

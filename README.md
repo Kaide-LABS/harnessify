@@ -1,14 +1,43 @@
 # Harnessify
 
-Cut the tokens an AI coding agent spends reading, without making its answers worse.
+Small tools for people who let an AI coding agent work on their project. The aim is to cut the tokens the agent spends reading and writing without making its work worse. **That aim is not proven**, see below. Harnessify calls no model unless you switch the scout on for a project.
 
-A cheap model does the reading and searching. Plain code fetches the exact text and checks it. The strong model gets short pointers plus real evidence. Works with any provider, as a command line tool and an MCP server.
+## What works today
 
-**Status: planning.** Nothing is built here yet. See [PLAN.md](PLAN.md). The first job is to measure whether the saving is real.
+| What | In plain words |
+|---|---|
+| Search | finds places in a project and gives the exact current lines, on the command line (`hfy find`) or inside Claude Code and other AI tools (`hfy on search`, [START_SEARCH.md](docs/START_SEARCH.md)) |
+| Writing limit | limits how much code Claude Code may write for a task, switched per folder |
+| `hfy cost` | shows what your Claude Code sessions paid for ([COST.md](docs/COST.md)) |
+| `adapt check-skills` | lists what Claude Code loads and what of it runs by itself ([CHECK_SKILLS.md](docs/CHECK_SKILLS.md)) |
 
-The full spec / swarm / review stack that used to be called Harnessify now lives in [Kaide-LABS/kstack](https://github.com/Kaide-LABS/kstack).
+## Tested only by us
 
-Apache-2.0.
+- Everything here was tested by the people and agents who built it, not by outside users.
+- Installing from GitHub, switching on, switching off and removing were tried by hand on Linux only. On Windows and macOS automatic tests do the same with a packed copy; nobody has tried it there by hand.
+- The search was tried in real Claude Code sessions, a few dozen short tasks in public projects ([what came out](docs/results/PLUGIN_FIND.md)); that is far too few to say whether it saves anything. OpenCode connects to it. It was not tried in Cursor.
+
+## What is not proven
+
+- **The pass marks of the search were not met** ([measurements](docs/results/PHASE1A_QUALITY.md)). On the questions kept apart from tuning it found 36.1 percent of the wanted places where the mark is 55, with a precision of 9.4 percent where the mark is 25, at a budget of 8,000 tokens. Questions about a name do much better than questions that describe behaviour in other words (8 of 9 against 5 of 27 on that set). Limits of these numbers: a small set (27 questions), code only, measured on an earlier version of the search that was not measured on this set again after later fixes.
+- The writing limit has **not been shown to save anything**.
+- **No end-to-end saving with a real model has been measured**, and none is promised.
+
+## Install, switch on, switch off, remove
+
+You need Node 22.18 or newer (not 23.0 to 23.4).
+
+```
+npm install -g --allow-remote=root https://github.com/Kaide-LABS/harnessify/archive/refs/heads/main.tar.gz
+hfy features        # what there is; after the install everything is off
+hfy on search       # or: hfy on limit, in the folder it is for
+hfy off search
+hfy remove          # or: hfy remove --data, to delete the saved data too
+```
+
+Use `hfy remove`, not `npm uninstall` alone. The guides: [INSTALL.md](docs/INSTALL.md) for each system, step by step; [MCP.md](docs/MCP.md) for the search in other AI tools; [USE.md](docs/writing-limit/USE.md) for the writing limit.
+
+The full spec / swarm / review stack that used to be called Harnessify now lives in [Kaide-LABS/kstack](https://github.com/Kaide-LABS/kstack). Apache-2.0.
 
 ## Size of a change: `hfy-limit measure`
 
@@ -28,7 +57,7 @@ The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was chec
 
 ## The writing limit in Claude Code
 
-`hfy-limit on` switches it on for a folder, `hfy-limit off` off again: Claude states how large a larger job will be, is told a budget, and is refused what goes above its own estimate, but never below about 150 lines. After an update of this repository `on` is typed again. It is off by default, and it has not been shown yet that it saves anything. The guide is `docs/writing-limit/USE.md`; how it was built and tried is in `docs/writing-limit/BUILD_5.md` and `docs/writing-limit/FIXES_REVIEW_5.md`.
+`hfy on limit` (or `hfy-limit on`) switches it on for a folder, `hfy off limit` off again: Claude states how large a larger job will be, is told a budget, and is refused what goes above its own estimate, but never below about 150 lines. After an update of Node or Harnessify type `hfy on limit` again. It is off by default. The guide is `docs/writing-limit/USE.md`; how it was built and tried is in `docs/writing-limit/BUILD_5.md` and `docs/writing-limit/FIXES_REVIEW_5.md`.
 
 ## `adapt`: how you work with Claude Code
 
@@ -47,9 +76,9 @@ Without installing: `node --no-warnings src/adapt/main.ts` in place of `adapt`, 
 
 ## Cheap helpers that look and run: `hfy scout`
 
-`hfy scout on` gives one project of Claude Code two helpers on a cheap model: a `reader` that answers with pointers into the code, and a `checker` that runs one test or build command and reports what failed. `hfy scout off` puts back what was there, `status` says what it can promise. It is off by default, and it has not been shown that it saves anything. See `docs/results/SCOUT_BUILD.md`.
+`hfy scout on` gives one project of Claude Code two helpers on a cheap model: a `reader` that answers with pointers into the code, and a `checker` that runs one test or build command and reports what failed. `hfy scout on` shows what it will do and asks first. `hfy scout off` puts back what was there, `status` says what it can promise. What the two helpers cost is not counted and not limited: the $1 a day holds only for questions to `find`. It is off by default, and it has not been shown that it saves anything. See `docs/results/SCOUT_BUILD.md`.
 
-It also lets `hfy find "<question>"` ask a cheap model where to look when the index alone can not answer; plain code checks every place and prints the live lines. `hfy get <key>` prints them again. What is sent where, and how to use another provider: `docs/FIND.md`.
+It also lets `hfy find "<question>"` ask a cheap model where to look when the index alone can not answer; plain code checks every place and prints the live lines. `hfy get <key>` prints them again. What is sent where, and how to use another provider: `docs/FIND.md`. Only a person can switch it on: in a shell that Claude Code started, `hfy scout on` refuses. `hfy log` shows in numbers how the last days' questions were answered.
 
 ## The retrieval core
 
@@ -78,7 +107,7 @@ The index lives in `<repo>/.hfy/index.db` (override with `--db` or `HFY_DB`). If
 
 Files are only read inside the repo: symlinks that leave it, `..`, `.git` and anything that is not a regular file are refused. `fetch` also refuses files that git ignores, such as `.env`, since the index never lists them. If nothing says which files are private, because git gives no answer (the repository belongs to another user, it is damaged, git is not installed, or `git ls-files` fails or gives a list that can not be right), because a repository around the folder ignores all of it, or because there is no repository, files whose names look like secrets are refused, and so are files that start with a dot, apart from a few harmless ones. Every answer then carries a warning (without a repository: only if such a file was left out). An ignored file with an ordinary name, or a module such as `secrets.py`, can still be shown.
 
-What the caller lookup does not see: calls that do not write the name (by a framework, an operator, or a name put together at run time). A name in a string, a template or another file that is not code is listed as a place, not as a call; calls without brackets (Ruby, Kotlin, Scala, Swift) are listed as places that can be calls, not counted as calls. It matches names, not types: calls of another function with the same name are listed too, and `readCloses` and `read_closes` count as one name.
+What the caller lookup does not see: calls that do not write the name (by a framework, an operator, or a name put together at run time). A name in a string, a template or another file that is not code is listed as a place, not as a call; calls without brackets (Ruby, Elixir, Kotlin, Scala, Swift) are listed as places that can be calls, not counted as calls. It matches names, not types: calls of another function with the same name are listed too, and `readCloses` and `read_closes` count as one name.
 
 ### Complexity
 

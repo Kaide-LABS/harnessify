@@ -1,0 +1,29 @@
+Gate plan (real): fixture evals/sw5/fixtures/gate, 2 parts (Part A src/slug.ts, Part B src/clamp.ts), parallel parts ON
+  seats: every seat claude-code, builders on claude-haiku-5-5, reviewer on claude-haiku-5-5
+  run 1/3: build in parts: 2 builder turns (1 per part) + 1 combined review = 3 provider turns
+  run 2/3: build in parts: 2 builder turns (1 per part) + 1 combined review = 3 provider turns
+  run 3/3: build in parts: 2 builder turns (1 per part) + 1 combined review = 3 provider turns
+  kill/resume run: part A killed during its turn 0, carried on: 2 + 1 rerun of the killed turn + 1 review = 4 provider turns
+  (it runs only if every run above passed; the gate stops at the first failed run)
+  on pass: gate record -> evals/sw5/out/parallel-gate.json and the real gate path (--install-gate)
+ESTIMATE (gate: 3 runs + 1 kill/resume): 4 runs
+  provider turns: low 13 (9 builder + 4 review), expected 13, high 17 (one fix turn per run)
+  tokens (OSA's estimate, chars/4): low 134,758, expected 431,886, high 2,907,034
+  by model: all on claude-haiku-5-5
+  per turn: low 10,366, expected 33,222, high 171,002 (from 4 recorded sessions, scaled 0.1 / 0.25 / 1: an assumption, see evals/sw5/COST_ESTIMATE.md)
+  No price is given: these are tokens and turns. Text stages (intake, research, spec) are scripted by the harness and spend nothing.
+Plan: 2 seats
+seat 0: provider claude-code, model claude-haiku-5-5
+seat 1: provider claude-code, model claude-haiku-5-5
+role planner: provider claude-code, model claude-haiku-5-5
+role researcher: provider claude-code, model claude-haiku-5-5
+role crossChecker: provider claude-code, model claude-haiku-5-5
+role builder: provider claude-code, model claude-haiku-5-5
+role reviewer: provider claude-code, model claude-haiku-5-5
+role lateralArchitecture: provider claude-code, model opus
+role implication: provider claude-code, model claude-haiku-5-5
+run 1: kept for inspection: repository <temp>, part worktrees under <temp>
+run 1/3: FAIL in 88.3 s, 51219 tokens -- parallelUsed, bothPartsBuilt, combinedWithoutConflict, reviewPassed
+kill/resume: not run, because a run above failed.
+GATE FAIL: 0/3 runs passed, resume not checked. No gate record written.
+exit 1

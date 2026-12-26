@@ -49,6 +49,10 @@ interface Body {
   /** An opening bracket that must be closed before `close` counts: %w[a [b] c]. */
   readonly nest?: string;
   readonly kind?: TextKind;
+  /** `close` counts only where nothing but spaces stands before it on its line: an Elixir heredoc. */
+  readonly atLineStart?: boolean;
+  /** Letters behind the end belong to the literal: ~w(a b)a. */
+  readonly flags?: boolean;
 }
 interface StringRule {
   /** Sticky pattern for the opening, prefix included. */
@@ -72,6 +76,8 @@ interface Lang {
   readonly php?: boolean;
   /** =begin ... =end, %w[...], ?', $' and __END__ */
   readonly ruby?: boolean;
+  /** ?a is a character. */
+  readonly elixir?: boolean;
 }
 
 /** Most "#", "$" or quotes that open one raw string. Real code has one to three; a longer run is no opening. */
@@ -83,9 +89,16 @@ const quote = (q: string, more: Partial<Body> = {}): StringRule => rule(new RegE
 const DOLLAR: readonly Hole[] = [{ open: "${", close: "}" }];
 const BRACE: readonly Hole[] = [{ open: "{", close: "}", doubled: true }];
 const RUBY: readonly Hole[] = [{ open: "#{", close: "}" }];
+/** An Elixir string, charlist, heredoc or sigil. `sigil`: its letters; a capital one takes no code. A sigil ends at its first closing sign: brackets do not nest. */
+const elixir = (sigil: string, open: string): Body => {
+  const long = open.length === 3;
+  const holes = sigil === "" || /^[a-z]$/.test(sigil) ? { holes: RUBY } : {};
+  return { close: long ? open : (CLOSER[open] ?? open), multiline: true, ...holes, ...(long ? { atLineStart: true } : {}), ...(sigil === "" ? {} : { flags: true }), ...(/^r$/i.test(sigil) ? { kind: "regex" as const } : {}) };
+};
 const PHP: readonly Hole[] = [{ open: "{$", close: "}", skip: 1 }, { open: "${", close: "}" }];
 /** One character, or an escape. */
 const CHAR = rule(/'(?=(?:\\[^\n]{1,10}?|[^\\'\n])')/uy, { close: "'" });
+const CLOSER: Readonly<Record<string, string>> = { "[": "]", "(": ")", "{": "}", "<": ">" };
 const SLASHES = { line: ["//"], block: ["/*", "*/"] } as const;
 const swift = (m: RegExpExecArray): Body => ({ close: `${m[2] as string}${m[1] as string}`, multiline: m[2] === '"""', escapes: m[1] === "", holes: [{ open: `\\${m[1] as string}(`, close: ")" }] });
 
@@ -127,11 +140,19 @@ const LANGS: Readonly<Record<string, Lang>> = {
     line: ["#"], ruby: true, regex: true, stops: /["'`/#{}()%?$]|<<|^=begin\b/gm, heredoc: /<<([~-]?)(["'`]?)([A-Za-z_]\w*)\2/y, heredocHoles: RUBY,
     strings: [quote("'", { multiline: true }), quote('"', { multiline: true, holes: RUBY }), quote("`", { multiline: true, holes: RUBY })],
   },
+  elixir: {
+    line: ["#"], elixir: true, stops: /["'#{}()~?]/g,
+    strings: [
+      { open: /~([a-z]|[A-Z][A-Z0-9]{0,15})("""|'''|["'([{<|/])/y, body: (m) => elixir(m[1] as string, m[2] as string) },
+      { open: /("""|'''|"|')/y, body: (m) => elixir("", m[1] as string) },
+    ],
+  },
 };
 const EXT: Readonly<Record<string, string>> = {
   ts: "js", tsx: "js", js: "js", jsx: "js", mjs: "js", cjs: "js", mts: "js", cts: "js",
   py: "py", go: "go", rs: "rust", java: "java", scala: "kotlin", kt: "kotlin", kts: "kotlin", swift: "swift", cs: "cs", php: "php", rb: "ruby",
   c: "c", h: "c", cpp: "c", hpp: "c", cc: "c",
+  ex: "elixir", exs: "elixir",
 };
 export const languageOf = (path: string): string | null => EXT[path.slice(path.lastIndexOf(".") + 1).toLowerCase()] ?? null;
 
@@ -142,7 +163,6 @@ const MAX_NESTING = 40;
 const STEPS_PER_CHAR = 16;
 const STEPS_FREE = 50_000;
 const PHP_OPEN = /<\?(?:php(?![\w])|=|(?!php|xml))/gi;
-const CLOSER: Readonly<Record<string, string>> = { "[": "]", "(": ")", "{": "}", "<": ">" };
 
 class TooMuchWork extends Error {}
 
@@ -311,6 +331,13 @@ class Scanner {
     if (lang.ruby === true) {
       const end = this.ruby(at, c, depth);
       if (end !== null) return end;
+    }
+    if (c === "?" && lang.elixir === true) {
+      // ?" ?# ?{ ?\n are characters; "valid?(" is a name, and ":?" an atom
+      const m = /^\?(?:\\[^\r\n]|[^\s\\])/u.exec(t.slice(at, at + 4));
+      if (m === null || /[\p{L}\p{N}_:]/u.test(t[at - 1] ?? "")) return -1;
+      this.add(at, at + m[0].length, "string");
+      return at + m[0].length;
     }
     if (c === "/") return lang.regex === true && this.valueAllowed(at) ? this.regex(at) : -1;
     // "don't" in running text is an apostrophe, not the start of a string
@@ -523,13 +550,20 @@ class Scanner {
     return -1;
   }
 
+  private startsLine(at: number): boolean {
+    let i = at - 1;
+    while (i >= 0 && (this.t[i] === " " || this.t[i] === "\t")) i--;
+    this.spend(at - i);
+    return i < 0 || this.t[i] === "\n";
+  }
+
   /** The end of a string that opens at `at` and whose text starts at `start`, or -1 if it is never closed. */
   private string(at: number, start: number, b: Body, depth: number): number {
     const { t } = this;
     const { close, holes, nest } = b;
     const kind = b.kind ?? "string";
     if (this.find(close, start) < 0) return -1;
-    if (holes === undefined && b.escapes === false && b.doubled !== true && nest === undefined) {
+    if (holes === undefined && b.escapes === false && b.doubled !== true && nest === undefined && b.atLineStart !== true) {
       const e = this.find(close, start);
       this.add(at, e + close.length, kind);
       return e + close.length;
@@ -571,10 +605,10 @@ class Scanner {
         i += 2;
         continue;
       }
-      if (c === quoteChar && t.startsWith(close, i) && level-- === 0) {
+      if (c === quoteChar && t.startsWith(close, i) && (b.atLineStart !== true || this.startsLine(i)) && level-- === 0) {
         this.spend(i - paid);
         let end = i + close.length;
-        if (kind === "regex") while (/[a-z]/.test(t[end] ?? "")) end++;
+        if (kind === "regex" || b.flags === true) while (/[a-z]/.test(t[end] ?? "")) end++;
         this.add(from, end, kind);
         return end;
       }

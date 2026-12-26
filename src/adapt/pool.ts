@@ -8,6 +8,8 @@ import type { OwnResult, Piece } from "./types.ts";
 
 export const PIECE_LIMIT_MS = 30_000;
 const WORKER = fileURLToPath(new URL("./worker.ts", import.meta.url));
+// Installed, this code lies below node_modules, where Node does not strip types by itself, and hooks do not reach a child.
+const HOOK = new URL("../../bin/hook.mjs", import.meta.url).href;
 const NOTHING: OwnResult = { hash: null, files: [], started: [], mentions: [], autoRuns: [], findings: [], unfinished: [] };
 
 type Answer = { readonly n: number; readonly early?: OwnResult; readonly result?: OwnResult };
@@ -25,7 +27,7 @@ export class Checker {
 
   check(piece: Piece): Promise<OwnResult> {
     this.child ??= fork(this.workerFile, [], {
-      execArgv: ["--no-warnings", "--permission", "--allow-fs-read=*", "--max-old-space-size=1024"],
+      execArgv: ["--no-warnings", "--permission", "--allow-fs-read=*", "--max-old-space-size=1024", "--import", HOOK],
       env: {},
       cwd: tmpdir(),
       // its error output could quote a hostile file, so it goes nowhere

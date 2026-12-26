@@ -23,6 +23,7 @@ import { DEFAULTS, find as whereOn } from "./install.ts";
 import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, keyOf, normal, pieces, pointer, size, store, touch } from "./layer.ts";
 import type { Finding, Piece, Pointer, Thresholds } from "./layer.ts";
 import { kindOf, outgoing, typed } from "./redact.ts";
+import { note } from "./log.ts";
 import { layer, project } from "./state.ts";
 import type { Project } from "./state.ts";
 
@@ -75,6 +76,10 @@ export interface Tools {
   readonly limits: Thresholds;
   /** Seconds for one call of the scout. */
   readonly timeout: number;
+  /** When the scout has to be done, as `Date.now()` counts, if the one who asks waits less than the usual time. */
+  readonly until?: number;
+  /** What the scout has cost for this question so far. */
+  readonly paid?: { usd: number };
 }
 
 // ---- the scout ------------------------------------------------------------------------------------------------------------------------
@@ -148,8 +153,8 @@ const readNames = (v: Record<string, unknown>): { names: string[]; said: string[
 const readPicks = (v: Record<string, unknown>): unknown[] | null => (Array.isArray(v.picks) && v.picks.every((x) => typeof x === "object" && x !== null) ? v.picks.slice(0, MOST_RANGES) : v.none === true && v.picks === undefined ? [] : null);
 
 /** The scout for one question: at most one repeated call in all, and an end to the time. Throws with a reason in hfy's own words. */
-function scout(ask: Ask, seconds: number) {
-  const end = Date.now() + WHOLE_MS;
+function scout(ask: Ask, seconds: number, until = Infinity) {
+  const end = Math.min(Date.now() + WHOLE_MS, until);
   let repairs = 1;
   return async <T>(prompt: string, shape: string, read: (v: Record<string, unknown>) => T | null): Promise<T> => {
     for (let more = ""; ; more = `\nYour last answer could not be used: it was not JSON of the form ${shape}. Answer with only that JSON.\n`) {
@@ -218,6 +223,10 @@ function holdsName(ix: HfyIndex, question: string): boolean {
 
 /** The five rules of SPEC 5.1, in their order. The index must have been brought up to date, unless `current` is false. */
 export async function find(t: Tools, asked: string, budget: number, current = true): Promise<Result> {
+  const r = await answer(t, asked, budget, current);
+  return t.ix.privacy === "" ? r : { ...r, notes: [`WARNING: ${t.ix.privacy}.`, ...r.notes] };
+}
+async function answer(t: Tools, asked: string, budget: number, current: boolean): Promise<Result> {
   const { ix, db } = t;
   const id = keyOf(asked);
   const question = typed(asked.replace(/\s+/g, " ").trim()); // from here on without secrets: this is what is kept and sent
@@ -278,7 +287,7 @@ export async function find(t: Tools, asked: string, budget: number, current = tr
   if (t.ask === null || db === null) return candidates(4, "off", t.why, s);
   // 5. the scout
   try {
-    const call = scout(t.ask, t.timeout);
+    const call = scout(t.ask, t.timeout, t.until);
     const had = held !== null && held.names !== null && held.guesses !== null ? { names: held.names, said: held.guesses } : null;
     const named = had ?? (await call(namesPrompt(ix, question, s), '{"names": ["..."], "words": ["..."]}', readNames));
     const names = [...new Set(named.names)].filter((n) => occurs(ix, n)).sort();
@@ -332,8 +341,8 @@ export function timeLine(t: Time): string {
 }
 
 const SEARCHED = "checked: these lines are current. not checked: that nothing else decides the answer.";
-/** The answer as text. Every line that is not hfy's own has a line number in front of it. */
-export function render(r: Result): string {
+/** The answer as text. Every line that is not hfy's own has a line number in front of it. `more`: how the reader gets more lines. */
+export function render(r: Result, more = "hfy get <key> --around 40"): string {
   const out = [`find ${r.key || "-"} path=${r.path} ranges=${new Set([...r.ranges, ...r.cut].map((x) => x.key)).size + r.stale} shown=${r.ranges.length} scout=${r.scout}${r.stale > 0 ? ` stale=${r.stale}` : ""}`];
   if (r.reason !== "") out.push(`scout: ${r.scout} (${plain(r.reason)})`);
   out.push(...r.notes.map(plain));
@@ -348,7 +357,7 @@ export function render(r: Result): string {
   out.push("");
   for (const range of r.ranges) out.push(block(range));
   if (r.cut.length > 0) out.push(`not shown, over the budget: ${r.cut.map((c) => `${place(c.path)}:${c.from}-${c.to} ${c.key}`).join(", ")}`);
-  out.push(`searched: ${r.files} files. more lines: hfy get <key> --around 40`, SEARCHED);
+  out.push(`searched: ${r.files} files. more lines: ${more}`, SEARCHED);
   return `${out.join("\n")}\n`;
 }
 
@@ -356,10 +365,14 @@ export function render(r: Result): string {
 
 /** The live lines of a key, or STALE and no lines. `code`: 0, 4 if something is stale, 1 if the key is not known. */
 export function get(ix: HfyIndex, db: DatabaseSync | null, key: string, around: number): { text: string; code: number } {
+  const g = lines(ix, db, key, around);
+  return g.text === "" || ix.privacy === "" ? g : { ...g, text: `WARNING: ${plain(ix.privacy)}.\n${g.text}` };
+}
+function lines(ix: HfyIndex, db: DatabaseSync | null, key: string, around: number): { text: string; code: number } {
   if (/^Q[0-9a-f]{12}$/i.test(key)) {
     const f = db === null ? null : finding(db, `Q${key.slice(1).toLowerCase()}`);
     if (f === null) return { text: "", code: 1 };
-    const parts = f.eids.map((e) => get(ix, db, e, around));
+    const parts = f.eids.map((e) => lines(ix, db, e, around));
     return { text: parts.length === 0 ? "no range was chosen for this question.\n" : parts.map((p) => p.text).join("\n"), code: Math.max(0, ...parts.map((p) => p.code)) === 0 ? 0 : 4 };
   }
   const isId = /^E[0-9a-f]{8}$/i.test(key);
@@ -388,7 +401,7 @@ export function get(ix: HfyIndex, db: DatabaseSync | null, key: string, around: 
 // ---- the commands ---------------------------------------------------------------------------------------------------------------------
 
 /** One call's price is set aside before the call and corrected after it: a call that hangs or is killed may have been paid for all the same. */
-function capped(db: DatabaseSync, c: Config, ask: Ask): Ask {
+function capped(db: DatabaseSync, c: Config, ask: Ask, paid: { usd: number }): Ask {
   const day = (): string => new Date().toISOString().slice(0, 10);
   return async (prompt, ms) => {
     const usd = most(c, prompt);
@@ -402,8 +415,12 @@ function capped(db: DatabaseSync, c: Config, ask: Ask): Ask {
       db.exec("ROLLBACK");
       throw e;
     }
+    paid.usd += usd;
     const a = await ask(prompt, ms);
-    if (a.usd !== null) db.prepare("UPDATE spent SET usd = max(0, usd + ?) WHERE day = ?").run(a.usd - usd, today);
+    if (a.usd !== null) {
+      paid.usd += a.usd - usd;
+      db.prepare("UPDATE spent SET usd = max(0, usd + ?) WHERE day = ?").run(a.usd - usd, today);
+    }
     return a;
   };
 }
@@ -437,7 +454,8 @@ export function tools(p: Project, ix: HfyIndex, db: DatabaseSync | null, nobody 
   const c = settings();
   if (on.record.settings.find !== destination(c)) return off("the person has not agreed to where it sends code now: hfy scout on");
   if (c.dailyCap === 0 || spent(db) + most(c, "") > c.dailyCap) return off(`the day's limit of $${c.dailyCap} is reached`);
-  return { ix, db, ask: capped(db, c, back(c, p.root)), why: "", limits, timeout: c.timeout };
+  const paid = { usd: 0 };
+  return { ix, db, ask: capped(db, c, back(c, p.root), paid), why: "", limits, timeout: c.timeout, paid };
 }
 
 const USAGE = 'usage: hfy find "<question or name>" [--budget 500..8000] [--no-scout] [--no-update] [--json] [--verbose] | hfy get <E...|Q...|path:10-40> [--around 0..200]   (both take --repo DIR; -- before a question that starts with -)';
@@ -479,6 +497,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       return g.code;
     }
     const current = o["no-update"] !== true;
+    const from = Date.now();
     const t = tools(p, ix, db, !current ? "the index was not updated" : o["no-scout"] === true ? "--no-scout" : "");
     const watch = timed(t.ask ?? (() => Promise.reject(new Error("nobody to ask"))));
     let r: Result;
@@ -488,7 +507,9 @@ export async function main(argv: readonly string[]): Promise<number> {
       throw indexError(p, e);
     }
     const told = current ? r : { ...r, notes: ["layer: not checked", ...r.notes] };
-    process.stdout.write(o.json === true ? `${JSON.stringify({ ...told, time: watch.time() }, null, 1)}\n` : `${render(told)}${o.verbose === true ? timeLine(watch.time()) : ""}`);
+    const text = o.json === true ? `${JSON.stringify({ ...told, time: watch.time() }, null, 1)}\n` : `${render(told)}${o.verbose === true ? timeLine(watch.time()) : ""}`;
+    process.stdout.write(text);
+    note({ path: r.path, ms: Date.now() - from, tokens: tokens(text), usd: t.paid?.usd ?? 0 });
     return 0;
   } catch (e) {
     return e instanceof Usage || (e as { code?: string }).code?.startsWith("ERR_PARSE_ARGS") === true ? say(e, 1) : say(e, 2);

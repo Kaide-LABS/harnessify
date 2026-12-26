@@ -5,10 +5,11 @@
 
 import { guardLines } from "./guard.ts";
 import { lineHash, occurrences, sha256, short, splitLines } from "./hash.ts";
-import { gitVerdict } from "./files.ts";
+import { gitVerdict, looksSecret } from "./files.ts";
 import type { HfyIndex } from "./index.ts";
 import { decode } from "./safe-read.ts";
-import { sep } from "node:path";
+import { realpathSync } from "node:fs";
+import { relative, sep } from "node:path";
 
 export type FetchStatus = "OK" | "MOVED" | "STALE" | "RAW";
 
@@ -28,9 +29,21 @@ export interface FetchResult {
 }
 
 const IGNORED = "git ignores this file (it may hold secrets), so it is neither indexed nor served";
+const SECRET = "the name of this file looks like a secret, so it is neither indexed nor served";
+
+/** Does the name asked for, or the name of the file behind it, look like a secret? No byte is read. */
+export function secretPath(repoDir: string, path: string): boolean {
+  if (looksSecret(path) || (process.platform === "win32" && path.includes(":"))) return true; // on Windows ".env::$DATA" is ".env" too
+  try {
+    return looksSecret(relative(realpathSync.native(repoDir), realpathSync.native(`${repoDir}/${path}`))); // native: also a short name of Windows becomes the real one
+  } catch {
+    return false; // no such file: there is nothing to serve
+  }
+}
 
 /** Null if there is no readable file; the reason if there is one that must not be served. `warning`: why nothing says whether the file is private, or "". */
 function readFile(ix: HfyIndex, path: string): { lines: string[]; sha: string; warning: string } | string | null {
+  if (ix.strict && secretPath(ix.repoDir, path)) return SECRET;
   const real = ix.reader.realPath(path);
   if (real === null) return null;
   const { ignored, warning } = gitVerdict(ix.repoDir, real.split(sep).join("/"));

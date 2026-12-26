@@ -15,7 +15,7 @@ import { allSources, mend, notTheirs, Off, room, stillOn, take } from "./core.ts
 import { countTurns, FEWEST, random, rateOf, REPEATS, shuffle, splitAA } from "./count.ts";
 import type { Case, Said, Sign, Turn } from "./count.ts";
 import { limit } from "./gitrun.ts";
-import { mayPlug, outdated, plug, plugged, pluginFolder, unplug } from "./plugin.ts";
+import { claudeHome, connections, mayPlug, outdated, plug, plugged, pluginFolder, unplug } from "./plugin.ts";
 import { idOf } from "./seal.ts";
 import { full, homeOf, LARGEST, ListProblem, newId, replaceFile, same, Store, trim, WHERE } from "./store.ts";
 import type { Config, Project } from "./store.ts";
@@ -173,7 +173,6 @@ function change<T>(work: () => T): T {
   return done.value;
 }
 const wanted = (c: Config): string[] => [...new Set(Object.values(c.projects).flatMap((p) => sources.filter((s) => p.on[s.manifest.name] !== undefined).flatMap((s) => s.hooks ?? [])))].sort();
-const claudeHome = (): string => resolve(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"));
 
 /** Outside the project, and not from any folder that a package can fill. */
 function findGit(project: string): string | null {
@@ -286,17 +285,7 @@ function switchOn(name: string): void {
   pull(id);
 }
 
-/** Where our connection can lie, also when the settings that say so are damaged. */
-function connections(): string[] {
-  let said: string | undefined;
-  try {
-    said = JSON.parse(/"claude":\s*("(?:[^"\\]|\\.)*")/.exec(readFileSync(store.configFile, "utf8"))?.[1] ?? "") as string;
-  } catch {
-    // then the usual place has to do
-  }
-  return [...new Set([claudeHome(), ...(said === undefined ? [] : [said])])];
-}
-const disconnect = (): string[] => connections().flatMap(unplug);
+const disconnect = (): string[] => connections(store.configFile).flatMap(unplug);
 /** What a source remembers from one time to the next names files and sessions. Only the person's own answers stay. */
 function dropMemory(id: string, names: readonly string[] | null): void {
   if (!existsSync(store.dir(id))) return;
@@ -367,7 +356,7 @@ const orNull = <T>(work: () => T): T | null => {
 function status(): void {
   for (const line of readerStatus(process.env)) say(line);
   const { c, why } = anySettings();
-  const connected = connections().some(plugged);
+  const connected = connections(store.configFile).some(plugged);
   const all = heldIn(null);
   if (c === null) {
     say(why === "" ? off(all, "on this computer") : `Our settings can not be read (${why}). While that is so, nothing is recorded anew by any source, on this computer.`);
@@ -724,7 +713,7 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
 async function forgetEverything(): Promise<void> {
   const changes = listOfChanges(dirname(store.home));
   await sure(`All records, for all projects, your list of words, what \`adapt check-skills\` noted, and all switches will be removed.${beforeForgetting(changes)}`);
-  const left = connections().flatMap((claude) => orNull(() => unplug(claude)) ?? [pluginFolder(claude)]);
+  const left = connections(store.configFile).flatMap((claude) => orNull(() => unplug(claude)) ?? [pluginFolder(claude)]);
   // our own folder that can not be looked into: nothing in it can be removed, and the ledger stays until the rest is gone, so that undo still works
   if (look(store.home) === "blind") throw new Problem(`Not everything is gone: ${store.home} can not be looked at. Run the command again when it can.`);
   markForgotten(layerHome(process.env), null);

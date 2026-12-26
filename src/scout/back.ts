@@ -187,8 +187,14 @@ function stop(child: ChildProcess): void {
 }
 
 const ENDS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+/** How to stop each program that runs now. The server's worker needs it: signals do not reach a worker. */
+const running = new Set<() => void>();
+let over = false;
+/** Stops them, and lets no other start. */
+export const stopAll = (): void => ((over = true), running.forEach((halt) => halt()));
 /** Runs the program in an empty folder of its own, with the prompt on its standard input. */
 async function run(command: readonly string[], project: string, prompt: string, ms: number): Promise<Answer> {
+  if (over) throw new Error("the search is being stopped");
   let file = locate(command[0] as string, project);
   let args = command.slice(1);
   let verbatim = false;
@@ -220,13 +226,16 @@ async function run(command: readonly string[], project: string, prompt: string, 
       over = true;
       clearTimeout(timer);
       for (const s of ENDS) process.off(s, cut);
+      running.delete(halt);
       if (process.platform !== "win32") stop(child); // what it started and left behind
       child.stdout.destroy();
       clear();
       done();
     };
     const fail = (why: Error): void => (stop(child), end(() => reject(why)));
-    const cut = (): void => (stop(child), clear(), process.exit(130));
+    const halt = (): void => (stop(child), clear());
+    const cut = (): void => (halt(), process.exit(130));
+    running.add(halt);
     const timer = setTimeout(() => fail(late(ms)), ms);
     for (const s of ENDS) process.once(s, cut);
     child.on("error", () => fail(new Error("the scout's program could not be started")));

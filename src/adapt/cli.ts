@@ -36,7 +36,9 @@ ${PACK_USAGE}`;
 /** The words the person typed to get here: somebody who followed the Windows steps has no program called `adapt`. */
 function howStarted(command = "check-skills"): string {
   const file = process.argv[1] ?? "";
-  if (/^adapt(?:\.cmd)?$/.test(basename(file))) return `adapt ${command}`;
+  const name = basename(file);
+  // Installed on Windows, npm's own `adapt.cmd` starts the launcher by its path below node_modules.
+  if (/^adapt(?:\.cmd)?$/.test(name) || (name === "adapt.mjs" && file.split(/[\\/]/).includes("node_modules"))) return `adapt ${command}`;
   const near = relative(process.cwd(), file);
   const at = near.startsWith("..") ? file : near;
   return `node --no-warnings ${/\s/.test(at) ? `"${show(at, 500)}"` : show(at, 500)} ${command}`;

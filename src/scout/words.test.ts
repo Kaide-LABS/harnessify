@@ -118,7 +118,7 @@ test("a guess opens nothing that is hidden: ignored files stay out, secrets are 
 test("the guessed words are printed nowhere, also with --json and --verbose", () => {
   const d = desk(far());
   program(d, GOOD.replace('{"names": ["renewSession3"]}', '{"names": ["renewSession3"], "words": ["deadline", "prolongLease", "SCOUTISH"]}'));
-  assert.equal(d.hfy("scout", "on").status, 0);
+  assert.equal(d.hfy("scout", "on", "--yes").status, 0);
   for (const flag of ["--json", "--verbose"]) {
     const { stdout, stderr } = d.hfy("find", `${WIDE} ${flag.slice(2)}`, flag);
     assert.match(stdout, /renewSession3/);

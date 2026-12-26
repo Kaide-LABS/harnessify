@@ -7,12 +7,14 @@ Plain code answers when it can: the same question asked before, a name, "what ca
 The scout is asked twice. First it gets the question and the names in the files that the word search found. It chooses names, and it guesses up to 10 words that a programmer would have used: you ask which of two joined entries *stays*, the code says *merge* and *keep*. Plain code searches all of them. Then the scout gets the pieces of code that were found and chooses the lines. The guessed words have 10 places of their own at the end of that list, so a wrong guess pushes nothing out. They are only searched as text, never run and never printed.
 
 ```
-hfy scout on                    # says what is sent where; per project
+hfy scout on                    # shows what it does and what is sent where, then asks; per project
 hfy find "how is a session renewed before it runs out" [--budget 500..8000] [--no-scout] [--no-update] [--json] [--verbose]
 hfy get E1234abcd --around 40   # also Q… for a whole answer, or path:10-40
 hfy scout status                # where code goes, and today's cost
 hfy scout off
 ```
+
+Inside Claude Code the same search is a tool: `hfy on search` ([START_SEARCH.md](START_SEARCH.md)). `hfy log` shows how the questions of today and the last seven days were answered, in numbers only.
 
 `path=` in the first line says how it was answered: 1 known answer, 2 a name, 3 little code, 4 the scout is off, 5 the scout was asked.
 
@@ -63,6 +65,6 @@ Without a file, the scout is Claude Code on its cheap model (`claude -p --model 
 | `baseUrl` | `openai-compatible` | `https`, or `http` on this computer |
 | `price` | any but the defaults | dollars for a million tokens; needed so that the daily limit counts something |
 | `timeout` | all | seconds for one call, 1 to 40 (20) |
-| `dailyCap` | all | dollars for a day (UTC) and repository (1). 0 asks nobody |
+| `dailyCap` | all | dollars for a day (UTC) and repository (1), spent on questions to `find`. 0 asks nobody. The helpers of `hfy scout on` are not counted and not limited |
 
 A setting that is wrong or not known stops the command and is named.
