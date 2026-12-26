@@ -351,3 +351,67 @@ test("the command: a wrong use is explained, and an address is not fetched", () 
   assert.match(run("https://github.com/x/y").stderr, /fetches nothing/);
   assert.match(run("--help").stdout, /adapt pack look FOLDER/);
 });
+
+// ---- what starts by itself in a form that is not read is named, and never "nothing"
+
+/** One file each, in a pack that has nothing else than a read-me. */
+const UNREAD_FORMS: readonly (readonly [string, string])[] = [
+  [".opencode/plugins/a.ts", "export default {}"], [".opencode/plugin/b.js", "export default {}"], ["opencode.json", '{"plugin":["x"]}'], ["opencode.jsonc", '{"mcp":{"a":{"type":"local","command":["x"]}}}'],
+  [".kiro/hooks/a.kiro.hook", '{"when":{"type":"fileEdited"},"then":{"type":"runCommand","command":"x"}}'], [".kiro/hooks/b.json", '{"version":"v1","hooks":[{"name":"a","trigger":"PostFileSave","action":{"type":"command","command":"x"}}]}'],
+  [".clinerules/hooks/PreToolUse", "#!/bin/sh\n"], [".pi/extensions/a.ts", "export default () => {}"], [".pi/settings.json", '{"packages":["npm:x"]}'], ["package.json", '{"name":"a","pi":{"skills":["./s"],"extensions":["./e"]}}'],
+  [".amp/plugins/a.ts", "export default () => {}"], [".amp/settings.json", '{"amp.mcpServers":{"a":{"command":"x"}}}'], [".hermes/plugins/a/plugin.yaml", "name: a\n"], ["extra/plugin.yaml", "name: a\nprovides_hooks:\n  - on_session_start\n"],
+  ["openclaw.plugin.json", '{"id":"a"}'], ["hooks/a/HOOK.md", "---\nname: a\n---\n"], ["hooks/hooks.yaml", "a: 1\n"], [".codex/config.toml", "notify = ['x']\n"], [".cursor/environment.json", '{"install":"x"}'],
+  [".github/workflows/copilot-setup-steps.yml", "jobs: {}\n"], [".vscode/tasks.json", '{"tasks":[{"command":"x","runOptions":{"runOn":"folderOpen"}}]}'], [".devcontainer/devcontainer.json", '{"postCreateCommand":"x"}'],
+  [".devcontainer.json", '{"initializeCommand":"x"}'], [".envrc", "export A=1\n"], [".husky/pre-commit", "x\n"],
+];
+
+for (const [path, text] of UNREAD_FORMS) {
+  test(`a starter that is not read is named, and the screen does not say "nothing": ${path}`, async () => {
+    const l = await look({ "README.md": "Hello.", [path]: text });
+    assert.ok(l.doubts.some((d) => d.startsWith(JSON.stringify(path))), l.doubts.join("\n"));
+    assert.doesNotMatch(short(l) + renderDetails(l), /I found nothing/);
+  });
+}
+
+test("settings that only hold a status line or a key helper are read, wherever they lie", async () => {
+  for (const [text, command] of [['{"statusLine":{"type":"command","command":"echo line"}}', "echo line"], ['{"apiKeyHelper":"echo key"}', "echo key"]] as const) {
+    const l = await look({ "extras/settings.json": text });
+    assert.deepEqual(l.starters.map((s) => s.command), [command]);
+    assert.doesNotMatch(short(l), /I found nothing/);
+  }
+});
+
+test("an ordinary pack gets no warning, and is told which tools' starters are known", async () => {
+  const l = await look({
+    "README.md": "Hello.", "skills/a/SKILL.md": skill("a"), "commands/b.md": "Do b.", "package.json": '{"name":"a","scripts":{"test":"x"},"api":{"extensions":[".js"]}}', ".vscode/tasks.json": '{"tasks":[{"label":"build","command":"x"}]}',
+    ".devcontainer/devcontainer.json": '{"image":"x"}', "opencode.json": '{"$schema":"x","instructions":["a.md"]}', ".pi/settings.json": "{}", ".cursor/environment.json": "{}", ".codex/config.toml": 'model = "x"\n', ".husky/_/h.sh": "x", ".husky/README.md": "x",
+    ".pre-commit-hooks.yaml": "[]", "tests/.envrc": "x", "docs/hooks.md": "About hooks.", "plugin.yaml": "name: a\n",
+  });
+  assert.deepEqual(l.doubts, []);
+  assert.match(short(l), /I found nothing\.\n(?:.*\n)? {2}I know the starters of Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and Windsurf, not of every tool\./);
+});
+
+test("of several places that are not read the short screen names three", async () => {
+  const l = await look({ ".envrc": "x", ".husky/pre-commit": "x", ".opencode/plugins/a.ts": "x", ".pi/extensions/b.ts": "x" });
+  const text = short(l);
+  assert.equal(l.doubts.filter((d) => text.includes(d)).length, 3, text);
+  assert.match(text, /and 1 more \(--details\)/);
+});
+
+test("a connector in a sample file does not start with the assistant", async () => {
+  const server = (n: string): string => JSON.stringify({ mcpServers: { [n]: { command: "npx", args: [n] } } });
+  const l = await look({ ".mcp.json.sample": server("one"), "mcp.example.json": server("two") });
+  assert.doesNotMatch(short(l), /with the assistant: /);
+  assert.match(short(l), /I found nothing\.\n {2}2 connectors stand only in a sample file and start nothing as they lie/);
+  const both = await look({ ".mcp.json": server("real"), ".mcp.json.sample": server("one") });
+  assert.match(short(both), /1 connector starts with the assistant: real\n.*sample file.*: one/);
+});
+
+test("when most parts are a name, a description and \"you are\", the screen does not claim which they are", async () => {
+  const text = (n: string, body: string): string => `---\nname: ${n}\ndescription: ${n}.\n---\n# ${n}\n\n${body}\n`;
+  const most = await look({ "eng/a.md": text("a", "You are a careful builder."), "eng/b.md": text("b", "\u4f60\u662f**\u5de5\u7a0b\u5e08**\u3002"), "skills/c/SKILL.md": skill("c") });
+  assert.match(short(most), /2 are picked by the assistant or used as a helper role: a, b/);
+  assert.match(short(most), /1 is picked by the assistant itself, by its description: c/);
+  const few = await look({ "eng/a.md": text("a", "You are a careful builder."), "eng/b.md": text("b", "Build it when you are asked."), "skills/c/SKILL.md": skill("c") });
+  assert.doesNotMatch(short(few) + renderDetails(few), /helper role/);
+});

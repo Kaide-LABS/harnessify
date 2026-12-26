@@ -12,6 +12,13 @@ const cutCommand = (t: string, n: number): string => {
   const c = t.replace(/\p{Zs}{9,}/gu, (m) => ` [${m.length} blanks] `);
   return c.length <= n ? c : `${c.slice(0, n * 0.6)} … [${c.length - Math.floor(n * 0.6) - Math.floor(n * 0.4)} characters left out] … ${c.slice(-Math.floor(n * 0.4))}`;
 };
+const KNOWN = Object.values(HOSTS).map((h) => h.name);
+const KNOWS = `  I know the starters of ${KNOWN.slice(0, -1).join(", ")} and ${KNOWN.at(-1)}, not of every tool.`;
+const EITHER: readonly [string, string] = ["is picked by the assistant or used as a helper role", "are picked by the assistant or used as a helper role"];
+/** Only when most parts of a pack are so is it said of them; one such text alone is taken for what its form says. */
+const eitherWay = (l: FullLook): boolean => l.parts.filter((p) => p.mayBeRole === true).length * 2 > l.parts.length;
+/** Says "I found nothing" only when there is nothing that may start something. */
+const nothing = (l: FullLook): string[] => (l.starters.length > 0 || l.doubts.length > 0 || l.connectors.some((c) => c.sample !== true) ? [] : [l.unfinished.length > 0 ? "  I found nothing in what I looked at, and the look is not whole." : "  I found nothing."]);
 const some = (all: readonly string[], most: number): string => `${all.slice(0, most).map((x) => cut(x, 60)).join(", ")}${all.length > most ? ` and ${(all.length - most).toLocaleString("en-US")} more` : ""}`;
 /** A name from the pack can not close its quotes and go on in our words. */
 const q = (t: string, n = 120): string => `"${cut(t, n).replaceAll('"', "'")}"`;
@@ -74,10 +81,13 @@ const head = (l: FullLook): string => `The pack ${q(l.name)}${l.address === unde
 export function renderShort(l: FullLook, again: string): string {
   const v = verdict(l);
   const out = [head(l), "", ...v.first, "", "WHAT STARTS BY ITSELF"];
-  if (l.starters.length === 0 && l.doubts.length === 0) out.push("  I found nothing.");
-  out.push(...starting(l, 4, 200));
-  if (l.doubts.length > 0) out.push(`  ${s(l.doubts.length, "place")} may start something and could not be read: ${cut(l.doubts[0] as string, 200)}${l.doubts.length > 1 ? ", and more (--details)" : ""}`);
-  if (l.connectors.length > 0) out.push(`  ${s(l.connectors.length, "connector")} ${l.connectors.length === 1 ? "starts" : "start"} with the assistant: ${some(l.connectors.map((c) => c.name), 6)}`);
+  out.push(...nothing(l), ...starting(l, 4, 200));
+  if (l.doubts.length > 0) out.push(`  ${s(l.doubts.length, "place")} may start something and could not be read:`, ...l.doubts.slice(0, 3).map((d) => `  - ${cut(d, 200)}`), ...(l.doubts.length > 3 ? [`  - and ${l.doubts.length - 3} more (--details)`] : []));
+  const live = l.connectors.filter((c) => c.sample !== true);
+  const samples = l.connectors.filter((c) => c.sample === true);
+  if (live.length > 0) out.push(`  ${s(live.length, "connector")} ${live.length === 1 ? "starts" : "start"} with the assistant: ${some(live.map((c) => c.name), 6)}`);
+  if (samples.length > 0) out.push(`  ${s(samples.length, "connector")} ${samples.length === 1 ? "stands" : "stand"} only in a sample file and ${samples.length === 1 ? "starts" : "start"} nothing as ${samples.length === 1 ? "it lies" : "they lie"}: ${some(samples.map((c) => c.name), 6)}`);
+  out.push(KNOWS);
   if (l.files.some((f) => f.kind === 7)) out.push("  What its programs do when they are started, I did not look at. One that installs the pack may set up more.");
 
   const kinds = (k: Kind): Part[] => l.parts.filter((p) => p.kind === k);
@@ -86,8 +96,10 @@ export function renderShort(l: FullLook, again: string): string {
     const copies = l.parts.reduce((n, p) => n + p.copies.length, 0);
     out.push(`  ${s(l.parts.length, "part")} for an assistant${copies > 0 ? ` (and ${s(copies, "copy", "copies")} of them)` : ""}:`);
     for (const k of LISTED) {
-      const ps = kinds(k);
-      if (ps.length > 0) out.push(`  - ${ps.length.toLocaleString("en-US")} ${SAYS[k]?.[ps.length === 1 ? 0 : 1]}: ${some(ps.map((p) => (k === 5 ? p.path : p.name)), k === 5 ? 4 : 8)}`);
+      const either = k === 2 && eitherWay(l);
+      for (const [ps, says] of [[kinds(k).filter((p) => !either || p.mayBeRole !== true), SAYS[k]], [either ? kinds(k).filter((p) => p.mayBeRole === true) : [], EITHER]] as const) {
+        if (ps.length > 0) out.push(`  - ${ps.length.toLocaleString("en-US")} ${says?.[ps.length === 1 ? 0 : 1]}: ${some(ps.map((p) => (k === 5 ? p.path : p.name)), k === 5 ? 4 : 8)}`);
+      }
     }
   }
   const unlisted = l.parts.filter((p) => p.unlisted === true).length;
@@ -139,15 +151,16 @@ function notOpened(l: FullLook, most: number): string[] {
 }
 
 export function renderDetails(l: FullLook): string {
-  const out = [head(l), "", ...verdict(l).first, "", "WHAT STARTS BY ITSELF", ...starting(l, Infinity, 2000)];
-  if (l.starters.length === 0) out.push("  I found nothing.");
+  const out = [head(l), "", ...verdict(l).first, "", "WHAT STARTS BY ITSELF", ...nothing(l), ...starting(l, Infinity, 2000)];
   for (const d of l.doubts) out.push(`  - may start something and could not be read: ${d}`);
-  for (const c of l.connectors) out.push(`  - connector ${q(c.name)}: ${c.what} (${c.file})`);
+  for (const c of l.connectors) out.push(`  - connector ${q(c.name)}${c.sample === true ? ", only in a sample file" : ""}: ${c.what} (${c.file})`);
+  out.push(KNOWS);
   const names = new Map(l.parts.map((p) => [p.id, p.name]));
   for (const k of LISTED) {
     const ps = l.parts.filter((p) => p.kind === k);
     if (ps.length === 0) continue;
-    out.push("", `${KINDS[k].toUpperCase()}: ${ps.length} ${SAYS[k]?.[ps.length === 1 ? 0 : 1]}`);
+    const either = k === 2 && eitherWay(l) && ps.some((p) => p.mayBeRole === true);
+    out.push("", `${KINDS[k].toUpperCase()}: ${ps.length} ${(either ? EITHER : SAYS[k])?.[ps.length === 1 ? 0 : 1]}`);
     for (const p of ps) {
       out.push("", `- ${q(p.name)} (${p.path}${p.line === undefined ? "" : `, line ${p.line}`})${p.host === undefined ? "" : `, only for ${HOSTS[p.host].name}`}${p.unlisted === true ? ", not in the pack's own list" : ""}`);
       if (p.says !== "") out.push(`    in its own words: ${cut(p.says, 300)}`);

@@ -33,6 +33,8 @@ export interface Part {
   readonly licence?: string;
   /** The pack has a list of its parts, and this one is not in it. */
   readonly unlisted?: true;
+  /** Only a name and a description, and it speaks to the assistant as to a role: the file does not show which of the two it is. */
+  readonly mayBeRole?: true;
 }
 export interface Starter {
   readonly when: string;
@@ -53,7 +55,7 @@ export interface PackLook {
   readonly starters: readonly Starter[];
   /** Files that may start something and could not be read. */
   readonly doubts: readonly string[];
-  readonly connectors: readonly { readonly name: string; readonly what: string; readonly file: string }[];
+  readonly connectors: readonly { readonly name: string; readonly what: string; readonly file: string; readonly sample?: true }[];
   readonly parts: readonly Part[];
   /** Every file with its kind. */
   readonly files: readonly { readonly path: string; readonly kind: Kind }[];
@@ -77,6 +79,12 @@ export function tokens(text: string): number {
   return Math.round((text.length - other) / 2.5) + other;
 }
 
+/** Forms in which something starts by itself and that this command only names: by the place, for some also by a word in the file. */
+const UNREAD = (forms.unread as readonly { readonly path: string; readonly has?: string }[]).map((u) => ({ path: new RegExp(u.path), has: u.has === undefined ? undefined : new RegExp(u.has, "m") }));
+const unreadAt = (path: string): typeof UNREAD => UNREAD.filter((u) => u.path.test(`/${path.toLowerCase()}`));
+/** A file that only shows how a setting could look: nothing reads it under this name. */
+const isSample = (path: string): boolean => /(?:^|[._-])(?:sample|example|template|dist)(?:[._-]|$)/i.test(lastOf(path));
+const AS_ROLE = /(?:^|[\n.!:])[>*_#\s-]{0,20}(?:you are|you're)\b|\u4f60\u662f|\u60a8\u662f/i;
 const SETTINGS = forms.settings.map((s) => ({ path: new RegExp(s.path), role: s.role as JsonRole | "market" }));
 const roleOf = (path: string): JsonRole | "market" | null => SETTINGS.find((s) => s.path.test(`/${path.toLowerCase()}`))?.role ?? jsonRole(path);
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -100,7 +108,8 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
   const unfinished = new Set<string>(files.unlisted.map((u) => `not listed: ${u}`));
   const starters: Starter[] = git.starts.map((s) => ({ ...s, command: show(s.command, 2000, "command"), line: 0, how: "open" as const, grave: graveOf(s.command) }));
   const doubts = new Set<string>();
-  const connectors: { name: string; what: string; file: string }[] = [];
+  const connectors: { name: string; what: string; file: string; sample?: true }[] = [];
+  const connector = (name: string, what: string, file: string): void => void connectors.push({ name, what, file, ...(isSample(file) ? { sample: true as const } : {}) });
   const parts: Part[] = [];
   const kinds = new Map<string, Placed>();
   const [text, programs] = [{ all: 0, loose: 0 }, { prompts: 0, characters: 0, files: [] as string[] }];
@@ -116,13 +125,13 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
   const report = (how: Starter["how"], at = ""): Report => ({
     run: (r) => {
       const name = /^to start the connector "((?:[^"\\]|\\.)*)"/.exec(r.when)?.[1];
-      if (name !== undefined) return void connectors.push({ name, what: show(r.command, 300, "command"), file: at || r.file });
+      if (name !== undefined) return connector(name, show(r.command, 300, "command"), at || r.file);
       if (starters.length < 5000) starters.push({ when: show(r.when, 300), command: show(r.command, 2000, "command"), file: at || r.file, line: r.line, how, grave: graveOf(r.command) });
       else unfinished.add("more commands start by themselves than are listed");
     },
     find: (check, _severity, message, file, _line, quote) => {
       const name = check === 4 ? /^the connector "((?:[^"\\]|\\.)*)" talks to a service/.exec(message)?.[1] : undefined;
-      if (name !== undefined && !connectors.some((c) => c.name === name && c.file === (at || file))) connectors.push({ name, what: show(quote ?? "", 300), file: at || file });
+      if (name !== undefined && !connectors.some((c) => c.name === name && c.file === (at || file))) connector(name, show(quote ?? "", 300), at || file);
     },
     unfinished: (why, mayRun) => void (mayRun === true && doubts.add(why)),
   });
@@ -167,7 +176,7 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
   }
   // settings that a plug-in brings, and links in a place where an AI tool looks: it would follow them
   for (const p of files.sizes.keys()) if (lastOf(p) === "settings.json" && files.dirs.has([parentOf(p), ".claude-plugin"].filter((x) => x !== "").join("/")) && !sorter.isTest(p)) settings.set(p, "settings"), examine(p, "settings", "install");
-  for (const l of files.links) if (roleOf(l.path) !== null || isKnownForm(l.path) || /(?:^|\/)(?:\.[a-z]+|hooks|skills|commands|agents)$|(?:^|\/)skills\/[^/]+$/i.test(l.path)) doubts.add(`${JSON.stringify(l.path)} is a link to ${JSON.stringify(l.target)}, and links are not followed`);
+  for (const l of files.links) if (roleOf(l.path) !== null || isKnownForm(l.path) || /(?:^|\/)(?:\.[a-z]+|hooks|skills|commands|agents)$|(?:^|\/)skills\/[^/]+$|(?:^|\/)\.[a-z]+\/(?:plugins?|extensions|workflows)$/i.test(l.path) || unreadAt(l.path).length > 0) doubts.add(`${JSON.stringify(l.path)} is a link to ${JSON.stringify(l.target)}, and links are not followed`);
   sorter.findFolders();
   early(result());
   for (const l of lists) for (const p of files.sizes.keys()) if (l.role !== "skills" && /\.md$/i.test(p) && (p === l.path || (l.path !== l.base && p.startsWith(`${l.path}/`)))) sorter.named.set(p, l.role === "command" ? 1 : 3);
@@ -220,14 +229,16 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
 
   // ---- settings by what is in them, and texts that start something
   for (const p of all) {
+    if (sorter.isTest(p) && !sorter.named.has(p)) continue;
     const src = MEDIA.test(p) ? null : files.text(p);
-    if (src === null || (sorter.isTest(p) && !sorter.named.has(p))) continue;
+    // the one place for what starts in a form that is not read; a file that could not be opened counts, whatever stands in it
+    if (unreadAt(p).some((u) => u.has === undefined || src === null || u.has.test(src))) doubts.add(`${JSON.stringify(p)} may be started by a tool itself, in a form that this command does not read`);
+    if (src === null) continue;
     if (/\.json(?:c|\.\w+)?$/i.test(p) && !read.has(p) && !/lock/i.test(lastOf(p))) {
-      const role = /"hooks"\s*:\s*\{/.test(src) ? "settings" : /"mcpServers"\s*:\s*\{/.test(src) ? "mcp" : null;
+      const role = /"(?:hooks|statusLine)"\s*:\s*\{|"apiKeyHelper"\s*:/.test(src) ? "settings" : /"mcpServers"\s*:\s*\{/.test(src) ? "mcp" : null;
       if (role !== null) examine(p, role, "placed"), kinds.set(p, { kind: role === "mcp" ? 8 : 6 });
     }
     if (/(?:^|\/)package\.json$/i.test(p)) installs(src, p, starters);
-    if (/\/\.(?:codex|gemini)\/config\.toml$/i.test(`/${p}`) && /^\s*(?:\[+\s*(?:mcp_servers|hooks)|notify\s*=)/m.test(src)) doubts.add(`${JSON.stringify(p)} names hooks or connectors in a form that this command does not read`);
     const { kind } = kinds.get(p) as Placed;
     if (!isPart(kind) || !/\.(?:md|mdc|toml)$/i.test(p)) continue;
     const rendered = /(?:^|\/)skill\.md$/i.test(p) || (kind === 1 && /(?:^|\/)commands?\//i.test(p)) || sorter.named.get(p) === 1;
@@ -299,7 +310,7 @@ export function lookAtPack(o: Asked, early: (l: PackLook) => void = () => {}): P
     }
     const says = h.fields.description || (h.body.split("\n").find((l) => /\p{L}/u.test(l) && !/^\s*(?:<!--|```)/.test(l)) ?? "").replace(/^[#>\s*-]+/, "");
     const host = hostOf(path);
-    const own: Part = { id: path, kind: placed.kind, name, path, says: says.slice(0, 1000), idle: placed.kind === 5 ? tokens(h.body) : placed.kind === 2 || placed.kind === 3 ? tokens(`${name}${h.fields.description ?? ""}`) : 0, used: tokens(h.body), ...(host === undefined ? {} : { host }), copies: [], translations: translated.get(path) ?? 0, needs: [], pulls: [], ...(h.fields.license ? { licence: h.fields.license.slice(0, 200) } : more), ...(isUnlisted(path, placed.kind) ? { unlisted: true as const } : {}) };
+    const own: Part = { id: path, kind: placed.kind, name, path, says: says.slice(0, 1000), idle: placed.kind === 5 ? tokens(h.body) : placed.kind === 2 || placed.kind === 3 ? tokens(`${name}${h.fields.description ?? ""}`) : 0, used: tokens(h.body), ...(host === undefined ? {} : { host }), copies: [], translations: translated.get(path) ?? 0, needs: [], pulls: [], ...(h.fields.license ? { licence: h.fields.license.slice(0, 200) } : more), ...(isUnlisted(path, placed.kind) ? { unlisted: true as const } : {}), ...(placed.kind === 2 && !isKnownForm(path) && h.fields.name && h.fields.description && AS_ROLE.test(h.body.slice(0, 600)) ? { mayBeRole: true as const } : {}) };
     same.set(key, own);
     parts.push(own);
     heads.set(headOf(h.body), own);
