@@ -98,7 +98,7 @@ test("L-4, L-9: new code that the question touches asks again, work elsewhere do
   }
   const d = desk(project());
   program(d, GOOD);
-  d.hfy("scout", "on");
+  d.hfy("scout", "on", "--yes");
   assert.match(d.hfy("find", WIDE).stdout, /path=5 .*scout=used/);
   const old = d.hfy("find", WIDE, "--no-update").stdout;
   assert.match(old, /^find - path=4 .*scout=off\n[^]*layer: not checked/);

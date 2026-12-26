@@ -313,7 +313,7 @@ test("git is found, whatever the case of the PATH variable: what it ignores is n
   delete h.env[old];
   h.env[process.platform === "win32" ? "Path" : "PATH"] = value;
   put(h.env.XDG_CONFIG_HOME as string, { "hfy/config.json": JSON.stringify({ scout: { kind: "command", command: ["node", join(h.dir, "a scout.cjs")], price: { input: 1, output: 1 } } }) });
-  assert.equal(launch(h, "hfy", "scout", "on").status, 0);
+  assert.equal(launch(h, "hfy", "scout", "on", "--yes").status, 0);
   const s = start(h);
   assert.doesNotMatch((await tool(s, "find", { question: "zzqhidden" })).text, /^\d+\| /m);
   assert.match((await tool(s, "get", { ref: "hidden.js:1-1" })).text, /^STALE .*git ignores this file/);
@@ -326,6 +326,17 @@ test("where nothing says which files are private, the answer says so", TIME, asy
   put(h.project, { ...CODE, ".env": "A=1\n" });
   const s = start(h);
   assert.match((await tool(s, "find", { question: "greet" })).text, /\nWARNING: this folder is in no git repository, so nothing says which of its files are private\./);
+  await s.close();
+});
+
+test("a ZIP with a .gitignore: both tools say that it does not count", TIME, async () => {
+  const h = home();
+  put(h.project, { ...CODE, ".gitignore": "x.js\n" });
+  const s = start(h);
+  for (const [name, args] of [["find", { question: "greet" }], ["get", { ref: "app.js:1-2" }]] as const) {
+    const { text } = await tool(s, name, args);
+    assert.equal(text.match(/^WARNING: this folder is in no git repository/gm)?.length, 1, `${name}: ${text}`);
+  }
   await s.close();
 });
 
@@ -372,7 +383,7 @@ test("the scout is asked only after the person switched it on; without it plain 
   assert.match(text, /^find - path=4 .* scout=off\nscout: off \(not switched on in this folder; plain code searched alone\)\n\n[^]*\d+\| export function renewSession/);
   assert.doesNotMatch(text, /hfy scout|the person can/, "no hint how to switch it on");
   assert.ok(!existsSync(h.calls));
-  assert.equal(launch(h, "hfy", "scout", "on").status, 0);
+  assert.equal(launch(h, "hfy", "scout", "on", "--yes").status, 0);
   const two = await tool(s, "find", { question: WIDE });
   assert.match(two.text, /^find Q[0-9a-f]{12} path=5 ranges=1 shown=1 scout=used\n/);
   assert.equal(readFileSync(h.calls, "utf8").trim().split("\n").length, 2);
@@ -393,7 +404,7 @@ test("whatever keeps the scout from being asked: plain code answers, and no comm
     assert.match(text, /\d+\| export function renewSession/);
     assert.doesNotMatch(text, /hfy scout|scout on|the person can/);
   };
-  assert.equal(launch(h, "hfy", "scout", "on").status, 0);
+  assert.equal(launch(h, "hfy", "scout", "on", "--yes").status, 0);
   await says(/scout: off \(the day's limit of \$0 is reached; plain/);
   const file = join(h.env.XDG_CONFIG_HOME as string, "hfy/config.json");
   writeFileSync(file, "{ no");
@@ -409,7 +420,7 @@ test("whatever keeps the scout from being asked: plain code answers, and no comm
 
 test("the handshake and a ping are answered while a call works; what takes too long is said in plain words; nothing is left running", TIME, async () => {
   const h = wide("setTimeout(() => {}, 60_000);", { timeout: 40 });
-  assert.equal(launch(h, "hfy", "scout", "on").status, 0);
+  assert.equal(launch(h, "hfy", "scout", "on", "--yes").status, 0);
   for (const end of ["close", ...(process.platform === "win32" ? [] : ["SIGINT", "SIGTERM"])]) {
     const s = start(h);
     s.send(`${JSON.stringify({ jsonrpc: "2.0", id: 77, method: "tools/call", params: { name: "find", arguments: { question: WIDE } } })}\n`);
@@ -429,7 +440,7 @@ test("the handshake and a ping are answered while a call works; what takes too l
 
 test("a call ends within the limit: the scout is given up in time, and an index that is not ready is said in one sentence", TIME, async () => {
   const h = wide("setTimeout(() => {}, 60_000);", { timeout: 40 });
-  assert.equal(launch(h, "hfy", "scout", "on").status, 0);
+  assert.equal(launch(h, "hfy", "scout", "on", "--yes").status, 0);
   const within = (longest: number): Server => start(h, [], h.project, {}, ["--no-warnings", "--input-type=module", "-e", `const { serve } = await import(${JSON.stringify(new URL("./server.ts", import.meta.url).href)}); await serve(undefined, ${longest}); process.exit();`]);
   const hasty = within(1);
   assert.deepEqual(await tool(hasty, "find", { question: WIDE }), { text: "The index of this project is not ready yet; a large project takes a while the first time. It goes on in the background: ask again in a minute, and search yourself until then.", isError: true });

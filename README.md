@@ -61,7 +61,7 @@ The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was chec
 
 ## Cheap helpers that look and run: `hfy scout`
 
-`hfy scout on` gives one project of Claude Code two helpers on a cheap model: a `reader` that answers with pointers into the code, and a `checker` that runs one test or build command and reports what failed. `hfy scout off` puts back what was there, `status` says what it can promise. It is off by default, and it has not been shown that it saves anything. See `docs/results/SCOUT_BUILD.md`.
+`hfy scout on` gives one project of Claude Code two helpers on a cheap model: a `reader` that answers with pointers into the code, and a `checker` that runs one test or build command and reports what failed. `hfy scout on` shows what it will do and asks first. `hfy scout off` puts back what was there, `status` says what it can promise. What the two helpers cost is not counted and not limited: the $1 a day holds only for questions to `find`. It is off by default, and it has not been shown that it saves anything. See `docs/results/SCOUT_BUILD.md`.
 
 It also lets `hfy find "<question>"` ask a cheap model where to look when the index alone can not answer; plain code checks every place and prints the live lines. `hfy get <key>` prints them again. What is sent where, and how to use another provider: `docs/FIND.md`. Only a person can switch it on: in a shell that Claude Code started, `hfy scout on` refuses. `hfy log` shows in numbers how the last days' questions were answered.
 

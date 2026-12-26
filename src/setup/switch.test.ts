@@ -272,3 +272,16 @@ test("every test file here that starts commands takes its home from the testkit 
   const here = join(ROOT, "src/setup");
   for (const file of readdirSync(here).filter((f) => f.endsWith(".test.ts"))) assert.match(readFileSync(join(here, file), "utf8"), /home.*from "\.\/testkit\.ts"/s, pathToFileURL(file).href);
 });
+
+test("off search leaves no folder that on made, and leaves an empty one that was there", () => {
+  for (const [there, claude] of [[[], true], [["skills"], true], [[], false]] as const) {
+    const h = home();
+    if (!claude) rmSync(h.claude, { recursive: true });
+    for (const f of there) mkdirSync(join(h.claude, f));
+    const before = everything(h);
+    ok(h, "on", "search", "--yes");
+    ok(h, "on", "search", "--yes"); // the second time forgets nothing
+    const said = ok(h, "off", "search", "--yes");
+    assert.deepEqual(everything(h), before, said);
+  }
+});

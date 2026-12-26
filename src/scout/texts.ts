@@ -3,8 +3,8 @@
 import { fileURLToPath } from "node:url";
 
 const slashes = (path: string): string => path.replaceAll("\\", "/");
-export const CLI = slashes(fileURLToPath(new URL("../cli.ts", import.meta.url)));
-export const HOOK = slashes(fileURLToPath(new URL("./hook.ts", import.meta.url)));
+export const CLI = slashes(fileURLToPath(new URL("../../bin/hfy.mjs", import.meta.url)));
+export const HOOK = slashes(fileURLToPath(new URL("../../bin/scout-hook.mjs", import.meta.url)));
 export const EARLY = slashes(fileURLToPath(new URL("./early.cjs", import.meta.url)));
 export const NODE = slashes(process.execPath);
 const quoted = (s: string): string => `'${s.replaceAll("'", "'\\''")}'`;

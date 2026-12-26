@@ -13,8 +13,16 @@ const folder = (): string => join(skills(), "hfy-search");
 const inner = (): string => join(folder(), ".claude-plugin");
 const manifest = (): string => join(inner(), "plugin.json");
 const server = () => ({ command: process.execPath, args: [fileURLToPath(new URL("../../bin/hfy.mjs", import.meta.url)), "mcp"] });
-const wanted = (): string =>
-  sign(`${JSON.stringify({ name: "hfy-search", description: `Harnessify: search a project and read exact lines. ${MARK}`, mcpServers: { hfy: server() } }, null, 2)}\n`, MARK);
+/** How many folders above its own `on` made. The manifest keeps the number, so that `off` takes them away again where they are empty. */
+function above(): number {
+  if (!existsSync(manifest())) return missing(skills()).length;
+  return Number(/Folders made above it: (\d)/.exec(readFileSync(manifest(), "utf8"))?.[1] ?? 0);
+}
+const wanted = (): string => {
+  const made = above();
+  const description = `Harnessify: search a project and read exact lines. ${MARK}${made > 0 ? ` Folders made above it: ${made}.` : ""}`;
+  return sign(`${JSON.stringify({ name: "hfy-search", description, mcpServers: { hfy: server() } }, null, 2)}\n`, MARK);
+};
 
 /** Our manifest, untouched since, or a half-written `.tmp` of it. Everything else is the person's. */
 function isOurs(path: string): boolean {
@@ -58,12 +66,16 @@ export function planOn(): Changes {
   return { make: there ? [] : missing(manifest()), change: there ? [manifest()] : [], remove: [], stays: [] };
 }
 
-/** Our files, the manifest first, and each of our folders that is empty then. */
+/** Our files, the manifest first, and each folder that `on` made and that is empty then. */
 export function planOff(): Changes {
   const { ours, theirs } = contents();
   const gone = new Set(ours.sort((a, b) => Number(b === manifest()) - Number(a === manifest())));
   if (gone.size > 0)
-    for (const f of [inner(), folder()]) if (lstatSync(f, { throwIfNoEntry: false })?.isDirectory() && readdirSync(f).every((n) => gone.has(join(f, n)))) gone.add(f);
+  {
+    const made = [inner(), folder()];
+    for (let f = skills(), n = ours.includes(manifest()) ? above() : 0; n > 0; f = dirname(f), n--) made.push(f);
+    for (const f of made) if (lstatSync(f, { throwIfNoEntry: false })?.isDirectory() && readdirSync(f).every((n) => gone.has(join(f, n)))) gone.add(f);
+  }
   return { make: [], change: [], remove: [...gone], stays: theirs };
 }
 

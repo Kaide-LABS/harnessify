@@ -56,7 +56,7 @@ test("with the scout on, the text at the start names the tool and not a second w
   const d = desk(project());
   mkdirSync(join(d.home, ".claude"), { recursive: true });
   assert.equal(d.hfy("on", "search", "--yes").status, 0);
-  assert.equal(d.hfy("scout", "on").status, 0);
+  assert.equal(d.hfy("scout", "on", "--yes").status, 0);
   const s = await session(d, { GO: [[say("ready")]] });
   assert.match(s.shown(), /Ask the hfy tool `find` before reading/);
   assert.doesNotMatch(s.shown(), /HFY/);

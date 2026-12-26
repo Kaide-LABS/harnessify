@@ -3,7 +3,6 @@
 
 import type { DatabaseSync } from "node:sqlite";
 import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parentPort } from "node:worker_threads";
 import { sha256, short } from "../hash.ts";
@@ -13,7 +12,7 @@ import { BUDGET, find, get, render, tools } from "../scout/find.ts";
 import type { Tools } from "../scout/find.ts";
 import { find as whereOn } from "../scout/install.ts";
 import { note } from "../scout/log.ts";
-import { layer, project, stateHome } from "../scout/state.ts";
+import { layer, project, stateHome, tooWide } from "../scout/state.ts";
 import type { Project } from "../scout/state.ts";
 import { indexFolder } from "../setup/saved.ts";
 
@@ -21,10 +20,6 @@ export interface Call { readonly n: number; readonly repo: string | undefined; r
 /** `ready`: the index is up to date, only the search is left. */
 export type Said = { readonly n: number; readonly ready: true } | { readonly n: number; readonly text: string; readonly isError: boolean } | "stopped";
 
-const same = (a: string, b: string): boolean => {
-  const [x, y] = [a, b].map((p) => statSync(p, { bigint: true, throwIfNoEntry: false }));
-  return x !== undefined && y !== undefined && x.dev === y.dev && x.ino === y.ino;
-};
 /** The folder that was asked for and the project it lies in. Chosen anew at each call. */
 function chosen(repo: string | undefined): { asked: string; p: Project } {
   const asked = repo ?? (process.env.CLAUDE_PROJECT_DIR || process.cwd());
@@ -35,8 +30,6 @@ function chosen(repo: string | undefined): { asked: string; p: Project } {
   } catch {
     throw new Error(`There is no folder ${JSON.stringify(asked)}.`);
   }
-  // by device and number too, so that another spelling of the home folder does not get through
-  const tooWide = (dir: string): boolean => dirname(dir) === dir || same(dir, homedir());
   if (tooWide(real)) throw new Error(`${real} is ${dirname(real) === real ? "the root of a disk" : "your home folder"}, which is not searched; name the folder of one project with --repo.`);
   const p = project(real);
   // a home folder that is itself a repository: then only the folder that was asked for
@@ -89,7 +82,7 @@ async function answer(c: Call): Promise<{ text: string; isError: boolean }> {
     parentPort?.postMessage({ n: c.n, ready: true } satisfies Said);
     const t = { ...scoutOf(p, ix, db), until: c.until - 3000 };
     const r = await find(t, c.args.question, BUDGET.usual);
-    const text = render({ ...r, notes: [...(p.root === asked ? [] : [`paths begin at ${p.root}`]), ...(ix.warning === "" ? [] : [`WARNING: ${ix.warning}.`]), ...r.notes] }, "get with a key");
+    const text = render({ ...r, notes: [...(p.root === asked ? [] : [`paths begin at ${p.root}`]), ...r.notes] }, "get with a key");
     log(r.path, text, t.paid?.usd);
     return { text, isError: false };
   } catch (e) {

@@ -17,7 +17,7 @@ type Desk = ReturnType<typeof desk>;
 const open = (body = GOOD, more: object = {}, files = project()): Desk => {
   const d = desk(files);
   program(d, body, more);
-  const r = d.hfy("scout", "on");
+  const r = d.hfy("scout", "on", "--yes");
   assert.equal(r.status, 0, r.stderr);
   return d;
 };
@@ -27,7 +27,7 @@ test("the whole way, in folders with blanks: off, on, find, find again, get, off
   program(d, `require("fs").writeFileSync(${JSON.stringify(join(d.base, "asked"))}, "");${GOOD}`);
   assert.match(d.hfy("find", WIDE).stdout, /^find - path=4 [^\n]*scout=off\nscout: off \(not switched on/);
   assert.ok(!existsSync(join(d.base, "asked")), "X-11: nothing is started before the person switches it on");
-  const on = d.hfy("scout", "on");
+  const on = d.hfy("scout", "on", "--yes");
   assert.match(on.stdout, /It sends the question, names and pieces of this project's code[^]*to: the program `[^`]*a scout\.cjs[^]*At most \$1 a day/);
   const one = d.hfy("find", WIDE);
   assert.match(one.stdout, /^find Q[0-9a-f]{12} path=5 ranges=1 shown=1 scout=used\n\nsrc\/area3\/session3\.js:\d+-\d+ E[0-9a-f]{8}\n\d+\| /, one.stdout + one.stderr);
@@ -127,7 +127,7 @@ test("X-8: a wrong setting is named and nothing runs", () => {
   }
   const r = d.hfy("find", WIDE);
   assert.deepEqual([r.status, r.stdout], [2, ""]);
-  assert.equal(d.hfy("scout", "on").status, 2);
+  assert.equal(d.hfy("scout", "on", "--yes").status, 2);
 });
 
 test("another place to send code to needs a new yes", () => {
@@ -135,7 +135,7 @@ test("another place to send code to needs a new yes", () => {
   program(d, GOOD, { command: [process.execPath, join(d.base, "a scout.cjs"), "--other"] });
   assert.match(d.hfy("find", WIDE).stdout, /scout: off \(the person has not agreed/);
   assert.match(d.hfy("scout", "status").stdout, /WARNING: config\.json now names another place/);
-  d.hfy("scout", "on");
+  d.hfy("scout", "on", "--yes");
   assert.match(d.hfy("find", WIDE).stdout, /scout=used/);
 });
 
@@ -395,7 +395,7 @@ const marked = (): { d: Desk; asked: () => boolean } => {
   const d = desk(project());
   const mark = join(d.base, "asked");
   program(d, `require("fs").writeFileSync(${JSON.stringify(mark)}, "");${GOOD}`);
-  assert.equal(d.hfy("scout", "on").status, 0);
+  assert.equal(d.hfy("scout", "on", "--yes").status, 0);
   return { d, asked: () => existsSync(mark) && (rmSync(mark), true) };
 };
 
@@ -412,7 +412,7 @@ test("a folder that was moved or copied asks nobody until the person agrees ther
   mkdirSync(d.dir); // the commands of this test start here
   assert.match(d.hfy("find", `${WIDE} moved`, "--repo", moved).stdout, /path=4 .*scout=off\nscout: off \(not switched on in this folder/);
   assert.ok(!asked(), "the moved one");
-  assert.equal(d.hfy("scout", "on", "--repo", moved).status, 0);
+  assert.equal(d.hfy("scout", "on", "--yes", "--repo", moved).status, 0);
   assert.match(d.hfy("find", `${WIDE} agreed`, "--repo", moved).stdout, /scout=used/);
   assert.ok(asked());
 });
@@ -464,12 +464,12 @@ test("`scout on` says that not every secret is recognised, and without git that 
   const files = project({ ".gitignore": "private/\n", "private/x.js": "export const x = 1;\n" });
   const d = desk(files);
   program(d, GOOD);
-  const said = d.hfy("scout", "on").stdout;
+  const said = d.hfy("scout", "on", "--yes").stdout;
   assert.match(said, /not every secret is recognised/);
   assert.match(said, /\(nothing that git ignores\)/);
   const bare = desk(files, false);
   program(bare, GOOD);
-  const there = bare.hfy("scout", "on").stdout;
+  const there = bare.hfy("scout", "on", "--yes").stdout;
   assert.match(there, /NO ignore list counts, a \.gitignore neither/);
   assert.doesNotMatch(there, /nothing that git ignores/);
   assert.match(there, /not every secret is recognised/);
@@ -497,7 +497,7 @@ test("a damaged index and a damaged record of `on` end in a sentence with what t
     assert.match(r.stdout, /scout=off\nscout: off \(the record of `hfy scout on` is gone or damaged; [^\n]*hfy scout on\)/, bad);
     assert.equal(d.hfy("scout", "status").status, 0);
   }
-  assert.equal(d.hfy("scout", "on").status, 0);
+  assert.equal(d.hfy("scout", "on", "--yes").status, 0);
   assert.match(d.hfy("find", `${WIDE} again`).stdout, /scout=used/);
 });
 

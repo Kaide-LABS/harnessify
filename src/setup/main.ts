@@ -16,7 +16,7 @@ export interface Io {
   npm(command: "root -g" | "uninstall -g harnessify"): string;
 }
 
-const terminal = (): Io => ({
+export const terminal = (): Io => ({
   out: (text) => void process.stdout.write(`${text}\n`),
   err: (text) => void process.stderr.write(`${text}\n`),
   ask: !process.stdin.isTTY ? null : (question) =>

@@ -43,7 +43,7 @@ This writes one plugin file; no settings file of Claude Code is opened. Sessions
 
 ## What it costs
 
-The two tools, which an AI tool loads in every session, were 295 tokens in Claude Code 2.1.358. The answers cost tokens as well. The scout costs money, at most the daily limit.
+The two tools, which an AI tool loads in every session, were 295 tokens in Claude Code 2.1.358. The answers cost tokens as well. The scout costs money: on questions to `find` at most the daily limit. `hfy scout on` also gives Claude Code two helpers on the cheap model; what they cost is not counted and not limited.
 
 ## Time
 
@@ -51,7 +51,7 @@ The handshake is answered at once; the search runs beside it. The index is made 
 
 ## What is not seen or served
 
-- Files that git ignores.
+- Files that git ignores. Only where git answers: in a folder without a repository (a ZIP), or with git missing, nothing says which files these are, and they may be served. The answer then begins with a warning if there is a `.gitignore` or a file that looks like a secret.
 - Anything outside the project: `..`, absolute paths, and links that lead out.
 - Files whose names look like secrets, also when git tracks them, and links to them.
 

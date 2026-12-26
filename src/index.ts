@@ -74,7 +74,7 @@ export class HfyIndex {
   private chunkCount = -1;
   private chunkCountAt = -1;
   private reading = false;
-  private _warning: string | null = null;
+  private _listing: { readonly warning: string; readonly unheeded: string } | null = null;
   /** What the last update of this process found in the folder, whether or not it is indexed. Null before that. */
   listed: readonly string[] | null = null;
 
@@ -143,7 +143,13 @@ export class HfyIndex {
 
   /** Why nothing says which files are private, or "". Asked once for each update. */
   get warning(): string {
-    return (this._warning ??= listFiles(this.repoDir).warning);
+    return (this._listing ??= listFiles(this.repoDir)).warning;
+  }
+
+  /** What `find` and `get` say about private files: the warning, also where only a .gitignore that does not count calls for it. */
+  get privacy(): string {
+    const { warning, unheeded } = (this._listing ??= listFiles(this.repoDir));
+    return warning || unheeded;
   }
 
   private createTables(): void {
@@ -212,8 +218,8 @@ export class HfyIndex {
     for (const r of this.db.prepare("SELECT id, path, size, mtime, ctime, sha FROM files").all() as Known[]) known.set(r.path, r);
 
     this.reader.reset();
-    const { files, warning } = listFiles(this.repoDir);
-    this._warning = warning;
+    const { files, warning, unheeded } = listFiles(this.repoDir);
+    this._listing = { warning, unheeded };
     const listed = files.filter((p) => isIndexable(p) && !(this.strict && secretPath(this.repoDir, p)));
     type Todo = { path: string; size: number; mtime: number; ctime: number; sha: string; text: string; prevId: number | null };
     const todo: Todo[] = [];

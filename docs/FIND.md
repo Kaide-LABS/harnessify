@@ -5,7 +5,7 @@
 Plain code answers when it can: the same question asked before, a name, "what calls X", or so little code that all of it can be shown. Only for the rest is a cheap model (the scout) asked, and only if you switched it on.
 
 ```
-hfy scout on                    # says what is sent where; per project
+hfy scout on                    # shows what it does and what is sent where, then asks; per project
 hfy find "how is a session renewed before it runs out" [--budget 500..8000] [--no-scout] [--no-update] [--json]
 hfy get E1234abcd --around 40   # also Q… for a whole answer, or path:10-40
 hfy scout status                # where code goes, and today's cost
@@ -53,6 +53,6 @@ Without a file, the scout is Claude Code on its cheap model (`claude -p --model 
 | `baseUrl` | `openai-compatible` | `https`, or `http` on this computer |
 | `price` | any but the defaults | dollars for a million tokens; needed so that the daily limit counts something |
 | `timeout` | all | seconds for one call, 1 to 40 (20) |
-| `dailyCap` | all | dollars for a day (UTC) and repository (1). 0 asks nobody |
+| `dailyCap` | all | dollars for a day (UTC) and repository (1), spent on questions to `find`. 0 asks nobody. The helpers of `hfy scout on` are not counted and not limited |
 
 A setting that is wrong or not known stops the command and is named.

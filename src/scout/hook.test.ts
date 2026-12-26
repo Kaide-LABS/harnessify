@@ -7,7 +7,7 @@ import { HFY, desk } from "./testkit.ts";
 
 const open = (files?: Record<string, string>) => {
   const d = desk(files);
-  assert.equal(d.hfy("scout", "on").status, 0);
+  assert.equal(d.hfy("scout", "on", "--yes").status, 0);
   return d;
 };
 const agent = (d: ReturnType<typeof desk>, name: string, text: string, more: object = {}) =>

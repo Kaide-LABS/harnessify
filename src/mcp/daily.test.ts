@@ -1,10 +1,10 @@
 // A day with the search as a person has it: a really installed copy, everything in folders with spaces, the commands of docs/START_SEARCH.md one after another.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { git, put } from "../limit/testkit.ts";
+import { ROOT, git, put } from "../limit/testkit.ts";
 import { home, install } from "../setup/testkit.ts";
 import type { Home, Ran } from "../setup/testkit.ts";
 
@@ -51,15 +51,40 @@ test("on search, scout on, a question, status, log, off, remove: installed, with
   };
   const question = "how is a session renewed before it runs out";
   assert.match((await ask(question)).text, /path=4 .*\nscout: off \(not switched on/);
-  assert.match(hfy("scout", "on"), /is on in/);
+  assert.match(hfy("scout", "on", "--yes"), /is on in/);
+  // each hook and each helper command as Claude Code starts them: from the installed copy
+  const hooks = JSON.parse(readFileSync(join(h.project, ".claude/settings.local.json"), "utf8")).hooks;
+  const inputs: Record<string, object> = { SessionStart: {}, PreToolUse: { tool_name: "Bash", tool_input: { command: "echo x > made" }, agent_type: "reader", agent_id: "r" }, PostToolUse: { tool_name: "Agent", tool_input: { subagent_type: "reader" }, tool_response: { status: "completed", content: [] } }, PostToolUseFailure: { tool_name: "Bash", error: "no" } };
+  assert.deepEqual(Object.keys(hooks), Object.keys(inputs));
+  const said = Object.entries(inputs).map(([event, input]) => {
+    const { command, args } = hooks[event][0].hooks[0];
+    assert.ok([command, ...args].every((a: string) => !a.endsWith(".ts")), `${args}`);
+    const r = spawnSync(command, args, { cwd: h.project, env: { ...h.env, CLAUDE_PROJECT_DIR: h.project }, input: JSON.stringify({ hook_event_name: event, session_id: "s", ...input }), encoding: "utf8" });
+    assert.equal(r.status, 0, `${event}: ${r.stderr}`);
+    return r.stdout;
+  });
+  assert.match(said[0] as string, /Ask the hfy tool/);
+  assert.match(said[1] as string, /"permissionDecision":"deny"/);
+  const [, node, cli] = /HFY stands for: '([^']+)' --no-warnings '([^']+)'/.exec(readFileSync(join(h.project, ".claude/agents/reader.md"), "utf8")) as RegExpExecArray;
+  assert.ok(cli?.startsWith(copy.root.replaceAll("\\", "/")) || realpathSync.native(cli as string).startsWith(realpathSync.native(copy.root)), cli);
+  const helper = (...args: string[]) => spawnSync(node as string, ["--no-warnings", cli as string, ...args], { cwd: h.project, env: h.env, encoding: "utf8" });
+  for (const args of [["pack", "how is a session renewed"], ["scout", "keep", "--question", "what is this", "src/area 1/session1.js:1-3"], ["scout", "check", `"${process.execPath}" -e 0`]]) {
+    const r = helper(...args);
+    assert.equal(r.status, 0, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
+  }
   const answered = await ask(question);
   assert.match(answered.text, /path=5 .*scout=used\n\nsrc\/area \d+\/session\d+\.js:\d+-\d+ E|"src\/area \d+\/session\d+\.js":\d+-\d+ E/);
   assert.ok(answered.ms < 30_000, "the time Claude Code gives a server to start");
-  assert.match(hfy("scout", "status"), /is on in[^]*Set aside or spent today: \$0\.0\d+[^]*Today: 2 questions \(by plain code alone: 1, with the cheap model: 1\)/);
+  assert.match(hfy("scout", "status"), /is on in[^]*Set aside or spent today on those questions: \$0\.0\d+[^]*Today: 2 questions \(by plain code alone: 1, with the cheap model: 1\)/);
   assert.match(hfy("log"), /Last seven days: 2 questions/);
   hfy("scout", "off");
   hfy("off", "search", "--yes");
   assert.ok(!existsSync(join(h.claude, "skills/hfy-search")));
   assert.match(hfy("remove", "--data", "--yes"), /Harnessify is uninstalled/);
   assert.ok(!existsSync(join(h.env.XDG_STATE_HOME as string, "harnessify")) && !existsSync(join(h.env.XDG_STATE_HOME as string, "hfy")));
+});
+
+test("START_SEARCH says what the person has to know before the first question", () => {
+  const text = readFileSync(join(ROOT, "docs/START_SEARCH.md"), "utf8");
+  for (const said of [/cd \/d "C:/, /`hfy scout on` and then `y`/, /\$1 a day is spent on questions to `find`/, /two helpers on the cheap model; what they cost is not counted and not limited/, /may take about 20 seconds on Windows/, /No saving has been shown/, /`hfy log` cannot tell/]) assert.match(text, said);
 });

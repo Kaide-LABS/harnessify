@@ -16,7 +16,7 @@ const name = (ago: number): string => {
 test("each question is one line of four numbers: no question, no code, no name", () => {
   const d = desk(project());
   program(d, GOOD, { price: { input: 1, output: 1 } });
-  assert.equal(d.hfy("scout", "on").status, 0);
+  assert.equal(d.hfy("scout", "on", "--yes").status, 0);
   for (const q of [WIDE, WIDE, "renewSession3"]) assert.equal(d.hfy("find", q).status, 0);
   assert.equal(d.hfy("find", "").status, 1, "no question, no line");
   const lines = readFileSync(join(folder(d), name(0)), "utf8").trim().split("\n").map((l) => JSON.parse(l));
@@ -60,7 +60,7 @@ test("an AI can not switch the scout on by the way: refused where an AI tool set
   const d = desk(project());
   for (const by of ["CLAUDECODE", "AI_AGENT", "OPENCODE", "CURSOR_AGENT"]) {
     d.env[by] = "1";
-    const r = d.hfy("scout", "on");
+    const r = d.hfy("scout", "on", "--yes");
     assert.equal(r.status, 2, by);
     assert.match(r.stderr, new RegExp(`only a person switches the scout on, in an ordinary terminal.*${by}.*Nothing was changed`));
     d.env[by] = undefined;
@@ -68,5 +68,5 @@ test("an AI can not switch the scout on by the way: refused where an AI tool set
   assert.match(d.hfy("scout", "status").stdout, /is off/);
   assert.ok(!existsSync(join(d.dir, ".claude")));
   writeFileSync(join(d.dir, "x"), "");
-  assert.equal(d.hfy("scout", "on").status, 0);
+  assert.equal(d.hfy("scout", "on", "--yes").status, 0);
 });

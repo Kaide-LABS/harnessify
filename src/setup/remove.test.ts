@@ -178,7 +178,7 @@ test("while the scout is on in a project, remove changes nothing and names the f
   git(h.project, "init", "-q");
   put(h.project, { "a.js": "export const one = 1;\n" });
   both(h);
-  ok(h, "scout", "on");
+  ok(h, "scout", "on", "--yes");
   ok(h, "find", "one");
   const before = everything(h);
   for (const args of [["remove", "--yes"], ["remove", "--data", "--yes"]]) {

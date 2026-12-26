@@ -60,7 +60,7 @@ function said(title: string, all: readonly Entry[]): string {
   const sum = (of: (e: Entry) => number): number => all.reduce((n, e) => n + of(e), 0);
   const ways = WAYS.map((w, i): [string, number] => [w, all.filter((e) => e.path === i).length]).filter(([, n]) => n > 0).map(([w, n]) => `${w}: ${n}`);
   const seconds = (ms: number): string => (ms / 1000).toFixed(1);
-  return `${title}: ${all.length} question${all.length === 1 ? "" : "s"} (${ways.join(", ")}). ${seconds(sum((e) => e.ms) / all.length)} s on average, ${seconds(Math.max(...all.map((e) => e.ms)))} s at most. About ${sum((e) => e.tokens)} tokens given. The cheap model cost $${sum((e) => e.usd).toFixed(4)}.`;
+  return `${title}: ${all.length} question${all.length === 1 ? "" : "s"} (${ways.join(", ")}). ${seconds(sum((e) => e.ms) / all.length)} s on average, ${seconds(Math.max(...all.map((e) => e.ms)))} s at most. About ${sum((e) => e.tokens)} tokens given. The cheap model cost $${sum((e) => e.usd).toFixed(4)} for these questions.`;
 }
 /** Today and the last seven days, today among them, in plain words. */
 export function summary(): string {

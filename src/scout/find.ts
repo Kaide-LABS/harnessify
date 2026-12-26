@@ -206,6 +206,10 @@ function holdsName(ix: HfyIndex, question: string): boolean {
 
 /** The five rules of SPEC 5.1, in their order. The index must have been brought up to date, unless `current` is false. */
 export async function find(t: Tools, asked: string, budget: number, current = true): Promise<Result> {
+  const r = await answer(t, asked, budget, current);
+  return t.ix.privacy === "" ? r : { ...r, notes: [`WARNING: ${t.ix.privacy}.`, ...r.notes] };
+}
+async function answer(t: Tools, asked: string, budget: number, current: boolean): Promise<Result> {
   const { ix, db } = t;
   const id = keyOf(asked);
   const question = typed(asked.replace(/\s+/g, " ").trim()); // from here on without secrets: this is what is kept and sent
@@ -314,10 +318,14 @@ export function render(r: Result, more = "hfy get <key> --around 40"): string {
 
 /** The live lines of a key, or STALE and no lines. `code`: 0, 4 if something is stale, 1 if the key is not known. */
 export function get(ix: HfyIndex, db: DatabaseSync | null, key: string, around: number): { text: string; code: number } {
+  const g = lines(ix, db, key, around);
+  return g.text === "" || ix.privacy === "" ? g : { ...g, text: `WARNING: ${plain(ix.privacy)}.\n${g.text}` };
+}
+function lines(ix: HfyIndex, db: DatabaseSync | null, key: string, around: number): { text: string; code: number } {
   if (/^Q[0-9a-f]{12}$/i.test(key)) {
     const f = db === null ? null : finding(db, `Q${key.slice(1).toLowerCase()}`);
     if (f === null) return { text: "", code: 1 };
-    const parts = f.eids.map((e) => get(ix, db, e, around));
+    const parts = f.eids.map((e) => lines(ix, db, e, around));
     return { text: parts.length === 0 ? "no range was chosen for this question.\n" : parts.map((p) => p.text).join("\n"), code: Math.max(0, ...parts.map((p) => p.code)) === 0 ? 0 : 4 };
   }
   const isId = /^E[0-9a-f]{8}$/i.test(key);
