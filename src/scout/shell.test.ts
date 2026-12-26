@@ -45,9 +45,11 @@ test("double quotes and backslashes reach the program as bash gives them", () =>
 });
 
 test("without Git Bash on Windows, single quotes do not hide a second command from the judge", () => {
-  const j = judge();
-  ["ok 1 - a", "# pass 1"].forEach(j.line);
-  assert.equal(j.end(0, null, false, "node fake.cjs 'x & exit 0 & y'", false).verdict, "UNSURE");
+  for (const [command, want] of [["npm test 'x & exit 0 & y'", "UNSURE"], ["npm test %X%", "UNSURE"], ['npm test "a b"', "PASS"]] as const) {
+    const j = judge();
+    ["ok 1 - a", "# pass 1"].forEach(j.line);
+    assert.equal(j.end(0, null, false, command, { bash: false }).verdict, want, command);
+  }
 });
 
 test("a taskkill in the project is not what ends a check that ran too long", { skip: process.platform !== "win32" }, () => {

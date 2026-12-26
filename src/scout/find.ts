@@ -2,7 +2,7 @@
 // (call B); it has no tools, and plain code holds every pick against the piece it was given. What is printed comes from the disk. Of the scout's text nothing is
 // ever printed, kept as text or followed.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
@@ -10,7 +10,6 @@ import { fetchEvidence, serveEvidence } from "../fetch.ts";
 import type { FetchResult } from "../fetch.ts";
 import { askGit } from "../git.ts";
 import { guardLines } from "../guard.ts";
-import { sha256 } from "../hash.ts";
 import { HfyIndex } from "../index.ts";
 import { buildPack } from "../pack.ts";
 import { queryTerms } from "../query-terms.ts";
@@ -368,22 +367,12 @@ export function openIndex(p: Project): HfyIndex {
   return brought ? new HfyIndex(p.root, join(p.dir, "index.db")) : new HfyIndex(p.root);
 }
 
-/** Whether a helper file that `on` wrote lies here unchanged. Another project may stand where one stood that the person agreed for. */
-const bears = (changes: readonly { kind: string; path: string; written: string }[]): boolean =>
-  changes.some((c) => {
-    try {
-      return c.kind === "own" && sha256(readFileSync(c.path)) === c.written;
-    } catch {
-      return false;
-    }
-  });
-
 /** Who may be asked, by what the person has switched on. */
 export function tools(p: Project, ix: HfyIndex, db: DatabaseSync | null): Tools {
   const on = whereOn(p);
   const limits = on?.record.settings ?? DEFAULTS;
   const off = (why: string): Tools => ({ ix, db, ask: null, why, limits, timeout: 0 });
-  if (on === null || on.how !== "here" || !bears(on.record.changes)) return off("not switched on in this folder; the person can: hfy scout on");
+  if (on === null || on.how !== "here") return off("not switched on in this folder; the person can: hfy scout on");
   if (db === null) return off("the layer can not be used, so nothing counts what is spent");
   const c = config();
   if (on.record.settings.find !== destination(c)) return off("the person has not agreed to where it sends code now: hfy scout on");

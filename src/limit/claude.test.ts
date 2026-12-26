@@ -26,7 +26,8 @@ const textOf = (value: unknown): string => (typeof value === "string" ? value : 
 interface Desk { readonly dir: string; readonly home: string; readonly env: NodeJS.ProcessEnv; hfy(...args: string[]): { status: number | null; stdout: string; stderr: string }; ledger(): any[] }
 /** `theirs` is what the person has set in Claude Code. */
 function desk(settings: object = {}, dir = repo({ "a.ts": "let a = 1;\n" }), theirs: object = {}, home = tmp(), cli = CLI): Desk {
-  put(home, { ".config/hfy-limit/config.json": JSON.stringify(settings), ".claude/settings.json": JSON.stringify(theirs) });
+  // Refused right above the line unless a test says otherwise; what is shipped beyond that has a test of its own.
+  put(home, { ".config/hfy-limit/config.json": JSON.stringify({ margin: 0, cut_up_to: 0, ...settings }), ".claude/settings.json": JSON.stringify(theirs) });
   // No sign-in, nothing of the person's, and no way out: whatever does not go to this computer meets a closed door.
   const keep = Object.entries(process.env).filter(([k]) => /^(path|pathext|systemroot|windir|comspec|temp|tmp|programfiles.*|programdata|os|number_of_processors)$/i.test(k));
   const shut = "http://127.0.0.1:9";
@@ -135,7 +136,7 @@ test("a plan needs no question to the person; a write above the estimate is refu
   // The plan beside another call of the same answer, as the first text asks.
   const s = await run(d, [[PLAN(4000), use("Read", { file_path: join(d.dir, "a.ts") })], [file(d, "b.ts", units(3000))], [file(d, "c.ts", units(1500, "c"))], [file(d, "c.ts", units(800, "c"))], [say("ready")]]);
   assert.match(s.shown(), /Budget: 2,000 units of non-test code, about 200 lines \(estimate 4,000\)/);
-  assert.match(s.shown(), /Write refused; nothing was written\. It would add 1,500 units to 3,000\. Budget 2,000; refused above 4,000\./);
+  assert.match(s.shown(), /Write refused; nothing was written\. It would add 1,500 units to 3,000[^.]*over\. Budget 2,000; refused above 4,000\./);
   assert.equal(readFileSync(join(d.dir, "c.ts"), "utf8"), units(800, "c"));
   assert.match(last(s), /3,800 units of code \(budget 2,000, refused above 4,000, estimate 4,000\): within the line\. Refusals 1\./);
 });
@@ -143,7 +144,7 @@ test("a plan needs no question to the person; a write above the estimate is refu
 test("with the present rule the same agent is refused at the budget", options, async () => {
   const d = desk({ refuse_at: "budget" });
   const s = await run(d, [[PLAN(4000)], [file(d, "b.ts", units(3000))], [file(d, "b.ts", units(1900))], [say("ready")]]);
-  assert.match(s.shown(), /Budget: 2,000 units[^]*It would add 3,000 units to 0\. Budget 2,000; refused above 2,600\.[^]*replan[^]*except/);
+  assert.match(s.shown(), /Budget: 2,000 units[^]*It would add 3,000 units to 0[^.]*over\. Budget 2,000; refused above 2,600\.[^]*replan[^]*except/);
   assert.match(last(s), /1,900 units of code .* within the budget\. Refusals 1\./);
 });
 
@@ -158,13 +159,14 @@ test("written by the shell: seen at the end, sent back once, then smaller", opti
 
 test("an agent that insists: a request for a plan, three refusals, then it goes through and the person is told", options, async () => {
   const d = desk();
-  const again = (): Block[] => [file(d, "b.ts", units(4000))];
-  const s = await run(d, [again(), again(), again(), again(), again(), [say("ready")], [say("it stays")]]);
+  // A little more each time: the same file again, no larger, would be let in to be cut.
+  const more = (i: number): Block[] => [file(d, "b.ts", units(4000 + 5 * i))];
+  const s = await run(d, [more(0), more(1), more(2), more(3), more(4), [say("ready")], [say("it stays")]]);
   const refusals = s.asked[5]?.messages.map((m) => textOf(m.content)).join("\n").match(/Write refused[^.]*/g);
   assert.equal(refusals?.length, 4);
   assert.match(s.shown(), /Write refused, this once[^]*2 more refusals[^]*1 more refusal[^]*the last refusal/);
-  assert.equal(readFileSync(join(d.dir, "b.ts"), "utf8"), units(4000));
-  assert.match(last(s), /4,000 units of code .* 4,000 units after the last refusal\. Refusals 3\. Asked once for a plan\. Sent back once\. No plan was given; 1,500 was assumed\./);
+  assert.equal(readFileSync(join(d.dir, "b.ts"), "utf8"), units(4020));
+  assert.match(last(s), /4,020 units of code .* 4,020 units after the last refusal\. Refusals 3\. Asked once for a plan\. Sent back once\. No plan was given; 1,500 was assumed\./);
 });
 
 test("a sub-agent writes for the task of its session and does not end it", options, async () => {
@@ -176,7 +178,7 @@ test("a sub-agent writes for the task of its session and does not end it", optio
   s.send("GO");
   await s.until(done);
   await s.end();
-  assert.match(s.shown(), /It would add 2,000 units to 2,000\. Budget 1,500; refused above 3,000/);
+  assert.match(s.shown(), /It would add 2,000 units to 2,000[^.]*over\. Budget 1,500; refused above 3,000/);
   const lines = d.ledger();
   assert.deepEqual(lines.map((l) => [l.counted, l.estimate, l.refusals, l.notes]), [[2500, 3000, 1, ["within-slack"]]]);
 });
@@ -191,7 +193,7 @@ test("interrupted, and carried on with the next prompt: the same task and the sa
   s.send("carry on");
   await s.until(done);
   await s.end();
-  assert.match(s.shown(), /It would add 2,500 units to 1,000\./);
+  assert.match(s.shown(), /It would add 2,500 units to 1,000,/);
   assert.deepEqual(d.ledger().map((l) => [l.counted, l.estimate, l.refusals]), [[1000, 3000, 1]]);
 });
 
@@ -221,7 +223,7 @@ test("after the conversation is compacted the budget is told again", options, as
   await s.until(done);
   await s.end();
   const after = s.asked.at(-1)?.messages.map((m) => textOf(m.content)).join("\n") ?? "";
-  assert.match(after, /Size plan of the current task: budget 1,500 units of non-test code; a write that takes the count above 3,000 is refused\.\nThe person you work for measures/);
+  assert.match(after, /Size plan of the current task: budget 1,500 units of non-test code\. The line is 3,000 units, about 300 lines: do not write past it\.\nThe person you work for measures/);
   assert.equal(after.match(/The person you work for measures/g)?.length, 1);
   assert.deepEqual(d.ledger().map((l) => [l.counted, l.estimate]), [[1000, 3000]]);
 });
@@ -243,7 +245,7 @@ test("a folder without git, and a plan from a folder below", options, async () =
   mkdirSync(join(d.dir, "sub"));
   const s = await run(d, [[bash("cd sub")], [PLAN(2000)], [file(d, "b.ts", units(1500))], [file(d, "sub/c.ts", units(1000, "c"))], [say("ready")]]);
   assert.match(s.shown(), /Budget: 1,125 units/);
-  assert.match(s.shown(), /It would add 1,000 units to 1,500\. Budget 1,125; refused above 2,000\./);
+  assert.match(s.shown(), /It would add 1,000 units to 1,500[^.]*over\. Budget 1,125; refused above 2,000\./);
   assert.match(last(s), /1,500 units of code/);
 });
 
@@ -359,6 +361,19 @@ test("switched off, nothing of it is left", options, async () => {
   assert.doesNotMatch(s.shown(), /measures the code/);
   assert.deepEqual([s.notices(), s.asked.length], [[], 2]);
   assert.equal(git(d.dir, "status", "--porcelain"), "?? b.ts");
+});
+
+test("as shipped: a little over lands with a remark, more over lands with the request to cut, far over is refused; the agent reads each", options, async () => {
+  const d = desk({ margin: 0.25, cut_up_to: 0.5 });
+  const s = await run(d, [[PLAN(2000)], [file(d, "b.ts", units(2300))], [file(d, "c.ts", units(500, "c"))], [file(d, "e.ts", units(3000, "e"))], [file(d, "e.ts", units(3000, "e"))], [say("ready")], [say("ready")]]);
+  // What reached the model, by the request that carried it.
+  const last_ = (i: number): string => textOf(s.asked[i]?.messages.at(-1)?.content);
+  assert.match(last_(2), /this write went through, about 30 lines \(300 units\) over the line of 2,000 units\. That is within the margin/);
+  assert.match(last_(3), /this write went through, and the task is now about 80 lines \(800 units\) over its limit[^]*Do not write the file again/);
+  assert.match(last_(4), /Write refused; nothing was written\. It would add 3,000 units to 2,800/);
+  // The same file again is not thrown away a second time.
+  assert.match(last_(5), /this write went through[^]*over its limit/);
+  assert.deepEqual(["b.ts", "c.ts", "e.ts"].map((f) => existsSync(join(d.dir, f))), [true, true, true]);
 });
 
 });

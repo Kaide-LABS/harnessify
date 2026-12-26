@@ -1,5 +1,5 @@
-// Runs exactly one check and judges it by plain code. PASS needs all of: exit code 0, tests seen to run, none seen to fail, nothing in the command that hides the
-// exit code. A helper's words are never the verdict. The whole output (secrets removed, size limited) is kept in the state folder and fetched by the run's id.
+// Runs exactly one check and judges it by plain code. PASS needs all of: exit code 0, tests seen to run, none seen to fail, and a command that is one plain call of
+// a known runner, so that the exit code is the runner's own. A helper's words are never the verdict. The whole output (secrets removed, size limited) is kept in the state folder and fetched by the run's id.
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -9,13 +9,17 @@ import { StringDecoder } from "node:string_decoder";
 import type { DatabaseSync } from "node:sqlite";
 import { program } from "../git.ts";
 import { guardLines } from "../guard.ts";
+import { isDryRun, isRunner, plainCall } from "./command.ts";
 import { redact, redactor } from "./redact.ts";
 import type { Project } from "./state.ts";
+import { EARLY } from "./texts.ts";
 
 export type Verdict = "PASS" | "FAIL" | "CRASHED" | "CUT" | "NO_TEST_SEEN" | "UNSURE";
 
 export const LIMITS = { line: 4000, head: 1 << 20, tail: 4 << 20, failures: 20, seconds: 600, runs: 30 };
 const WEEK_MS = 7 * 86_400_000;
+
+const ALONE = "run the runner alone, such as `npm test` or `pytest a.py`";
 
 interface Failure { name: string; message: string }
 
@@ -103,7 +107,9 @@ export function judge(isFile: (name: string) => boolean = () => false) {
   let named = 0; // failures by the lines that name one; a runner prints both, so the larger of the two is told
   let empty = false;
   let trouble = "";
+  let dry = false; // npm, pnpm and yarn print the command of a script before they run it
   let plan = 0;
+  let begun = 0; // Cargo's test programs that said how many tests they would run and not yet how those ended
   const failures: Failure[] = [];
   let open: Failure | null = null;
   let waited = 0;
@@ -122,6 +128,7 @@ export function judge(isFile: (name: string) => boolean = () => false) {
     }
     lines.line(l);
     go.line(l);
+    dry ||= /^[>$] /.test(l) && isDryRun(l.split(" "));
     let m: RegExpExecArray | null;
     if ((m = /^(#|ℹ) (pass|fail|cancelled|tests)\s+(\d+)\s*$/.exec(l)) !== null) {
       const n = Number(m[3]);
@@ -137,8 +144,11 @@ export function judge(isFile: (name: string) => boolean = () => false) {
       summed += count(m[1] as string, /(\d+) failed/);
     } else if (/^\s*(Test Suites:|Test Files)\s.*\b\d+ failed/.test(l)) summed += 1;
     else if ((m = /^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed/.exec(l)) !== null) {
+      begun--;
       ran += Number(m[2]);
       summed += Number(m[3]) + (m[1] === "FAILED" && m[3] === "0" ? 1 : 0);
+    } else if (/^running \d+ tests?$/.test(l)) {
+      begun++;
     } else if (/^test .* - compile \.\.\. ok$/.test(l)) {
       ran--; // a doc test marked no_run is compiled and not run, and is counted as passed all the same
     } else if ((m = /^Ran (\d+) tests? in /.exec(l)) !== null) {
@@ -169,17 +179,14 @@ export function judge(isFile: (name: string) => boolean = () => false) {
   };
   return {
     line,
-    end(exit: number | null, signal: string | null, timedOut: boolean, command: string, bash = true): { verdict: Verdict; why: string; ran: number; failed: number; failures: Failure[] } {
+    end(exit: number | null, signal: string | null, timedOut: boolean, command: string, how: { bash?: boolean; leftEarly?: boolean } = {}): { verdict: Verdict; why: string; ran: number; failed: number; failures: Failure[] } {
       const failed = Math.max(summed, named);
       const { leaves, top, files, shells } = lines.end();
       const goPasses = go.end();
       // A summary counts only beside a result line that shows a real pass. Without a summary, TAP with a plan is counted line by line.
       const bySummary = (n: number | null, shown: number, without: number): number => (n === null ? without : shown > 0 ? Math.max(0, n - files - shells) : 0);
       const seen = ran + goPasses + bySummary(node.tap, leaves.tap, plan > 0 ? leaves.tap : 0) + bySummary(node.spec, leaves.spec, 0);
-      // a shell inside the command decides the exit code by its own text, which is not read
-      const inner = /(?<![.\w])(?:(?:ba|z|da)?sh(?:\.exe)?(?:\s+-{1,2}[\w-]+)*?\s+-[a-z]*c\b|cmd(?:\.exe)?(?:\s+\/[a-z]+)*?\s+\/[ck]\b|(?:powershell|pwsh)(?:\.exe)?\b(?![^|;&]*\s-f(?:ile)?\s))/gi;
-      // single quotes hold nothing together for the shell of Windows itself
-      const bare = command.replace(inner, ";").replace(bash ? /'[^']*'|"(?:[^"\\]|\\.)*"/g : /"(?:[^"\\]|\\.)*"/g, "''").replace(/\d?>&\d|&>/g, "").replaceAll("&&", " ");
+      const call = plainCall(command, how.bash ?? true);
       const say = (verdict: Verdict, why: string) => ({ verdict, why, ran: Math.max(0, seen), failed, failures });
       if (timedOut) return say("CUT", "stopped at the time limit");
       if (signal !== null) return say("CRASHED", `ended by ${signal}`);
@@ -189,11 +196,14 @@ export function judge(isFile: (name: string) => boolean = () => false) {
       if (failed > 0) return say("UNSURE", "exit code 0, but the output names failures");
       if (trouble !== "") return say("UNSURE", `exit code 0, but the output says: ${trouble}`);
       if (plan > top) return say("CUT", `the output plans ${plan} tests and reports ${top}`);
-      if (/[|;&\n]/.test(bare)) return say("UNSURE", "the command pipes or chains, so the exit code may not be the test's own");
+      if (begun > 0) return say("CUT", "a test program of Cargo began and never said how its tests ended");
+      if (call === null) return say("UNSURE", `the shell does more here than start one program, so exit code 0 may not be the tests' own; ${ALONE}`);
       if (files > 0 && seen > 0) return say("UNSURE", "a test file is counted as passed without a test of its own: it has none, none matched, or it left early");
-      if (/\s--dry-run\b/.test(command)) return say("NO_TEST_SEEN", "with --dry-run a runner names tests and runs none");
+      if (dry || isDryRun(call)) return say("NO_TEST_SEEN", "with --dry-run a runner names tests and runs none");
       if (seen <= 0 && goPackage) return say("NO_TEST_SEEN", "exit code 0, but go test shows which tests passed only with -v: run it with -v");
       if (seen <= 0) return say("NO_TEST_SEEN", empty || files > 0 ? "exit code 0, and the output says that no test ran" : "exit code 0, but no test was seen to pass");
+      if (how.leftEarly === true) return say("UNSURE", "a test file called process.exit before all its tests were done, and Node reports only the tests until then");
+      if (!isRunner(call)) return say("UNSURE", `this is not a plain call of a known test runner, so exit code 0 may not be the tests' own; ${ALONE}`);
       return say("PASS", "");
     },
   };
@@ -277,6 +287,8 @@ export async function check(p: Project, db: DatabaseSync, command: string, cwd: 
 
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT; // a test runner that is started by a test reports to it and not to the screen
+  env.HFY_LEFT_EARLY = join(folder, `${id}.left`);
+  env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ""} --require "${EARLY.replace(/["\\]/g, "\\$&")}"`.trim();
   const bash = gitBash(cwd);
   const how = { cwd, env, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"], windowsHide: true };
   const child = bash === null ? spawn(command, { ...how, shell: true }) : spawn(bash, ["-c", command], how);
@@ -310,7 +322,8 @@ export async function check(p: Project, db: DatabaseSync, command: string, cwd: 
   out.end();
   err.end();
 
-  const verdict = j.end(exit, signal, timedOut, command, bash !== null || process.platform !== "win32");
+  const verdict = j.end(exit, signal, timedOut, command, { bash: bash !== null || process.platform !== "win32", leftEarly: existsSync(env.HFY_LEFT_EARLY) });
+  rmSync(env.HFY_LEFT_EARLY, { force: true });
   const kept = [...head, ...(dropped > 0 ? [`[hfy: ${dropped} lines left out here]`] : []), ...tail.slice(from)];
   writeFileSync(logOf(p, id), `${kept.join("\n")}\n`, { mode: 0o600 });
   const report = reportOf(id, redact(command), exit, verdict, kept.filter((l) => l.trim() !== ""));

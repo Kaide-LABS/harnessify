@@ -13,8 +13,6 @@ export interface Project {
   readonly root: string;
   /** The state folder of the repository. */
   readonly dir: string;
-  /** The record of what `scout on` changed in this work folder. */
-  readonly record: string;
   /** git's own list of files to leave out, or null without git. */
   readonly exclude: string | null;
 }
@@ -35,12 +33,12 @@ export function project(folder: string): Project {
   const common = top === null ? null : git("--git-common-dir");
   const exclude = top === null ? null : git("--git-path", "info/exclude");
   const dir = join(stateHome(), sha256(common === null ? root : realpathSync.native(resolve(here, common))).slice(0, 16));
-  return { root, dir, record: join(dir, `on-${sha256(root).slice(0, 16)}.json`), exclude: exclude === null ? null : resolve(here, exclude) };
+  return { root, dir, exclude: exclude === null ? null : resolve(here, exclude) };
 }
 
 const TABLES = `
 CREATE TABLE IF NOT EXISTS evidence(eid TEXT PRIMARY KEY, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, twins TEXT);
-CREATE TABLE IF NOT EXISTS finding(qid TEXT PRIMARY KEY, question TEXT, eids TEXT, said TEXT, digest TEXT, created INTEGER, used INTEGER, names TEXT);
+CREATE TABLE IF NOT EXISTS finding(qid TEXT PRIMARY KEY, question TEXT, eids TEXT, digest TEXT, created INTEGER, used INTEGER, names TEXT);
 CREATE TABLE IF NOT EXISTS spent(day TEXT PRIMARY KEY, calls INTEGER, usd REAL);
 CREATE TABLE IF NOT EXISTS run(id TEXT PRIMARY KEY, created INTEGER, command TEXT, exit INTEGER, signal TEXT, verdict TEXT, report TEXT);
 CREATE TABLE IF NOT EXISTS agent_run(agent TEXT, run TEXT, PRIMARY KEY(agent, run));

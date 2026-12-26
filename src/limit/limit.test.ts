@@ -31,7 +31,7 @@ test("a task from start to end: plan, too large, sent back once, accepted as it 
   assert.match(d.json("start", "--task", "t").message, /^Size plan of the current task: budget 2,000/);
   put(d.dir, { "b.ts": units(2400) });
   assert.equal(d.run("status").stdout, "Size so far: 2,400 units of code. Budget 2,000; refused above 2,600.\n");
-  assert.equal(d.run("replan", "--units", "6000", ...why).stdout, "Replan granted. Budget 3,000; a write that takes the count above 3,900 is refused.\n");
+  assert.equal(d.run("replan", "--units", "6000", ...why).stdout, "Replan granted. Budget 3,000. The line is 3,900 units, about 390 lines: do not write past it.\n");
   put(d.dir, { "b.ts": units(4300) });
   const first = d.run("check");
   const v = JSON.parse(first.stdout);
@@ -51,7 +51,7 @@ test("an exception with tests is granted, and nothing lifts the limit above the 
   d.run("plan", "--units", "4000");
   put(d.dir, { "b.ts": units(2500), "b.test.ts": units(900) });
   assert.equal(d.run("except", ...why).stdout, "Exception granted. Writes are refused above 4,000.\n");
-  assert.equal(d.run("replan", "--units", "6000", ...why).stdout, "Replan granted. Budget 3,000; a write that takes the count above 4,000 is refused.\n");
+  assert.equal(d.run("replan", "--units", "6000", ...why).stdout, "Replan granted. Budget 3,000. The line is 4,000 units, about 400 lines: do not write past it.\n");
   for (const args of [["except", ...why], ["replan", "--units", "6000", ...why], ["plan", "--units", "6000"], ["except", ...why]]) d.run(...args);
   assert.equal(d.json("status", "--json").refuse_above, 4000);
 });

@@ -60,7 +60,7 @@ test("twice on is safe, and new settings on an open install still undo to the st
 });
 
 test("a helper of the person with the same name, as a file or inside one, stops on and changes nothing", () => {
-  for (const theirs of [{ ".claude/agents/reader.md": "mine\n" }, { ".claude/agents/team/x.md": "---\nname: 'checker'\ndescription: mine\n---\n" }] as Record<string, string>[]) {
+  for (const theirs of [{ ".claude/agents/reader.md": "mine\n" }, { ".claude/agents/team/x.md": "---\nname: 'checker'\ndescription: mine\n---\n" }, { ".claude/agents/y.md": "---\nname: Read-Er # mine\n---\n" }] as Record<string, string>[]) {
     const d = desk();
     put(d.dir, theirs);
     const before = all(d.dir);

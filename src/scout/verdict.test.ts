@@ -75,10 +75,25 @@ test("skipped, todo, planned and hollow tests are never a pass, in any runner's 
 });
 test("a real pass is still a pass", () => assert.deepEqual(got(REAL_PASS), all(REAL_PASS, "PASS")));
 
-test("a shell inside the command hides the exit code, however it is written", () => {
+test("PASS only for one plain call of a known runner: anything else may end with 0 over a failed test", () => {
   const ok = REAL_PASS["node tap"] as string;
-  const commands = ["bash -ec 'npm test; true'", "bash --norc -c 'npm test; true'", "bash -c 'true' && bash -c 'npm test; true'", 'cmd /c "npm test & exit 0"', 'cmd.exe /d /c "npm test & exit 0"', 'powershell -Command "npm test; exit 0"', 'pwsh -c "npm test; exit 0"'];
-  assert.deepEqual(commands.map((c) => [c, of(ok, 0, c).verdict]), commands.map((c) => [c, "UNSURE"]));
+  const not = (wanted: string, commands: string[]) => assert.deepEqual(commands.map((c) => [c, of(ok, 0, c).verdict]), commands.map((c) => [c, wanted]));
+  not("UNSURE", [
+    "bash -ec 'npm test; true'", "bash -o pipefail -c 'npm test; echo done'", "eval 'npm test; echo done'", 'cmd //c "npm test & echo done"', "\"bash\" -c 'npm test; true'", "$SHELL -c 'npm test; true'", "b\\ash -c 'npm test; true'",
+    'pwsh -c "npm test; exit 0"', "fish -c 'npm test; true'", "env sh -c 'npm test; true'", "xargs -I{} sh -c 'npm test; true'", "npx -c 'npm test; true'", "npm exec -c 'npm test; true'", "yarn exec 'npm test; true'", "ssh host 'npm test; true'",
+    "node -e 'run(); process.exit(0)'", "node -e 'x' --test", "node all.cjs", "node all.cjs --test", "python -c 'import x'", "python3 run.py", "perl -e 'system q(npm test)'", "make test", "./test.sh", "npm", "'npm test; true'", "'npm test'",
+    "npm test; true", "npm test || true", "npm test | tail -3", "npm test & true", "npm test\ntrue", "! npm test", "(npm test)", "npm test > out", "npm test $(true)", "npm test \"$X\"", "cd sub && npm test", "time npm test",
+  ]);
+  not("PASS", [
+    "npm test", "  npm test 2>&1 ", "CI=1 LANG=C npm test -- --grep 'a | b; c'", "npm run test:unit", "npm t", "pnpm test", "yarn test", "yarn jest a", "npx vitest run", "pnpm exec mocha", "./node_modules/.bin/jest --ci", "mocha 'test/**/*.js'",
+    "node --test", "node --test src/*.test.ts", "node --no-warnings --import tsx --test 'src/**/*.test.ts'", "node --test --test-name-pattern='a|b'", "pytest -k 'a and b' t.py::test_a[1]", "python3 -m pytest", ".venv/bin/python -m unittest", "uv run pytest", "go test -v ./...", "cargo test --lib",
+  ]);
+});
+
+test("cargo: a test program that stopped before its result line is cut off, whatever the others say", () => {
+  const ok = "running 2 tests\ntest result: ok. 2 passed; 0 failed; 0 ignored"; // hand-made
+  assert.equal(of(`${ok}\nrunning 1 test\n`, 0, "cargo test").verdict, "CUT");
+  assert.equal(of(`${ok}\nrunning 0 tests\ntest result: ok. 0 passed; 0 failed`, 0, "cargo test").verdict, "PASS");
 });
 
 // the three cases of the review, through the command and the real Node that runs the tests
@@ -96,5 +111,7 @@ test("Node's own runner: skipped, todo and printed results are no pass, with eit
 
 test("a runner that is told to only plan has run nothing", () => {
   const out = "  \u2714 real\n\n  1 passing (6ms)\n  2 pending"; // recorded: mocha --dry-run
-  assert.equal(of(out, 0, "npx mocha --dry-run t/m/mix.js").verdict, "NO_TEST_SEEN");
+  for (const c of ["npx mocha --dry-run t/m/mix.js", "mocha --dryRun", "mocha --dry-run=true", "npm test -- --dryRun", "MOCHA_OPTIONS=--dry-run npx mocha", "MOCHA_OPTIONS='--bail --dry-run' mocha"]) assert.equal(of(out, 0, c).verdict, "NO_TEST_SEEN", c);
+  for (const shown of ["> mocha --dryRun", "$ mocha t --dry-run"]) assert.equal(of(`${shown}\n${out}`).verdict, "NO_TEST_SEEN", "as npm and yarn show a script");
+  assert.equal(of(out, 0, "mocha --grep 'a dry run'").verdict, "PASS");
 });

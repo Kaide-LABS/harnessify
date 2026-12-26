@@ -16,7 +16,7 @@ import { redact } from "./redact.ts";
 
 export const MOST_RANGES = 8;
 export const MOST_LINES = 120;
-const SAID_CHARS = 600;
+const QUESTION_CHARS = 600;
 const MONTH_MS = 30 * 86_400_000;
 const MOST_FINDINGS = 5000;
 const MOST_EVIDENCE = 30_000;
@@ -60,10 +60,10 @@ export function pieces(ix: HfyIndex, question: string, names: readonly string[],
 /** The pieces by content and not by place: it differs when code that the question touches was changed or added, not when it moved. */
 export const digestOf = (list: readonly Piece[]): string => sha256(list.map((p) => `${p.path}\0${sha256(p.file.lines.slice(p.start - 1, p.end).join("\n"))}`).sort().join("\n"));
 
-/** Words of a helper, made safe to print: one line, short, no control characters, no line that reads like an order, no secret. */
+/** A question as a helper wrote it down, made safe to print: one line, short, no control characters, no line that reads like an order, no secret. */
 export function words(said: string): string {
   const lines = redact(said).split(/\r?\n/);
-  return guardLines(lines).lines.join(" ").replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").trim().slice(0, SAID_CHARS);
+  return guardLines(lines).lines.join(" ").replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").trim().slice(0, QUESTION_CHARS);
 }
 
 /** A pointer is taken only if every part of it is true now. The reason if not. */

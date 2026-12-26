@@ -10,6 +10,8 @@ Written 2026-12-25. Nothing in this document is built yet, and no paid session w
 
 These rules differ from the text: `raise NotImplementedError` is asked about once and is no stub (8.2); code that a merge or rebase brings in from commits that were there at the start is not counted, and code from a server's commits is named and not held against the task (5.7, 9.6); `close` closes a task also when the count fails, with the reason (9.6); a large folder of packages is left out and named (5.6).
 
+**Changed after the first hand check** ([RATE_FIX.md](RATE_FIX.md)). A line is no longer 10 units everywhere: the number is taken from the project's product files when a task starts, and the sizes that stand for lines follow it. Above the line a write is no longer always refused: a little over passes, more over passes with the request to cut by Edit, far over is refused, and one file is not refused twice. Step 5 of 9.5, W2, W3 and W4 differ accordingly; `text.ts` holds the texts.
+
 **Changed by phase 5** ([BUILD_5.md](BUILD_5.md)). Where the text below says otherwise, this holds:
 
 - The setting `refuse_at` chooses where a write is refused: `"budget"` (4.2 as written) or `"estimate"`, the default: refuse line = the larger of the line of 4.2 and the estimate, also where the estimate lies above the ceiling of its kind. Cap and budget are the same in both. In both the refuse line is never below `plan_above`.

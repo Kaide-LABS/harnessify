@@ -1,10 +1,10 @@
 // What `hfy pack` and `hfy fetch` add while the scout is on: a finding that answers the same question, the rule for calling a reader, and ids of findings.
 
-import { existsSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import type { FetchResult } from "../fetch.ts";
 import type { HfyIndex } from "../index.ts";
 import type { SearchResult } from "../search.ts";
-import { record } from "./install.ts";
+import { find } from "./install.ts";
 import { evidence, keyOf, served, worth } from "./layer.ts";
 import { layer, project } from "./state.ts";
 
@@ -19,9 +19,9 @@ export interface Scout {
 export function scoutFor(ix: HfyIndex): Scout | null {
   const p = project(ix.repoDir);
   // Findings name their files from the top of the work folder. A pack of a folder below it has other paths, so it gets none.
-  if (realpathSync.native(ix.repoDir) !== p.root || !existsSync(p.record)) return null;
-  const r = record(p);
-  if (r === null) return null;
+  if (realpathSync.native(ix.repoDir) !== p.root) return null;
+  const on = find(p);
+  if (on === null) return null;
   const db = layer(p);
   return {
     known(question, current) {
@@ -32,7 +32,7 @@ export function scoutFor(ix: HfyIndex): Scout | null {
       if (f?.fresh === true) return { text: f.text, note: "" };
       return { text: "", note: `a finding ${id} exists for this question, but the code changed since; it is not used.\n` };
     },
-    rule: (search) => `${worth(search, r.settings)}\n`,
+    rule: (search) => `${worth(search, on.record.settings)}\n`,
     fetch: (id) => evidence(ix, db, id),
     close: () => db.close(),
   };
