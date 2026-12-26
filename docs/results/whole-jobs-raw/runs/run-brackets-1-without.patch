@@ -1,0 +1,524 @@
+diff --git a/internal/agentcli/host.go b/internal/agentcli/host.go
+index b1cd8a5..afa26ab 100644
+--- a/internal/agentcli/host.go
++++ b/internal/agentcli/host.go
+@@ -9,15 +9,26 @@ import (
+ 	"os"
+ 	"path/filepath"
+ 	"strings"
++
++	"github.com/dagucloud/dagu/v2/internal/cmn/fileutil"
+ )
+ 
+ // firstHostConfig returns the first file of paths that exists, or "".
+-// A path with "*" is a pattern of filepath.Glob; any other path is literal.
++// A path with "*" is a pattern of filepath.Glob from its first component
++// with "*" on; the directory above that, like any other path, is literal.
+ // A file whose presence cannot be read counts as present.
+ func firstHostConfig(paths []string) (string, error) {
+ 	for _, path := range paths {
+ 		if strings.Contains(path, "*") {
+-			matches, err := filepath.Glob(path)
++			dir := path
++			for strings.Contains(dir, "*") {
++				dir = filepath.Dir(dir)
++			}
++			pattern, err := filepath.Rel(dir, path)
++			if err != nil {
++				return "", err
++			}
++			matches, err := fileutil.GlobIn(dir, pattern)
+ 			if err != nil {
+ 				return "", err
+ 			}
+diff --git a/internal/agentcli/host_test.go b/internal/agentcli/host_test.go
+index 4bf12a1..9d950f2 100644
+--- a/internal/agentcli/host_test.go
++++ b/internal/agentcli/host_test.go
+@@ -45,3 +45,13 @@ func TestFirstHostConfig(t *testing.T) {
+ 	require.NoError(t, err)
+ 	assert.Equal(t, system, found)
+ }
++
++func TestFirstHostConfigBracketDir(t *testing.T) {
++	t.Parallel()
++	rules := filepath.Join(t.TempDir(), "data[1]", "rules", "a.rules")
++	require.NoError(t, os.MkdirAll(filepath.Dir(rules), 0o750))
++	require.NoError(t, os.WriteFile(rules, nil, 0o600))
++	found, err := firstHostConfig([]string{filepath.Join(filepath.Dir(rules), "*.rules")})
++	require.NoError(t, err)
++	assert.Equal(t, rules, found)
++}
+diff --git a/internal/cmn/fileutil/glob.go b/internal/cmn/fileutil/glob.go
+new file mode 100644
+index 0000000..050992f
+--- /dev/null
++++ b/internal/cmn/fileutil/glob.go
+@@ -0,0 +1,38 @@
++// Copyright The Dagu Authors
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++package fileutil
++
++import (
++	"io/fs"
++	"os"
++	"path/filepath"
++	"runtime"
++	"strings"
++)
++
++// GlobIn returns the paths below dir that match pattern, a relative pattern
++// of filepath.Glob without "..". Unlike filepath.Glob on the joined path, it
++// takes dir literally, so dir may hold characters such as "[".
++func GlobIn(dir, pattern string) ([]string, error) {
++	if !HasGlobMeta(dir) {
++		return filepath.Glob(filepath.Join(dir, pattern))
++	}
++	names, err := fs.Glob(os.DirFS(dir), filepath.ToSlash(filepath.Clean(pattern)))
++	if err != nil {
++		return nil, filepath.ErrBadPattern // the only error fs.Glob returns
++	}
++	for i, name := range names {
++		names[i] = filepath.Join(dir, filepath.FromSlash(name))
++	}
++	return names, nil
++}
++
++// HasGlobMeta reports whether filepath.Glob reads path as a pattern.
++func HasGlobMeta(path string) bool {
++	meta := `*?[\`
++	if runtime.GOOS == "windows" {
++		meta = `*?[`
++	}
++	return strings.ContainsAny(path, meta)
++}
+diff --git a/internal/cmn/fileutil/glob_test.go b/internal/cmn/fileutil/glob_test.go
+new file mode 100644
+index 0000000..3832fba
+--- /dev/null
++++ b/internal/cmn/fileutil/glob_test.go
+@@ -0,0 +1,43 @@
++// Copyright The Dagu Authors
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++package fileutil
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++func TestGlobIn(t *testing.T) {
++	t.Parallel()
++	for _, name := range []string{"data", "data[1]", "data[", "[a-z]"} {
++		t.Run(name, func(t *testing.T) {
++			t.Parallel()
++			root := t.TempDir()
++			dir := filepath.Join(root, name)
++			// data1 is what the pattern data[1] would match.
++			for _, file := range []string{
++				filepath.Join(dir, "a", "x1.txt"), filepath.Join(dir, "b", "x2.txt"),
++				filepath.Join(dir, "b", "y.txt"), filepath.Join(root, "data1", "a", "x3.txt"),
++			} {
++				require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o750))
++				require.NoError(t, os.WriteFile(file, nil, 0o600))
++			}
++
++			got, err := GlobIn(dir, filepath.Join("*", "x[0-9].txt"))
++			require.NoError(t, err)
++			assert.Equal(t, []string{filepath.Join(dir, "a", "x1.txt"), filepath.Join(dir, "b", "x2.txt")}, got)
++
++			got, err = GlobIn(filepath.Join(dir, "missing"), "*")
++			require.NoError(t, err)
++			assert.Empty(t, got)
++
++			_, err = GlobIn(dir, "[")
++			require.ErrorIs(t, err, filepath.ErrBadPattern)
++		})
++	}
++}
+diff --git a/internal/persis/file/backfill/store.go b/internal/persis/file/backfill/store.go
+index dc31a55..e43a6c9 100644
+--- a/internal/persis/file/backfill/store.go
++++ b/internal/persis/file/backfill/store.go
+@@ -153,7 +153,7 @@ func (s *Store) List(_ context.Context, dagName string) ([]*backfill.Record, err
+ 
+ // Open reads the records that have an open marker and have not ended.
+ func (s *Store) Open(_ context.Context) ([]*backfill.Record, error) {
+-	matches, err := filepath.Glob(filepath.Join(s.dir, "*"+openSuffix))
++	matches, err := fileutil.GlobIn(s.dir, "*"+openSuffix)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("backfill store: list open backfills: %w", err)
+ 	}
+diff --git a/internal/persis/file/backfill/store_test.go b/internal/persis/file/backfill/store_test.go
+index f6243b5..7e53cb1 100644
+--- a/internal/persis/file/backfill/store_test.go
++++ b/internal/persis/file/backfill/store_test.go
+@@ -284,3 +284,13 @@ func TestStoreRejectsInvalidIDs(t *testing.T) {
+ 	require.ErrorIs(t, err, backfill.ErrNotFound)
+ 	require.Error(t, store.SaveSummary(ctx, backfill.Summary{ID: id, DAGName: "etl", Slots: 1, CreatedAt: now}))
+ }
++
++func TestStoreOpenBracketDir(t *testing.T) {
++	t.Parallel()
++	store := filebackfill.New(filepath.Join(t.TempDir(), "data[1]"))
++	want := record("aaaaaaaa", "etl", time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC))
++	require.NoError(t, store.Create(t.Context(), want))
++	got, err := store.Open(t.Context())
++	require.NoError(t, err)
++	assert.Equal(t, []*backfill.Record{want}, got)
++}
+diff --git a/internal/persis/file/dag_state_paths.go b/internal/persis/file/dag_state_paths.go
+index fb90208..9ec8d11 100644
+--- a/internal/persis/file/dag_state_paths.go
++++ b/internal/persis/file/dag_state_paths.go
+@@ -165,7 +165,7 @@ func DAGRunPaths(
+ 	dest func(labels []string) (config.NamespacePaths, bool),
+ ) ([]DAGStatePath, error) {
+ 	runsRoot := filepath.Join(from.DAGRunsDir, filedagrun.DAGDirName(from.DAGRunsDir, name))
+-	runDirs, err := filepath.Glob(filepath.Join(runsRoot, "dag-runs", "*", "*", "*", filedagrun.DAGRunDirPrefix+"*"))
++	runDirs, err := fileutil.GlobIn(runsRoot, filepath.Join("dag-runs", "*", "*", "*", filedagrun.DAGRunDirPrefix+"*"))
+ 	if err != nil {
+ 		return nil, err
+ 	}
+@@ -411,7 +411,7 @@ func webhookIDOf(ctx context.Context, dir, name string) (string, error) {
+ // sidecar moves.
+ func datedArtifactPaths(fromDir, toDir, name string) ([]DAGStatePath, error) {
+ 	segment := artifactpath.DAGNameSegment(name)
+-	days, err := filepath.Glob(filepath.Join(fromDir, "[0-9][0-9][0-9][0-9]", "[0-9][0-9]", "[0-9][0-9]"))
++	days, err := fileutil.GlobIn(fromDir, filepath.Join("[0-9][0-9][0-9][0-9]", "[0-9][0-9]", "[0-9][0-9]"))
+ 	if err != nil {
+ 		return nil, err
+ 	}
+diff --git a/internal/persis/file/dagrun/dataroot.go b/internal/persis/file/dagrun/dataroot.go
+index 2a47d82..05027fa 100644
+--- a/internal/persis/file/dagrun/dataroot.go
++++ b/internal/persis/file/dagrun/dataroot.go
+@@ -54,9 +54,11 @@ type DataRoot struct {
+ 	paths       runpath.Mapper // How run records store their paths
+ 	prefix      string         // Sanitized prefix for directory names
+ 	dagRunsDir  string         // Path to the dag-runs directory
+-	globPattern string         // Pattern for finding run directories
+ }
+ 
++// runDirPattern matches the run directories below the dag-runs directory.
++var runDirPattern = filepath.Join("*", "*", "*", DAGRunDirPrefix+"*")
++
+ // NewDataRoot creates a new DataRoot instance for managing a DAG's run history.
+ // It sanitizes the DAG name to create a safe directory structure and applies any provided options.
+ //
+@@ -79,7 +81,6 @@ func NewDataRootWithArtifactDir(baseDir, dagName, artifactDir string) DataRoot {
+ func newDataRoot(baseDir, dirName, artifactDir string) DataRoot {
+ 	root := DataRoot{baseDir: baseDir, artifactDir: artifactDir, prefix: dirName}
+ 	root.dagRunsDir = filepath.Join(baseDir, root.prefix, "dag-runs")
+-	root.globPattern = filepath.Join(root.dagRunsDir, "*", "*", "*", DAGRunDirPrefix+"*")
+ 	root.DirLock = dirlock.New(root.dagRunsDir, &dirlock.LockOptions{
+ 		StaleThreshold: LockStaleThreshold,
+ 		RetryInterval:  lockRetryInterval,
+@@ -313,7 +314,7 @@ func (dr DataRoot) IsEmpty() bool {
+ 	if err != nil && os.IsNotExist(err) {
+ 		return true
+ 	}
+-	matches, err := filepath.Glob(dr.globPattern)
++	matches, err := fileutil.GlobIn(dr.dagRunsDir, runDirPattern)
+ 	if err != nil {
+ 		return false
+ 	}
+@@ -593,9 +594,11 @@ SCAN:
+ 					}
+ 				} else {
+ 					// Fallback: direct filesystem scan.
+-					files, err := filepath.Glob(filepath.Join(dayPath, DAGRunDirPrefix+"*"))
+-					if err != nil {
+-						continue
++					var files []string
++					for _, entry := range dayEntries {
++						if strings.HasPrefix(entry.Name(), DAGRunDirPrefix) {
++							files = append(files, filepath.Join(dayPath, entry.Name()))
++						}
+ 					}
+ 
+ 					// Build optional summary map from rebuild entries.
+diff --git a/internal/persis/file/dagrun/dataroot_test.go b/internal/persis/file/dagrun/dataroot_test.go
+index b54c95c..c306b92 100644
+--- a/internal/persis/file/dagrun/dataroot_test.go
++++ b/internal/persis/file/dagrun/dataroot_test.go
+@@ -36,7 +36,6 @@ func TestDataRoot(t *testing.T) {
+ 
+ 			assert.Equal(t, "test-dag", dr.prefix, "prefix should be set correctly")
+ 			assert.Equal(t, filepath.Join(baseDir, "test-dag", "dag-runs"), dr.dagRunsDir, "path should be set correctly")
+-			assert.Equal(t, filepath.Join(baseDir, "test-dag", "dag-runs", "*", "*", "*", DAGRunDirPrefix+"*"), dr.globPattern, "globPattern should be set correctly")
+ 		})
+ 
+ 		t.Run("WithYAMLExtension", func(t *testing.T) {
+@@ -818,3 +817,16 @@ func TestDataRootLockStaleAge(t *testing.T) {
+ 		})
+ 	}
+ }
++
++func TestDataRootBracketDir(t *testing.T) {
++	t.Parallel()
++	dr := NewDataRoot(filepath.Join(t.TempDir(), "data[1]"), "test-dag")
++	root := DataRootTest{DataRoot: dr, TB: t, Context: context.Background()}
++	assert.True(t, root.IsEmpty())
++
++	root.CreateTestDAGRun(t, "test-id", persis.NewUTC(time.Now()))
++	assert.False(t, root.IsEmpty())
++	runs := root.listDAGRunsInRange(context.Background(), persis.TimeInUTC{}, persis.TimeInUTC{}, nil)
++	require.Len(t, runs, 1)
++	assert.Equal(t, "test-id", runs[0].dagRunID)
++}
+diff --git a/internal/persis/file/dagrun/retention_test.go b/internal/persis/file/dagrun/retention_test.go
+index b28a789..7aef4d9 100644
+--- a/internal/persis/file/dagrun/retention_test.go
++++ b/internal/persis/file/dagrun/retention_test.go
+@@ -12,6 +12,7 @@ import (
+ 	"testing"
+ 	"time"
+ 
++	"github.com/dagucloud/dagu/v2/internal/cmn/fileutil"
+ 	"github.com/dagucloud/dagu/v2/internal/ir"
+ 	"github.com/dagucloud/dagu/v2/internal/persis"
+ 	"github.com/stretchr/testify/require"
+@@ -70,7 +71,7 @@ func (f *retentionFixture) write(attempt *Attempt, dag *ir.DAG, runID string, st
+ // runIDs returns the IDs of the runs that the DAG still holds, oldest first.
+ func (f *retentionFixture) runIDs(dagName string) []string {
+ 	f.t.Helper()
+-	paths, err := filepath.Glob(f.store.dataRoot(dagName).globPattern)
++	paths, err := fileutil.GlobIn(f.store.dataRoot(dagName).dagRunsDir, runDirPattern)
+ 	require.NoError(f.t, err)
+ 	ids := make([]string, 0, len(paths))
+ 	for _, path := range paths {
+diff --git a/internal/runtime/builtin/internal/filerefs/filerefs.go b/internal/runtime/builtin/internal/filerefs/filerefs.go
+index 71ce2d5..6891fe4 100644
+--- a/internal/runtime/builtin/internal/filerefs/filerefs.go
++++ b/internal/runtime/builtin/internal/filerefs/filerefs.go
+@@ -11,6 +11,8 @@ import (
+ 	"path/filepath"
+ 	"slices"
+ 	"strings"
++
++	"github.com/dagucloud/dagu/v2/internal/cmn/fileutil"
+ )
+ 
+ // Paths returns the files the entries name, in order and each once. An
+@@ -20,7 +22,8 @@ import (
+ // attachments it names, or one such object. Relative paths resolve against
+ // workDir, or the current directory when it is empty. A path that names no
+ // file is returned as it is, for the caller to report; a pattern that
+-// matches nothing is an error.
++// matches nothing is an error. The name of workDir is never read as a
++// pattern, nor are the directories above it.
+ func Paths(entries []string, workDir string) ([]string, error) {
+ 	var files []string
+ 	seen := map[string]bool{}
+@@ -115,17 +118,28 @@ func listedName(name string) string {
+ // expand returns the file at path, or the files a glob pattern matches,
+ // sorted.
+ func expand(path, workDir string) ([]string, error) {
+-	resolved, err := abs(path, workDir)
++	resolved, base, err := abs(path, workDir)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	if _, err := os.Lstat(resolved); err == nil || !strings.ContainsAny(path, "*?[") {
+ 		return []string{resolved}, nil
+ 	}
+-	matches, err := filepath.Glob(resolved)
++	base = commonDir(base, resolved)
++	matches, isPattern, err := globBelow(base, resolved)
++	if err == nil && isPattern && len(matches) == 0 {
++		// An absolute pattern may start with a directory a reference such as
++		// ${DAG_RUN_ARTIFACTS_DIR} named, whose name can look like a pattern.
++		if dir := existingDir(resolved); dir != base {
++			matches, _, err = globBelow(dir, resolved)
++		}
++	}
+ 	if err != nil {
+ 		return nil, fmt.Errorf("files pattern %s: %w", path, err)
+ 	}
++	if !isPattern {
++		return []string{resolved}, nil
++	}
+ 	if len(matches) == 0 {
+ 		return nil, fmt.Errorf("no file matches %s", resolved)
+ 	}
+@@ -133,18 +147,63 @@ func expand(path, workDir string) ([]string, error) {
+ 	return matches, nil
+ }
+ 
++// globBelow returns the files that match path, whose leading dir is literal.
++// isPattern is false if the rest of path holds no pattern.
++func globBelow(dir, path string) (matches []string, isPattern bool, err error) {
++	pattern, err := filepath.Rel(dir, path)
++	if err != nil {
++		return nil, false, err
++	}
++	if !fileutil.HasGlobMeta(pattern) {
++		return nil, false, nil
++	}
++	matches, err = fileutil.GlobIn(dir, pattern)
++	return matches, true, err
++}
++
++// commonDir returns the closest directory at or above dir that holds path,
++// or the root of path if they share none.
++func commonDir(dir, path string) string {
++	for {
++		rel, err := filepath.Rel(dir, path)
++		if err == nil && filepath.IsLocal(rel) {
++			return dir
++		}
++		parent := filepath.Dir(dir)
++		if parent == dir {
++			return filepath.VolumeName(path) + string(filepath.Separator)
++		}
++		dir = parent
++	}
++}
++
++// existingDir returns the closest directory above path that exists.
++func existingDir(path string) string {
++	for {
++		parent := filepath.Dir(path)
++		if info, err := os.Stat(parent); parent == path || err == nil && info.IsDir() {
++			return parent
++		}
++		path = parent
++	}
++}
++
+ // abs makes path absolute: a leading ~ is the home directory, and a
+-// relative path is under workDir.
+-func abs(path, workDir string) (string, error) {
++// relative path is under workDir. It also returns the directory it resolved
++// path against, workDir for an absolute path.
++func abs(path, workDir string) (resolved, base string, err error) {
+ 	if path == "~" || strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
+ 		home, err := os.UserHomeDir()
+ 		if err != nil {
+-			return "", fmt.Errorf("resolve %s: %w", path, err)
++			return "", "", fmt.Errorf("resolve %s: %w", path, err)
+ 		}
+-		return filepath.Join(home, path[1:]), nil
++		return filepath.Join(home, path[1:]), filepath.Clean(home), nil
++	}
++	if base, err = filepath.Abs(workDir); err != nil {
++		return "", "", err
+ 	}
+-	if !filepath.IsAbs(path) && workDir != "" {
+-		path = filepath.Join(workDir, path)
++	if filepath.IsAbs(path) {
++		return filepath.Clean(path), base, nil
+ 	}
+-	return filepath.Abs(path)
++	return filepath.Join(base, path), base, nil
+ }
+diff --git a/internal/runtime/builtin/internal/filerefs/filerefs_test.go b/internal/runtime/builtin/internal/filerefs/filerefs_test.go
+new file mode 100644
+index 0000000..fc19dfc
+--- /dev/null
++++ b/internal/runtime/builtin/internal/filerefs/filerefs_test.go
+@@ -0,0 +1,55 @@
++// Copyright The Dagu Authors
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++package filerefs
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++func TestPathsBracketDir(t *testing.T) {
++	t.Parallel()
++	root := t.TempDir()
++	workDir := filepath.Join(root, "data[1]", "work")
++	other := filepath.Join(t.TempDir(), "out[2]")
++	at := func(dir string, names ...string) []string {
++		for i, name := range names {
++			names[i] = filepath.Join(dir, filepath.FromSlash(name))
++		}
++		return names
++	}
++	for _, file := range append(at(root, "data1/work/invoices/wrong.pdf", "data[1]/up.pdf",
++		"data[1]/work/invoices/a.pdf", "data[1]/work/invoices/b.pdf", "data[1]/work/q1/c.pdf", "data[1]/work/q2/d.pdf"),
++		filepath.Join(other, "e.pdf")) {
++		require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o750))
++		require.NoError(t, os.WriteFile(file, nil, 0o600))
++	}
++
++	for _, tc := range []struct {
++		name, entry string
++		want        []string
++	}{
++		{"Relative", "invoices/*.pdf", at(workDir, "invoices/a.pdf", "invoices/b.pdf")},
++		{"UserBrackets", "q[12]/*.pdf", at(workDir, "q1/c.pdf", "q2/d.pdf")},
++		{"Parent", "../*.pdf", at(root, "data[1]/up.pdf")},
++		{"AbsoluteInWorkDir", filepath.Join(workDir, "invoices", "*.pdf"), at(workDir, "invoices/a.pdf", "invoices/b.pdf")},
++		{"AbsoluteElsewhere", filepath.Join(other, "*.pdf"), at(other, "e.pdf")},
++		{"AbsoluteUserBrackets", filepath.Join(root, "data[0-9]", "work", "*", "*.pdf"), at(root, "data1/work/invoices/wrong.pdf")},
++		{"MissingLiteral", filepath.Join(workDir, "missing.pdf"), at(workDir, "missing.pdf")},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			t.Parallel()
++			got, err := Paths([]string{tc.entry}, workDir)
++			require.NoError(t, err)
++			assert.Equal(t, tc.want, got)
++		})
++	}
++
++	_, err := Paths([]string{"none/*.pdf"}, workDir)
++	require.ErrorContains(t, err, "no file matches")
++}
+diff --git a/internal/tools/aqua/installer.go b/internal/tools/aqua/installer.go
+index 1fe879e..6c2a585 100644
+--- a/internal/tools/aqua/installer.go
++++ b/internal/tools/aqua/installer.go
+@@ -848,8 +848,7 @@ func aquaProxyReady(rootDir string, rt *aquaruntime.Runtime) bool {
+ 	if !rt.IsWindows() {
+ 		return fileExists(filepath.Join(rootDir, "aqua-proxy"))
+ 	}
+-	matches, err := filepath.Glob(filepath.Join(
+-		rootDir,
++	matches, err := fileutil.GlobIn(rootDir, filepath.Join(
+ 		"internal",
+ 		"pkgs",
+ 		"github_release",
+diff --git a/internal/tools/aqua/installer_test.go b/internal/tools/aqua/installer_test.go
+index 5061a15..7d6fb2b 100644
+--- a/internal/tools/aqua/installer_test.go
++++ b/internal/tools/aqua/installer_test.go
+@@ -13,6 +13,7 @@ import (
+ 
+ 	aquaconfig "github.com/aquaproj/aqua/v2/pkg/config/aqua"
+ 	aquaregistryconfig "github.com/aquaproj/aqua/v2/pkg/config/registry"
++	aquainstallpackage "github.com/aquaproj/aqua/v2/pkg/installpackage"
+ 	aquaruntime "github.com/aquaproj/aqua/v2/pkg/runtime"
+ 	"github.com/dagucloud/dagu/v2/internal/ir"
+ 	"github.com/dagucloud/dagu/v2/internal/tools"
+@@ -307,3 +308,15 @@ func TestReadyManifestRequiresOriginalNpxEntrypoint(t *testing.T) {
+ 	require.NotNil(t, got)
+ 	require.Equal(t, target, got.Commands["npx"].TargetPath)
+ }
++
++func TestAquaProxyReadyBracketDir(t *testing.T) {
++	t.Parallel()
++	root := filepath.Join(t.TempDir(), "data[1]")
++	rt := &aquaruntime.Runtime{GOOS: "windows", GOARCH: "amd64"}
++	require.False(t, aquaProxyReady(root, rt))
++	exe := filepath.Join(root, "internal", "pkgs", "github_release", "github.com", "aquaproj", "aqua-proxy",
++		aquainstallpackage.ProxyVersion, "aqua-proxy_windows_amd64.tar.gz", "aqua-proxy.exe")
++	require.NoError(t, os.MkdirAll(filepath.Dir(exe), 0o750))
++	require.NoError(t, os.WriteFile(exe, nil, 0o600))
++	require.True(t, aquaProxyReady(root, rt))
++}

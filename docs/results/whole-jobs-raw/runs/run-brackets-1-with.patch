@@ -1,0 +1,614 @@
+diff --git a/internal/cmn/fileutil/glob.go b/internal/cmn/fileutil/glob.go
+new file mode 100644
+index 0000000..00844a4
+--- /dev/null
++++ b/internal/cmn/fileutil/glob.go
+@@ -0,0 +1,38 @@
++// Copyright The Dagu Authors
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++package fileutil
++
++import (
++	"io/fs"
++	"os"
++	"path/filepath"
++	"strings"
++)
++
++// GlobIn returns the paths under dir that match pattern, joined to dir. It
++// matches as filepath.Glob does, except that dir is a literal path: a "[" or
++// "*" in its name is no part of the pattern. A pattern may lead out of dir
++// with "..". An empty dir is the current directory.
++func GlobIn(dir, pattern string) ([]string, error) {
++	pattern = filepath.ToSlash(filepath.Clean(pattern))
++	if dir == "" {
++		dir = "."
++	}
++	// The file system of a directory takes no "..".
++	for pattern == ".." || strings.HasPrefix(pattern, "../") {
++		dir = filepath.Join(dir, "..")
++		pattern = strings.TrimPrefix(strings.TrimPrefix(pattern, ".."), "/")
++	}
++	if pattern == "" {
++		pattern = "."
++	}
++	matches, err := fs.Glob(os.DirFS(dir), pattern)
++	if err != nil {
++		return nil, err
++	}
++	for i, match := range matches {
++		matches[i] = filepath.Join(dir, filepath.FromSlash(match))
++	}
++	return matches, nil
++}
+diff --git a/internal/cmn/fileutil/glob_test.go b/internal/cmn/fileutil/glob_test.go
+new file mode 100644
+index 0000000..dacbb34
+--- /dev/null
++++ b/internal/cmn/fileutil/glob_test.go
+@@ -0,0 +1,43 @@
++// Copyright The Dagu Authors
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++package fileutil
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++func TestGlobIn(t *testing.T) {
++	t.Parallel()
++	root := t.TempDir()
++	dir := filepath.Join(root, "data[1]")
++	for _, path := range []string{"data[1]/a/x1.txt", "data[1]/b/x2.txt", "data[1]/b/y.txt", "data1/a/x9.txt", "side/x3.txt"} {
++		path = filepath.Join(root, filepath.FromSlash(path))
++		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
++		require.NoError(t, os.WriteFile(path, nil, 0o600))
++	}
++
++	for pattern, want := range map[string][]string{
++		"*/x*.txt":       {"data[1]/a/x1.txt", "data[1]/b/x2.txt"},
++		"[b-z]/x?.txt":   {"data[1]/b/x2.txt"},
++		"../side/*.txt":  {"side/x3.txt"},
++		"missing/*.txt":  nil,
++		"b/../a/x[12].*": {"data[1]/a/x1.txt"},
++	} {
++		got, err := GlobIn(dir, filepath.FromSlash(pattern))
++		require.NoError(t, err, pattern)
++		var paths []string
++		for _, path := range want {
++			paths = append(paths, filepath.Join(root, filepath.FromSlash(path)))
++		}
++		assert.Equal(t, paths, got, pattern)
++	}
++
++	_, err := GlobIn(dir, "[")
++	require.ErrorIs(t, err, filepath.ErrBadPattern)
++}
+diff --git a/internal/persis/file/backfill/store.go b/internal/persis/file/backfill/store.go
+index dc31a55..e43a6c9 100644
+--- a/internal/persis/file/backfill/store.go
++++ b/internal/persis/file/backfill/store.go
+@@ -153,7 +153,7 @@ func (s *Store) List(_ context.Context, dagName string) ([]*backfill.Record, err
+ 
+ // Open reads the records that have an open marker and have not ended.
+ func (s *Store) Open(_ context.Context) ([]*backfill.Record, error) {
+-	matches, err := filepath.Glob(filepath.Join(s.dir, "*"+openSuffix))
++	matches, err := fileutil.GlobIn(s.dir, "*"+openSuffix)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("backfill store: list open backfills: %w", err)
+ 	}
+diff --git a/internal/persis/file/dag_state_paths.go b/internal/persis/file/dag_state_paths.go
+index fb90208..9ec8d11 100644
+--- a/internal/persis/file/dag_state_paths.go
++++ b/internal/persis/file/dag_state_paths.go
+@@ -165,7 +165,7 @@ func DAGRunPaths(
+ 	dest func(labels []string) (config.NamespacePaths, bool),
+ ) ([]DAGStatePath, error) {
+ 	runsRoot := filepath.Join(from.DAGRunsDir, filedagrun.DAGDirName(from.DAGRunsDir, name))
+-	runDirs, err := filepath.Glob(filepath.Join(runsRoot, "dag-runs", "*", "*", "*", filedagrun.DAGRunDirPrefix+"*"))
++	runDirs, err := fileutil.GlobIn(runsRoot, filepath.Join("dag-runs", "*", "*", "*", filedagrun.DAGRunDirPrefix+"*"))
+ 	if err != nil {
+ 		return nil, err
+ 	}
+@@ -411,7 +411,7 @@ func webhookIDOf(ctx context.Context, dir, name string) (string, error) {
+ // sidecar moves.
+ func datedArtifactPaths(fromDir, toDir, name string) ([]DAGStatePath, error) {
+ 	segment := artifactpath.DAGNameSegment(name)
+-	days, err := filepath.Glob(filepath.Join(fromDir, "[0-9][0-9][0-9][0-9]", "[0-9][0-9]", "[0-9][0-9]"))
++	days, err := fileutil.GlobIn(fromDir, filepath.Join("[0-9][0-9][0-9][0-9]", "[0-9][0-9]", "[0-9][0-9]"))
+ 	if err != nil {
+ 		return nil, err
+ 	}
+diff --git a/internal/persis/file/dagrun/dataroot.go b/internal/persis/file/dagrun/dataroot.go
+index 2a47d82..96faae6 100644
+--- a/internal/persis/file/dagrun/dataroot.go
++++ b/internal/persis/file/dagrun/dataroot.go
+@@ -54,7 +54,7 @@ type DataRoot struct {
+ 	paths       runpath.Mapper // How run records store their paths
+ 	prefix      string         // Sanitized prefix for directory names
+ 	dagRunsDir  string         // Path to the dag-runs directory
+-	globPattern string         // Pattern for finding run directories
++	globPattern string         // Pattern for finding run directories, relative to dagRunsDir
+ }
+ 
+ // NewDataRoot creates a new DataRoot instance for managing a DAG's run history.
+@@ -79,7 +79,7 @@ func NewDataRootWithArtifactDir(baseDir, dagName, artifactDir string) DataRoot {
+ func newDataRoot(baseDir, dirName, artifactDir string) DataRoot {
+ 	root := DataRoot{baseDir: baseDir, artifactDir: artifactDir, prefix: dirName}
+ 	root.dagRunsDir = filepath.Join(baseDir, root.prefix, "dag-runs")
+-	root.globPattern = filepath.Join(root.dagRunsDir, "*", "*", "*", DAGRunDirPrefix+"*")
++	root.globPattern = filepath.Join("*", "*", "*", DAGRunDirPrefix+"*")
+ 	root.DirLock = dirlock.New(root.dagRunsDir, &dirlock.LockOptions{
+ 		StaleThreshold: LockStaleThreshold,
+ 		RetryInterval:  lockRetryInterval,
+@@ -313,7 +313,7 @@ func (dr DataRoot) IsEmpty() bool {
+ 	if err != nil && os.IsNotExist(err) {
+ 		return true
+ 	}
+-	matches, err := filepath.Glob(dr.globPattern)
++	matches, err := fileutil.GlobIn(dr.dagRunsDir, dr.globPattern)
+ 	if err != nil {
+ 		return false
+ 	}
+@@ -593,7 +593,7 @@ SCAN:
+ 					}
+ 				} else {
+ 					// Fallback: direct filesystem scan.
+-					files, err := filepath.Glob(filepath.Join(dayPath, DAGRunDirPrefix+"*"))
++					files, err := fileutil.GlobIn(dayPath, DAGRunDirPrefix+"*")
+ 					if err != nil {
+ 						continue
+ 					}
+diff --git a/internal/persis/file/dagrun/dataroot_test.go b/internal/persis/file/dagrun/dataroot_test.go
+index b54c95c..c049e16 100644
+--- a/internal/persis/file/dagrun/dataroot_test.go
++++ b/internal/persis/file/dagrun/dataroot_test.go
+@@ -36,7 +36,7 @@ func TestDataRoot(t *testing.T) {
+ 
+ 			assert.Equal(t, "test-dag", dr.prefix, "prefix should be set correctly")
+ 			assert.Equal(t, filepath.Join(baseDir, "test-dag", "dag-runs"), dr.dagRunsDir, "path should be set correctly")
+-			assert.Equal(t, filepath.Join(baseDir, "test-dag", "dag-runs", "*", "*", "*", DAGRunDirPrefix+"*"), dr.globPattern, "globPattern should be set correctly")
++			assert.Equal(t, filepath.Join("*", "*", "*", DAGRunDirPrefix+"*"), dr.globPattern, "globPattern should be set correctly")
+ 		})
+ 
+ 		t.Run("WithYAMLExtension", func(t *testing.T) {
+diff --git a/internal/persis/file/dagrun/retention_test.go b/internal/persis/file/dagrun/retention_test.go
+index b28a789..69b1141 100644
+--- a/internal/persis/file/dagrun/retention_test.go
++++ b/internal/persis/file/dagrun/retention_test.go
+@@ -12,6 +12,7 @@ import (
+ 	"testing"
+ 	"time"
+ 
++	"github.com/dagucloud/dagu/v2/internal/cmn/fileutil"
+ 	"github.com/dagucloud/dagu/v2/internal/ir"
+ 	"github.com/dagucloud/dagu/v2/internal/persis"
+ 	"github.com/stretchr/testify/require"
+@@ -70,7 +71,8 @@ func (f *retentionFixture) write(attempt *Attempt, dag *ir.DAG, runID string, st
+ // runIDs returns the IDs of the runs that the DAG still holds, oldest first.
+ func (f *retentionFixture) runIDs(dagName string) []string {
+ 	f.t.Helper()
+-	paths, err := filepath.Glob(f.store.dataRoot(dagName).globPattern)
++	root := f.store.dataRoot(dagName)
++	paths, err := fileutil.GlobIn(root.dagRunsDir, root.globPattern)
+ 	require.NoError(f.t, err)
+ 	ids := make([]string, 0, len(paths))
+ 	for _, path := range paths {
+diff --git a/internal/runtime/builtin/internal/filerefs/filerefs.go b/internal/runtime/builtin/internal/filerefs/filerefs.go
+index 71ce2d5..820e528 100644
+--- a/internal/runtime/builtin/internal/filerefs/filerefs.go
++++ b/internal/runtime/builtin/internal/filerefs/filerefs.go
+@@ -11,6 +11,8 @@ import (
+ 	"path/filepath"
+ 	"slices"
+ 	"strings"
++
++	"github.com/dagucloud/dagu/v2/internal/cmn/fileutil"
+ )
+ 
+ // Paths returns the files the entries name, in order and each once. An
+@@ -113,16 +115,38 @@ func listedName(name string) string {
+ }
+ 
+ // expand returns the file at path, or the files a glob pattern matches,
+-// sorted.
++// sorted. The home directory and workDir are literal, whatever their names
++// hold, and so is the part of an absolute path that exists as a directory,
++// unless only the whole path taken as a pattern matches.
+ func expand(path, workDir string) ([]string, error) {
+ 	resolved, err := abs(path, workDir)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	if _, err := os.Lstat(resolved); err == nil || !strings.ContainsAny(path, "*?[") {
++	if _, err := os.Lstat(resolved); err == nil || !hasMeta(path) {
+ 		return []string{resolved}, nil
+ 	}
+-	matches, err := filepath.Glob(resolved)
++	dir, pattern := workDir, path
++	switch {
++	case filepath.IsAbs(path):
++		dir, pattern = splitExisting(resolved)
++	case isHome(path):
++		if dir, err = os.UserHomeDir(); err != nil {
++			return nil, fmt.Errorf("resolve %s: %w", path, err)
++		}
++		pattern = path[2:]
++	default:
++		if dir, err = filepath.Abs(workDir); err != nil {
++			return nil, err
++		}
++	}
++	matches, err := fileutil.GlobIn(dir, pattern)
++	if err == nil && len(matches) == 0 && filepath.IsAbs(path) {
++		matches, err = filepath.Glob(resolved)
++		if len(matches) == 0 && !hasMeta(pattern) {
++			return []string{resolved}, nil
++		}
++	}
+ 	if err != nil {
+ 		return nil, fmt.Errorf("files pattern %s: %w", path, err)
+ 	}
+@@ -133,10 +157,36 @@ func expand(path, workDir string) ([]string, error) {
+ 	return matches, nil
+ }
+ 
++func hasMeta(path string) bool {
++	return strings.ContainsAny(path, "*?[")
++}
++
++// isHome reports whether path is below the home directory by a leading ~.
++func isHome(path string) bool {
++	return strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`)
++}
++
++// splitExisting splits an absolute path that names no file into its longest
++// part that is a directory and the rest.
++func splitExisting(path string) (dir, rest string) {
++	dir = path
++	for {
++		parent := filepath.Dir(dir)
++		if parent == dir {
++			return dir, rest
++		}
++		rest = filepath.Join(filepath.Base(dir), rest)
++		dir = parent
++		if info, err := os.Stat(dir); err == nil && info.IsDir() {
++			return dir, rest
++		}
++	}
++}
++
+ // abs makes path absolute: a leading ~ is the home directory, and a
+ // relative path is under workDir.
+ func abs(path, workDir string) (string, error) {
+-	if path == "~" || strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
++	if path == "~" || isHome(path) {
+ 		home, err := os.UserHomeDir()
+ 		if err != nil {
+ 			return "", fmt.Errorf("resolve %s: %w", path, err)
+diff --git a/internal/runtime/builtin/internal/filerefs/filerefs_test.go b/internal/runtime/builtin/internal/filerefs/filerefs_test.go
+new file mode 100644
+index 0000000..8f293a7
+--- /dev/null
++++ b/internal/runtime/builtin/internal/filerefs/filerefs_test.go
+@@ -0,0 +1,52 @@
++// Copyright The Dagu Authors
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++package filerefs
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++func TestPathsPatterns(t *testing.T) {
++	t.Parallel()
++	root := t.TempDir()
++	work := filepath.Join(root, "work[1]")
++	at := func(path string) string { return filepath.Join(root, filepath.FromSlash(path)) }
++	for _, path := range []string{
++		"work[1]/invoices/a.pdf", "work[1]/invoices/b.pdf", "work[1]/in1/c.pdf", "work[1]/in2/d.pdf",
++		"work1/invoices/other.pdf", "side/e.pdf",
++	} {
++		require.NoError(t, os.MkdirAll(filepath.Dir(at(path)), 0o750))
++		require.NoError(t, os.WriteFile(at(path), nil, 0o600))
++	}
++	invoices := []string{at("work[1]/invoices/a.pdf"), at("work[1]/invoices/b.pdf")}
++
++	for _, tc := range []struct {
++		name, entry string
++		want        []string
++	}{
++		{"Relative", "invoices/*.pdf", invoices},
++		{"Absolute", at("work[1]/invoices/*.pdf"), invoices},
++		{"Class", "in[12]/*.pdf", []string{at("work[1]/in1/c.pdf"), at("work[1]/in2/d.pdf")}},
++		{"AbsoluteClass", at("work[1]/in[12]/*.pdf"), []string{at("work[1]/in1/c.pdf"), at("work[1]/in2/d.pdf")}},
++		{"FolderClass", at("work[12]/invoices/o*.pdf"), []string{at("work1/invoices/other.pdf")}},
++		{"FolderClassFallback", at("work[1]/invoices/o*.pdf"), []string{at("work1/invoices/other.pdf")}},
++		{"Parent", "../side/*.pdf", []string{at("side/e.pdf")}},
++		{"MissingFile", at("work[1]/missing.pdf"), []string{at("work[1]/missing.pdf")}},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			t.Parallel()
++			got, err := Paths([]string{tc.entry}, work)
++			require.NoError(t, err)
++			assert.Equal(t, tc.want, got)
++		})
++	}
++
++	_, err := Paths([]string{"invoices/*.xlsx"}, work)
++	require.ErrorContains(t, err, "no file matches")
++}
+diff --git a/internal/tools/aqua/installer.go b/internal/tools/aqua/installer.go
+index 1fe879e..6c2a585 100644
+--- a/internal/tools/aqua/installer.go
++++ b/internal/tools/aqua/installer.go
+@@ -848,8 +848,7 @@ func aquaProxyReady(rootDir string, rt *aquaruntime.Runtime) bool {
+ 	if !rt.IsWindows() {
+ 		return fileExists(filepath.Join(rootDir, "aqua-proxy"))
+ 	}
+-	matches, err := filepath.Glob(filepath.Join(
+-		rootDir,
++	matches, err := fileutil.GlobIn(rootDir, filepath.Join(
+ 		"internal",
+ 		"pkgs",
+ 		"github_release",
+diff --git a/scripts/installer.ps1 b/scripts/installer.ps1
+index be9b3df..d5d58ee 100644
+--- a/scripts/installer.ps1
++++ b/scripts/installer.ps1
+@@ -351,7 +351,7 @@ function Validate-ServiceOnlyArgs {
+     if ($SkillsDir.Count -gt 0) {
+         throw "-SkillsDir is not supported with -ServiceOnly."
+     }
+-    if (-not (Test-Path $DaguExe)) {
++    if (-not (Test-Path -LiteralPath $DaguExe)) {
+         throw "-ServiceOnly requires an existing Dagu binary at $DaguExe."
+     }
+ }
+@@ -421,13 +421,13 @@ function Detect-SkillTargets {
+     $count = 0
+     $agentsHome = if ($env:AGENTS_HOME) { $env:AGENTS_HOME } else { Join-Path $userHome ".agents" }
+     $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $userHome ".codex" }
+-    if (Test-Path (Join-Path $userHome ".claude\.claude.json")) { $count++ }
+-    if (Test-Path $agentsHome) { $count++ }
+-    elseif (Test-Path $codexHome) { $count++ }
+-    if (Test-Path (Join-Path $userHome ".config\opencode")) { $count++ }
+-    if (Test-Path (Join-Path $userHome ".gemini\GEMINI.md")) { $count++ }
++    if (Test-Path -LiteralPath (Join-Path $userHome ".claude\.claude.json")) { $count++ }
++    if (Test-Path -LiteralPath $agentsHome) { $count++ }
++    elseif (Test-Path -LiteralPath $codexHome) { $count++ }
++    if (Test-Path -LiteralPath (Join-Path $userHome ".config\opencode")) { $count++ }
++    if (Test-Path -LiteralPath (Join-Path $userHome ".gemini\GEMINI.md")) { $count++ }
+     $xdg = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { $userHome }
+-    if ((Test-Path (Join-Path $xdg ".copilot\config.json")) -or (Test-Path (Join-Path $userHome ".copilot\config.json"))) { $count++ }
++    if ((Test-Path -LiteralPath (Join-Path $xdg ".copilot\config.json")) -or (Test-Path -LiteralPath (Join-Path $userHome ".copilot\config.json"))) { $count++ }
+     $Script:DetectedSkillTargets = $count
+ }
+ 
+@@ -448,10 +448,10 @@ function Get-XmlEnvValue {
+         [string]$XmlPath,
+         [string]$Name
+     )
+-    if (-not (Test-Path $XmlPath)) {
++    if (-not (Test-Path -LiteralPath $XmlPath)) {
+         return ""
+     }
+-    [xml]$xml = Get-Content -Raw -Path $XmlPath
++    [xml]$xml = Get-Content -Raw -LiteralPath $XmlPath
+     $envNode = @($xml.service.env | Where-Object { $_.name -eq $Name } | Select-Object -First 1)
+     if ($envNode.Count -eq 0) {
+         return ""
+@@ -472,12 +472,12 @@ function Discover-SkillRemovals {
+     $xdgCopilot = Join-Path $xdg ".copilot\copilot-instructions.md"
+     $homeCopilot = Join-Path $userHome ".copilot\copilot-instructions.md"
+     foreach ($dir in @($claudeSkill, $agentsSkill, $codexSkill, $openCodeSkill, $geminiSkill)) {
+-        if (Test-Path $dir) {
++        if (Test-Path -LiteralPath $dir) {
+             Add-UniqueItem ([ref]$Script:UninstallSkillDirs) $dir
+         }
+     }
+     foreach ($file in @($xdgCopilot, $homeCopilot)) {
+-        if (Test-Path $file) {
++        if (Test-Path -LiteralPath $file) {
+             Add-UniqueItem ([ref]$Script:UninstallCopilotFiles) $file
+         }
+     }
+@@ -517,14 +517,14 @@ function Discover-UninstallArtifacts {
+     $userInstallDir = Join-Path $env:LOCALAPPDATA "Programs\dagu"
+     $systemInstallDir = Join-Path ${env:ProgramFiles} "Dagu"
+     foreach ($path in @((Join-Path $userInstallDir "dagu.exe"), (Join-Path $systemInstallDir "dagu.exe"))) {
+-        if (Test-Path $path) {
++        if (Test-Path -LiteralPath $path) {
+             Add-UniqueItem ([ref]$Script:UninstallInstallPaths) $path
+             Add-UniqueItem ([ref]$Script:UninstallPathScopes) (Split-Path -Parent $path)
+         }
+     }
+ 
+     foreach ($homePath in @((Join-Path $env:LOCALAPPDATA "Dagu"), (Join-Path $env:ProgramData "Dagu"))) {
+-        if (Test-Path $homePath) {
++        if (Test-Path -LiteralPath $homePath) {
+             Add-UniqueItem ([ref]$Script:UninstallDaguHomes) $homePath
+         }
+     }
+@@ -682,15 +682,15 @@ function Remove-SkillDirectory {
+         Write-Info "Would remove $Path"
+         return
+     }
+-    Remove-Item -Recurse -Force -Path $Path -ErrorAction SilentlyContinue
++    Remove-Item -Recurse -Force -LiteralPath $Path -ErrorAction SilentlyContinue
+ }
+ 
+ function Remove-CopilotMarkers {
+     param([string]$Path)
+-    if (-not (Test-Path $Path)) {
++    if (-not (Test-Path -LiteralPath $Path)) {
+         return
+     }
+-    $lines = Get-Content -Path $Path
++    $lines = Get-Content -LiteralPath $Path
+     $beginCount = @($lines | Where-Object { $_ -eq "<!-- BEGIN DAGU -->" }).Count
+     $endCount = @($lines | Where-Object { $_ -eq "<!-- END DAGU -->" }).Count
+     if (($beginCount -eq 0) -and ($endCount -eq 0)) {
+@@ -720,10 +720,10 @@ function Remove-CopilotMarkers {
+         }
+     }
+     if ($result.Count -eq 0) {
+-        Remove-Item -Force -Path $Path -ErrorAction SilentlyContinue
++        Remove-Item -Force -LiteralPath $Path -ErrorAction SilentlyContinue
+         return
+     }
+-    Set-Content -Path $Path -Value $result -Encoding UTF8
++    Set-Content -LiteralPath $Path -Value $result -Encoding UTF8
+ }
+ 
+ function Remove-UninstallDataDirectory {
+@@ -739,8 +739,8 @@ function Remove-UninstallDataDirectory {
+         Write-Info "Would remove $Path"
+         return
+     }
+-    if (Test-Path $Path) {
+-        Remove-Item -Recurse -Force -Path $Path -ErrorAction SilentlyContinue
++    if (Test-Path -LiteralPath $Path) {
++        Remove-Item -Recurse -Force -LiteralPath $Path -ErrorAction SilentlyContinue
+     }
+ }
+ 
+@@ -753,8 +753,8 @@ function Remove-UninstallFile {
+         Write-Info "Would remove $Path"
+         return
+     }
+-    if (Test-Path $Path) {
+-        Remove-Item -Force -Path $Path -ErrorAction SilentlyContinue
++    if (Test-Path -LiteralPath $Path) {
++        Remove-Item -Force -LiteralPath $Path -ErrorAction SilentlyContinue
+     }
+ }
+ 
+@@ -770,7 +770,7 @@ function Invoke-Uninstall {
+     }
+     if ($Script:UninstallServicePresent) {
+         if (Get-Service -Name $Script:ServiceName -ErrorAction SilentlyContinue) {
+-            if ($Script:ServiceWrapperExe -and (Test-Path $Script:ServiceWrapperExe)) {
++            if ($Script:ServiceWrapperExe -and (Test-Path -LiteralPath $Script:ServiceWrapperExe)) {
+                 try { Invoke-WinSW stop } catch {}
+                 try { Invoke-WinSW uninstall } catch {}
+             }
+@@ -800,7 +800,7 @@ function Invoke-Uninstall {
+     foreach ($pathEntry in $Script:UninstallPathScopes) {
+         Remove-ExactPathEntry -PathEntry $pathEntry -Scope User
+         Remove-ExactPathEntry -PathEntry $pathEntry -Scope Machine
+-        if (Test-Path $pathEntry) {
++        if (Test-Path -LiteralPath $pathEntry) {
+             $children = @(Get-ChildItem -Force -LiteralPath $pathEntry -ErrorAction SilentlyContinue)
+             if ($children.Count -eq 0) {
+                 Remove-Item -Force -LiteralPath $pathEntry -ErrorAction SilentlyContinue
+@@ -887,7 +887,7 @@ function Invoke-InstallerWizard {
+         }
+         # The server creates the initial admin only while it has no users, so
+         # initial credentials are ignored for a data directory that holds users.
+-        if (-not $AdminUsername -and -not $AdminPassword -and (Test-Path (Join-Path $dataDirAnswer "data\users\*.json"))) {
++        if (-not $AdminUsername -and -not $AdminPassword -and (Get-ChildItem -LiteralPath (Join-Path $dataDirAnswer "data\users") -Filter "*.json" -ErrorAction SilentlyContinue)) {
+             Write-Info "Keeping the existing accounts in $dataDirAnswer."
+         }
+         else {
+@@ -1035,12 +1035,12 @@ function Verify-DaguArchive {
+     )
+     $checksums = Join-Path $TempDir "checksums.txt"
+     Invoke-Download -Url "$($Script:ReleaseBase)/download/$Version/checksums.txt" -OutFile $checksums
+-    $matching = Select-String -Path $checksums -Pattern ([regex]::Escape($AssetName) + '$') | Select-Object -First 1
++    $matching = Select-String -LiteralPath $checksums -Pattern ([regex]::Escape($AssetName) + '$') | Select-Object -First 1
+     if (-not $matching) {
+         throw "Checksum entry for $AssetName was not found."
+     }
+     $expected = ($matching.Line -split '\s+')[0].ToLowerInvariant()
+-    $actual = (Get-FileHash -Path $ArchiveFile -Algorithm SHA256).Hash.ToLowerInvariant()
++    $actual = (Get-FileHash -LiteralPath $ArchiveFile -Algorithm SHA256).Hash.ToLowerInvariant()
+     if ($expected -ne $actual) {
+         throw "Checksum verification failed for $AssetName."
+     }
+@@ -1069,7 +1069,7 @@ function Install-DaguBinary {
+         Verify-DaguArchive -ArchiveFile $archive -AssetName $asset -TempDir $tmpDir
+         tar -xzf $archive -C $extractDir
+         $sourceExe = Join-Path $extractDir "dagu.exe"
+-        if (-not (Test-Path $sourceExe)) {
++        if (-not (Test-Path -LiteralPath $sourceExe)) {
+             throw "dagu.exe was not found in the downloaded archive."
+         }
+         if ($DryRun) {
+@@ -1078,7 +1078,7 @@ function Install-DaguBinary {
+         }
+         New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+         Stop-RunningService
+-        Move-Item -Path $sourceExe -Destination $DaguExe -Force
++        Move-Item -LiteralPath $sourceExe -Destination $DaguExe -Force
+         Write-Success "Installed Dagu to $DaguExe"
+     }
+     finally {
+@@ -1124,7 +1124,7 @@ function Install-WinSWWrapper {
+     $download = "$ServiceWrapperExe.download"
+     Invoke-Download -Url (Get-WinSWDownloadUrl) -OutFile $download
+     Stop-RunningService
+-    Move-Item -Path $download -Destination $ServiceWrapperExe -Force
++    Move-Item -LiteralPath $download -Destination $ServiceWrapperExe -Force
+     Write-Success "Downloaded the Windows service wrapper"
+ }
+ 
+@@ -1166,7 +1166,7 @@ function Write-ServiceXml {
+     }
+     New-Item -ItemType Directory -Force -Path $DaguHome | Out-Null
+     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+-    Set-Content -Path $ServiceConfigXml -Value $xml -Encoding UTF8
++    Set-Content -LiteralPath $ServiceConfigXml -Value $xml -Encoding UTF8
+ }
+ 
+ # The service runs as LocalSystem and runs the DAGs it finds in its data
+@@ -1255,9 +1255,9 @@ function Install-WindowsService {
+     # Back up only here: the later rewrite that drops the bootstrap password
+     # would otherwise leave a backup that still holds it. A file a failed run
+     # left with the password is not backed up either.
+-    if (-not $DryRun -and (Test-Path $ServiceConfigXml) -and
++    if (-not $DryRun -and (Test-Path -LiteralPath $ServiceConfigXml) -and
+         -not (Select-String -LiteralPath $ServiceConfigXml -Pattern "INITIAL_ADMIN_PASSWORD" -SimpleMatch -Quiet)) {
+-        Copy-Item $ServiceConfigXml "$ServiceConfigXml.$((Get-Date).ToString('yyyyMMddHHmmss')).bak"
++        Copy-Item -LiteralPath $ServiceConfigXml -Destination "$ServiceConfigXml.$((Get-Date).ToString('yyyyMMddHHmmss')).bak"
+     }
+     $newDataDir = -not (Test-Path -LiteralPath $DaguHome)
+     Write-ServiceXml -IncludeBootstrap
+@@ -1327,10 +1327,10 @@ function Verify-Bootstrap {
+     }
+     $backupPath = $null
+     $backupDir = $null
+-    if (Test-Path $ServiceConfigXml) {
++    if (Test-Path -LiteralPath $ServiceConfigXml) {
+         $backupDir = New-TempDir
+         $backupPath = Join-Path $backupDir "dagu-service.xml"
+-        Copy-Item $ServiceConfigXml $backupPath -Force
++        Copy-Item -LiteralPath $ServiceConfigXml -Destination $backupPath -Force
+     }
+     Write-ServiceXml
+     try {
+@@ -1346,8 +1346,8 @@ function Verify-Bootstrap {
+         }
+     }
+     catch {
+-        if ($backupPath -and (Test-Path $backupPath)) {
+-            Copy-Item $backupPath $ServiceConfigXml -Force
++        if ($backupPath -and (Test-Path -LiteralPath $backupPath)) {
++            Copy-Item -LiteralPath $backupPath -Destination $ServiceConfigXml -Force
+             if (-not $DryRun) {
+                 try { Invoke-WinSW stop } catch {}
+                 try { Invoke-WinSW start } catch {}

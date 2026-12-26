@@ -1,0 +1,180 @@
+{
+ "id": "run-brackets-1-with",
+ "part": "run",
+ "job": "brackets",
+ "round": 1,
+ "side": "with",
+ "version": "2.1.358",
+ "end": "error_max_budget_usd",
+ "failedCall": true,
+ "right": true,
+ "failed": [],
+ "seconds": 485.1,
+ "usd": 1.1360546,
+ "claude": 1.1320286,
+ "models": {
+  "claude-opus-5-6": 1.1320286
+ },
+ "cold": 1.2138338,
+ "warm": 0.07777919999999999,
+ "listed": 1.1320286,
+ "hour": 0.454971,
+ "scout": {
+  "usd": 0.004026,
+  "questions": [
+   {
+    "path": 5,
+    "ms": 12350,
+    "tokens": 1406,
+    "usd": 0.004026
+   }
+  ]
+ },
+ "tokens": {
+  "claude-opus-5-6": {
+   "input": 12,
+   "written": 151657,
+   "read": 196778,
+   "output": 16717,
+   "thinking": 7055
+  }
+ },
+ "requests": 6,
+ "helpers": 0,
+ "finds": 1,
+ "gets": 0,
+ "questions": [
+  {
+   "question": "where are glob patterns built from a directory path and expanded (filepath.Glob, doublestar)",
+   "words": [
+    "Glob",
+    "doublestar",
+    "FilepathGlob",
+    "GlobWalk",
+    "PathMatch",
+    "EscapeGlob",
+    "expandGlob"
+   ]
+  }
+ ],
+ "calls": {
+  "Grep": 1,
+  "mcp__plugin_hfy-search_hfy__find": 1,
+  "Bash": 8
+ },
+ "searchesBefore": 1,
+ "searchesAfter": 1,
+ "readsAfter": 3,
+ "filesAfter": 6,
+ "money": {
+  "store start": 0.123863,
+  "write thinking": 0.1411,
+  "write search": 0.010309831435238394,
+  "write find": 0.003544117647058824,
+  "carry start": 0.019817381936347647,
+  "store own": 0.37426816095161386,
+  "store search": 0.06114173040559965,
+  "store find": 0.01336587385755399,
+  "write run": 0.04940605091770278,
+  "carry own": 0.0014349533553579073,
+  "carry search": 0.006321499115190655,
+  "carry find": 0.0016035867498705595,
+  "store run": 0.15902517521445003,
+  "carry run": 0.0069373788432332325,
+  "write edit": 0.12997999999999998,
+  "store edit": 0.10768905957078241
+ },
+ "steps": [
+  "1 search",
+  "1 find",
+  "2 run",
+  "2 search",
+  "3 run",
+  "3 run",
+  "4 run",
+  "4 run",
+  "5 edit",
+  "6 edit"
+ ],
+ "perRequest": [
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 8567,
+   "w1": 0,
+   "read": 16204,
+   "out": 377,
+   "thinking": 27
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 10205,
+   "w1": 0,
+   "read": 24771,
+   "out": 1144,
+   "thinking": 248
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 16871,
+   "w1": 0,
+   "read": 34976,
+   "out": 3756,
+   "thinking": 2953
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 17133,
+   "w1": 0,
+   "read": 51847,
+   "out": 1986,
+   "thinking": 872
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 9755,
+   "w1": 0,
+   "read": 68980,
+   "out": 7880,
+   "thinking": 2607
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 89126,
+   "w1": 0,
+   "read": 0,
+   "out": 1574,
+   "thinking": 348
+  }
+ ],
+ "denied": [],
+ "refused": [
+  "CONNECT newassets.hcaptcha.com:443",
+  "CONNECT newassets.hcaptcha.com:443",
+  "CONNECT challenges.cloudflare.com:443",
+  "CONNECT newassets.hcaptcha.com:443",
+  "CONNECT 192.0.2.1:9",
+  "CONNECT redirector.gvt1.com:443",
+  "CONNECT redirector.gvt1.com:443",
+  "CONNECT redirector.gvt1.com:443"
+ ],
+ "index": {
+  "seconds": 10.75351804,
+  "status": 0
+ },
+ "servers": [
+  "plugin:hfy-search:hfy: connected"
+ ],
+ "errors": ""
+}

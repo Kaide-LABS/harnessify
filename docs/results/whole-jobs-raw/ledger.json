@@ -1,6 +1,6 @@
 {
  "cap": 8,
- "spent": 2.6820068,
+ "spent": 4.7432739999999995,
  "runs": [
   {
    "id": "trial-trial-1-with",
@@ -84,6 +84,18 @@
    "usd": 0.27659199999999995,
    "claude": 0.26092899999999997,
    "scout": 0.015663
+  },
+  {
+   "id": "run-brackets-1-without",
+   "usd": 0.9252126,
+   "claude": 0.9252126,
+   "scout": 0
+  },
+  {
+   "id": "run-brackets-1-with",
+   "usd": 1.1360546,
+   "claude": 1.1320286,
+   "scout": 0.004026
   }
  ]
 }
