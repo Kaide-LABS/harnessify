@@ -16,3 +16,6 @@ Every fourth question was answered by hand with ordinary tools before its key wa
 | fineract-d02 | none |
 
 The hand answers reached the main place of all ten. Where the key asks for more, the extra place is defensible but a matter of judgement.
+
+## Seen before the first run
+Neither version indexes Elixir source (`.ex`). All 17 required ranges of the six livebook questions lie in such files, so neither version can find them: at most 86 of the 103 places (83.5%) can be found. The questions stay in, and the marks are counted on all 40 as fixed.
