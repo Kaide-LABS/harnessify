@@ -1,0 +1,13 @@
+lobsters,ntfy 26 places; 2.7 s a question
+  best plain                           @15: 80.8
+  best plain                           @25: 84.6
+  best plain                           @50: 100.0
+  best plain                           @75: 100.0
+  cross-encoder orders the best 150    @15: 26.9
+  cross-encoder orders the best 150    @25: 38.5
+  cross-encoder orders the best 150    @50: 76.9
+  cross-encoder orders the best 150    @75: 88.5
+  both, ranks added                    @15: 65.4
+  both, ranks added                    @25: 73.1
+  both, ranks added                    @50: 100.0
+  both, ranks added                    @75: 100.0

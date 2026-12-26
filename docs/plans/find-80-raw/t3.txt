@@ -1,0 +1,16 @@
+way                                          | all projects @50 @75 @100 @150 @200 | @50   actual       fd lobsters  medplum     ntfy kanboard | @100   actual       fd lobsters  medplum     ntfy kanboard
+base: ranks of q, g, n                       |  78.9  83.1  85.8  90.4  92.3 |       54      100      100       63       97       62 |       69      100      100       81      100       64
++ one query of all                           |  79.7  85.1  87.4  89.7  92.0 |       62      100      100       69       97       52 |       77      100      100       83      100       64
++ one query with file(max)                   |  82.0  85.1  89.7  92.7  92.7 |       69      100      100       65       97       64 |       77      100      100       89       97       74
+base + callee                                |  79.7  81.6  86.6  90.8  93.1 |       62      100      100       65       93       60 |       77      100      100       80      100       64
+base + caller                                |  77.8  83.1  85.8  90.0  92.3 |       54      100      100       63       93       57 |       69      100      100       81      100       64
+file(max) + callee + caller                  |  80.1  86.2  88.5  93.1  93.1 |       62      100      100       63       93       64 |       77      100      100       83       97       74
++ words counted once each (cover)            |  84.7  87.7  90.4  92.3  92.7 |       69      100      100       78       97       64 |       77      100      100       94       97       71
+three guesses at once                        |  80.5  82.8  89.7  92.0  92.0 |       69      100      100       61       90       64 |       77      100      100       89      100       71
++ one query of all against base @50, @100, 95%: [-3.7  5.3] [0.  4.3]
++ one query with file(max) against base @50, @100, 95%: [-0.8  7.2] [0.4 8.1]
+base + callee against base @50, @100, 95%: [-1.5  3.8] [-1.7  4. ]
+base + caller against base @50, @100, 95%: [-3.3  1.2] [-2.2  2.3]
+file(max) + callee + caller against base @50, @100, 95%: [-1.8  4.4] [-1.2  7.3]
++ words counted once each (cover) against base @50, @100, 95%: [ 1.4 11.2] [0.4 9.8]
+three guesses at once against base @50, @100, 95%: [-2.9  5.7] [0.3 8.4]

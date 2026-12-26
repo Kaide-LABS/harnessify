@@ -1,0 +1,11 @@
+After the freeze, to learn only: MiniLM on held-back projects (fineract not embedded)
+way                                          | all projects @50 @75 @100 @150 @200 | @50 livebook    atuin sqlite-u miniflux    jsoup | @100 livebook    atuin sqlite-u miniflux    jsoup
+best plain                                   |  72.1  77.0  82.4  84.7  87.4 |       51       33       92       88       94 |       82       40       92       94      100
++ minilm8                                    |  77.9  81.1  84.2  87.4  88.7 |       78       36       92       88       94 |       87       45       92       94      100
++ minilm8, twice                             |  77.9  82.9  84.2  87.8  90.1 |       71       43       92       88       94 |       84       48       92       94      100
+minilm8 orders the best 400                  |  67.1  74.3  79.3  84.7  86.0 |       69       45       75       71       75 |       73       55       83       88       94
+
+way                                          | all projects @50 @75 @100 @150 @200 | @50 livebook    atuin sqlite-u miniflux    jsoup | @100 livebook    atuin sqlite-u miniflux    jsoup
+best plain                                   |  72.1  77.0  82.4  84.7  87.4 |       51       33       92       88       94 |       82       40       92       94      100
+no first call                                |  31.1  43.2  48.6  50.0  56.8 |        0        0       75       47       38 |       27       29       75       59       56
+no first call + minilm8                      |  52.7  58.1  59.5  73.0  75.7 |       47       21       83       59       56 |       60       36       83       59       62

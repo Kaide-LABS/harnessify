@@ -1,0 +1,8 @@
+way                                          | all projects @50 @75 @100 @150 @200 | @50   actual       fd lobsters  medplum     ntfy kanboa
+best plain                                   |  84.7  87.7  90.4  92.3  92.7 |       69      100      100       78       97       64 |      
++ commits, question                          |  82.4  86.6  88.9  92.3  92.7 |       69      100      100       76       90       57 |      
++ commits, question and guesses              |  83.9  90.0  92.0  92.7  93.1 |       69      100      100       81       90       60 |      
++ word pairs                                 |  83.1  87.7  90.4  92.0  92.7 |       69      100      100       76       90       62 |      
++ minilm8                                    |  85.1  88.9  91.2  92.7  93.1 |       77      100      100       78       90       64 |      
++ minilm8, twice                             |  83.1  88.1  90.4  92.3  94.3 |       69      100      100       80       87       60 |      
+minilm8 orders the best 400                  |  63.2  70.9  74.7  79.3  85.1 |       31       94       81       61       37       60 |      

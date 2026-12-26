@@ -1,0 +1,7 @@
+way                                          | all projects @50 @75 @100 @150 @200 | @50   actual       fd lobsters  medplum     ntfy kanboard | @100   actual       fd lobsters  medplum     ntfy kanboard
+product, larger                              |  66.7  72.8  77.4  81.6  85.8 |       54       94       94       43       70       45 |       77      100      100       59       70       55
+ranks added (names, question, words)         |  75.1  80.1  82.0  85.4  87.0 |       62      100      100       61       70       52 |       85      100      100       76       70       55
+potion alone                                 |  31.0  33.3  34.5  40.2  44.8 |       15       69       44       17       20       14 |       15       81       44       17       30       14
+potion + ranks                               |  70.1  78.5  82.0  83.5  85.4 |       62       94       88       52       70       55 |       85      100      100       74       70       57
+minilm8 alone                                |  47.1  55.2  58.6  60.9  65.5 |       15       81       56       56       20       36 |       23       94       81       56       40       43
+minilm8 + ranks                              |  72.0  77.4  83.1  86.6  88.1 |       62       94       94       59       70       50 |       85      100      100       81       70       55

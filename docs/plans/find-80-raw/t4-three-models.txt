@@ -1,0 +1,14 @@
+way                                          | all projects @50 @75 @100 @150 @2
+best plain                                   |  99.2  99.2  99.2 100.0 100.0 |  
++ commits, question                          |  97.6  99.2  99.2 100.0 100.0 |  
++ commits, question and guesses              |  97.6  99.2  99.2 100.0 100.0 |  
++ word pairs                                 |  97.6  99.2  99.2 100.0 100.0 |  
++ minilm8                                    |  97.6  99.2  99.2 100.0 100.0 |  
++ minilm8, twice                             |  96.8  97.6  99.2  99.2 100.0 |  
+minilm8 orders the best 400                  |  75.4  87.3  88.1  90.5  97.6 |  
++ bge                                        |  97.6  99.2  99.2 100.0 100.0 |  
++ bge, twice                                 |  96.8  97.6  99.2 100.0 100.0 |  
+bge orders the best 400                      |  69.0  76.2  81.0  95.2  97.6 |  
++ granite                                    |  96.8  99.2  99.2 100.0 100.0 |  
++ granite, twice                             |  96.8  98.4  99.2 100.0 100.0 |  
+granite orders the best 400                  |  76.2  81.0  81.0  95.2  97.6 |  

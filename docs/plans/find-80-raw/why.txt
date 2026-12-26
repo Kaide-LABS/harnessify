@@ -1,8 +1,9 @@
 places 174 | not in the first 200 of today's list: {'dev': 12.3, 'held': 16.7}
-  words shared, ranked too low                                                dev   4.7 held   9.0 | right file listed  10.7 | ac-n04 atuin-n01 atuin-n02 atuin-n04 fineract-n02 fineract-n03 kanboard-n03 medplum-n01 medplum-n04
-  piece badly cut: head of a file or a nameless part, words are there         dev   7.7 held   0.0 | right file listed   6.0 | ac-n04 kanboard-n01 kanboard-n02 kanboard-n03 medplum-n01 medplum-n03 ntfy-n01 ntfy-n03 ntfy-n04
-  language: names guessed while Elixir was not read                           dev   0.0 held   5.7 | right file listed   3.7 | livebook-n01 livebook-n02 livebook-n03 livebook-n04 livebook-n05
-  words shared, one call away, ranked too low                                 dev   0.0 held   2.0 | right file listed   2.0 | mf-n04 sq-n03
+  only 3 words or more shared, ranked too low                                 dev   2.7 held   8.7 | right file listed   9.7 | mean lines  10 | ac-n04 atuin-n01 atuin-n02 atuin-n04 fineract-n02 medplum-n01 medplum-n04
+  piece badly cut: head of a file or a nameless part, words are there         dev   7.7 held   0.0 | right file listed   6.0 | mean lines   6 | ac-n04 kanboard-n01 kanboard-n02 kanboard-n03 medplum-n01 medplum-n03 ntfy-n01 ntfy-n03 ntfy-n04
+  language: names guessed while Elixir was not read                           dev   0.0 held   5.7 | right file listed   3.7 | mean lines  13 | livebook-n01 livebook-n02 livebook-n03 livebook-n04 livebook-n05
+  only 1 or 2 words shared, ranked too low                                    dev   2.0 held   0.3 | right file listed   1.0 | mean lines  13 | fineract-n03 kanboard-n03
+  words shared, one call away, ranked too low                                 dev   0.0 held   2.0 | right file listed   2.0 | mean lines  30 | mf-n04 sq-n03
 
 right file, then its best pieces (order of the plan):
   file in best 10                       79.9%

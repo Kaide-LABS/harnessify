@@ -23,9 +23,9 @@ for repo in DEV + HELD:
                 if found(e, pl): continue
                 tot[part] += z; ov = [i for i, c in enumerate(chunks(repo)) if c["p"] == e["path"] and c["s"] <= e["endLine"] and c["e"] >= e["startLine"]]
                 has = {x for i in ov for x in csr[i].indices} & terms; pre = any(old.k[i] == "preamble" or (old.k[i] == "window" and not old.sym[i]) for i in ov)
-                k = "not indexed" if not ov else "language: names guessed while Elixir was not read" if repo == "livebook" else "no word shared, but one call away from the first 50" if not has and set(ov) & link else "no word shared with question, guesses or names" if not has else "piece badly cut: head of a file or a nameless part, words are there" if pre else "words shared, one call away, ranked too low" if set(ov) & link else "words shared, ranked too low"
-                R[k][part] += z; R[k]["file listed"] += z * (e["path"] in files); ex[k].add(q["id"])
+                k = "not indexed" if not ov else "language: names guessed while Elixir was not read" if repo == "livebook" else "no word shared, but one call away from the first 50" if not has and set(ov) & link else "no word shared with question, guesses or names" if not has else "piece badly cut: head of a file or a nameless part, words are there" if pre else "words shared, one call away, ranked too low" if set(ov) & link else f"only {'1 or 2 words' if len(has) < 3 else '3 words or more'} shared, ranked too low"
+                R[k][part] += z; R[k]["file listed"] += z * (e["path"] in files); ex[k].add(q["id"]); R[k]["lines"] += z * (e["endLine"] - e["startLine"] + 1)
 print("places", nplaces, "| not in the first 200 of today's list:", dict((k, round(v, 1)) for k, v in tot.items()))
-for k, v in sorted(R.items(), key=lambda x: -x[1]["dev"] - x[1]["held"]): print(f"  {k:75} dev {v['dev']:5.1f} held {v['held']:5.1f} | right file listed {v['file listed']:5.1f} | {' '.join(sorted(ex[k]))}")
+for k, v in sorted(R.items(), key=lambda x: -x[1]["dev"] - x[1]["held"]): print(f"  {k:75} dev {v['dev']:5.1f} held {v['held']:5.1f} | right file listed {v['file listed']:5.1f} | mean lines {v['lines'] / (v['dev'] + v['held']):3.0f} | {' '.join(sorted(ex[k]))}")
 print("\nright file, then its best pieces (order of the plan):"); [print(f"  {k:36} {100*v/nplaces:5.1f}%") for k, v in F2.items()]
 print("\nlisted, plan's order:", {f"{k[0]} @{k[1]}": round(100 * v / setD[k[0], 'n'], 1) for k, v in setD.items() if k[1] != "n"})

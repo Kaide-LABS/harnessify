@@ -1,0 +1,19 @@
+minilm8 fd 839 pieces 6.2 s, 135 a second, 384 numbers each
+minilm8 lobsters 2711 pieces 13.3 s, 204 a second, 384 numbers each
+minilm8 ntfy 7645 pieces 60.1 s, 127 a second, 384 numbers each
+minilm8 kanboard 10690 pieces 65.9 s, 162 a second, 384 numbers each
+minilm8 actual 20594 pieces 189.3 s, 109 a second, 384 numbers each
+minilm8 medplum 36797 pieces 302.9 s, 121 a second, 384 numbers each
+bge fd 839 pieces 16.7 s, 50 a second, 384 numbers each
+bge lobsters 2711 pieces 45.8 s, 59 a second, 384 numbers each
+
+[killed]
+minilm8 livebook 7739 pieces 56.1 s, 138 a second, 384 numbers each
+minilm8 atuin 32291 pieces 198.2 s, 163 a second, 384 numbers each
+minilm8 sqlite-utils 2135 pieces 15.0 s, 143 a second, 384 numbers each
+minilm8 miniflux 5546 pieces 49.2 s, 113 a second, 384 numbers each
+minilm8 jsoup 4242 pieces 31.2 s, 136 a second, 384 numbers each
+bge ntfy 7645 pieces 249.8 s, 31 a second, 384 numbers each
+granite fd 839 pieces 15.2 s, 55 a second, 384 numbers each
+granite lobsters 2711 pieces 39.6 s, 68 a second, 384 numbers each
+granite ntfy 7645 pieces 186.5 s, 41 a second, 384 numbers each
