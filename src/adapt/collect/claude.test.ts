@@ -240,7 +240,7 @@ test("a run without a person: recorded as automation, without words, and not cou
   const events = once(d.events());
   assert.deepEqual(events.map((r) => [r.kind, r.author, r.text]), [["prompt.submitted", "automation", null], ["action.replied", "agent", null], ["action.tool", "agent", null]]);
   assert.ok(!d.kept().includes("planted"));
-  assert.match(d.ok("count"), /No answer of Claude to a prompt of yours is recorded yet/);
+  assert.match(d.ok("count"), /no message in them was recognized as yours: 1 message left out/);
   assert.doesNotMatch(d.ok("status"), /Last failure/);
 });
 
