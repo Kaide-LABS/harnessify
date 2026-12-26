@@ -8,7 +8,7 @@
 //   2. score       every candidate is read live and scored with ALL the question's words
 
 import { findCallers, type CallSite, type Callers } from "./callers.ts";
-import { isCodeFile } from "./chunker.ts";
+import { isCodeFile, keyOf } from "./chunker.ts";
 import { DF_CAP } from "./index.ts";
 import type { HfyIndex } from "./index.ts";
 import { queryTerms } from "./query-terms.ts";
@@ -292,7 +292,7 @@ function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult 
     const code = isCodeFile(c.path);
     score *= (skipTest(c.path) ? w.test : 1) * (!code && !specQ ? w.prose : 1) * (code && c.kind === "preamble" ? w.preamble : 1);
     const refs = names.size === 0 ? null : new Set(references(text, c.symbol));
-    const key = c.symbol === null ? "" : nameKey(c.symbol);
+    const key = c.symbol === null ? "" : keyOf(c.path, c.symbol);
     for (const n of names.values()) score += n.idf * (n.key === key ? w.define : refs?.has(n.key) === true ? w.mention : 0) * (skipTest(c.path) ? w.test : 1) * (c.kind === "preamble" ? w.preamble : 1);
     const cand: Cand = { id, path: c.path, start: c.start, end: c.end, symbol: c.symbol, score, text };
     cands.set(id, cand);

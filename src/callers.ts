@@ -9,12 +9,12 @@
 // looked at. It says that nothing was found outside that place, and shows its line, so it is true whatever the line is. What git ignores, packed files and names that look like
 // secrets are not looked at, and the same sentence says so. In every other case the answer is "no certain call", with the places where the name stands, the likeliest first.
 
-import { definedOn, isCodeFile } from "./chunker.ts";
+import { definedOn, isCodeFile, keyOf } from "./chunker.ts";
 import { guardLines } from "./guard.ts";
 import type { HfyIndex } from "./index.ts";
 import { languageOf } from "./lexer.ts";
 import type { TextKind } from "./lexer.ts";
-import { isKeyword, nameKey, tokenize } from "./tokenize.ts";
+import { isKeyword, tokenize } from "./tokenize.ts";
 import { UNCLEAR, asWritten, columnOf, elsewhere, filesWith, inAnotherWay, linesWith, otherSpellings, spelling } from "./words.ts";
 import type { Scope, Spelling } from "./words.ts";
 
@@ -112,7 +112,15 @@ const DEFINES: Readonly<Record<string, RegExp>> = {
   swift: defines("func|class|struct|enum|protocol|actor|extension|typealias"),
   php: defines("function|class|interface|trait|enum|const", "&?"),
   ruby: defines("def|class|module", "(?:[\\w:]+(?:\\.|::))?"),
+  elixir: defines("def|defp|defmacro|defmacrop|defguard|defguardp|defdelegate|defmodule|defprotocol|defimpl|@callback|@macrocallback|@type|@typep|@opaque", "(?:\\w+\\.)*"),
 };
+/** Elixir: "@spec name(...)" says what a function takes, and calls nothing. */
+const SPEC = /^\s*@spec\s+$/;
+/** Elixir: "&name/1" and "&Module.name/1" hand a function on to be called. */
+const CAPTURE_BEFORE = /&\s*(?:\w+\.)*$/;
+const CAPTURE_AFTER = /^[?!]?\/\d/;
+/** Modules that come with Elixir: "Map.get(" does not call the repository's own get. */
+const ELIXIR_BUILT_IN = /(?<![\w.])(?:Access|Agent|Enum|File|Float|IO|Integer|JSON|Kernel|Keyword|List|Map|MapSet|Path|Process|Regex|Stream|String|System|Task|Tuple)\.$/;
 /** C, C++, Java, C#: "int foo(" declares foo, "return foo(" calls it. */
 const TYPED = new Set(["c", "cs", "java"]);
 const TYPE_BEFORE = /^\s*(?:[\w:<>,[\]?.@]+[\s*&]+)+$/;
@@ -142,7 +150,7 @@ function isDeclaration(before: string, previous: () => string): boolean {
 /** Lines that import. What a line hands to a function is not imported: "require path_of" in Ruby, "require(path_of)" in JavaScript. */
 const IMPORTS: Readonly<Record<string, RegExp>> = {
   js: /^\s*import\b(?!\s*[(.])/, py: /^\s*(?:import\b|from\b.*\bimport\b)/, go: /^\s*(?:import|package)\b/, rust: /^\s*use\s/, java: /^\s*(?:import|package)\b/, kotlin: /^\s*(?:import|package)\b/,
-  swift: /^\s*import\b/, cs: /^\s*using\s+(?:static\s+)?(?:\w+\s*=\s*)?[\w.<>,\s]+;/, c: /^\s*(?:#\s*include|using\s)/, php: /^\s*use\s+(?!\()/, ruby: /^(?!)/,
+  swift: /^\s*import\b/, elixir: /^\s*(?:import|alias|require|use)\b(?!\s*[(.:])/, cs: /^\s*using\s+(?:static\s+)?(?:\w+\s*=\s*)?[\w.<>,\s]+;/, c: /^\s*(?:#\s*include|using\s)/, php: /^\s*use\s+(?!\()/, ruby: /^(?!)/,
 };
 const REQUIRE = /^\s*(?:const|let|var)\b[^=]*=\s*require\b/;
 /** Words after which a variable or, in Ruby, an attribute is declared. In a language that needs no brackets, any other place in code can be a call. */
@@ -178,13 +186,14 @@ function bodyFollows(after: string): boolean {
 }
 
 function isCall(after: string, lang: string): boolean {
-  if (/^(?:\?\.|!)?\s?\(/.test(after) || (lang === "ruby" && /^\?\(/.test(after))) return true; // in Ruby "?" can end a name: "empty?(x)"
+  if (/^(?:\?\.|!)?\s?\(/.test(after) || ((lang === "ruby" || lang === "elixir") && /^\?\(/.test(after))) return true; // in Ruby and Elixir "?" can end a name: "empty?(x)"
+  if (lang === "elixir") return false; // no type arguments: "a <> (b)" is no call
   const args = /^(?:::|\?\.)?(?=<)/.exec(after);
   if (args !== null) return lang !== "py" && lang !== "go" && lang !== "ruby" && typeArgsThenCall(after.slice(args[0].length, 400), lang);
   return after.startsWith("[") && (lang === "go" || lang === "py" || lang === "kotlin") && typeArgsThenCall(after.slice(0, 400), lang);
 }
 /** Languages in which a call needs no brackets: "foo x", "foo { }", "a.foo", "a foo b". */
-const OPEN: Readonly<Record<string, string>> = { rb: "Ruby", kt: "Kotlin", kts: "Kotlin", scala: "Scala", swift: "Swift" };
+const OPEN: Readonly<Record<string, string>> = { ex: "Elixir", exs: "Elixir", rb: "Ruby", kt: "Kotlin", kts: "Kotlin", scala: "Scala", swift: "Swift" };
 const openIn = (path: string): string | undefined => OPEN[path.slice(path.lastIndexOf(".") + 1).toLowerCase()];
 
 /** Scala 3 passes a block with a colon: "name:" at the end of a line, "name: x =>". Not "class A:", and not "f { name: Int =>". */
@@ -194,6 +203,7 @@ const scalaBlock = (path: string, before: string, after: string): boolean =>
 /** Does text that the scanner took for no code hold a call of the name at this place? In a comment only "X(" counts, because prose has "X (as said above)". */
 function wouldBeCall(raw: string, at: number, end: number, lang: string, open: boolean, kind: TextKind): boolean {
   if (raw[end] === "(") return true;
+  if (lang === "elixir" && kind === "string" && raw.slice(Math.max(0, at - 2), at) === "<.") return true; // <.name ...> in a ~H template calls name
   if (kind === "comment") return false;
   const after = raw.slice(end, end + NEAR);
   return isCall(after, lang) || isElement(lang, raw.slice(Math.max(0, at - 2), at), after) || (open && /^\s?\{/.test(after));
@@ -212,18 +222,20 @@ function classify(path: string, lang: string, line: string, code: string, at: nu
   const called = isCall(after, lang);
   const word = (DEFINES[lang] as RegExp).exec(before);
   if (word !== null && !textBetween(from + word.index)) return called ? "definition" : "defined"; // "#{type} #{foo(x)}": text stands between the two
-  if (BUILT_IN.test(before)) return called ? "builtin" : "unclear";
+  if (lang === "elixir" && SPEC.test(before)) return "declaration";
+  if ((lang === "elixir" ? ELIXIR_BUILT_IN : BUILT_IN).test(before)) return called ? "builtin" : "unclear";
+  if (lang === "elixir" && CAPTURE_BEFORE.test(before) && CAPTURE_AFTER.test(code.slice(end, end + NEAR))) return "call";
   if (firstOnLine && !/^\s*(?:async\s+)?(?:def|function|func|fn|class)\b/.test(line)) {
     const defined = definedOn(path, line); // "json(o) {", "app.use = function", "const f = () =>"
-    if (defined !== null && nameKey(defined).replaceAll("$", "") === key && !/=\s*$/.test(before)) return called ? "definition" : "defined";
+    if (defined !== null && keyOf(path, defined).replaceAll("$", "") === key && !/=\s*$/.test(before)) return called ? "definition" : "defined";
   }
   if (scalaBlock(path, before, code.slice(end, end + NEAR))) return "call";
   if (called) return from === 0 && TYPED.has(lang) && isDeclaration(before, previous) ? (bodyFollows(`${after}\n${following()}`) ? "definition" : "declaration") : "call";
-  if (from === 0 && lang !== "ruby" && /^\s*@[\w.]*$/.test(before)) return "call"; // a decorator is called with what it stands on; in Ruby this is a variable
+  if (from === 0 && lang !== "ruby" && lang !== "elixir" && /^\s*@[\w.]*$/.test(before)) return "call"; // a decorator is called with what it stands on; in Ruby and Elixir it is a variable
   if (lang === "js" && !/\.[mc]?ts$/.test(path) && /(?:^|[\s(>{])<$/.test(before) && /^(?:[\s/>]|$)/.test(after)) return "call"; // <X ...>, a component
   if ((IMPORTS[lang] as RegExp).test(code.slice(0, 2000)) || (lang === "js" && REQUIRE.test(code.slice(0, 2000)) && !/=\s*require\b/.test(before))) return "import";
   if (compound) return "value";
-  if (/^\s*(?:async\s+)?(?:def|function|func|fn)\b/.test(line)) return "unclear"; // a parameter
+  if (/^\s*(?:async\s+)?(?:def|function|func|fn)\b/.test(line) || (lang === "elixir" && /^\s*def\w*\s/.test(line))) return "unclear"; // a parameter
   return VALUE_BEFORE.test(before) && VALUE_AFTER.test(code.slice(end, end + NEAR)) ? "value" : "unclear";
 }
 
@@ -278,7 +290,7 @@ export function findCallers(ix: HfyIndex, codeOf: (path: string) => CodeFile | n
     if (f.limited) plainFiles.push(path);
     const seen = new Set<number>(); // windows overlap
     for (const row of [...(files.get(path) as Map<number, Row>).values()].sort((a, b) => a.start - b.start)) {
-      const inOwn = row.symbol !== null && nameKey(row.symbol).replaceAll("$", "") === key;
+      const inOwn = row.symbol !== null && keyOf(path, row.symbol).replaceAll("$", "") === key;
       for (let l = row.start; l <= Math.min(row.end, f.code.length); l++) {
         if (seen.has(l)) continue;
         const code = f.code[l - 1] as string;

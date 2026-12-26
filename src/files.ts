@@ -79,7 +79,7 @@ const SECRET_WORDS = /secret|credential|passw(?:or)?d|private|token|bearer|kubec
 /** Well-known files with ordinary names: settings that usually hold a password, and copies of databases. */
 const SECRET_NAMES = /^(?:env(?:$|[._-])(?!.*\.(?:md|rst)$)|database\.ya?ml$|appsettings\..+\.json$|my\.cnf$|keystore\.properties$|wallet\.(?:dat|json)$|logins\.json$|rclone\.conf$|wg\d*\.conf$|.*(?:dump|backup).*\.sql$)/;
 /** Source code is not meant ("secrets.py" is a module), except files that hold the settings of one machine. */
-const SECRET_CODE = /^wp-config|^local[-_]?settings\.|\.local\.\w+$/;
+const SECRET_CODE = /^wp-config|^local[-_]?settings\.|\.local\.\w+$|^(?:[\w-]+\.)*(?:secrets?|local)\.exs$/; // Elixir: config/prod.secret.exs, config/local.exs
 /** Does the name of a file say that it may hold secrets? Used only where nothing says which files are private. */
 export function looksSecret(path: string): boolean {
   const parts = path.toLowerCase().split(/[\\/]/);
