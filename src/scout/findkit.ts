@@ -25,6 +25,7 @@ export function bench(files: Files = project()): Bench {
   const d = desk(files);
   const ix = new HfyIndex(d.dir);
   const db = layer({ root: d.dir, dir: join(d.home, "state/hfy/test"), exclude: null } as never);
+  process.prependListener("exit", () => (db.close(), ix.close())); // before the folder is taken away: Windows keeps open files
   const b: Bench = {
     ix, db, d, ask: null, why: "nobody", limits: { minFiles: 3, minTokens: 6000 }, timeout: 20, calls: [],
     async go(q, ask = null, budget = 2500) {
