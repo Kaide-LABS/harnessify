@@ -51,8 +51,8 @@ export function seen(prompt: string): Seen[] {
 }
 export const isPicks = (prompt: string): boolean => prompt.includes('{"picks": [{"piece": 3');
 export const pick = (p: Seen, more: object = {}): object => ({ piece: p.n, from: p.from, to: p.to, anchor: /[A-Za-z_$][\w$]{2,}/.exec(p.lines.join("\n"))?.[0], ...more });
-/** A scout that does its work: names nothing special and takes the first `n` pieces. */
-export const honest = (n = 2): Ask => (prompt) => answer(isPicks(prompt) ? { picks: seen(prompt).slice(0, n).map((p) => pick(p)), none: false } : { names: ["renewSession3", "no_such_name"] });
+/** A scout that does its work: names and guesses nothing special and takes the first `n` pieces. */
+export const honest = (n = 2): Ask => (prompt) => answer(isPicks(prompt) ? { picks: seen(prompt).slice(0, n).map((p) => pick(p)), none: false } : { names: ["renewSession3", "no_such_name"], words: ["ttl", "extend", "blorpness"] });
 
 /** A program for the `command` kind, and the settings that name it. `body` gets the whole prompt as `prompt`. */
 export function program(d: ReturnType<typeof desk>, body: string, more: object = {}): void {

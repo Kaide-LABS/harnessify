@@ -4,6 +4,8 @@
 
 Plain code answers when it can: the same question asked before, a name, "what calls X", or so little code that all of it can be shown. Only for the rest is a cheap model (the scout) asked, and only if you switched it on.
 
+The scout is asked twice. First it gets the question and the names in the files that the word search found. It chooses names, and it guesses up to 10 words that a programmer would have used: you ask which of two joined entries *stays*, the code says *merge* and *keep*. Plain code searches all of them. Then the scout gets the pieces of code that were found and chooses the lines. The guessed words have 10 places of their own at the end of that list, so a wrong guess pushes nothing out. They are only searched as text, never run and never printed.
+
 ```
 hfy scout on                    # says what is sent where; per project
 hfy find "how is a session renewed before it runs out" [--budget 500..8000] [--no-scout] [--no-update] [--json] [--verbose]
@@ -16,7 +18,7 @@ hfy scout off
 
 ## What is sent, and what is not
 
-The question, names, and pieces of files that git does not ignore. Outside a git repository (a ZIP from GitHub) **no ignore list counts, a `.gitignore` neither**: only files whose names look like secrets are left out. `git init` in that folder makes the ignore list count. `hfy scout on` says which of the two holds.
+The question, names, and pieces of files that git does not ignore. At most 50 pieces with 70,000 characters go out for one question; before there were guessed words it was 40 with 56,000. Outside a git repository (a ZIP from GitHub) **no ignore list counts, a `.gitignore` neither**: only files whose names look like secrets are left out. `git init` in that folder makes the ignore list count. `hfy scout on` says which of the two holds.
 
 Secrets are taken out first: known kinds of keys, key blocks, passwords in addresses, and what stands behind names such as `password`, `token` or `api_key`. In settings files (YAML, INI, TOML, JSON, XML, properties) rather too much goes than too little; in source code variables and types stay, so that the place can be found. A password typed into the question goes too, if a name and `:` or `=` stand before it: the text in quotes, or one word.
 
