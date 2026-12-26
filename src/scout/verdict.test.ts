@@ -114,4 +114,5 @@ test("a runner that is told to only plan has run nothing", () => {
   for (const c of ["npx mocha --dry-run t/m/mix.js", "mocha --dryRun", "mocha --dry-run=true", "npm test -- --dryRun", "MOCHA_OPTIONS=--dry-run npx mocha", "MOCHA_OPTIONS='--bail --dry-run' mocha"]) assert.equal(of(out, 0, c).verdict, "NO_TEST_SEEN", c);
   for (const shown of ["> mocha --dryRun", "$ mocha t --dry-run"]) assert.equal(of(`${shown}\n${out}`).verdict, "NO_TEST_SEEN", "as npm and yarn show a script");
   assert.equal(of(out, 0, "mocha --grep 'a dry run'").verdict, "PASS");
+  for (const shown of ["$ tool --dry-run", "> deploy --dryRun now"]) assert.equal(of(`${shown}\n${REAL_PASS["node spec"]}`).verdict, "PASS", "a test prints a command of the program it tests");
 });

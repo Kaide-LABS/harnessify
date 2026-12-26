@@ -71,12 +71,41 @@ test("Node's own runner: a file that leaves on a timer loses a test that is stil
   const d = desk({
     "late.test.cjs": `const test = require('node:test'); test('a', () => {}); setTimeout(() => process.exit(0), 50); ${late}`,
     "late.test.mjs": `import test from 'node:test'; import { exit } from 'node:process'; test('a', () => {}); setTimeout(() => exit(), 50); ${late}`,
-    // leaving when all is done, and a program under test that leaves, are no fault; neither sees anything of hfy on its screen
-    "good.test.cjs": "const { test, after } = require('node:test'); after(() => { setTimeout(() => process.exit(0), 200); }); test('a', () => { const r = require('node:child_process').spawnSync(process.execPath, ['-e', 'console.log(1); process.exit(0)'], { encoding: 'utf8' }); require('node:assert').equal(r.stdout + r.stderr, '1\\n'); });\n",
+    // leaving when all seems done is no pass either: nobody can tell that nothing was lost
+    "done.test.cjs": "const { test, after } = require('node:test'); after(() => { setTimeout(() => process.exit(0), 200); }); test('a', () => {});\n",
+    // a program under test that leaves is no fault, and sees nothing of hfy on its screen
+    "good.test.cjs": "const { test } = require('node:test'); test('a', () => { const r = require('node:child_process').spawnSync(process.execPath, ['-e', 'console.log(1); process.exit(0)'], { encoding: 'utf8' }); require('node:assert').equal(r.stdout + r.stderr, '1\\n'); });\n",
   });
   const said = (command: string) => d.hfy("scout", "check", command).stdout;
-  for (const c of ["node --test late.test.cjs", "node --test --test-reporter=spec late.test.mjs"]) assert.match(said(c), /verdict=UNSURE exit=0[^]*process\.exit/, c);
+  for (const c of ["node --test late.test.cjs", "node --test --test-reporter=spec late.test.mjs", "node --test done.test.cjs"]) assert.match(said(c), /verdict=UNSURE exit=0[^]*process\.exit/, c);
   assert.match(said("node --test good.test.cjs"), /verdict=PASS/);
+});
+
+// Real files, each with a last test that fails. Node itself says "pass 1", "fail 0" and ends with 0 for most of them.
+test("Node's own runner: a file that ends itself after its tests hides a failed one, and is no pass", () => {
+  const body = "const { test, after, describe } = require('node:test'); const server = require('node:http').createServer((q, a) => a.end()).listen(0); test('one', async () => { await fetch(`http://127.0.0.1:${server.address().port}`); }); test('two', async () => { await new Promise((ok) => setTimeout(ok, 20)); throw 1; });";
+  const d = desk({
+    "a.test.cjs": `${body} after(() => { server.close(); process.exit(0); });\n`,
+    "b.test.cjs": `${body} const { exit } = process; after(() => exit());\n`,
+    "c.test.cjs": `${body} after(async () => { server.close(); await 1; process.exit(0); });\n`,
+    "d.test.cjs": `${body} after((c, done) => { server.close(() => process.exit(0)); server.closeAllConnections(); });\n`,
+    "e.test.cjs": "const { test, after, describe } = require('node:test'); test('zero', () => {}); describe('d', () => { test('one', () => {}); test('two', async () => { await new Promise((ok) => setTimeout(ok, 20)); throw 1; }); after(() => process.exit(0)); });\n",
+    "f.test.mjs": "import { test, after } from 'node:test'; import { exit } from 'node:process'; test('one', () => {}); test('two', async () => { await new Promise((ok) => setTimeout(ok, 20)); throw 1; }); after(() => exit(0));\n",
+    "g.test.cjs": `${body} after(() => process.reallyExit(0));\n`,
+    "h.test.cjs": `${body} after(() => process.kill(process.pid));\n`,
+    "i.test.cjs": `${body} after(() => { server.close(); server.closeAllConnections(); process.exitCode = 0; });\n`,
+    "j.test.cjs": `${body} after(() => { setTimeout(process.exit, 0, 0); });\n`,
+    "ok.test.cjs": "require('node:test')('a', () => {});\n",
+    "open.test.cjs": "require('node:test')('a', () => {}); setInterval(() => {}, 1000);\n",
+    "late.test.cjs": "require('node:test')('a', () => {}); process.on('exit', () => process.exit(0));\n",
+    "package.json": JSON.stringify({ scripts: { direct: "node --test-reporter=tap ok.test.cjs && node --test-reporter=tap a.test.cjs", both: "node ok.test.cjs && node ok.test.cjs", anew: `${process.platform === "win32" ? "set NODE_OPTIONS=--no-warnings&&" : "NODE_OPTIONS=--no-warnings"} node --test a.test.cjs` } }),
+  });
+  const said = (command: string): string => d.hfy("scout", "check", command).stdout;
+  for (const f of ["a.test.cjs", "b.test.cjs", "c.test.cjs", "d.test.cjs", "e.test.cjs", "f.test.mjs", "g.test.cjs", "h.test.cjs", "i.test.cjs", "j.test.cjs"]) assert.match(said(`node --test ${f}`), /verdict=(UNSURE|FAIL) /, f);
+  assert.match(said("node --test --test-reporter=spec ok.test.cjs a.test.cjs"), /verdict=UNSURE [^]*ended itself/);
+  assert.match(said("npm run direct"), /verdict=UNSURE /, "a test file that is started without --test");
+  assert.match(said("npm run anew"), /verdict=UNSURE [^]*could not watch/);
+  for (const c of ["node --test ok.test.cjs", "node --test late.test.cjs", "node --test --test-force-exit open.test.cjs", "npm run both"]) assert.match(said(c), /verdict=PASS/, c);
 });
 
 test("failing names come with their first message as printed", () => {

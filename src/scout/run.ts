@@ -3,7 +3,7 @@
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { DatabaseSync } from "node:sqlite";
@@ -107,7 +107,8 @@ export function judge(isFile: (name: string) => boolean = () => false) {
   let named = 0; // failures by the lines that name one; a runner prints both, so the larger of the two is told
   let empty = false;
   let trouble = "";
-  let dry = false; // npm, pnpm and yarn print the command of a script before they run it
+  let dry = false; // npm, pnpm and yarn print the command of a script before they run it; of the runners read here only Mocha has the flag
+  let byNode = false; // no other runner writes this line under its counts
   let plan = 0;
   let begun = 0; // Cargo's test programs that said how many tests they would run and not yet how those ended
   const failures: Failure[] = [];
@@ -128,10 +129,11 @@ export function judge(isFile: (name: string) => boolean = () => false) {
     }
     lines.line(l);
     go.line(l);
-    dry ||= /^[>$] /.test(l) && isDryRun(l.split(" "));
+    dry ||= /^[>$] .*mocha/i.test(l) && isDryRun(l.split(" "));
     let m: RegExpExecArray | null;
     if ((m = /^(#|ℹ) (pass|fail|cancelled|tests)\s+(\d+)\s*$/.exec(l)) !== null) {
       const n = Number(m[3]);
+      byNode ||= m[2] === "cancelled";
       const format = m[1] === "#" ? "tap" : "spec";
       if (m[2] === "pass") node[format] = (node[format] ?? 0) + n;
       else if (m[2] === "tests") empty ||= n === 0;
@@ -179,7 +181,7 @@ export function judge(isFile: (name: string) => boolean = () => false) {
   };
   return {
     line,
-    end(exit: number | null, signal: string | null, timedOut: boolean, command: string, how: { bash?: boolean; leftEarly?: boolean } = {}): { verdict: Verdict; why: string; ran: number; failed: number; failures: Failure[] } {
+    end(exit: number | null, signal: string | null, timedOut: boolean, command: string, how: { bash?: boolean; leftEarly?: boolean; watched?: boolean } = {}): { verdict: Verdict; why: string; ran: number; failed: number; failures: Failure[] } {
       const failed = Math.max(summed, named);
       const { leaves, top, files, shells } = lines.end();
       const goPasses = go.end();
@@ -202,7 +204,8 @@ export function judge(isFile: (name: string) => boolean = () => false) {
       if (dry || isDryRun(call)) return say("NO_TEST_SEEN", "with --dry-run a runner names tests and runs none");
       if (seen <= 0 && goPackage) return say("NO_TEST_SEEN", "exit code 0, but go test shows which tests passed only with -v: run it with -v");
       if (seen <= 0) return say("NO_TEST_SEEN", empty || files > 0 ? "exit code 0, and the output says that no test ran" : "exit code 0, but no test was seen to pass");
-      if (how.leftEarly === true) return say("UNSURE", "a test file called process.exit before all its tests were done, and Node reports only the tests until then");
+      if (how.leftEarly === true) return say("UNSURE", "a test file ended itself (process.exit), so Node may have lost the result of a failed test; let it end by closing what keeps it open, or run node with --test-force-exit");
+      if (byNode && how.watched === false) return say("UNSURE", "hfy could not watch Node's test files end, so a result may be missing: something here sets NODE_OPTIONS anew or forbids writing; give node its options on its own command line");
       if (!isRunner(call)) return say("UNSURE", `this is not a plain call of a known test runner, so exit code 0 may not be the tests' own; ${ALONE}`);
       return say("PASS", "");
     },
@@ -287,7 +290,9 @@ export async function check(p: Project, db: DatabaseSync, command: string, cwd: 
 
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT; // a test runner that is started by a test reports to it and not to the screen
-  env.HFY_LEFT_EARLY = join(folder, `${id}.left`);
+  const left = join(folder, `${id}.left`); // for the marks of early.cjs, one for each test process
+  mkdirSync(left, { mode: 0o700 });
+  env.HFY_LEFT_EARLY = left;
   env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ""} --require "${EARLY.replace(/["\\]/g, "\\$&")}"`.trim();
   const bash = gitBash(cwd);
   const how = { cwd, env, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"], windowsHide: true };
@@ -322,8 +327,9 @@ export async function check(p: Project, db: DatabaseSync, command: string, cwd: 
   out.end();
   err.end();
 
-  const verdict = j.end(exit, signal, timedOut, command, { bash: bash !== null || process.platform !== "win32", leftEarly: existsSync(env.HFY_LEFT_EARLY) });
-  rmSync(env.HFY_LEFT_EARLY, { force: true });
+  const marks = readdirSync(left);
+  const verdict = j.end(exit, signal, timedOut, command, { bash: bash !== null || process.platform !== "win32", watched: marks.length > 0, leftEarly: marks.some((m) => !m.endsWith(".ended")) });
+  rmSync(left, { recursive: true, force: true, maxRetries: 3 });
   const kept = [...head, ...(dropped > 0 ? [`[hfy: ${dropped} lines left out here]`] : []), ...tail.slice(from)];
   writeFileSync(logOf(p, id), `${kept.join("\n")}\n`, { mode: 0o600 });
   const report = reportOf(id, redact(command), exit, verdict, kept.filter((l) => l.trim() !== ""));
@@ -331,6 +337,7 @@ export async function check(p: Project, db: DatabaseSync, command: string, cwd: 
   const old = db.prepare("SELECT id FROM run WHERE created < ? OR id IN (SELECT id FROM run ORDER BY created DESC LIMIT -1 OFFSET ?)").all(Date.now() - WEEK_MS, LIMITS.runs) as { id: string }[];
   for (const o of old) {
     rmSync(logOf(p, o.id), { force: true });
+    rmSync(join(folder, `${o.id}.left`), { recursive: true, force: true }); // of a check that was killed
     db.prepare("DELETE FROM run WHERE id = ?").run(o.id);
     db.prepare("DELETE FROM agent_run WHERE run = ?").run(o.id);
   }
