@@ -18,16 +18,91 @@ const WEEK_MS = 7 * 86_400_000;
 
 interface Failure { name: string; message: string }
 
-/** Reads the output one line at a time, so that 50 MB cost no more memory than 5. */
+/**
+ * The result lines of Node's runner and of TAP, to see whether one test really passed. A summary such as "pass 1" also counts a whole test file without a test,
+ * and a test that holds only skipped tests; a runner's skipped and todo tests are written as "ok" too. So a pass is believed only beside a result line of a
+ * test that holds no other test, passed, and carries no "# SKIP" or "# TODO". Spec output names a reason instead ("# no db"): no line with a "#" after its time counts.
+ */
+function results(isFile: (name: string) => boolean) {
+  const leaves = { tap: 0, spec: 0 };
+  let top = 0; // results at the top level of TAP, to hold against its plan
+  let files = 0; // whole files that are counted as a passed test
+  let shells = 0; // tests that passed and hold no test that passed
+  let last = 0; // how deep the result line before this one was
+  const passed: boolean[] = []; // by depth: whether a test passed there, or below
+  let braces = false; // a group is written as "{ ... }" with its name before its tests (Vitest)
+  // a test file, not a test: it is there on disk, or it is one word that ends as a script does (the check may have been started from another folder)
+  const file = (name: string): boolean => (/^\S+\.[cm]?[jt]sx?$/.test(name) || /[\\/].*\.(test|spec)\.[cm]?[jt]sx?$/.test(name) || (/\.[cm]?[jt]sx?$/.test(name) && isFile(name)));
+  return {
+    line(l: string): void {
+      let format: "tap" | "spec";
+      let name: string | null = null; // of a test that says it passed
+      let depth: number;
+      let m: RegExpExecArray | null;
+      if ((m = /^(\s*)(not ok|ok)\b(?: \d+)?(?: -)?(?: (.*))?$/.exec(l)) !== null && /^\s*(not )?ok \d/.test(l)) {
+        format = "tap";
+        depth = (m[1] as string).length;
+        if (depth === 0) top++;
+        const rest = (m[3] ?? "").trimEnd();
+        // a line that was cut may have lost its "# SKIP"; a line that ends in "{" opens a group (Vitest)
+        if (m[2] === "ok" && !/(?<!\\)#\s*(skip|todo)/i.test(rest) && !rest.endsWith("{") && l.length < LIMITS.line) name = rest;
+      } else if ((m = /^(\s*)([✔✖﹣⚠]) (.*)$/.exec(l)) !== null) {
+        format = "spec";
+        depth = (m[1] as string).length;
+        if (m[2] === "✔") name = /^(.*) \([\d.]+m?s\)\s*$/.exec(m[3] as string)?.[1] ?? null;
+      } else {
+        const closed = braces ? /^(\s*)\}\s*$/.exec(l) : null;
+        if (closed !== null) last = Math.min(last, (closed[1] as string).length);
+        return;
+      }
+      braces ||= format === "tap" && l.trimEnd().endsWith("{");
+      const parent = last > depth;
+      const below = passed.slice(depth + 1).some(Boolean);
+      passed.length = Math.min(passed.length, depth + 1);
+      last = depth;
+      if (name !== null && file(name)) files++;
+      else if (name !== null && parent) {
+        if (!below) shells++;
+      } else if (name !== null) leaves[format]++;
+      passed[depth] = passed[depth] === true || below || (name !== null && !parent && !file(name));
+    },
+    end: () => ({ leaves, top, files, shells }),
+  };
+}
+
+/** Go says which test passed only with -v. A test with tests inside it is not counted: only the innermost ones are. */
+function goResults() {
+  let passes = 0;
+  const names = new Map<string, boolean>(); // of the package that is being read: whether it passed
+  const flush = (): void => {
+    const parents = new Set<string>();
+    for (const n of names.keys()) for (let at = n.lastIndexOf("/"); at > 0; at = n.lastIndexOf("/", at - 1)) parents.add(n.slice(0, at));
+    for (const [n, ok] of names) if (ok && !parents.has(n)) passes++;
+    names.clear();
+  };
+  return {
+    line(l: string): void {
+      const m = /^\s*--- (PASS|FAIL|SKIP): (\S+)/.exec(l);
+      if (m !== null) names.set(m[2] as string, m[1] === "PASS");
+      else if (/^(ok {1,2}\t|FAIL\t|PASS$|FAIL$)/.test(l)) flush();
+    },
+    end: (): number => (flush(), passes),
+  };
+}
+
+/** Reads the output one line at a time, so that 50 MB cost no more memory than 5. What it does not understand is not counted as a test that passed. */
 export function judge(isFile: (name: string) => boolean = () => false) {
-  let ran = 0;
+  let ran = 0; // passes by the summary of a runner that counts neither skipped nor empty tests
+  const node: { tap: number | null; spec: number | null } = { tap: null, spec: null }; // passes by the summary of Node's runner or of TAP, which may
+  const lines = results(isFile);
+  const go = goResults();
+  let goPackage = false;
+  let unittest: number | null = null; // tests run, until the line that says how they ended
   let summed = 0; // failures by the runner's own counts
   let named = 0; // failures by the lines that name one; a runner prints both, so the larger of the two is told
   let empty = false;
   let trouble = "";
   let plan = 0;
-  let tap = 0;
-  let hollow = 0; // Node counts a whole test file as one passed test when the file reports none: no test in it, none matched, or the process left early
   const failures: Failure[] = [];
   let open: Failure | null = null;
   let waited = 0;
@@ -44,16 +119,19 @@ export function judge(isFile: (name: string) => boolean = () => false) {
       const text = l.trim();
       if (text !== "" && !/^(---|\.\.\.|\^|[{}]$|(duration_ms|type|location|failureType|code|name|stack|operator):)/.test(text) && !/^(error: \|-?|test at .*|at .*)$/.test(text) && !/^(✖|✔|ℹ|#|not ok\b|ok\b)/.test(text)) open.message = text.replace(/^error: (['"])(.*)\1$/, "$2");
     }
+    lines.line(l);
+    go.line(l);
     let m: RegExpExecArray | null;
-    if ((m = /^(?:#|ℹ) (pass|fail|cancelled|tests) (\d+)\s*$/.exec(l)) !== null) {
-      const n = Number(m[2]);
-      if (m[1] === "pass") ran += n;
-      else if (m[1] === "tests") empty ||= n === 0;
+    if ((m = /^(#|ℹ) (pass|fail|cancelled|tests)\s+(\d+)\s*$/.exec(l)) !== null) {
+      const n = Number(m[3]);
+      const format = m[1] === "#" ? "tap" : "spec";
+      if (m[2] === "pass") node[format] = (node[format] ?? 0) + n;
+      else if (m[2] === "tests") empty ||= n === 0;
       else summed += n;
     } else if ((m = /^(?:=+ )?((?:\d+ (?:passed|failed|errors?|skipped|xfailed|xpassed|warnings?|deselected|rerun)(?:, )?)+) in [\d.]+\s?m?s/.exec(l)) !== null) {
       ran += count(m[1] as string, /(\d+) passed/);
       summed += count(m[1] as string, /(\d+) failed/) + count(m[1] as string, /(\d+) errors?/);
-    } else if ((m = /^\s*Tests:?\s{1,}((?:\d+ [a-z]+(?:, | \| )?)+)(?:\s*\(\d+\)|, \d+ total)\s*$/.exec(l)) !== null || (m = /^\s*Tests:\s+(.*\d+ total)\s*$/.exec(l)) !== null) {
+    } else if ((m = /^\s*Tests:?\s{1,}((?:\d+ [a-z]+(?: fail)?(?:, | \| )?)+)(?:\s*\(\d+\)|, \d+ total)\s*$/.exec(l)) !== null || (m = /^\s*Tests:\s+(.*\d+ total)\s*$/.exec(l)) !== null) {
       ran += count(m[1] as string, /(\d+) passed/);
       summed += count(m[1] as string, /(\d+) failed/);
     } else if (/^\s*(Test Suites:|Test Files)\s.*\b\d+ failed/.test(l)) summed += 1;
@@ -61,24 +139,24 @@ export function judge(isFile: (name: string) => boolean = () => false) {
       ran += Number(m[2]);
       summed += Number(m[3]) + (m[1] === "FAILED" && m[3] === "0" ? 1 : 0);
     } else if ((m = /^Ran (\d+) tests? in /.exec(l)) !== null) {
-      ran += Number(m[1]);
+      unittest = Number(m[1]);
       empty ||= m[1] === "0";
-    } else if (/^FAILED \((failures|errors)=\d+/.test(l)) summed += 1;
-    else if ((m = /^OK \(.*\bskipped=(\d+)/.exec(l)) !== null) ran = Math.max(0, ran - Number(m[1])); // unittest counts a skipped test as run
-    else if ((m = /^\s*(\d+) (passing|failing)\b/.exec(l)) !== null) m[2] === "passing" ? (ran += Number(m[1])) : (summed += Number(m[1]));
-    else if (/^ok\s+\S+\s+([\d.]+s|\(cached\))/.test(l)) l.includes("[no tests to run]") ? (empty = true) : ran++;
-    else if (/^\s*--- PASS: /.test(l)) ran++;
+    } else if (/^FAILED \((failures|errors)=\d+/.test(l)) ((summed += 1), (unittest = null));
+    else if (unittest !== null && (m = /^OK(?: \((.*)\))?\s*$/.exec(l)) !== null) {
+      // unittest counts a skipped test, and one that failed as expected, as run
+      ran += Math.max(0, unittest - count(m[1] ?? "", /\bskipped=(\d+)/) - count(m[1] ?? "", /expected failures=(\d+)/) - count(m[1] ?? "", /unexpected successes=(\d+)/));
+      unittest = null;
+    } else if ((m = /^\s+(\d+) passing \([\d.]+\s?(?:ms|s|m|h)\)\s*$/.exec(l)) !== null) ran += Number(m[1]);
+    else if ((m = /^\s+(\d+) failing\s*$/.exec(l)) !== null) summed += Number(m[1]);
+    else if (/^ok\s+\S+\s+([\d.]+s|\(cached\))/.test(l)) l.includes("[no tests to run]") ? (empty = true) : (goPackage = true);
     else if (/^FAIL(\t|$)/.test(l)) summed++;
     else if (/no tests ran|collected 0 items|^No tests found|\[no test files\]|no tests to run/i.test(l)) empty = true;
     else if ((m = /^1\.\.(\d+)\s*$/.exec(l)) !== null) plan += Number(m[1]);
-    else if (/^ok \d+\b/.test(l)) tap++;
 
-    if ((m = /^(?:ok \d+ -|✔) (.+?\.[cm]?[jt]sx?)(?: \([\d.]+m?s\))?\s*$/.exec(l)) !== null && isFile(m[1] as string)) hollow++;
     if ((m = /^\s*not ok \d+ -? ?(.*)$/.exec(l)) !== null) {
-      tap++;
       if (!/# (TODO|SKIP)\b/i.test(l)) (named++, failure(m[1] as string));
-    } else if ((m = /^\s*✖ (.+?)(?: \([\d.]+m?s\))?\s*$/.exec(l)) !== null) {
-      if (m[1] !== "failing tests:") (named++, failure(m[1] as string));
+    } else if ((m = /^\s*✖ (.+?)(?: \([\d.]+m?s\))?(\s+# (?:TODO|SKIP))?\s*$/.exec(l)) !== null) {
+      if (m[1] !== "failing tests:" && m[2] === undefined) (named++, failure(m[1] as string));
     } else if ((m = /^FAILED (\S+)(?: - (.*))?$/.exec(l)) !== null && !l.startsWith("FAILED (")) (named++, failure(m[1] as string, m[2] ?? ""));
     else if ((m = /^\s*--- FAIL: (\S+)/.exec(l)) !== null || (m = /^\s*● (.+)$/.exec(l)) !== null || (m = /^---- (.+) stdout ----$/.exec(l)) !== null || (m = /^(?:FAIL|ERROR): (.+)$/.exec(l)) !== null || (m = /^\s+FAIL\s+(\S+ > .+)$/.exec(l)) !== null) (named++, failure(m[1] as string));
     else if ((m = /^(.+?\(\d+,\d+\)|[^\s:]+:\d+:\d+):? (?:fatal )?error:? (.*)$/.exec(l)) !== null) (named++, failure(m[1] as string, m[2] as string));
@@ -90,8 +168,14 @@ export function judge(isFile: (name: string) => boolean = () => false) {
     line,
     end(exit: number | null, signal: string | null, timedOut: boolean, command: string): { verdict: Verdict; why: string; ran: number; failed: number; failures: Failure[] } {
       const failed = Math.max(summed, named);
-      const seen = Math.max(0, ran + (plan > 0 && ran === 0 ? tap : 0) - hollow);
-      const bare = command.replace(/\b(?:ba|z|da)?sh\s+-l?c\b/, ";").replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''").replace(/\d?>&\d|&>/g, "").replaceAll("&&", " ");
+      const { leaves, top, files, shells } = lines.end();
+      const goPasses = go.end();
+      // A summary counts only beside a result line that shows a real pass. Without a summary, TAP with a plan is counted line by line.
+      const bySummary = (n: number | null, shown: number, without: number): number => (n === null ? without : shown > 0 ? Math.max(0, n - files - shells) : 0);
+      const seen = ran + goPasses + bySummary(node.tap, leaves.tap, plan > 0 ? leaves.tap : 0) + bySummary(node.spec, leaves.spec, 0);
+      // a shell inside the command decides the exit code by its own text, which is not read
+      const inner = /(?<![.\w])(?:(?:ba|z|da)?sh(?:\.exe)?(?:\s+-{1,2}[\w-]+)*?\s+-[a-z]*c\b|cmd(?:\.exe)?(?:\s+\/[a-z]+)*?\s+\/[ck]\b|(?:powershell|pwsh)(?:\.exe)?\b(?![^|;&]*\s-f(?:ile)?\s))/gi;
+      const bare = command.replace(inner, ";").replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''").replace(/\d?>&\d|&>/g, "").replaceAll("&&", " ");
       const say = (verdict: Verdict, why: string) => ({ verdict, why, ran: seen, failed, failures });
       if (timedOut) return say("CUT", "stopped at the time limit");
       if (signal !== null) return say("CRASHED", `ended by ${signal}`);
@@ -100,10 +184,11 @@ export function judge(isFile: (name: string) => boolean = () => false) {
       if (exit !== 0) return say("FAIL", failed > 0 ? "" : `exit code ${exit}, whatever the text says`);
       if (failed > 0) return say("UNSURE", "exit code 0, but the output names failures");
       if (trouble !== "") return say("UNSURE", `exit code 0, but the output says: ${trouble}`);
-      if (plan > tap) return say("CUT", `the output plans ${plan} tests and reports ${tap}`);
+      if (plan > top) return say("CUT", `the output plans ${plan} tests and reports ${top}`);
       if (/[|;&\n]/.test(bare)) return say("UNSURE", "the command pipes or chains, so the exit code may not be the test's own");
-      if (hollow > 0 && seen > 0) return say("UNSURE", "a test file is counted as passed without a test of its own: it has none, none matched, or it left early");
-      if (seen === 0) return say("NO_TEST_SEEN", empty || hollow > 0 ? "exit code 0, and the output says that no test ran" : "exit code 0, but no test was seen to run");
+      if (files > 0 && seen > 0) return say("UNSURE", "a test file is counted as passed without a test of its own: it has none, none matched, or it left early");
+      if (seen === 0 && goPackage) return say("NO_TEST_SEEN", "exit code 0, but go test shows which tests passed only with -v: run it with -v");
+      if (seen === 0) return say("NO_TEST_SEEN", empty || files > 0 ? "exit code 0, and the output says that no test ran" : "exit code 0, but no test was seen to pass");
       return say("PASS", "");
     },
   };
