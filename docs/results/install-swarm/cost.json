@@ -1,0 +1,39 @@
+{
+ "unit": "US dollars at list prices of src/cost/prices.json, summed from the session records of the model runs",
+ "step1": {
+  "cap": 5,
+  "usd": 0.0343,
+  "by": {
+   "claude-haiku-5-5": {
+    "usd": 0.03431834000000001,
+    "requests": 20,
+    "in": 733711,
+    "out": 21189
+   }
+  }
+ },
+ "step2": {
+  "cap": 10,
+  "usd": 0,
+  "note": "not run"
+ },
+ "step3": {
+  "cap": 40,
+  "usd": 31.049,
+  "by": {
+   "claude-opus-5-6": {
+    "usd": 19.329004800000003,
+    "requests": 86,
+    "in": 9301530,
+    "out": 267056
+   },
+   "claude-sonnet-5-6": {
+    "usd": 11.717080199999998,
+    "requests": 270,
+    "in": 13338159,
+    "out": 424833
+   }
+  },
+  "also": "one Haiku 5.5 question in Claude Code to try the plugin, 0.003, in the total"
+ }
+}

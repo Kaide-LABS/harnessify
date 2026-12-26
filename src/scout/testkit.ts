@@ -17,7 +17,7 @@ export function desk(files: Files = { "a.js": "export const a = 1;\n" }, isGit =
     git(dir, "init", "-q", "-b", "main");
     commit(dir, files);
   } else put(dir, files);
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, XDG_STATE_HOME: join(home, "state"), XDG_CONFIG_HOME: join(home, ".config"), CLAUDE_CONFIG_DIR: join(home, ".claude"), CLAUDE_PROJECT_DIR: undefined, CLAUDE_CODE_SUBAGENT_MODEL: undefined, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: undefined, HFY_DB: undefined, NODE_TEST_CONTEXT: undefined };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, XDG_STATE_HOME: join(home, "state"), XDG_CONFIG_HOME: join(home, ".config"), CLAUDE_CONFIG_DIR: join(home, ".claude"), CLAUDE_PROJECT_DIR: undefined, CLAUDE_CODE_SUBAGENT_MODEL: undefined, CLAUDE_CODE_SUBAGENT_MODEL_FORCE: undefined, HFY_DB: undefined, NODE_TEST_CONTEXT: undefined, CLAUDECODE: undefined, AI_AGENT: undefined };
   const hfy = (...args: string[]): Ran => spawnSync(NODE, ["--no-warnings", CLI, ...args], { cwd: dir, env, encoding: "utf8", maxBuffer: 1 << 26 });
   const later = (...args: string[]): Promise<Ran> =>
     new Promise((done) => {

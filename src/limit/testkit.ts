@@ -1,7 +1,8 @@
 // Shared by the tests: small git repositories, a repeatable random source, the command line.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -124,3 +125,26 @@ export const together = (d: Desk, all: readonly (readonly string[])[]): Promise<
 /** Every file under a folder with a hash of its content. */
 export const print = (dir: string): Record<string, string> =>
   Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).sort().map((f) => [f, createHash("sha256").update(readFileSync(f)).digest("hex")]));
+
+/** Runs `work` while the first `times` renames onto `file` are refused as Windows does when another process has it open for a moment. Gives the number of tries. */
+export function refused(times: number, file: string, work: () => void): number {
+  const real = fs.renameSync;
+  const system = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+  const back = (): void => void Object.defineProperty(process, "platform", system);
+  let tries = 0;
+  fs.renameSync = (from, to) => {
+    back();
+    if (to !== file || ++tries > times) return real(from, to);
+    Object.defineProperty(process, "platform", { ...system, value: "win32" }); // only until the next try: the rest of the program is on its own system
+    throw Object.assign(new Error(`EPERM: operation not permitted, rename '${String(from)}' -> '${String(to)}'`), { code: "EPERM" });
+  };
+  syncBuiltinESMExports();
+  try {
+    work();
+  } finally {
+    back();
+    fs.renameSync = real;
+    syncBuiltinESMExports();
+  }
+  return tries;
+}

@@ -2,8 +2,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { git, print, put } from "../limit/testkit.ts";
+import { join, parse } from "node:path";
+import { git, print, put, refused } from "../limit/testkit.ts";
+import { off, on } from "./install.ts";
+import { project } from "./state.ts";
 import { desk } from "./testkit.ts";
 
 /** Everything in the project and in git's info folder, by content. */
@@ -18,7 +20,7 @@ test("on places two helpers, four hooks and a private ignore block; off leaves n
   const d = desk();
   const before = all(d.dir);
   assert.match(ok(d.hfy("scout", "status")), /is off/);
-  ok(d.hfy("scout", "on"));
+  ok(d.hfy("scout", "on", "--yes"));
   assert.match(read(d.dir, ".claude/agents/reader.md"), /^---\nname: reader\n[^]*\nmodel: haiku\ntools: Read, Grep, Glob, Bash\n/);
   assert.match(read(d.dir, ".claude/agents/checker.md"), /\nmodel: haiku\ntools: Bash, Read\n/);
   assert.deepEqual(Object.keys(JSON.parse(read(d.dir, ".claude/settings.local.json")).hooks), ["SessionStart", "PreToolUse", "PostToolUse", "PostToolUseFailure"]);
@@ -35,7 +37,7 @@ test("Windows line ends, a mark at the start and hooks of the person come back b
   put(d.dir, { ".claude/settings.local.json": mine, ".claude/agents/other.md": "---\r\nname: other\r\n---\r\nx" });
   writeFileSync(join(d.dir, ".git/info/exclude"), "a\r\nb"); // no line end at the end
   const before = all(d.dir);
-  ok(d.hfy("scout", "on"));
+  ok(d.hfy("scout", "on", "--yes"));
   const now = read(d.dir, ".claude/settings.local.json");
   assert.ok(now.startsWith("\uFEFF{\r\n") && !/[^\r]\n/.test(now));
   assert.equal(JSON.parse(now.slice(1)).hooks.PreToolUse.length, 2);
@@ -47,11 +49,11 @@ test("twice on is safe, and new settings on an open install still undo to the st
   const d = desk();
   put(d.dir, { ".claude/settings.local.json": "{}\n" });
   const before = all(d.dir);
-  ok(d.hfy("scout", "on"));
+  ok(d.hfy("scout", "on", "--yes"));
   const once = all(d.dir);
-  assert.match(ok(d.hfy("scout", "on")), /already on/);
+  assert.match(ok(d.hfy("scout", "on", "--yes")), /already on/);
   assert.deepEqual(all(d.dir), once);
-  ok(d.hfy("scout", "on", "--model", "claude-haiku-5-5", "--min-files", "5"));
+  ok(d.hfy("scout", "on", "--yes", "--model", "claude-haiku-5-5", "--min-files", "5"));
   assert.match(read(d.dir, ".claude/agents/reader.md"), /\nmodel: claude-haiku-5-5\n/);
   assert.match(ok(d.hfy("scout", "status")), /model set: claude-haiku-5-5\. reader limits: 5 files/);
   assert.equal(JSON.parse(read(d.dir, ".claude/settings.local.json")).hooks.SessionStart.length, 1);
@@ -64,7 +66,7 @@ test("a helper of the person with the same name, as a file or inside one, stops 
     const d = desk();
     put(d.dir, theirs);
     const before = all(d.dir);
-    const r = d.hfy("scout", "on");
+    const r = d.hfy("scout", "on", "--yes");
     assert.equal(r.status, 2);
     assert.match(r.stderr, /same name[^]*nothing was changed/);
     assert.deepEqual(all(d.dir), before);
@@ -74,7 +76,7 @@ test("a helper of the person with the same name, as a file or inside one, stops 
 test("a helper of the person in their home is not touched, and is named", () => {
   const d = desk();
   put(d.home, { ".claude/agents/reader.md": "---\nname: reader\n---\nmine\n" });
-  assert.match(ok(d.hfy("scout", "on")), /has the same name/);
+  assert.match(ok(d.hfy("scout", "on", "--yes")), /has the same name/);
   ok(d.hfy("scout", "off"));
   assert.equal(read(d.home, ".claude/agents/reader.md"), "---\nname: reader\n---\nmine\n");
 });
@@ -82,7 +84,7 @@ test("a helper of the person in their home is not touched, and is named", () => 
 test("what the person changed after on is kept by off", () => {
   const d = desk();
   put(d.dir, { ".claude/settings.local.json": '{\n  "model": "x"\n}\n' });
-  ok(d.hfy("scout", "on"));
+  ok(d.hfy("scout", "on", "--yes"));
   const s = JSON.parse(read(d.dir, ".claude/settings.local.json"));
   s.env = { MINE: "1" };
   s.hooks.PreToolUse.push({ matcher: "Write", hooks: [{ type: "command", command: "mine" }] });
@@ -111,7 +113,7 @@ test("a link in the way is never written through", () => {
     put(out, { "s.json": "{}" });
     make(d.dir, out);
     const before = print(out);
-    const r = d.hfy("scout", "on");
+    const r = d.hfy("scout", "on", "--yes");
     assert.equal(r.status, 2, r.stdout);
     assert.match(r.stderr, /link/);
     assert.deepEqual(print(out), before);
@@ -120,7 +122,7 @@ test("a link in the way is never written through", () => {
 
 test("a link made after on is not written through by off", () => {
   const d = desk();
-  ok(d.hfy("scout", "on"));
+  ok(d.hfy("scout", "on", "--yes"));
   const out = join(d.base, "outside.json");
   writeFileSync(out, "theirs\n");
   rmSync(join(d.dir, ".claude/settings.local.json"));
@@ -133,20 +135,20 @@ test("settings that can not be read, a model that is none, a folder without git"
   const d = desk();
   put(d.dir, { ".claude/settings.local.json": "{ // no\n" });
   const before = all(d.dir);
-  assert.equal(d.hfy("scout", "on").status, 2);
-  assert.equal(d.hfy("scout", "on", "--model", "a\nb").status, 2);
-  assert.equal(d.hfy("scout", "on", "--min-files", "-1").status, 2);
+  assert.equal(d.hfy("scout", "on", "--yes").status, 2);
+  assert.equal(d.hfy("scout", "on", "--yes", "--model", "a\nb").status, 2);
+  assert.equal(d.hfy("scout", "on", "--yes", "--min-files", "-1").status, 2);
   assert.deepEqual(all(d.dir), before);
   const bare = desk({ "a.js": "1\n" }, false);
   const was = all(bare.dir);
-  ok(bare.hfy("scout", "on"));
+  ok(bare.hfy("scout", "on", "--yes"));
   ok(bare.hfy("scout", "off"));
   assert.deepEqual(all(bare.dir), was);
 });
 
 test("status names what would take the choice of the model away", () => {
   const d = desk();
-  ok(d.hfy("scout", "on"));
+  ok(d.hfy("scout", "on", "--yes"));
   put(d.home, { ".claude/settings.json": JSON.stringify({ env: { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1", CLAUDE_CODE_SUBAGENT_MODEL: "opus" }, availableModels: ["opus"], disableAllHooks: true }) });
   const out = ok(d.hfy("scout", "status"));
   assert.match(out, /WARNING: CLAUDE_CODE_SUBAGENT_MODEL_FORCE[^]*availableModels[^]*disableAllHooks/);
@@ -157,9 +159,9 @@ test("status names what would take the choice of the model away", () => {
 test("many on and off at the same moment end in one whole state", async () => {
   const d = desk();
   const before = all(d.dir);
-  const ran = await Promise.all([1, 2, 3, 4, 5, 6].map((i) => d.later("scout", i % 3 === 0 ? "off" : "on")));
+  const ran = await Promise.all([1, 2, 3, 4, 5, 6].map((i) => d.later("scout", ...(i % 3 === 0 ? ["off"] : ["on", "--yes"]))));
   assert.deepEqual(ran.map((r) => r.status), [0, 0, 0, 0, 0, 0], ran.map((r) => r.stderr).join(""));
-  ok(d.hfy("scout", "on"));
+  ok(d.hfy("scout", "on", "--yes"));
   assert.equal(JSON.parse(read(d.dir, ".claude/settings.local.json")).hooks.SessionStart.length, 1);
   ok(d.hfy("scout", "off"));
   assert.deepEqual(all(d.dir), before);
@@ -169,10 +171,10 @@ test("a linked work folder is offered the helpers without their hooks: on says s
   const d = desk();
   const tree = join(d.base, "a tree");
   git(d.dir, "worktree", "add", "-q", "--detach", tree);
-  const there = (command: string): string => ok(d.hfy("scout", command, "--repo", tree));
+  const there = (command: string): string => ok(d.hfy("scout", command, "--repo", tree, "--yes"));
   assert.doesNotMatch(there("status"), /WARNING/, "off everywhere: there is no helper to warn of");
   for (const again of [/ is on in /, /already on/]) {
-    const said = ok(d.hfy("scout", "on"));
+    const said = ok(d.hfy("scout", "on", "--yes"));
     assert.match(said, again);
     assert.match(said, /linked work folder[^\n]*git worktree add[^\n]*without the scout's hooks[^\n]*run `hfy scout on` in that folder/);
   }
@@ -185,4 +187,54 @@ test("a linked work folder is offered the helpers without their hooks: on says s
   ok(d.hfy("scout", "off"));
   assert.doesNotMatch(there("status"), /WARNING/);
   assert.doesNotMatch(ok(d.hfy("scout", "status")), /WARNING/);
+});
+
+test("scout on shows what it will do and asks: without a yes nothing is written", () => {
+  const d = desk();
+  const before = all(d.dir);
+  const r = d.hfy("scout", "on");
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /sends the question[^]*What the helpers `reader` and `checker` cost is not counted[^]*make: [^\n]*reader\.md[^]*Nothing was changed\. Add --yes to do it\./);
+  assert.match(r.stdout, /make: [^\n]*settings\.local\.json/);
+  assert.doesNotMatch(r.stdout, /scout is on in/);
+  assert.deepEqual(all(d.dir), before);
+  ok(d.hfy("scout", "on", "--yes"));
+  assert.match(ok(d.hfy("scout", "on")), /already on/, "nothing to do, so nothing is asked");
+  assert.match(ok(d.hfy("scout", "status")), /At most \$1 a day is spent on questions to `hfy find`[^\n]*`reader` and `checker` cost is not counted/);
+});
+
+test("the home folder and the root of a disk are no project: scout on refuses there and writes nothing", () => {
+  const d = desk();
+  const refused = (folder: string, ...more: string[]): void => {
+    const r = d.hfy("scout", "on", "--repo", folder, ...more);
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, /is your home folder or a whole disk[^]*cd \/d /);
+  };
+  refused(d.home, "--yes");
+  assert.equal(existsSync(`${d.home}/.claude/agents`), false);
+  refused(parse(d.dir).root); // without --yes: were it not refused, nothing would be written there either
+  git(d.home, "init", "-q");
+  mkdirSync(`${d.home}/code/inner`, { recursive: true });
+  refused(`${d.home}/code/inner`, "--yes");
+  assert.equal(existsSync(`${d.home}/.claude/agents`), false);
+});
+
+test("a rename that Windows refuses for a moment is tried again; one that is refused for good ends with its own error and changes nothing", () => {
+  const d = desk();
+  const was = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = d.env.XDG_STATE_HOME;
+  try {
+    const p = project(d.dir);
+    const settings = join(p.root, ".claude/settings.local.json");
+    const before = all(d.dir);
+    assert.throws(() => refused(Infinity, settings, () => void on(p)), { code: "EPERM", message: /operation not permitted, rename/ });
+    assert.deepEqual(all(d.dir), before);
+    assert.equal(refused(3, settings, () => void on(p)), 4);
+    assert.equal(JSON.parse(read(d.dir, ".claude/settings.local.json")).hooks.SessionStart.length, 1);
+    off(p);
+    assert.deepEqual(all(d.dir), before);
+  } finally {
+    if (was === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = was;
+  }
 });

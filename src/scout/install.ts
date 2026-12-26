@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { askGit, within } from "../git.ts";
 import { sha256 } from "../hash.ts";
+import { patient } from "../limit/state.ts";
 import { layer, project, stateHome } from "./state.ts";
 import type { Project } from "./state.ts";
 import { CLI, HOOK, NODE, checker, reader } from "./texts.ts";
@@ -106,6 +107,20 @@ export function find(p: Project): Found | null {
   return null;
 }
 
+/** Every folder where the scout is on, by the records; a folder that is gone or moved away is not among them. */
+export function everywhere(): string[] {
+  const all = existsSync(stateHome()) ? readdirSync(stateHome(), { recursive: true, encoding: "utf8" }).filter((f) => /^[0-9a-f]{16}[\\/]on-[0-9a-f]{16}\.json$/.test(f)) : [];
+  const folders = all.flatMap((f) => {
+    try {
+      const r: unknown = JSON.parse(textOf(join(stateHome(), f)));
+      return whole(r) && existsSync(madeFor(r)) ? [project(madeFor(r))] : [];
+    } catch {
+      return []; // a damaged record names no folder
+    }
+  });
+  return [...new Set(folders.filter((p) => find(p) !== null).map((p) => p.root))];
+}
+
 /** Where a change of the record lies now, or null for one that is not this folder's to undo. */
 function here(p: Project, f: Found, c: Change): string | null {
   if (f.how === "here" || f.how === "lost") return c.path;
@@ -138,7 +153,7 @@ function replace(path: string, data: Buffer): void {
   const mode = lstatSync(path, { throwIfNoEntry: false })?.mode;
   try {
     writeFileSync(temporary, data, { flag: "wx", ...(mode === undefined ? {} : { mode: mode & 0o777 }) });
-    renameSync(temporary, path);
+    patient(() => renameSync(temporary, path));
   } finally {
     rmSync(temporary, { force: true });
   }
@@ -295,30 +310,61 @@ export function off(p: Project): string {
   });
 }
 
+/** Throws if `on` would have to write through a link, or over or beside a helper of the person's. */
+function inTheWay(p: Project, model: string): void {
+  const agents = join(p.root, ".claude", "agents");
+  const own = helpersOf(p.root, model, "");
+  for (const path of [agents, settingsOf(p.root), ...own.map(([f]) => f)]) {
+    const link = linkIn(p.root, path);
+    if (link !== null) throw new Error(`${link} is a link; nothing is written through a link, and nothing was changed`);
+  }
+  const theirs = [...new Set([...own.map(([f]) => f).filter((f) => lstatSync(f, { throwIfNoEntry: false }) !== undefined), ...sameNames(agents)])];
+  if (theirs.length > 0) throw new Error(`you have a helper of the same name or a file in the way: ${theirs.join(", ")}. Yours is left as it is and nothing was changed.`);
+}
+
+/** What `on` finds in its way is said here, before anything is changed: an earlier record, and the settings it would write. */
+function ready(p: Project, wanted: Partial<Settings>): { had: Found | null; settings: Settings } {
+  const had = find(p);
+  const settings: Settings = { ...DEFAULTS, ...had?.record.settings, ...wanted };
+  checkSettings(settings);
+  if (had !== null) return { had, settings };
+  inTheWay(p, settings.model);
+  const local = settingsOf(p.root);
+  if (existsSync(local)) parse(readFileSync(local), local);
+  return { had, settings };
+}
+
+/** Is all that `on` wrote still there, as these settings would write it? */
+function unchanged(p: Project, had: Found, settings: Settings): boolean {
+  const same = had.how === "here" && had.record.changes.every((c) => bytes(c.path) !== null && sha256(bytes(c.path) as Buffer) === c.written) && helpersOf(p.root, settings.model, had.id).every(([f, data]) => bytes(f)?.equals(data) === true);
+  return same && JSON.stringify(settings) === JSON.stringify(had.record.settings);
+}
+
+/** The files and folders that `on` would make or change, for the person to see first. Writes nothing into the project. Both lists are empty where it is on as asked. */
+export function planOn(p: Project, wanted: Partial<Settings> = {}): { make: string[]; change: string[] } {
+  // under the lock: another `on` that is half done must not look like helpers of the person's
+  return alone(p, () => {
+    const { had, settings } = ready(p, wanted);
+    if (had !== null && unchanged(p, had, settings)) return { make: [], change: [] };
+    const paths = [...helpersOf(p.root, "", "").map(([f]) => f), settingsOf(p.root), ...(p.exclude === null ? [] : [p.exclude])];
+    return { make: [...new Set(paths.filter((f) => !existsSync(f)).flatMap((f) => [...folders(f), f]))], change: paths.filter((f) => existsSync(f)) };
+  });
+}
+
 export function on(p: Project, wanted: Partial<Settings> = {}): string {
   return alone(p, () => {
-    const had = find(p);
-    const settings: Settings = { ...DEFAULTS, ...had?.record.settings, ...wanted };
-    checkSettings(settings);
+    const { had, settings } = ready(p, wanted);
     // Claude Code looks for helpers in the main folder too, and for hooks only in the folder it runs in
     const linked = p.exclude === null || mainFolder(p) !== null ? [] : ["In a linked work folder of this repository (`git worktree add`, `claude --worktree`) Claude Code offers these helpers without the scout's hooks, so nothing holds or checks them there until you run `hfy scout on` in that folder too."];
-    const agents = join(p.root, ".claude", "agents");
     const local = settingsOf(p.root);
     if (had !== null) {
-      const same = had.how === "here" && had.record.changes.every((c) => bytes(c.path) !== null && sha256(bytes(c.path) as Buffer) === c.written) && helpersOf(p.root, settings.model, had.id).every(([f, data]) => bytes(f)?.equals(data) === true);
-      if (same && JSON.stringify(settings) === JSON.stringify(had.record.settings)) return [`hfy scout is already on in ${p.root}.`, ...linked].join("\n");
+      if (unchanged(p, had, settings)) return [`hfy scout is already on in ${p.root}.`, ...linked].join("\n");
       const left = restore(p, had);
       if (left.length > 0) throw new Error(`${left.join("\n")}\nhfy scout is now off; switch it on again when that is settled.`);
     }
+    inTheWay(p, settings.model); // looked at again, now that no other `on` or `off` can run
     const id = randomBytes(8).toString("hex");
     const own = helpersOf(p.root, settings.model, id);
-    for (const path of [agents, local, ...own.map(([f]) => f)]) {
-      const link = linkIn(p.root, path);
-      if (link !== null) throw new Error(`${link} is a link; nothing is written through a link, and nothing was changed`);
-    }
-    const theirs = [...new Set([...own.map(([f]) => f).filter((f) => lstatSync(f, { throwIfNoEntry: false }) !== undefined), ...sameNames(agents)])];
-    if (theirs.length > 0) throw new Error(`you have a helper of the same name or a file in the way: ${theirs.join(", ")}. Yours is left as it is and nothing was changed.`);
-
     const plan: [Change, Buffer][] = [];
     const add = (path: string, kind: Change["kind"], after: (before: Buffer | null) => Buffer): void => {
       const before = bytes(path);

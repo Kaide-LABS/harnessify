@@ -94,14 +94,16 @@ export function looksSecret(path: string): boolean {
  * Candidate files: tracked + untracked-but-not-ignored (git), else a directory walk. Sorted, POSIX paths. `warning` is not empty if nothing tells which files are private:
  * git gives no answer that can be relied on (the repository belongs to another user, "dubious ownership", common in containers; it is damaged; git is not installed), or a
  * repository around this folder ignores it as a whole. Then files that look like secrets are left out. So they are where there is no repository, with a warning if there are any.
+ * `unheeded`: why a .gitignore that is there does not count, where `warning` says nothing. `find` and `get` say that too: the person wrote a list and believes in it.
  */
-export function listFiles(repoDir: string): { files: string[]; warning: string } {
+export function listFiles(repoDir: string): { files: string[]; warning: string; unheeded: string } {
   const answer = gitLists(repoDir);
   const why = doubt(repoDir, answer);
-  if (why === "") return { files: answer.paths as string[], warning: "" };
+  if (why === "") return { files: answer.paths as string[], warning: "", unheeded: "" };
   const all = answer.paths === null || answer.paths.length === 0 ? walkFiles(repoDir) : answer.paths;
   const files = all.filter((p) => !looksSecret(p));
-  return { files, warning: why === NO_REPOSITORY && files.length === all.length ? "" : why };
+  const warning = why === NO_REPOSITORY && files.length === all.length ? "" : why;
+  return { files, warning, unheeded: warning === "" && all.some((p) => p === ".gitignore" || p.endsWith("/.gitignore")) ? why : "" };
 }
 export const listCandidateFiles = (repoDir: string): string[] => listFiles(repoDir).files;
 

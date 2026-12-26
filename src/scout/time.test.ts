@@ -13,7 +13,7 @@ const wrap = (body: string): string => `const say = console.log; console.log = (
 const open = (body: string): ReturnType<typeof desk> => {
   const d = desk(project());
   program(d, body);
-  assert.equal(d.hfy("scout", "on").status, 0);
+  assert.equal(d.hfy("scout", "on", "--yes").status, 0);
   return d;
 };
 

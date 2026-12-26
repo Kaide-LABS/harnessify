@@ -1,9 +1,9 @@
 // Where the scout keeps what it knows: outside the project, one folder per repository, readable by its owner only. One SQLite file holds the findings (the
 // index layer), the check runs and which model a helper really ran on. Work folders of one repository share it; what is switched on is kept per work folder.
 
-import { chmodSync, mkdirSync, realpathSync, renameSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { askGit } from "../git.ts";
 import { sha256 } from "../hash.ts";
@@ -17,9 +17,19 @@ export interface Project {
   readonly exclude: string | null;
 }
 
-export function stateHome(): string {
+const states = (): string => {
   const xdg = process.env.XDG_STATE_HOME ?? "";
-  return join(isAbsolute(xdg) ? xdg : join(homedir(), ".local/state"), "hfy");
+  return isAbsolute(xdg) ? xdg : join(homedir(), ".local/state");
+};
+export const stateHome = (): string => join(states(), "hfy");
+/** The log of the search, for all projects of the person. */
+export const logFolder = (): string => join(states(), "harnessify", "log");
+
+/** The home folder or the root of a disk: no project. By device and number too, so that another spelling of the home folder does not get through. */
+export function tooWide(dir: string): boolean {
+  if (dirname(dir) === dir) return true;
+  const [x, y] = [dir, homedir()].map((p) => statSync(p, { bigint: true, throwIfNoEntry: false }));
+  return x !== undefined && y !== undefined && x.dev === y.dev && x.ino === y.ino;
 }
 
 export function project(folder: string): Project {

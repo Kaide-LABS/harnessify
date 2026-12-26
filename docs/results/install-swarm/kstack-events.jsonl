@@ -1,0 +1,32 @@
+{"run": "first run", "at": "2026-12-26T09:54:39.347Z", "event": "research_validated", "data": {"items": 14, "done": 14, "resumed": 0, "reused": 0, "failed": 0, "failedSlugs": []}}
+{"run": "first run", "at": "2026-12-26T10:05:32.972Z", "event": "spec_critic_done", "data": {"critic": "architecture", "provider": "claude-code", "model": "claude-opus-5-6", "ok": true, "failure": null, "first_failure_kind": null, "retried_on": null}}
+{"run": "first run", "at": "2026-12-26T10:06:21.710Z", "event": "spec_critic_done", "data": {"critic": "implication", "provider": "claude-code", "model": "claude-opus-5-6", "ok": true, "failure": null, "first_failure_kind": null, "retried_on": null}}
+{"run": "first run", "at": "2026-12-26T10:07:21.720Z", "event": "spec_critic_done", "data": {"critic": "fidelity", "provider": "claude-code", "model": "claude-sonnet-5-6", "ok": true, "failure": null, "first_failure_kind": null, "retried_on": null}}
+{"run": "first run", "at": "2026-12-26T10:14:32.705Z", "event": "test_suite_run", "data": {"kind": "baseline", "phase": 0, "result": "failed", "duration_ms": 259611}}
+{"run": "first run", "at": "2026-12-26T10:14:32.709Z", "event": "build_started", "data": {}}
+{"run": "first run", "at": "2026-12-26T10:14:34.427Z", "event": "parallel_decided", "data": {"phase": 1, "parallel": false, "reason": "Parallel parts are not used because the parallel-parts gate has not been passed."}}
+{"run": "first run", "at": "2026-12-26T10:15:29.629Z", "event": "build_started", "data": {}}
+{"run": "first run", "at": "2026-12-26T10:15:29.683Z", "event": "build_turn_resumed", "data": {"phase": 1, "slot_index": 0, "reopened": false, "reason": "it ran on model claude-sonnet-5-6, not claude-opus-5-6"}}
+{"run": "first run", "at": "2026-12-26T10:15:29.700Z", "event": "parallel_decided", "data": {"phase": 1, "parallel": false, "reason": "Parallel parts are not used because the parallel-parts gate has not been passed."}}
+{"run": "first run", "turn": {"phase": 1, "turn_index": 0, "archetype": "executor", "model": "claude-sonnet-5-6", "state": "started", "started_at": "2026-12-26T10:14:34.623Z", "ended_at": null}}
+{"run": "first run", "turn": {"phase": 1, "turn_index": 1, "archetype": "executor", "model": "claude-opus-5-6", "state": "started", "started_at": "2026-12-26T10:15:29.931Z", "ended_at": null}}
+{"run": "second run", "at": "2026-12-26T10:18:32.116Z", "event": "research_validated", "data": {"skipped": true, "reason": "research.enabled is false"}}
+{"run": "second run", "at": "2026-12-26T10:24:26.533Z", "event": "spec_critic_done", "data": {"critic": "fidelity", "provider": "claude-code", "model": "claude-sonnet-5-6", "ok": true, "failure": null, "first_failure_kind": null, "retried_on": null}}
+{"run": "second run", "at": "2026-12-26T10:30:59.297Z", "event": "test_suite_run", "data": {"kind": "baseline", "phase": 0, "result": "passed", "duration_ms": 277400}}
+{"run": "second run", "at": "2026-12-26T10:30:59.302Z", "event": "build_started", "data": {}}
+{"run": "second run", "at": "2026-12-26T10:31:00.980Z", "event": "parallel_decided", "data": {"phase": 1, "parallel": false, "reason": "Parallel parts are not used because the parallel-parts gate has not been passed."}}
+{"run": "second run", "at": "2026-12-26T10:50:13.543Z", "event": "test_suite_run", "data": {"kind": "phase", "phase": 1, "result": "passed", "duration_ms": 269242}}
+{"run": "second run", "at": "2026-12-26T11:00:58.448Z", "event": "reviewer_defects", "data": {"phase": 1, "defects": 4, "files": ["src/setup/features.ts", "src/setup/remove.ts", "src/limit/switch.ts"]}}
+{"run": "second run", "at": "2026-12-26T11:05:34.144Z", "event": "test_suite_run", "data": {"kind": "phase", "phase": 1, "result": "passed", "duration_ms": 275583}}
+{"run": "second run", "at": "2026-12-26T11:05:40.099Z", "event": "parallel_decided", "data": {"phase": 2, "parallel": false, "reason": "Parallel parts are not used because the parallel-parts gate has not been passed."}}
+{"run": "second run", "at": "2026-12-26T11:19:42.594Z", "event": "test_suite_run", "data": {"kind": "phase", "phase": 2, "result": "failed", "duration_ms": 263949}}
+{"run": "second run", "at": "2026-12-26T11:29:31.251Z", "event": "test_suite_run", "data": {"kind": "phase", "phase": 2, "result": "passed", "duration_ms": 265808}}
+{"run": "second run", "at": "2026-12-26T11:34:52.393Z", "event": "reviewer_defects", "data": {"phase": 2, "defects": 1, "files": ["src/mcp/server.ts"]}}
+{"run": "second run", "at": "2026-12-26T11:39:23.223Z", "event": "test_suite_run", "data": {"kind": "phase", "phase": 2, "result": "passed", "duration_ms": 270751}}
+{"run": "second run", "turn": {"phase": 1, "turn_index": 0, "archetype": "executor", "model": "claude-sonnet-5-6", "state": "completed", "started_at": "2026-12-26T10:31:01.171Z", "ended_at": "2026-12-26T10:40:45.608Z"}}
+{"run": "second run", "turn": {"phase": 1, "turn_index": 1, "archetype": "executor", "model": "claude-sonnet-5-6", "state": "completed", "started_at": "2026-12-26T10:40:45.616Z", "ended_at": "2026-12-26T10:45:44.115Z"}}
+{"run": "second run", "turn": {"phase": 1, "turn_index": 2, "archetype": "reviewer", "model": "claude-opus-5-6", "state": "completed", "started_at": "2026-12-26T10:50:13.562Z", "ended_at": "2026-12-26T11:00:58.443Z"}}
+{"run": "second run", "turn": {"phase": 2, "turn_index": 0, "archetype": "executor", "model": "claude-sonnet-5-6", "state": "completed", "started_at": "2026-12-26T11:05:40.261Z", "ended_at": "2026-12-26T11:09:28.509Z"}}
+{"run": "second run", "turn": {"phase": 2, "turn_index": 1, "archetype": "executor", "model": "claude-sonnet-5-6", "state": "completed", "started_at": "2026-12-26T11:09:28.515Z", "ended_at": "2026-12-26T11:10:54.236Z"}}
+{"run": "second run", "turn": {"phase": 2, "turn_index": 2, "archetype": "executor", "model": "claude-sonnet-5-6", "state": "completed", "started_at": "2026-12-26T11:19:42.607Z", "ended_at": "2026-12-26T11:25:05.353Z"}}
+{"run": "second run", "turn": {"phase": 2, "turn_index": 3, "archetype": "reviewer", "model": "claude-opus-5-6", "state": "completed", "started_at": "2026-12-26T11:29:31.272Z", "ended_at": "2026-12-26T11:34:52.389Z"}}
