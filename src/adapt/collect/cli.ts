@@ -597,7 +597,7 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
   const at = store.at(all, meant());
   if (at === null) {
     const none = nothing(c, "Nothing was found that");
-    throw new Problem(`${none.message}${why === "" ? "" : "\nOur settings can not be read and may name the folder."} \`adapt forget everything\` removes all there is.`);
+    throw new Problem(`${none.message}${why === "" ? "" : "\nOur settings can not be read and may name the folder."}${none.message.includes("`adapt forget everything`") ? "" : " `adapt forget everything` removes all there is."}`);
   }
   const path = (all.projects[at] as Project).path;
   const ids = Object.keys(all.projects).filter((id) => same((all.projects[id] as Project).path) === same(path));
@@ -640,8 +640,8 @@ async function forgetEverything(): Promise<void> {
   const others = isThere(store.home) ? readdirSync(store.home).map((f) => join(store.home, f)) : [];
   if (busy || store.ours().length > 0) throw new Problem(`Not everything is gone: ${others.length === 0 ? "a session was writing" : others.join(", ")}. Run the command again in ten seconds.`);
   const but = changes.link === null && list.left.length === 0 ? "" : ", but for what is named here,";
-  const linked = changes.link === null ? "" : ` The link ledger.jsonl is gone; the file it led to stays, with its copies of settings files: ${changes.link}`;
-  const copies = list.left.length === 0 ? "" : ` Copies of a settings file that a stopped command left may still be in the .git or .claude folder of: ${list.left.join(", ")}`;
+  const linked = changes.link === null ? "" : ` The link ledger.jsonl is gone; the file it led to stays, with its copies of settings files: ${changes.link}\n`;
+  const copies = list.left.length === 0 ? "" : ` Copies of a settings file that a stopped command left may still be in the .git or .claude folder of: ${list.left.join(", ")}\n`;
   say(`Everything${but} is gone from our files, and nothing is switched on.${linked}${copies}${leftAlone([...left, ...others])}${staying(changes)} Backups and the disk itself may still hold older copies; this program can not reach those.`);
 }
 
