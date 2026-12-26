@@ -1,0 +1,1 @@
+On a Kanban board whose columns are made from filters, one task can match two columns. It is then shown in both, but only one of the two cards has its labels, assignees and so on; the other card looks bare, and which one it is changes from one load to the next. Please find out why and repair it, so that every card has all its details and still belongs to its own column.

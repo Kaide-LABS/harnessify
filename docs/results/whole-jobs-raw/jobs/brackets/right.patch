@@ -1,0 +1,244 @@
+diff --git a/internal/cmn/fileutil/glob.go b/internal/cmn/fileutil/glob.go
+new file mode 100644
+index 000000000..63050868e
+--- /dev/null
++++ b/internal/cmn/fileutil/glob.go
+@@ -0,0 +1,29 @@
++// Copyright The Dagu Authors
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++package fileutil
++
++import (
++	"io/fs"
++	"os"
++	"path/filepath"
++)
++
++// GlobIn returns the paths under dir that match pattern, a slash-separated
++// pattern of path.Match. Unlike filepath.Glob on a joined path, it takes dir
++// literally, even when dir holds characters that are special in a pattern.
++// A pattern that fs.ValidPath rejects, such as one with a ".." element, is
++// an error.
++func GlobIn(dir, pattern string) ([]string, error) {
++	if !fs.ValidPath(pattern) {
++		return nil, &fs.PathError{Op: "glob", Path: pattern, Err: fs.ErrInvalid}
++	}
++	matches, err := fs.Glob(os.DirFS(dir), pattern)
++	if err != nil {
++		return nil, err
++	}
++	for i, match := range matches {
++		matches[i] = filepath.Join(dir, filepath.FromSlash(match))
++	}
++	return matches, nil
++}
+diff --git a/internal/persis/file/backfill/store.go b/internal/persis/file/backfill/store.go
+index dc31a55bb..e43a6c9e7 100644
+--- a/internal/persis/file/backfill/store.go
++++ b/internal/persis/file/backfill/store.go
+@@ -153,7 +153,7 @@ func (s *Store) List(_ context.Context, dagName string) ([]*backfill.Record, err
+ 
+ // Open reads the records that have an open marker and have not ended.
+ func (s *Store) Open(_ context.Context) ([]*backfill.Record, error) {
+-	matches, err := filepath.Glob(filepath.Join(s.dir, "*"+openSuffix))
++	matches, err := fileutil.GlobIn(s.dir, "*"+openSuffix)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("backfill store: list open backfills: %w", err)
+ 	}
+diff --git a/internal/persis/file/dag_state_paths.go b/internal/persis/file/dag_state_paths.go
+index fb9020885..2354e352c 100644
+--- a/internal/persis/file/dag_state_paths.go
++++ b/internal/persis/file/dag_state_paths.go
+@@ -165,7 +165,7 @@ func DAGRunPaths(
+ 	dest func(labels []string) (config.NamespacePaths, bool),
+ ) ([]DAGStatePath, error) {
+ 	runsRoot := filepath.Join(from.DAGRunsDir, filedagrun.DAGDirName(from.DAGRunsDir, name))
+-	runDirs, err := filepath.Glob(filepath.Join(runsRoot, "dag-runs", "*", "*", "*", filedagrun.DAGRunDirPrefix+"*"))
++	runDirs, err := fileutil.GlobIn(runsRoot, "dag-runs/*/*/*/"+filedagrun.DAGRunDirPrefix+"*")
+ 	if err != nil {
+ 		return nil, err
+ 	}
+@@ -411,7 +411,7 @@ func webhookIDOf(ctx context.Context, dir, name string) (string, error) {
+ // sidecar moves.
+ func datedArtifactPaths(fromDir, toDir, name string) ([]DAGStatePath, error) {
+ 	segment := artifactpath.DAGNameSegment(name)
+-	days, err := filepath.Glob(filepath.Join(fromDir, "[0-9][0-9][0-9][0-9]", "[0-9][0-9]", "[0-9][0-9]"))
++	days, err := fileutil.GlobIn(fromDir, "[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]")
+ 	if err != nil {
+ 		return nil, err
+ 	}
+diff --git a/internal/persis/file/dagrun/dataroot.go b/internal/persis/file/dagrun/dataroot.go
+index 2a47d826f..d226fbda7 100644
+--- a/internal/persis/file/dagrun/dataroot.go
++++ b/internal/persis/file/dagrun/dataroot.go
+@@ -43,6 +43,10 @@ const lockRetryInterval = 50 * time.Millisecond
+ // lockTimeout is how long a waiter tries to take that lock before it fails.
+ const lockTimeout = 10 * time.Second
+ 
++// dagRunDirsPattern matches the run directories in a dag-runs directory,
++// kept by year, month, and day.
++const dagRunDirsPattern = "*/*/*/" + DAGRunDirPrefix + "*"
++
+ // DataRoot manages the directory structure for run history data.
+ // It handles the organization of run data in a hierarchical structure
+ // based on year, month, and day.
+@@ -54,7 +58,6 @@ type DataRoot struct {
+ 	paths       runpath.Mapper // How run records store their paths
+ 	prefix      string         // Sanitized prefix for directory names
+ 	dagRunsDir  string         // Path to the dag-runs directory
+-	globPattern string         // Pattern for finding run directories
+ }
+ 
+ // NewDataRoot creates a new DataRoot instance for managing a DAG's run history.
+@@ -79,7 +82,6 @@ func NewDataRootWithArtifactDir(baseDir, dagName, artifactDir string) DataRoot {
+ func newDataRoot(baseDir, dirName, artifactDir string) DataRoot {
+ 	root := DataRoot{baseDir: baseDir, artifactDir: artifactDir, prefix: dirName}
+ 	root.dagRunsDir = filepath.Join(baseDir, root.prefix, "dag-runs")
+-	root.globPattern = filepath.Join(root.dagRunsDir, "*", "*", "*", DAGRunDirPrefix+"*")
+ 	root.DirLock = dirlock.New(root.dagRunsDir, &dirlock.LockOptions{
+ 		StaleThreshold: LockStaleThreshold,
+ 		RetryInterval:  lockRetryInterval,
+@@ -313,7 +315,7 @@ func (dr DataRoot) IsEmpty() bool {
+ 	if err != nil && os.IsNotExist(err) {
+ 		return true
+ 	}
+-	matches, err := filepath.Glob(dr.globPattern)
++	matches, err := fileutil.GlobIn(dr.dagRunsDir, dagRunDirsPattern)
+ 	if err != nil {
+ 		return false
+ 	}
+@@ -593,7 +595,7 @@ SCAN:
+ 					}
+ 				} else {
+ 					// Fallback: direct filesystem scan.
+-					files, err := filepath.Glob(filepath.Join(dayPath, DAGRunDirPrefix+"*"))
++					files, err := fileutil.GlobIn(dayPath, DAGRunDirPrefix+"*")
+ 					if err != nil {
+ 						continue
+ 					}
+diff --git a/internal/runtime/builtin/internal/filerefs/filerefs.go b/internal/runtime/builtin/internal/filerefs/filerefs.go
+index 71ce2d5c2..4c79f0ad6 100644
+--- a/internal/runtime/builtin/internal/filerefs/filerefs.go
++++ b/internal/runtime/builtin/internal/filerefs/filerefs.go
+@@ -8,9 +8,12 @@ import (
+ 	"encoding/json"
+ 	"fmt"
+ 	"os"
++	"path"
+ 	"path/filepath"
+ 	"slices"
+ 	"strings"
++
++	"github.com/dagucloud/dagu/v2/internal/cmn/fileutil"
+ )
+ 
+ // Paths returns the files the entries name, in order and each once. An
+@@ -119,10 +122,15 @@ func expand(path, workDir string) ([]string, error) {
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	if _, err := os.Lstat(resolved); err == nil || !strings.ContainsAny(path, "*?[") {
++	dir, pattern, isPattern := splitPattern(path)
++	if _, err := os.Lstat(resolved); err == nil || !isPattern {
+ 		return []string{resolved}, nil
+ 	}
+-	matches, err := filepath.Glob(resolved)
++	base, err := abs(dir, workDir)
++	if err != nil {
++		return nil, err
++	}
++	matches, err := fileutil.GlobIn(base, pattern)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("files pattern %s: %w", path, err)
+ 	}
+@@ -133,6 +141,34 @@ func expand(path, workDir string) ([]string, error) {
+ 	return matches, nil
+ }
+ 
++// splitPattern splits a glob pattern into the directory to match in, taken
++// literally, and the slash-separated pattern to match there. The directory
++// is everything before the element with the first glob character, plus the
++// parent elements the rest climbs once cleaned. It reports false if pattern
++// holds no glob character after its volume name.
++func splitPattern(pattern string) (dir, rest string, ok bool) {
++	vol := filepath.VolumeName(pattern)
++	rest = filepath.ToSlash(pattern[len(vol):])
++	if !strings.ContainsAny(rest, "*?[") {
++		return "", "", false
++	}
++	// The pattern starts at the element with the first special character. A
++	// backslash escapes the character after it, so it counts as one too.
++	special := strings.IndexAny(rest, `*?[\`)
++	start := strings.LastIndexByte(rest[:special], '/') + 1
++	dir, rest = rest[:start], path.Clean(rest[start:])
++	// Parent elements stay only at the start of a clean pattern. They move to
++	// dir, as a pattern of fileutil.GlobIn cannot climb out of its directory.
++	for {
++		elem, tail, _ := strings.Cut(rest, "/")
++		if elem != ".." {
++			break
++		}
++		dir, rest = dir+"../", tail
++	}
++	return vol + filepath.FromSlash(dir), rest, true
++}
++
+ // abs makes path absolute: a leading ~ is the home directory, and a
+ // relative path is under workDir.
+ func abs(path, workDir string) (string, error) {
+diff --git a/internal/tools/aqua/installer.go b/internal/tools/aqua/installer.go
+index 1fe879e1b..63889e78b 100644
+--- a/internal/tools/aqua/installer.go
++++ b/internal/tools/aqua/installer.go
+@@ -14,6 +14,7 @@ import (
+ 	"log/slog"
+ 	"net/http"
+ 	"os"
++	"path"
+ 	"path/filepath"
+ 	"slices"
+ 	"sort"
+@@ -848,8 +849,7 @@ func aquaProxyReady(rootDir string, rt *aquaruntime.Runtime) bool {
+ 	if !rt.IsWindows() {
+ 		return fileExists(filepath.Join(rootDir, "aqua-proxy"))
+ 	}
+-	matches, err := filepath.Glob(filepath.Join(
+-		rootDir,
++	matches, err := fileutil.GlobIn(rootDir, path.Join(
+ 		"internal",
+ 		"pkgs",
+ 		"github_release",
+diff --git a/internal/persis/file/dagrun/dataroot_test.go b/internal/persis/file/dagrun/dataroot_test.go
+index b54c95c0b..ab11285f9 100644
+--- a/internal/persis/file/dagrun/dataroot_test.go
++++ b/internal/persis/file/dagrun/dataroot_test.go
+@@ -36,7 +36,6 @@ func TestDataRoot(t *testing.T) {
+ 
+ 			assert.Equal(t, "test-dag", dr.prefix, "prefix should be set correctly")
+ 			assert.Equal(t, filepath.Join(baseDir, "test-dag", "dag-runs"), dr.dagRunsDir, "path should be set correctly")
+-			assert.Equal(t, filepath.Join(baseDir, "test-dag", "dag-runs", "*", "*", "*", DAGRunDirPrefix+"*"), dr.globPattern, "globPattern should be set correctly")
+ 		})
+ 
+ 		t.Run("WithYAMLExtension", func(t *testing.T) {
+diff --git a/internal/persis/file/dagrun/retention_test.go b/internal/persis/file/dagrun/retention_test.go
+index b28a78910..6341a60d4 100644
+--- a/internal/persis/file/dagrun/retention_test.go
++++ b/internal/persis/file/dagrun/retention_test.go
+@@ -12,6 +12,7 @@ import (
+ 	"testing"
+ 	"time"
+ 
++	"github.com/dagucloud/dagu/v2/internal/cmn/fileutil"
+ 	"github.com/dagucloud/dagu/v2/internal/ir"
+ 	"github.com/dagucloud/dagu/v2/internal/persis"
+ 	"github.com/stretchr/testify/require"
+@@ -70,7 +71,7 @@ func (f *retentionFixture) write(attempt *Attempt, dag *ir.DAG, runID string, st
+ // runIDs returns the IDs of the runs that the DAG still holds, oldest first.
+ func (f *retentionFixture) runIDs(dagName string) []string {
+ 	f.t.Helper()
+-	paths, err := filepath.Glob(f.store.dataRoot(dagName).globPattern)
++	paths, err := fileutil.GlobIn(f.store.dataRoot(dagName).dagRunsDir, dagRunDirsPattern)
+ 	require.NoError(f.t, err)
+ 	ids := make([]string, 0, len(paths))
+ 	for _, path := range paths {
