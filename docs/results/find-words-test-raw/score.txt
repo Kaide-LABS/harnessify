@@ -1,0 +1,57 @@
+| all 40 (40q, 103p) | found 35.6 / 47.2 (110 / 146) | file 61.7 / 76.7 | prec 39.7 / 48.3 | med 6.8 / 6.1 | slow 12.8 / 10.4 | cent 0.363 / 0.440 | dearest 0.634 / 0.703 |
+  runs old found: 35.0, 35.9, 35.9
+  runs old file: 62.5, 62.5, 60.0
+  runs old precision: 38.3, 39.5, 41.4
+  runs old median: 6.5, 7.0, 6.9
+  runs old slowest: 13.2, 14.3, 10.8
+  runs old cent: 0.425, 0.349, 0.314
+  runs new found: 44.7, 49.5, 47.6
+  runs new file: 77.5, 75.0, 77.5
+  runs new precision: 48.1, 49.0, 47.8
+  runs new median: 5.7, 6.3, 6.2
+  runs new slowest: 10.8, 9.4, 10.8
+  runs new cent: 0.473, 0.422, 0.426
+| 30 plain (30q, 84p) | found 24.6 / 38.9 (62 / 98) | file 52.2 / 72.2 | prec 47.2 / 58.6 | med 7.7 / 6.6 | slow 12.8 / 10.4 | cent 0.472 / 0.575 | dearest 0.634 / 0.703 |
+| 10 direct (10q, 19p) | found 84.2 / 84.2 (48 / 48) | file 90.0 / 90.0 | prec 31.0 / 31.0 | med 0.1 / 0.1 | slow 6.2 / 3.6 | cent 0.035 / 0.036 | dearest 0.352 / 0.362 |
+| fineract (7q, 16p) | found 39.6 / 75.0 (19 / 36) | file 71.4 / 100.0 | prec 41.2 / 58.3 | med 7.4 / 6.5 | slow 10.6 / 8.2 | cent 0.406 / 0.465 | dearest 0.624 / 0.688 |
+| medplum (7q, 21p) | found 33.3 / 50.8 (21 / 32) | file 52.4 / 90.5 | prec 47.6 / 50.0 | med 6.0 / 6.3 | slow 10.0 / 9.4 | cent 0.295 / 0.430 | dearest 0.548 / 0.634 |
+| atuin (7q, 18p) | found 38.9 / 48.1 (21 / 26) | file 71.4 / 71.4 | prec 21.5 / 32.9 | med 7.4 / 6.0 | slow 12.6 / 8.9 | cent 0.347 / 0.394 | dearest 0.574 / 0.634 |
+| ntfy (7q, 15p) | found 62.2 / 64.4 (28 / 29) | file 90.5 / 95.2 | prec 49.1 / 51.4 | med 7.1 / 6.0 | slow 9.5 / 7.9 | cent 0.341 / 0.423 | dearest 0.606 / 0.687 |
+| kanboard (6q, 16p) | found 43.8 / 47.9 (21 / 23) | file 77.8 / 94.4 | prec 73.2 / 62.1 | med 6.4 / 6.0 | slow 10.6 / 9.1 | cent 0.410 / 0.505 | dearest 0.617 / 0.679 |
+| livebook (6q, 17p) | found 0.0 / 0.0 (0 / 0) | file 0.0 / 0.0 | prec 0.0 / 0.0 | med 7.3 / 5.5 | slow 11.4 / 8.5 | cent 0.387 / 0.433 | dearest 0.440 / 0.501 |
+| two large (14q, 37p) | found 36.0 / 61.3 (40 / 68) | file 61.9 / 95.2 | prec 44.5 / 54.6 | med 6.1 / 6.4 | slow 11.0 / 9.4 | cent 0.350 / 0.447 | dearest 0.624 / 0.688 |
+| 34 without livebook (34q, 86p) | found 42.6 / 56.6 (110 / 146) | file 72.5 / 90.2 | prec 40.9 / 49.6 | med 6.6 / 6.2 | slow 12.6 / 10.4 | cent 0.358 / 0.441 | dearest 0.634 / 0.703 |
+95% gain: 5.0 to 19.1
+95% new: 34.3 to 60.5
+95% precision: 35.6 to 62.6
+share of draws with a gain of 8 points or more: 84.8%
+
+misses over three runs
+old {"found":110,"never in the list":145,"never in the list (livebook)":51,"in the list, not chosen":3}
+new {"found":146,"never in the list":107,"in the list, not chosen":5,"never in the list (livebook)":51}
+
+places by question: runs that found it, old -> new
+ntfy-n02 how-it-works 1>0 3>3 2>3
+ntfy-n03 config-default 3>2 0>0
+ntfy-n05 how-it-works 1>3
+kanboard-n01 cross-file 1>3 2>0 0>0
+kanboard-n03 cross-file 0>0 0>0 0>0 3>2
+kanboard-n05 cross-file 3>3 0>3 3>3
+atuin-n04 cross-file 0>2 0>0 0>0
+atuin-n05 cross-file 3>3 0>3
+medplum-n01 how-it-works 0>0 0>1 0>0 0>0
+medplum-n04 cross-file 0>0 0>3 0>1
+medplum-n05 cross-file 0>3 0>0 0>3 0>0
+fineract-n02 cross-file 0>2 0>0 0>1
+fineract-n03 cross-file 3>3 0>0 0>3 0>2
+fineract-n04 how-it-works 1>1 0>3
+fineract-n05 cross-file 0>3 0>3
+{
+  lostPlaceRuns: 5,
+  gainedPlaceRuns: 41,
+  questionsWorse: 2,
+  questionsBetter: 11,
+  lostWhy: { 'in the list, not chosen': 4, 'never in the list': 4 }
+}
+old asked 93 median of asked 7.6 cent of asked 0.468 calls 186 none chosen 23 scout not used ntfy-d01,ntfy-d02,kanboard-d01,atuin-d01,atuin-d02,medplum-d01,medplum-d02,fineract-d01,fineract-d02
+new asked 93 median of asked 6.5 cent of asked 0.568 calls 186 none chosen 10 scout not used ntfy-d01,ntfy-d02,kanboard-d01,atuin-d01,atuin-d02,medplum-d01,medplum-d02,fineract-d01,fineract-d02
