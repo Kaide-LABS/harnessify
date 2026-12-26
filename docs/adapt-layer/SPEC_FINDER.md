@@ -652,6 +652,6 @@ Run `089f0429-7be6-4d7a-a608-b3b800b83f82`, 2026-12-26, about 65 minutes, spec o
 
 **Not followed:** the share from the status line (here `-p "/usage"`, measured); own flags for the runner (here `plugin eval`); runs of 3 million tokens (here 500,000, after the one measurement); a finder's yes of 30 days (here 90).
 
-**The inspection** changed most of 32, 35 to 38, 40 and 46: the trial in use became the default and the replay an exception. Each finding, answered: [evidence/NOTES_AFTER_INSPECTION.md](evidence/NOTES_AFTER_INSPECTION.md). Three were taken otherwise than advised (gate 5, the phase of the meter, what talk may raise); the reasons stand there.
+**The inspection** changed most of 32, 35 to 38, 40 and 46: the trial in use became the default and the replay an exception. Each finding, answered: [evidence/NOTES_AFTER_INSPECTION.md](evidence/NOTES_AFTER_INSPECTION.md). Four parts were taken otherwise than advised (when the seed is drawn, what talk may raise, gate 5, the phase of the meter).
 
 **The owner's decision** of the same day, "as many sources as possible", replaced the narrow table of 35.1. How single figures were checked: [evidence/NOTES_FINDER.md](evidence/NOTES_FINDER.md).
