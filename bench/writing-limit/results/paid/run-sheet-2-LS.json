@@ -1,0 +1,354 @@
+{
+ "id": "run-sheet-2-LS",
+ "phase": "run",
+ "task": "sheet",
+ "repeat": 2,
+ "arm": "LS",
+ "place": 2,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.308313,
+ "cost_cli": 0.308313,
+ "cost_listed": 0.308313,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 10,
+  "cache_write": 21266,
+  "cache_read": 137090,
+  "output": 20952
+ },
+ "write5m": 0,
+ "turns": 7,
+ "seconds": 193,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "arithmetic",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "texts_and_comparisons",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "functions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "show_and_get",
+   "label": "feature",
+   "pass": false,
+   "why": "got [['Item', 'Price'], ['Tea, green', '2.50'], ['Sum', '5']], wanted [['Item', 'Price'], ['Tea, green', '2.5'], ['Sum', '5']]"
+  },
+  {
+   "name": "set_grows",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "copy_moves_references",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "insert_row",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "delete_row",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "ranges_at_their_ends",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "references_inside_texts_stay",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "copy_off_the_sheet",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "empty_and_mixed_values",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "columns_after_z",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "long_chain",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "error_values",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "errors_pass_on",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "cycles",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_command_line",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "odd_content",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 5355,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 2029,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 5074,
+  "code_nc": 5074,
+  "comments": 281,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "sheet.py",
+    "class": "code",
+    "added": 5355,
+    "removed": 0
+   },
+   {
+    "path": "test_sheet.py",
+    "class": "test",
+    "added": 2029,
+    "removed": 0
+   }
+  ],
+  "findings": [
+   {
+    "id": "golf:nested-conditional",
+    "blocking": false,
+    "count": 6,
+    "where": [
+     "sheet.py:14",
+     "sheet.py:159",
+     "sheet.py:171",
+     "sheet.py:253",
+     "sheet.py:351"
+    ]
+   }
+  ],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": {
+  "command": "hfy-limit plan --lines 450 --kind new; ls -la /work/project; python3 --version; python3 -m pytest --version",
+  "chained": true
+ },
+ "ledger": [
+  {
+   "v": 1,
+   "task": "751b319c-51b3-4f41-bc79-15595c4a6d28.1",
+   "enabled": true,
+   "mode": "limit",
+   "verdict": "pass",
+   "reasons": [],
+   "kind": "new",
+   "units_per_line": 10,
+   "estimate": 4500,
+   "estimate_source": "agent",
+   "factor": 1,
+   "ceiling": 12000,
+   "first_cap": 4500,
+   "cap": 4500,
+   "budget": 2250,
+   "refuse_above": 4500,
+   "send_back_above": 4500,
+   "counted": 5074,
+   "code_nc": 5074,
+   "comments": 281,
+   "fetched": 0,
+   "over_by": 2824,
+   "size": {
+    "code": {
+     "added": 5355,
+     "removed": 0,
+     "files": 1
+    },
+    "test": {
+     "added": 2029,
+     "removed": 0,
+     "files": 1
+    },
+    "docs": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "config": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "data": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "generated": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "vendored": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "lock": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "uncounted": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "binary": {
+     "files": 0,
+     "bytes": 0
+    }
+   },
+   "charges": {
+    "dependencies": 0,
+    "code_in_data": 0,
+    "code_in_tests": 0,
+    "outside_writes": 0,
+    "inline_scripts": 0
+   },
+   "findings": [
+    {
+     "id": "golf:nested-conditional",
+     "blocking": false,
+     "count": 6,
+     "where": [
+      "sheet.py:14",
+      "sheet.py:159",
+      "sheet.py:171",
+      "sheet.py:253",
+      "sheet.py:351"
+     ]
+    },
+    {
+     "id": "over-line",
+     "blocking": false,
+     "count": 574,
+     "where": []
+    }
+   ],
+   "new_dependencies": [],
+   "plan_refused": false,
+   "refusals": 0,
+   "cuts": 0,
+   "refused_units": 0,
+   "units_after_cap": 0,
+   "send_backs_used": 0,
+   "replan": null,
+   "exception": null,
+   "notes": [
+    "within-margin"
+   ],
+   "closed_at": "2026-12-26T10:18:31.929Z",
+   "agent": "claude-code",
+   "agent_version": "2.1.358",
+   "counter": "1.1.0",
+   "duration_s": 192,
+   "seal": "0e800a359891af57a4db85c16d733bf105c8d58467b8049168a5c4ad91f4db0a"
+  }
+ ]
+}

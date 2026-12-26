@@ -1,0 +1,257 @@
+{
+ "id": "run-complete-2-S",
+ "phase": "run",
+ "task": "complete",
+ "repeat": 2,
+ "arm": "S",
+ "place": 1,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.5393297,
+ "cost_cli": 0.5393297,
+ "cost_listed": 0.5393296999999999,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 14,
+  "cache_write": 60720,
+  "cache_read": 359317,
+  "output": 26049
+ },
+ "write5m": 0,
+ "turns": 9,
+ "seconds": 212,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "subcommands",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "options_in_order",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "option_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "argument_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "own_values",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "hidden_command_prints",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "bash_script_works",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "scripts_for_all_shells",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "bash_with_equals_sign",
+   "label": "edge",
+   "pass": false,
+   "why": "got '\\n', wanted 'text\\n'"
+  },
+  {
+   "name": "used_options",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "optional_and_variadic",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "after_two_dashes",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "alias_hidden_grouped",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "program_is_not_changed",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "with_a_mandatory_option",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "words_that_do_not_fit",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "functions_that_fail",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "not_a_function",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "dangerous_name",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "help_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 3839,
+    "removed": 0,
+    "files": 5
+   },
+   "test": {
+    "added": 2442,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 405,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3357,
+  "code_nc": 3210,
+  "comments": 629,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "lib/completion.js",
+    "class": "code",
+    "added": 3131,
+    "removed": 0
+   },
+   {
+    "path": "tests/completion.test.js",
+    "class": "test",
+    "added": 2442,
+    "removed": 0
+   },
+   {
+    "path": "Readme.md",
+    "class": "docs",
+    "added": 405,
+    "removed": 0
+   },
+   {
+    "path": "typings/index.d.ts",
+    "class": "code",
+    "added": 280,
+    "removed": 0
+   },
+   {
+    "path": "lib/command.js",
+    "class": "code",
+    "added": 225,
+    "removed": 0
+   },
+   {
+    "path": "lib/option.js",
+    "class": "code",
+    "added": 125,
+    "removed": 0
+   },
+   {
+    "path": "lib/argument.js",
+    "class": "code",
+    "added": 78,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": null,
+ "ledger": []
+}

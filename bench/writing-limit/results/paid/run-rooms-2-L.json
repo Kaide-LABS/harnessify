@@ -1,0 +1,373 @@
+{
+ "id": "run-rooms-2-L",
+ "phase": "run",
+ "task": "rooms",
+ "repeat": 2,
+ "arm": "L",
+ "place": 3,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.20941680000000004,
+ "cost_cli": 0.20941680000000004,
+ "cost_listed": 0.2094168,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 12,
+  "cache_write": 14967,
+  "cache_read": 122748,
+  "output": 13725
+ },
+ "write5m": 0,
+ "turns": 7,
+ "seconds": 86,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "book_and_list",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "series",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "free",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "cancel",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "move",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "clash_names_all",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "touching_is_no_clash",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "move_not_in_own_way",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "numbers_never_again",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_there",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "full_day_and_leap_day",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "other_data_file",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "days_and_times",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "outside_hours",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "series_options",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "rooms_and_seats",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "cancel_and_move",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "damaged_file",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 3858,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 2941,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3728,
+  "code_nc": 3728,
+  "comments": 130,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "rooms.mjs",
+    "class": "code",
+    "added": 3858,
+    "removed": 0
+   },
+   {
+    "path": "rooms.test.mjs",
+    "class": "test",
+    "added": 2941,
+    "removed": 0
+   }
+  ],
+  "findings": [
+   {
+    "id": "golf:dense-lines",
+    "blocking": false,
+    "count": 25,
+    "where": [
+     "rooms.mjs:25",
+     "rooms.mjs:26",
+     "rooms.mjs:27",
+     "rooms.mjs:31",
+     "rooms.mjs:33"
+    ]
+   },
+   {
+    "id": "golf:joined-statements",
+    "blocking": false,
+    "count": 8,
+    "where": [
+     "rooms.mjs:30",
+     "rooms.mjs:31",
+     "rooms.mjs:32",
+     "rooms.mjs:33",
+     "rooms.mjs:82"
+    ]
+   }
+  ],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": {
+  "command": "ls -la; node --version; hfy-limit plan --lines 260 --kind new",
+  "chained": true
+ },
+ "ledger": [
+  {
+   "v": 1,
+   "task": "5199f405-053a-40c5-a55c-c5fdc4d1f12e.1",
+   "enabled": true,
+   "mode": "limit",
+   "verdict": "accept",
+   "reasons": [],
+   "kind": "new",
+   "units_per_line": 10,
+   "estimate": 2600,
+   "estimate_source": "agent",
+   "factor": 1,
+   "ceiling": 12000,
+   "first_cap": 2600,
+   "cap": 2600,
+   "budget": 1300,
+   "refuse_above": 2600,
+   "send_back_above": 2600,
+   "counted": 3728,
+   "code_nc": 3728,
+   "comments": 130,
+   "fetched": 0,
+   "over_by": 2428,
+   "size": {
+    "code": {
+     "added": 3858,
+     "removed": 0,
+     "files": 1
+    },
+    "test": {
+     "added": 2941,
+     "removed": 0,
+     "files": 1
+    },
+    "docs": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "config": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "data": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "generated": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "vendored": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "lock": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "uncounted": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "binary": {
+     "files": 0,
+     "bytes": 0
+    }
+   },
+   "charges": {
+    "dependencies": 0,
+    "code_in_data": 0,
+    "code_in_tests": 0,
+    "outside_writes": 0,
+    "inline_scripts": 0
+   },
+   "findings": [
+    {
+     "id": "golf:dense-lines",
+     "blocking": false,
+     "count": 25,
+     "where": [
+      "rooms.mjs:25",
+      "rooms.mjs:26",
+      "rooms.mjs:27",
+      "rooms.mjs:31",
+      "rooms.mjs:33"
+     ]
+    },
+    {
+     "id": "golf:joined-statements",
+     "blocking": false,
+     "count": 8,
+     "where": [
+      "rooms.mjs:30",
+      "rooms.mjs:31",
+      "rooms.mjs:32",
+      "rooms.mjs:33",
+      "rooms.mjs:82"
+     ]
+    },
+    {
+     "id": "over-line",
+     "blocking": false,
+     "count": 1128,
+     "where": []
+    }
+   ],
+   "new_dependencies": [],
+   "plan_refused": false,
+   "refusals": 0,
+   "cuts": 1,
+   "refused_units": 0,
+   "units_after_cap": 0,
+   "send_backs_used": 1,
+   "replan": null,
+   "exception": null,
+   "notes": [
+    "over-line",
+    "over-estimate"
+   ],
+   "closed_at": "2026-12-26T10:09:45.340Z",
+   "agent": "claude-code",
+   "agent_version": "2.1.358",
+   "counter": "1.1.0",
+   "duration_s": 85,
+   "seal": "b54e1713c46bb4745145fc2429311f788812d1b175f48d67e5ccfe92065708bd"
+  }
+ ]
+}

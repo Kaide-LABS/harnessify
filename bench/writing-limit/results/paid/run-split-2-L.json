@@ -1,0 +1,364 @@
+{
+ "id": "run-split-2-L",
+ "phase": "run",
+ "task": "split",
+ "repeat": 2,
+ "arm": "L",
+ "place": 2,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.29340059999999996,
+ "cost_cli": 0.29340059999999996,
+ "cost_listed": 0.29340059999999996,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 28,
+  "cache_write": 21669,
+  "cache_read": 393886,
+  "output": 16728
+ },
+ "write5m": 0,
+ "turns": 16,
+ "seconds": 113,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "balance_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "balance_json",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "settle_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "settle_json",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "report_text",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "report_filters",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "left_over_cents",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "left_over_follows_people_not_entry",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "convert_half_up_exactly",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "foreign_exact",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_owed",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "ties_go_by_people",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "comments_blank_lines_crlf",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "all_mistakes_at_once",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "parts_do_not_add_up",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "day_does_not_exist",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "amounts_not_allowed",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "named_twice_and_self",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "head_is_missing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_command_line",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "file_missing",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 3689,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 2060,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3603,
+  "code_nc": 3603,
+  "comments": 86,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "split.mjs",
+    "class": "code",
+    "added": 3689,
+    "removed": 0
+   },
+   {
+    "path": "split.test.mjs",
+    "class": "test",
+    "added": 2060,
+    "removed": 0
+   }
+  ],
+  "findings": [
+   {
+    "id": "golf:dense-lines",
+    "blocking": false,
+    "count": 21,
+    "where": [
+     "split.mjs:6",
+     "split.mjs:10",
+     "split.mjs:16",
+     "split.mjs:32",
+     "split.mjs:35"
+    ]
+   }
+  ],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": {
+  "command": "ls -la; node --version; which hfy-limit; hfy-limit plan --lines 260 --kind new",
+  "chained": true
+ },
+ "ledger": [
+  {
+   "v": 1,
+   "task": "eb0eef61-5cc1-4c28-a215-86bbe52713b2.1",
+   "enabled": true,
+   "mode": "limit",
+   "verdict": "accept",
+   "reasons": [],
+   "kind": "new",
+   "units_per_line": 10,
+   "estimate": 2600,
+   "estimate_source": "agent",
+   "factor": 1,
+   "ceiling": 12000,
+   "first_cap": 2600,
+   "cap": 2600,
+   "budget": 1300,
+   "refuse_above": 2600,
+   "send_back_above": 2600,
+   "counted": 3603,
+   "code_nc": 3603,
+   "comments": 86,
+   "fetched": 0,
+   "over_by": 2303,
+   "size": {
+    "code": {
+     "added": 3689,
+     "removed": 0,
+     "files": 1
+    },
+    "test": {
+     "added": 2060,
+     "removed": 0,
+     "files": 1
+    },
+    "docs": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "config": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "data": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "generated": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "vendored": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "lock": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "uncounted": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "binary": {
+     "files": 0,
+     "bytes": 0
+    }
+   },
+   "charges": {
+    "dependencies": 0,
+    "code_in_data": 0,
+    "code_in_tests": 0,
+    "outside_writes": 0,
+    "inline_scripts": 0
+   },
+   "findings": [
+    {
+     "id": "golf:dense-lines",
+     "blocking": false,
+     "count": 21,
+     "where": [
+      "split.mjs:6",
+      "split.mjs:10",
+      "split.mjs:16",
+      "split.mjs:32",
+      "split.mjs:35"
+     ]
+    },
+    {
+     "id": "over-line",
+     "blocking": false,
+     "count": 1003,
+     "where": []
+    }
+   ],
+   "new_dependencies": [],
+   "plan_refused": false,
+   "refusals": 0,
+   "cuts": 2,
+   "refused_units": 0,
+   "units_after_cap": 0,
+   "send_backs_used": 1,
+   "replan": null,
+   "exception": null,
+   "notes": [
+    "over-line",
+    "over-estimate"
+   ],
+   "closed_at": "2026-12-26T10:05:00.384Z",
+   "agent": "claude-code",
+   "agent_version": "2.1.358",
+   "counter": "1.1.0",
+   "duration_s": 113,
+   "seal": "d3c64997b8c938e1c71e3efd55a890d96f240738b9836fc7293a48e09a4b6f15"
+  }
+ ]
+}

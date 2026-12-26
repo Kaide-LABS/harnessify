@@ -11,7 +11,7 @@ import { HERE, REPO, TASKS, WORK, checks, git, measure, solve, start } from "./t
 import { standIn } from "./stand-in.mjs";
 import { MODEL, SENTENCE, VERSION, canary, planOf } from "./canary.mjs";
 
-const { values: o } = parseArgs({ options: { dry: { type: "boolean" }, pilot: { type: "boolean" }, scored: { type: "boolean" }, cap: { type: "string", default: "53" }, repeats: { type: "string", default: "2" } } });
+const { values: o } = parseArgs({ options: { dry: { type: "boolean" }, pilot: { type: "boolean" }, scored: { type: "boolean" }, cap: { type: "string", default: "53" }, repeats: { type: "string", default: "2" }, "raw-again": { type: "boolean" } } });
 const CAP = Math.min(53, Number(o.cap)); // dollars at list price, everything together
 const ONE = o.dry ? 1.5 : 3; // the most one session may cost
 const AT_ONCE = 3;
@@ -53,8 +53,8 @@ function costFromFiles(home) {
 }
 
 const SECRET = /sk-ant-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w+|eyJ[\w-]{10,}\.[\w-]+\.[\w-]*|AKIA[A-Z0-9]{16}/g;
-const MAIL = /[\w.+-]+@(?!anthropic\.com|example\.)[\w-]+(\.[\w-]+)+/g;
-const scrub = (text) => text.replace(SECRET, "<secret>").replace(MAIL, "<mail>");
+const MAIL = /[a-z0-9][\w.+-]*@(?!anthropic\.com|example\.)[\w-]+(\.[\w-]+)*\.(com|org|net|io|dev|ai|edu|gov|de|ca)\b/gi;
+const scrub = (text) => text.replaceAll(`${REPO}/`, "").replace(SECRET, "<secret>").replace(MAIL, "<mail>");
 /** What is kept of a session for others to read: what was said and done, no thinking, no ids, long outputs cut. */
 function transcript(events) {
   const cut = (v) => (typeof v === "string" ? (v.length > 3000 ? `${v.slice(0, 3000)} … (${v.length} characters)` : v) : Array.isArray(v) ? v.map((x) => cut(x.text ?? "")) : v);
@@ -69,7 +69,7 @@ function transcript(events) {
     if (e.type === "system" && e.content) kept.push({ notice: cut(e.content) });
     if (e.type === "result") kept.push({ end: e.subtype, turns: e.num_turns, cost: e.total_cost_usd });
   }
-  return scrub(kept.map((k) => JSON.stringify(k)).join("\n"));
+  return kept.map((k) => JSON.stringify(k, (_, v) => (typeof v === "string" ? scrub(v) : v))).join("\n"); // before it is JSON, so that it stays JSON
 }
 
 /** The stand-in: plans, writes a prepared solution, tests nothing. LS writes the careless one, so that the arms differ. */
@@ -121,6 +121,22 @@ async function session(plan) {
   return finish(plan, box, (Date.now() - began) / 1000, errors.join("").slice(0, 500));
 }
 
+/** What was written and what was said, for others to read. */
+function raw(id, project, events) {
+  git(project, "add", "-A");
+  mkdirSync(join(RESULTS, "raw"), { recursive: true });
+  const patch = git(project, "diff", "--cached", git(project, "rev-list", "--max-parents=0", "HEAD"));
+  writeFileSync(join(RESULTS, "raw", `${id}.patch.gz`), gzipSync(scrub(`${patch}\n`)));
+  writeFileSync(join(RESULTS, "raw", `${id}.jsonl.gz`), gzipSync(transcript(events)));
+}
+const read = (box) => readFileSync(join(box, "out.jsonl"), "utf8").split("\n").flatMap((l) => {
+  try {
+    return [JSON.parse(l)];
+  } catch {
+    return [];
+  }
+});
+
 async function finish(plan, box, seconds, errors) {
   const { id, arm, task } = plan;
   const all = readFileSync(join(box, "out.jsonl"), "utf8");
@@ -154,11 +170,7 @@ async function finish(plan, box, seconds, errors) {
   if (!crashed) {
     const [hidden, size] = [await checks(task, project), await measure(project)];
     Object.assign(record, { checks: hidden.map((c) => ({ ...c, why: c.why && scrub(c.why) })), measure: size, plan: planOf(events), ledger });
-    git(project, "add", "-A");
-    mkdirSync(join(RESULTS, "raw"), { recursive: true });
-    const root = git(project, "rev-list", "--max-parents=0", "HEAD");
-    writeFileSync(join(RESULTS, "raw", `${id}.patch.gz`), gzipSync(scrub(git(project, "diff", "--cached", root))));
-    writeFileSync(join(RESULTS, "raw", `${id}.jsonl.gz`), gzipSync(transcript(events)));
+    raw(id, project, events);
   }
   writeFileSync(join(RESULTS, `${id}.json`), `${JSON.stringify(record, null, 1)}\n`);
   const n = record.checks?.filter((c) => c.pass).length;
@@ -226,6 +238,7 @@ for (const id of readdirSync(RUNS)) {
 }
 const ARMS = ["S", "L", "LS"];
 let whole = true;
+if (o["raw-again"]) for (const r of records()) if (!r.crashed) raw(r.id, join(RUNS, r.id, "project"), read(join(RUNS, r.id)));
 if (o.pilot) whole = (await block("pilot", "rooms", 1, ARMS, 0)) && (await block("pilot", "cron", 1, ["L"], 0));
 if (o.scored || o.dry) {
   let turn = 0;

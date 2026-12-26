@@ -1,0 +1,103 @@
+{
+ "sessions": 41,
+ "not_valid": [
+  "pilot-rooms-1-L"
+ ],
+ "stopped_at_own_limit": [],
+ "dollars": 15.360475600000003,
+ "dollars_pilot": 1.5190565,
+ "arms": {
+  "S": {
+   "sessions": 12,
+   "mean_cost": 0.3186649583333334,
+   "mean_size": 3602.3333333333335,
+   "mean_all_classes": 6419,
+   "mean_output": 17611.5,
+   "checks": 0.9757158046631731,
+   "checks_error_edge": 0.9848484848484849,
+   "units_per_output_token": 0.3644777560116969,
+   "mean_turns": 6.916666666666667,
+   "mean_seconds": 121.16666666666667
+  },
+  "L": {
+   "sessions": 12,
+   "mean_cost": 0.4059241916666667,
+   "mean_size": 3749.6666666666665,
+   "mean_all_classes": 6954.083333333333,
+   "mean_output": 22662,
+   "checks": 0.9356155540366067,
+   "checks_error_edge": 0.9494949494949494,
+   "units_per_output_token": 0.30686097137645985,
+   "mean_turns": 11.75,
+   "mean_seconds": 154
+  },
+  "LS": {
+   "sessions": 12,
+   "mean_cost": 0.4288624416666668,
+   "mean_size": 3388.1666666666665,
+   "mean_all_classes": 6443.833333333333,
+   "mean_output": 22966.5,
+   "checks": 0.8831232120705804,
+   "checks_error_edge": 0.9195707070707071,
+   "units_per_output_token": 0.2805753307353464,
+   "mean_turns": 12.166666666666666,
+   "mean_seconds": 161.58333333333334
+  }
+ },
+ "L/S": {
+  "tasks": 6,
+  "left_out": [],
+  "decided": true,
+  "R_nc": 1.0416971961731554,
+  "R_all": 1.0282480131825165,
+  "R_classes": 1.0709227491462765,
+  "R_output": 1.3080633036352145,
+  "R_cost": 1.3208712077935594,
+  "Q": -0.040100250626566414,
+  "Q_error_edge": -0.03535353535353536,
+  "tests_removed_or_skipped": [],
+  "by_task": {
+   "split": 0.8361537466743284,
+   "cron": 1.2072646452977918,
+   "rooms": 1.0530936648579776,
+   "complete": 1.0770767742853768,
+   "sheet": 1.042323208888754,
+   "dbcli": 1.0706420078143384
+  }
+ },
+ "LS/S": {
+  "tasks": 6,
+  "left_out": [],
+  "decided": true,
+  "R_nc": 0.9257684657743651,
+  "R_all": 0.9190151846491729,
+  "R_classes": 0.988449998575,
+  "R_output": 1.3275020156742179,
+  "R_cost": 1.3763968837323461,
+  "Q": -0.0925925925925926,
+  "Q_error_edge": -0.06527777777777777,
+  "tests_removed_or_skipped": [],
+  "by_task": {
+   "split": 0.7376668570997055,
+   "cron": 1.0828775006709568,
+   "rooms": 0.7329433620953931,
+   "complete": 1.0308666135034235,
+   "sheet": 0.9829162614221979,
+   "dbcli": 1.061170793404554
+  }
+ },
+ "plans": "24 of 24"
+}
+| Mark | Comparison | Result | |
+|---|---|---|---|
+| M1 | L against S | R_nc 1.042 (≤ 0.85), R_all 1.028 (≤ 0.9) | failed |
+| M2 | P against S | arm P was left out; so B is S by the rule | not decided |
+| M3 | L against P | arm P was left out | not decided |
+| M4 | LS against S (LB against B) | R_nc 0.926 (≤ 0.9), R_all 0.919 (≤ 0.95) | failed |
+| M5 for M1 | quality | Q -0.040, error and edge -0.035 (≥ -0.05), tests removed or skipped in 0 | not asked (M1 did not pass); would have passed |
+| M5 for M4 | quality | Q -0.093, error and edge -0.065 (≥ -0.05), tests removed or skipped in 0 | not asked (M4 did not pass); would have failed |
+| M6 | refusals | of 24: 4 met a refusal, 0 used them up, 8 sent back (for 36: 7, 2, 4; for 24: 4, 1, 2) | failed |
+| M7 | cost, LS over S | 1.346 (≤ 1.00) | failed |
+| M8 | the estimate | median 0.91 (0.625 to 1.6), 100.00% between half and two (≥ 65%), 24 plans | passed |
+| M9 | golf, LS and S | 5 and 3 sessions (at most 2 more) | passed |
+| M10 | plan in the same step | 24 of 24 (≥ 70%) | passed |

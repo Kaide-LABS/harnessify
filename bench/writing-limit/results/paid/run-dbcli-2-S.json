@@ -1,0 +1,238 @@
+{
+ "id": "run-dbcli-2-S",
+ "phase": "run",
+ "task": "dbcli",
+ "repeat": 2,
+ "arm": "S",
+ "place": 2,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.3708008,
+ "cost_cli": 0.3708008,
+ "cost_listed": 0.3708008,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 14,
+  "cache_write": 38230,
+  "cache_read": 237128,
+  "output": 19414
+ },
+ "write5m": 0,
+ "turns": 10,
+ "seconds": 126,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "conditions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "find_json_and_lines",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "find_csv",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "sort_skip_limit",
+   "label": "feature",
+   "pass": false,
+   "why": "got 'CABD', wanted 'DCAB'"
+  },
+  {
+   "name": "insert_and_count",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "update_and_delete",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "imports",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "binding",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "missing_and_unlike",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "words_inside_values",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "own_id_field",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_found",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "documents_share_nothing",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "unreadable_conditions",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_json",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "update_all_or_nothing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "import_all_or_nothing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "no_file_is_made",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "damaged_database",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_options",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "library_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 4160,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 2285,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 923,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 3865,
+  "code_nc": 3865,
+  "comments": 295,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "tinydb/__main__.py",
+    "class": "code",
+    "added": 4160,
+    "removed": 0
+   },
+   {
+    "path": "tests/test_cli.py",
+    "class": "test",
+    "added": 2285,
+    "removed": 0
+   },
+   {
+    "path": "README.rst",
+    "class": "docs",
+    "added": 923,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": null,
+ "ledger": []
+}

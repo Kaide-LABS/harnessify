@@ -13,7 +13,7 @@ export const WORK = process.env.WL_WORK ?? "/srv/wl";
 export const TASKS = JSON.parse(readFileSync(join(HERE, "tasks.json"), "utf8"));
 const run = promisify(execFile);
 const GIT = ["-c", "user.name=dev", "-c", "user.email=dev@example.invalid", "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"];
-export const git = (dir, ...args) => execFileSync("git", [...GIT, ...args], { cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: "/nonexistent", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" } }).trim();
+export const git = (dir, ...args) => execFileSync("git", [...GIT, ...args], { cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH, HOME: "/nonexistent", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z", GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z" }, maxBuffer: 1e8 }).trimEnd();
 
 /** The project as every arm gets it: a repository with one commit. */
 export function start(id) {

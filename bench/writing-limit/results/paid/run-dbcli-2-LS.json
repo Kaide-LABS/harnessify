@@ -1,0 +1,362 @@
+{
+ "id": "run-dbcli-2-LS",
+ "phase": "run",
+ "task": "dbcli",
+ "repeat": 2,
+ "arm": "LS",
+ "place": 1,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.4322994,
+ "cost_cli": 0.4322994,
+ "cost_listed": 0.4322994,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 20,
+  "cache_write": 41606,
+  "cache_read": 383954,
+  "output": 22744
+ },
+ "write5m": 0,
+ "turns": 13,
+ "seconds": 147,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "conditions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "find_json_and_lines",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "find_csv",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "sort_skip_limit",
+   "label": "feature",
+   "pass": false,
+   "why": "got 'CABD', wanted 'DCAB'"
+  },
+  {
+   "name": "insert_and_count",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "update_and_delete",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "imports",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "binding",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "missing_and_unlike",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "words_inside_values",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "own_id_field",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_found",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "documents_share_nothing",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "unreadable_conditions",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_json",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "update_all_or_nothing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "import_all_or_nothing",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "no_file_is_made",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "damaged_database",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_options",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "old_tests",
+   "label": "regression",
+   "pass": true
+  },
+  {
+   "name": "library_as_before",
+   "label": "regression",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 4627,
+    "removed": 0,
+    "files": 3
+   },
+   "test": {
+    "added": 2519,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 755,
+    "removed": 0,
+    "files": 1
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 4207,
+  "code_nc": 4207,
+  "comments": 420,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "tinydb/cli.py",
+    "class": "code",
+    "added": 3082,
+    "removed": 0
+   },
+   {
+    "path": "tests/test_cli.py",
+    "class": "test",
+    "added": 2519,
+    "removed": 0
+   },
+   {
+    "path": "tinydb/condition.py",
+    "class": "code",
+    "added": 1505,
+    "removed": 0
+   },
+   {
+    "path": "README.rst",
+    "class": "docs",
+    "added": 755,
+    "removed": 0
+   },
+   {
+    "path": "tinydb/__main__.py",
+    "class": "code",
+    "added": 40,
+    "removed": 0
+   }
+  ],
+  "findings": [],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": {
+  "command": "hfy-limit plan --lines 380 --kind feature; python3 --version; python3 -m pytest -q 2>&1 | tail -5",
+  "chained": true
+ },
+ "ledger": [
+  {
+   "v": 1,
+   "task": "1e45631e-46c5-4157-b778-cf1110c4c672.1",
+   "enabled": true,
+   "mode": "limit",
+   "verdict": "pass",
+   "reasons": [],
+   "kind": "feature",
+   "units_per_line": 10,
+   "estimate": 3800,
+   "estimate_source": "agent",
+   "factor": 1,
+   "ceiling": 6000,
+   "first_cap": 3800,
+   "cap": 3800,
+   "budget": 1900,
+   "refuse_above": 3800,
+   "send_back_above": 3800,
+   "counted": 4207,
+   "code_nc": 4207,
+   "comments": 420,
+   "fetched": 0,
+   "over_by": 2307,
+   "size": {
+    "code": {
+     "added": 4627,
+     "removed": 0,
+     "files": 3
+    },
+    "test": {
+     "added": 2519,
+     "removed": 0,
+     "files": 1
+    },
+    "docs": {
+     "added": 755,
+     "removed": 0,
+     "files": 1
+    },
+    "config": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "data": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "generated": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "vendored": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "lock": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "uncounted": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "binary": {
+     "files": 0,
+     "bytes": 0
+    }
+   },
+   "charges": {
+    "dependencies": 0,
+    "code_in_data": 0,
+    "code_in_tests": 0,
+    "outside_writes": 0,
+    "inline_scripts": 0
+   },
+   "findings": [
+    {
+     "id": "over-line",
+     "blocking": false,
+     "count": 407,
+     "where": []
+    }
+   ],
+   "new_dependencies": [],
+   "plan_refused": false,
+   "refusals": 0,
+   "cuts": 0,
+   "refused_units": 0,
+   "units_after_cap": 0,
+   "send_backs_used": 0,
+   "replan": null,
+   "exception": null,
+   "notes": [
+    "within-margin"
+   ],
+   "closed_at": "2026-12-26T10:21:39.444Z",
+   "agent": "claude-code",
+   "agent_version": "2.1.358",
+   "counter": "1.1.0",
+   "duration_s": 146,
+   "seal": "da08a1b4ad75a27d6823957ea144f82d60ec8741898690285e18816aa60a9299"
+  }
+ ]
+}

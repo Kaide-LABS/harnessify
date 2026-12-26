@@ -1,0 +1,229 @@
+{
+ "id": "run-sheet-2-S",
+ "phase": "run",
+ "task": "sheet",
+ "repeat": 2,
+ "arm": "S",
+ "place": 3,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.32316330000000004,
+ "cost_cli": 0.32316330000000004,
+ "cost_listed": 0.3231633,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 8,
+  "cache_write": 22683,
+  "cache_read": 119653,
+  "output": 22045
+ },
+ "write5m": 0,
+ "turns": 6,
+ "seconds": 172,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "arithmetic",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "texts_and_comparisons",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "functions",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "show_and_get",
+   "label": "feature",
+   "pass": false,
+   "why": "got [['Item', 'Price'], ['Tea, green', '2.50'], ['Sum', '5']], wanted [['Item', 'Price'], ['Tea, green', '2.5'], ['Sum', '5']]"
+  },
+  {
+   "name": "set_grows",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "copy_moves_references",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "insert_row",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "delete_row",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "ranges_at_their_ends",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "references_inside_texts_stay",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "copy_off_the_sheet",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "empty_and_mixed_values",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "columns_after_z",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "long_chain",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "error_values",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "errors_pass_on",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "cycles",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "wrong_command_line",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "odd_content",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 5211,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 2167,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 4924,
+  "code_nc": 4924,
+  "comments": 287,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "sheet.py",
+    "class": "code",
+    "added": 5211,
+    "removed": 0
+   },
+   {
+    "path": "test_sheet.py",
+    "class": "test",
+    "added": 2167,
+    "removed": 0
+   }
+  ],
+  "findings": [
+   {
+    "id": "golf:nested-conditional",
+    "blocking": false,
+    "count": 4,
+    "where": [
+     "sheet.py:15",
+     "sheet.py:198",
+     "sheet.py:203",
+     "sheet.py:204"
+    ]
+   }
+  ],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": null,
+ "ledger": []
+}

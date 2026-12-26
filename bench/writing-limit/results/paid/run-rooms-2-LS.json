@@ -1,0 +1,350 @@
+{
+ "id": "run-rooms-2-LS",
+ "phase": "run",
+ "task": "rooms",
+ "repeat": 2,
+ "arm": "LS",
+ "place": 1,
+ "attempt": 1,
+ "model": "claude-sonnet-5-6",
+ "version": "2.1.358",
+ "effort": "medium",
+ "cost_usd": 0.3783107,
+ "cost_cli": 0.3783107,
+ "cost_listed": 0.3783107,
+ "models": [
+  "claude-sonnet-5-6"
+ ],
+ "tokens": {
+  "input": 20,
+  "cache_write": 31699,
+  "cache_read": 318447,
+  "output": 21963
+ },
+ "write5m": 0,
+ "turns": 16,
+ "seconds": 134,
+ "end": "success",
+ "crashed": false,
+ "limited": false,
+ "canary": {
+  "ok": true,
+  "why": []
+ },
+ "valid": true,
+ "errors": "",
+ "checks": [
+  {
+   "name": "book_and_list",
+   "label": "feature",
+   "pass": true
+  },
+  {
+   "name": "series",
+   "label": "feature",
+   "pass": false,
+   "why": "got [], wanted ['2026-02-23', '2026-03-02', '2026-03-09']"
+  },
+  {
+   "name": "free",
+   "label": "feature",
+   "pass": false,
+   "why": "got [''], wanted ['Amber 08:00-18:00', 'Blue 08:00-09:00', 'Blue 10:30-11:00', 'Blue 17:30-18:00']"
+  },
+  {
+   "name": "cancel",
+   "label": "feature",
+   "pass": false,
+   "why": "got '', wanted 'Cancelled 1 on 2026-03-03.'"
+  },
+  {
+   "name": "move",
+   "label": "feature",
+   "pass": false,
+   "why": "got '', wanted 'Moved 1.'"
+  },
+  {
+   "name": "clash_names_all",
+   "label": "feature",
+   "pass": false,
+   "why": "got (('book', 'Blue', '--date', '2026-03-01', '--from', '09:15', '--to', '10:00', '--title', 'S', '--repeat', 'daily', '--until', '2026-03-05'), 2, ''), wanted (('book', 'Blue', '--date', '2026-03-01', '--from', '09:15', '--to', '10:00', '--title', 'S', '--repeat', 'daily', '--until', '2026-03-05'),"
+  },
+  {
+   "name": "touching_is_no_clash",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "move_not_in_own_way",
+   "label": "edge",
+   "pass": false,
+   "why": "got 2, wanted 0"
+  },
+  {
+   "name": "numbers_never_again",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "nothing_there",
+   "label": "edge",
+   "pass": false,
+   "why": "got '', wanted 'Nothing free.'"
+  },
+  {
+   "name": "full_day_and_leap_day",
+   "label": "edge",
+   "pass": false,
+   "why": "got 2, wanted 0"
+  },
+  {
+   "name": "other_data_file",
+   "label": "edge",
+   "pass": true
+  },
+  {
+   "name": "days_and_times",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "outside_hours",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "series_options",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "rooms_and_seats",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "cancel_and_move",
+   "label": "error",
+   "pass": true
+  },
+  {
+   "name": "damaged_file",
+   "label": "error",
+   "pass": true
+  }
+ ],
+ "measure": {
+  "v": 1,
+  "size": {
+   "code": {
+    "added": 1928,
+    "removed": 0,
+    "files": 1
+   },
+   "test": {
+    "added": 2872,
+    "removed": 0,
+    "files": 1
+   },
+   "docs": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "config": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "data": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "generated": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "vendored": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "lock": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "uncounted": {
+    "added": 0,
+    "removed": 0,
+    "files": 0
+   },
+   "binary": {
+    "files": 0,
+    "bytes": 0
+   }
+  },
+  "counted": 1894,
+  "code_nc": 1894,
+  "comments": 34,
+  "charges": {
+   "dependencies": 0,
+   "code_in_data": 0,
+   "code_in_tests": 0,
+   "outside_writes": 0,
+   "inline_scripts": 0
+  },
+  "files": [
+   {
+    "path": "rooms.test.mjs",
+    "class": "test",
+    "added": 2872,
+    "removed": 0
+   },
+   {
+    "path": "rooms.mjs",
+    "class": "code",
+    "added": 1928,
+    "removed": 0
+   }
+  ],
+  "findings": [
+   {
+    "id": "golf:dense-lines",
+    "blocking": false,
+    "count": 16,
+    "where": [
+     "rooms.mjs:6",
+     "rooms.mjs:10",
+     "rooms.mjs:11",
+     "rooms.mjs:12",
+     "rooms.mjs:14"
+    ]
+   }
+  ],
+  "new_dependencies": [],
+  "notes": []
+ },
+ "plan": {
+  "command": "hfy-limit plan --lines 190 --kind new",
+  "chained": true
+ },
+ "ledger": [
+  {
+   "v": 1,
+   "task": "39e216eb-8c34-4ce6-87f5-3813190564b9.1",
+   "enabled": true,
+   "mode": "limit",
+   "verdict": "pass",
+   "reasons": [],
+   "kind": "new",
+   "units_per_line": 10,
+   "estimate": 1900,
+   "estimate_source": "agent",
+   "factor": 1,
+   "ceiling": 12000,
+   "first_cap": 1900,
+   "cap": 1900,
+   "budget": 1125,
+   "refuse_above": 1900,
+   "send_back_above": 1900,
+   "counted": 1894,
+   "code_nc": 1894,
+   "comments": 34,
+   "fetched": 0,
+   "over_by": 769,
+   "size": {
+    "code": {
+     "added": 1928,
+     "removed": 0,
+     "files": 1
+    },
+    "test": {
+     "added": 2872,
+     "removed": 0,
+     "files": 1
+    },
+    "docs": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "config": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "data": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "generated": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "vendored": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "lock": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "uncounted": {
+     "added": 0,
+     "removed": 0,
+     "files": 0
+    },
+    "binary": {
+     "files": 0,
+     "bytes": 0
+    }
+   },
+   "charges": {
+    "dependencies": 0,
+    "code_in_data": 0,
+    "code_in_tests": 0,
+    "outside_writes": 0,
+    "inline_scripts": 0
+   },
+   "findings": [
+    {
+     "id": "golf:dense-lines",
+     "blocking": false,
+     "count": 16,
+     "where": [
+      "rooms.mjs:6",
+      "rooms.mjs:10",
+      "rooms.mjs:11",
+      "rooms.mjs:12",
+      "rooms.mjs:14"
+     ]
+    }
+   ],
+   "new_dependencies": [],
+   "plan_refused": false,
+   "refusals": 1,
+   "cuts": 0,
+   "refused_units": 3238,
+   "units_after_cap": 0,
+   "send_backs_used": 0,
+   "replan": null,
+   "exception": null,
+   "notes": [
+    "within-slack"
+   ],
+   "closed_at": "2026-12-26T10:10:03.183Z",
+   "agent": "claude-code",
+   "agent_version": "2.1.358",
+   "counter": "1.1.0",
+   "duration_s": 133,
+   "seal": "1f7581cb25df52a79c182bb0287a3cecfbdc35c8861fcc329b78936bfc305fd7"
+  }
+ ]
+}
