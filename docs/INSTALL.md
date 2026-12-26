@@ -63,7 +63,7 @@ hfy remove
 hfy remove --data
 ```
 
-`hfy remove` switches everything off and uninstalls. If the scout is on in a project, it stops and names the folder: type `hfy scout off` there first. `--data` deletes the saved data too. Without `--data` these stay:
+`hfy remove` switches everything off and uninstalls. If the scout is on in a project, it stops and names the folder: type `hfy scout off` there first. If the recorder of `adapt` is on, it stops too: type `adapt off` in the folders it names first. `--data` deletes the saved data too. Without `--data` these stay:
 
 - the settings of the writing limit and their copies, which can hold the host key;
 - the records of the writing limit, which can hold copies of project files;
@@ -72,12 +72,14 @@ hfy remove --data
 - what the scout keeps: your questions, pointers into your projects, outputs of checks;
 - the record of `adapt check-skills`.
 
+What `adapt` recorded stays with `--data` too. `adapt forget everything` deletes it; type that **before** `hfy remove`. If `adapt start` changed a settings file, type `adapt undo` before both.
+
 `.hfy` folders inside your projects (made by `hfy index` or `hfy pack`) are not tracked; delete them yourself if you want them gone.
 
-**Use `hfy remove`, not `npm uninstall` alone.** npm runs nothing of ours at an uninstall, so both plugins would stay in Claude Code. If you have already done that, clean up in one of two ways:
+**Use `hfy remove`, not `npm uninstall` alone.** npm runs nothing of ours at an uninstall, so our plugins would stay in Claude Code, and the recorder of `adapt` would go on recording. If you have already done that, clean up in one of two ways:
 
 - install again and run `hfy remove`; or
-- delete the folders `skills/hfy-limit` and `skills/hfy-search` in the Claude folder (`~/.claude`, or the folder that `CLAUDE_CONFIG_DIR` names).
+- delete the folders `skills/hfy-limit`, `skills/hfy-search` and `skills/harnessify-adapt` in the Claude folder (`~/.claude`, or the folder that `CLAUDE_CONFIG_DIR` names).
 
 ## After an update
 

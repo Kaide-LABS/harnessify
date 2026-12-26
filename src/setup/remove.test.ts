@@ -192,3 +192,25 @@ test("while the scout is on in a project, remove changes nothing and names the f
   ok(h, "remove", "--data", "--yes");
   assert.deepEqual([existsSync(join(h.dir, "state/harnessify")), existsSync(join(h.dir, "state/hfy"))], [false, false]);
 });
+
+test("while the recorder of adapt is on, remove changes nothing and says how to stop it: its copy in Claude Code would go on without a command", () => {
+  const h = keyed();
+  git(h.project, "init", "-q");
+  const plugin = join(h.claude, "skills/harnessify-adapt");
+  good(launch(h, "adapt", "on", "hooks"));
+  assert.ok(existsSync(plugin));
+  const before = everything(h);
+  for (const args of [["remove", "--yes"], ["remove", "--data", "--yes"]]) {
+    const r = launch(h, "hfy", ...args);
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.ok(r.stderr.includes(`\`adapt off\` in each of these folders first: ${h.project}. Or type \`adapt forget everything\``), r.stderr);
+  }
+  assert.deepEqual(everything(h), before);
+  put(h.dir, { "home/.adapt/collect/config.json": "damaged" });
+  assert.match(launch(h, "hfy", "remove", "--yes").stderr, /is still on\. Type `adapt forget everything` first/);
+  put(h.dir, { "home/.adapt/collect/config.json": before.get(join(h.dir, "home/.adapt/collect/config.json")) as string });
+  good(launch(h, "adapt", "off"));
+  assert.ok(!existsSync(plugin));
+  ok(h, "on", "search", "--yes");
+  assert.match(ok(h, "remove", "--data", "--yes"), /What `adapt` recorded is not deleted by this[^]*This copy runs from a folder/);
+});

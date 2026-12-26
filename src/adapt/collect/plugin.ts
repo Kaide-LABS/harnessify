@@ -3,7 +3,8 @@
 
 import { existsSync, lstatSync, readFileSync, readdirSync, rmSync, rmdirSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { replaceFile } from "./store.ts";
 
@@ -86,6 +87,17 @@ export function unplug(claude: string): string[] {
   for (const f of ours.sort((a, b) => Number(b === MANIFEST) - Number(a === MANIFEST))) rmSync(join(root, f), { force: true });
   for (const f of FOLDERS.map((f) => join(root, f))) if (lstatSync(f, { throwIfNoEntry: false })?.isDirectory() === true && readdirSync(f).length === 0) rmdirSync(f);
   return theirs.map((f) => join(root, f));
+}
+export const claudeHome = (): string => resolve(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"));
+/** Where our connection can lie, also when the settings that say so are damaged. */
+export function connections(configFile: string): string[] {
+  let said: string | undefined;
+  try {
+    said = JSON.parse(/"claude":\s*("(?:[^"\\]|\\.)*")/.exec(readFileSync(configFile, "utf8"))?.[1] ?? "") as string;
+  } catch {
+    // then the usual place has to do
+  }
+  return [...new Set([claudeHome(), ...(said === undefined ? [] : [said])])];
 }
 export const plugged = (claude: string): boolean => existsSync(join(pluginFolder(claude), MANIFEST));
 /** Is the copy the same as the program in the repository? It is made anew by `on`. */

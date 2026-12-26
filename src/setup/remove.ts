@@ -3,6 +3,8 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { connections, plugged } from "../adapt/collect/plugin.ts";
+import { homeOf, Store } from "../adapt/collect/store.ts";
 import { settingsFile, stateHome } from "../limit/state.ts";
 import { everywhere } from "../scout/install.ts";
 import { FEATURES } from "./features.ts";
@@ -45,10 +47,29 @@ function dataPlan(all: readonly Saved[], made: readonly string[]): string[] {
   return [...gone];
 }
 
+/** The recorder of `adapt` runs from a copy in Claude Code's folder. It would go on without this program, and nothing would be left to stop it. Null: it is not there. */
+function recorder(): string | null {
+  const store = new Store(homeOf());
+  if (!connections(store.configFile).some(plugged)) return null;
+  let where: string[] = [];
+  try {
+    where = Object.values(store.config()?.projects ?? {}).filter((p) => Object.keys(p.on).length > 0).map((p) => p.path);
+  } catch {
+    // its settings can not be read; `adapt forget everything` works all the same
+  }
+  const off = where.length === 0 ? "" : `\`adapt off\` in each of these folders first: ${where.join(", ")}. Or type `;
+  return `The recorder of \`adapt\` is still on. Type ${off}\`adapt forget everything\`${where.length === 0 ? " first" : ""}, which also deletes what it recorded. Without this program it would go on recording, with no command to stop it. Nothing was changed.`;
+}
+
 export async function remove(data: boolean, yes: boolean, io: Io): Promise<number> {
   const scouts = everywhere();
   if (scouts.length > 0) {
     io.err(`The scout is still on in ${scouts.join(", ")}. Type \`hfy scout off\` in each of these folders first: its hooks there would fail without this program. Nothing was changed.`);
+    return 2;
+  }
+  const on = recorder();
+  if (on !== null) {
+    io.err(on);
     return 2;
   }
   const plans = FEATURES.map((f) => ({ f, plan: f.planOff(null) })); // reads the settings, so a mistake in them stops here
@@ -66,6 +87,7 @@ export async function remove(data: boolean, yes: boolean, io: Io): Promise<numbe
   if (nothing) io.out("There is nothing to switch off, delete or uninstall.");
   else {
     show(plan, io);
+    if (existsSync(homeOf())) io.out(`What \`adapt\` recorded is not deleted by this. To delete it, answer no and type \`adapt forget everything\` first: ${homeOf()}`);
     const stop = await agreed(yes, io);
     if (stop !== null) return stop;
   }
