@@ -59,6 +59,12 @@ The rules are in `docs/writing-limit/SPEC.md`; what is built and how it was chec
 
 `hfy on limit` (or `hfy-limit on`) switches it on for a folder, `hfy off limit` off again: Claude states how large a larger job will be, is told a budget, and is refused what goes above its own estimate, but never below about 150 lines. After an update of Node or Harnessify type `hfy on limit` again. It is off by default. The guide is `docs/writing-limit/USE.md`; how it was built and tried is in `docs/writing-limit/BUILD_5.md` and `docs/writing-limit/FIXES_REVIEW_5.md`.
 
+## Cheap helpers that look and run: `hfy scout`
+
+`hfy scout on` gives one project of Claude Code two helpers on a cheap model: a `reader` that answers with pointers into the code, and a `checker` that runs one test or build command and reports what failed. `hfy scout off` puts back what was there, `status` says what it can promise. It is off by default, and it has not been shown that it saves anything. See `docs/results/SCOUT_BUILD.md`.
+
+It also lets `hfy find "<question>"` ask a cheap model where to look when the index alone can not answer; plain code checks every place and prints the live lines. `hfy get <key>` prints them again. What is sent where, and how to use another provider: `docs/FIND.md`.
+
 ## The retrieval core
 
 Deterministic code only. No model calls, no paid dependencies. Node 22.18+ (`node:sqlite` with FTS5). Run the TypeScript files directly, no build step.

@@ -278,7 +278,7 @@ test("R-H1: every message is word for word that of the spec", () => {
   assert.equal(w2(task(4000, "feature", { refuse_at: "estimate" })), `Budget: 2,000 units of non-test code, about 200 lines (estimate 4,000).${line("4,000")}`);
 
   const w3 = (limits: string, ways: string, end: string, over = "about 45 lines (450 units)", room = "1,000 units (lines: 100)"): string =>
-    `Write refused; nothing was written. It would add 1,450 units to ${limits.replace(". ", `, ${over} over. `)}. Make it add at most about ${room}: leave parts out, or first remove code of this task that the job does not need. Then change what stands with small Edits, and do not write a file again to shorten it.${ways} ${keep} Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. ${end}`;
+    `Write refused; nothing was written. It would add 1,450 units to ${limits.replace(". ", `, ${over} over. `)}. Make it add at most about ${room}: leave parts out, or first remove code of this task that the job does not need. If you are moving or splitting code, cut it from the original first, then write the new file. Then change what stands with small Edits, and do not write a file again to shorten it.${ways} ${keep} Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. ${end}`;
   const ways = ' If the task is larger than planned: `hfy-limit replan --lines N --reason "<what was not known>"`; if it cannot be done well in less: `hfy-limit except --reason "<why>"`.';
   t.refusals = 1;
   assert.equal(text.w3(t, 1600, 1450), w3("1,600. Budget 2,000; refused above 2,600", ways, "2 more refusals can follow in this task."));

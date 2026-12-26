@@ -73,7 +73,7 @@ function relocate(file: string[], hashes: string[], rangeSha: string, near: numb
   return at.reduce((a, b) => (Math.abs(b - near) < Math.abs(a - near) ? b : a));
 }
 
-interface EvidenceRow { path: string; start: number; end: number; file_sha: string; range_sha: string; line_hashes: string; copies: number; ordinal: number; twins: string }
+export interface EvidenceRow { path: string; start: number; end: number; file_sha: string; range_sha: string; line_hashes: string; copies: number; ordinal: number; twins: string }
 
 /** `E1a2b3c4d` names one piece of evidence in any pack. `E3` (the third range of a pack) needs the pack number. */
 function lookup(ix: HfyIndex, id: string, packId: number | undefined): EvidenceRow | string {
@@ -108,6 +108,11 @@ export function fetchEvidence(ix: HfyIndex, spec: string, packId?: number): Fetc
   const id = spec.toUpperCase();
   const ev = lookup(ix, id, packId);
   if (typeof ev === "string") return stale(id, "", 0, 0, ev);
+  return serveEvidence(ix, id, ev);
+}
+
+/** The lines that a stored pointer means now. Also for pointers that are kept outside the index (src/scout/layer.ts). */
+export function serveEvidence(ix: HfyIndex, id: string, ev: EvidenceRow): FetchResult {
   const hashes = ev.line_hashes.split(",");
   const serve = (status: FetchStatus, path: string, f: { lines: string[]; sha: string; warning: string }, start: number, why: string): FetchResult => {
     const reason = [why, f.warning].filter((x) => x !== "").join("; ");
