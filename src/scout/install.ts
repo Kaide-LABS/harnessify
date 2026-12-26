@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { askGit, within } from "../git.ts";
 import { sha256 } from "../hash.ts";
+import { patient } from "../limit/state.ts";
 import { layer, project, stateHome } from "./state.ts";
 import type { Project } from "./state.ts";
 import { CLI, HOOK, NODE, checker, reader } from "./texts.ts";
@@ -152,7 +153,7 @@ function replace(path: string, data: Buffer): void {
   const mode = lstatSync(path, { throwIfNoEntry: false })?.mode;
   try {
     writeFileSync(temporary, data, { flag: "wx", ...(mode === undefined ? {} : { mode: mode & 0o777 }) });
-    renameSync(temporary, path);
+    patient(() => renameSync(temporary, path));
   } finally {
     rmSync(temporary, { force: true });
   }

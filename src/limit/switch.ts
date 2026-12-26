@@ -5,7 +5,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { MARK, NAMES, intact, plain, sign } from "./copy.ts";
-import { alone, folderOf, readSettings, settingsFile, unsettled } from "./state.ts";
+import { alone, folderOf, patient, readSettings, settingsFile, unsettled } from "./state.ts";
 import type { Settings } from "./state.ts";
 import { at, closeAll, permit } from "./task.ts";
 import { enclosing } from "./tree.ts";
@@ -87,7 +87,7 @@ export function replace(file: string, text: string, mode: number): void {
   const temporary = `${file}.${process.pid}.tmp`;
   try {
     writeFileSync(temporary, text, { mode });
-    renameSync(temporary, file);
+    patient(() => renameSync(temporary, file));
   } catch (e) {
     rmSync(temporary, { force: true });
     throw e;

@@ -175,7 +175,8 @@ const codeOf = (e: unknown): string => (e as NodeJS.ErrnoException).code ?? "";
 /** On Windows a file that another process has open, or is just deleting, gives one of these for a moment. */
 const passing = (e: unknown): boolean => process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(codeOf(e));
 
-function patient<T>(work: () => T): T {
+/** Does it again for about a second while it is refused for a moment, and then ends with the error as it is. */
+export function patient<T>(work: () => T): T {
   for (let i = 0; ; i++) {
     try {
       return work();

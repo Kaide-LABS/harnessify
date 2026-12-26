@@ -3,7 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, parse } from "node:path";
-import { git, print, put } from "../limit/testkit.ts";
+import { git, print, put, refused } from "../limit/testkit.ts";
+import { off, on } from "./install.ts";
+import { project } from "./state.ts";
 import { desk } from "./testkit.ts";
 
 /** Everything in the project and in git's info folder, by content. */
@@ -215,4 +217,24 @@ test("the home folder and the root of a disk are no project: scout on refuses th
   mkdirSync(`${d.home}/code/inner`, { recursive: true });
   refused(`${d.home}/code/inner`, "--yes");
   assert.equal(existsSync(`${d.home}/.claude/agents`), false);
+});
+
+test("a rename that Windows refuses for a moment is tried again; one that is refused for good ends with its own error and changes nothing", () => {
+  const d = desk();
+  const was = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = d.env.XDG_STATE_HOME;
+  try {
+    const p = project(d.dir);
+    const settings = join(p.root, ".claude/settings.local.json");
+    const before = all(d.dir);
+    assert.throws(() => refused(Infinity, settings, () => void on(p)), { code: "EPERM", message: /operation not permitted, rename/ });
+    assert.deepEqual(all(d.dir), before);
+    assert.equal(refused(3, settings, () => void on(p)), 4);
+    assert.equal(JSON.parse(read(d.dir, ".claude/settings.local.json")).hooks.SessionStart.length, 1);
+    off(p);
+    assert.deepEqual(all(d.dir), before);
+  } finally {
+    if (was === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = was;
+  }
 });

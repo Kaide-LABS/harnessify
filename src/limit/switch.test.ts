@@ -6,10 +6,10 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, re
 import { dirname, join, sep } from "node:path";
 import { NAMES, intact, sign } from "./copy.ts";
 import { unsettled } from "./state.ts";
-import { isOn, mayOff, offAll, planOff, planOn, skills } from "./switch.ts";
+import { isOn, mayOff, offAll, planOff, planOn, replace, skills } from "./switch.ts";
 import type { Changes } from "./switch.ts";
 import { host } from "./task.ts";
-import { ROOT, desk, later, print, put, repo, tmp } from "./testkit.ts";
+import { ROOT, desk, later, print, put, refused, repo, tmp } from "./testkit.ts";
 import type { Desk, Files, Ran } from "./testkit.ts";
 
 /** The sentence that every file of ours holds. */
@@ -549,4 +549,14 @@ test("a settings file that is a link: the plan names the real file", { skip: pro
     ok(d.run("off"));
     assert.equal(readlinkSync(link), kept);
   });
+});
+
+test("a rename that Windows refuses for a moment is tried again; one that is refused for good ends with its own error and the old file", () => {
+  const dir = tmp();
+  const file = join(dir, "a.json");
+  put(dir, { "a.json": "old" });
+  assert.throws(() => refused(Infinity, file, () => replace(file, "new", 0o600)), { code: "EPERM", message: /operation not permitted, rename/ });
+  assert.deepEqual([readFileSync(file, "utf8"), readdirSync(dir)], ["old", ["a.json"]]);
+  assert.equal(refused(3, file, () => replace(file, "new", 0o600)), 4);
+  assert.deepEqual([readFileSync(file, "utf8"), readdirSync(dir)], ["new", ["a.json"]]);
 });
