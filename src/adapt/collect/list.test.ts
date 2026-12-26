@@ -157,6 +157,32 @@ const AS_WRITTEN: [string, string][] = [
 for (const [name, content] of AS_WRITTEN)
   test(`a list ${name}: both names are hidden in what is stored and sent`, () => works(desk(content)));
 
+for (const [comma, content] of [["Chinese and Japanese", `${NAME}\u3001Acme\r\n`], ["wide", `${NAME}\uff0cAcme\uff1b\r\n`], ["Arabic", `${NAME}\u060c Acme\r\n`]] as const)
+  test(`a list as names in one line with the ${comma} comma: both names are hidden in what is stored and sent`, () => works(desk(content)));
+
+test("other alphabets, other marks of a list and other ways to put names in a line", () => {
+  const cases: [string, string[]][] = [
+    ["\u7530\u4e2d\u3001\u4f50\u85e4", ["\u7530\u4e2d", "\u4f50\u85e4"]],
+    ["\u738b\u5c0f\u660e\uff0c\u674e\u534e\uff1b", ["\u738b\u5c0f\u660e", "\u674e\u534e"]],
+    ["\u0623\u062d\u0645\u062f\u060c \u0633\u0627\u0631\u0629", ["\u0623\u062d\u0645\u062f", "\u0633\u0627\u0631\u0629"]],
+    ["\u300c\u7530\u4e2d\u300d", ["\u7530\u4e2d"]],
+    ["\uff11\uff0e\u7530\u4e2d", ["\u7530\u4e2d"]],
+    ["\u0661. \u0623\u062d\u0645\u062f", ["\u0623\u062d\u0645\u062f"]],
+    ["\u0430) \u0418\u0432\u0430\u043d", ["\u0418\u0432\u0430\u043d"]],
+    ...["1 Acme", "1: Acme", "1 - Acme", "\u2192 Acme", "\u2605 Acme", "\u2705 Acme", "\u2460 Acme", "1\ufe0f\u20e3 Acme", "(Acme)", "[Acme],", "**Acme**", "Acme:", '"Acme".'].map((l): [string, string[]] => [l, ["Acme"]]),
+    ...["Acme / Globex", "'Acme' 'Globex'", '"Acme" and "Globex"', '["Acme", "Globex"]', "\u2022 Acme \u2022 Globex"].map((l): [string, string[]] => [l, ["Acme", "Globex"]]),
+    ["Acme, Globex and Initech", ["Acme", "Globex", "Initech"]],
+    ["Smith and Jones", ["Smith and Jones"]], // one firm
+    ["030 123 456", ["030 123 456"]], // a number is no numbered line
+  ];
+  for (const [line, want] of cases) {
+    const { names, hide } = understood(`${line}\r\n`);
+    assert.deepEqual(names, want, line);
+    for (const n of want) assert.equal(filter(`for ${n} today`, hide).text, "for [[LISTED_1]] today", line);
+  }
+  assert.equal(filter("room 456", understood("030 123 456").hide).text, "room 456");
+});
+
 /** What is typed is stored and sent without any of `gone`. */
 async function hides(content: string, said: string, gone: RegExp, stored: string): Promise<void> {
   const d = new Desk();
