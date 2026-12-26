@@ -22,7 +22,7 @@ Callers: 20 functions drawn at random (10 plug, 10 absinthe), each line with the
 
 **3. Hostile files**: 33 kinds, up to 390 KB (larger files are not read): the slowest 0.5 s to index, at most 239 MB for all in one process, the good file beside each was always read right. `config.exs`, `dev.exs`, `runtime.exs` are not hidden. In the settings of Plausible and oban no password was left in what would be sent.
 
-**4. Joins**: main `68ead5d` without conflict. A throwaway join with `review/plugin-find-2` (`6692a8d`): no conflict, types clean; search, plugin, setup and scout tests green, except one that can not run in my temporary folder (it fails there on plain main too).
+**4. Joins**: main `68ead5d` without conflict. A throwaway join with `review/plugin-find-2` (`6692a8d`): no conflict, types clean; search, plugin, setup and scout tests green, except one that can not run in my temporary folder (it fails there on plain main too). Main has since taken in that branch (`5ecc051`, the same files as `6692a8d`), so this join is the one that a merge now makes; its `limit` and `adapt` tests were not run.
 
 **6. Tests**: types clean. Full suite in three parts: 1,407 tests, 0 failed, 46 skipped. Online, commit `10c495c`: 56 of 58 jobs green, none red (Linux, Windows, and the macOS jobs `layer` and `mirror`; [unit tests](https://github.com/Kaide-LABS/harnessify/actions/runs/51975598855)). Not run: `scout (macos-latest)` and `check-skills (macos-latest)`, which had got no machine by 16:59 UTC, 26 December, half an hour after the push. So the scout's change in repair 3 was not run on macOS.
 
