@@ -109,9 +109,17 @@ test("no list and an empty one: the number is 0, and which of the two it is", as
   for (const [list, why] of [[null, /never-store\.txt: 0 \(There is no such file: /], ["", /never-store\.txt: 0 \(The file is there and holds no word: /], ["\ufeff\r\n# nobody\r\n", /never-store\.txt: 0 \(The file is there and holds no word: /]] as const) {
     const d = desk(list);
     assert.match(d.ok("on", "history"), why);
-    assert.deepEqual(typed(d), [true, true]);
+    // a name is on none of the lists of plain words: no label, also without a list
+    assert.deepEqual(typed(d), [false, true]);
     assert.match((await read(d)).out, why);
   }
+});
+
+test("a listed name that is a plain word as well: the message gets no label and is not sent", async () => {
+  const d = desk("Parser\r\n");
+  d.ok("on", "history");
+  assert.deepEqual(typed(d), [false, false]);
+  assert.equal((await read(d)).sent, "");
 });
 
 test("a list that breaks while a source is on: nothing more is stored, live or later, and `status` says why", () => {

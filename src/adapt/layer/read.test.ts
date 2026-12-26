@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CLI, Desk, git, put, tmp } from "../collect/testkit.ts";
@@ -83,7 +83,7 @@ test("R9: sends go only where the person confirms they went: account, route, pro
   const gate = d.session();
   wish(gate, "also in the gateway session");
   gate.line({ type: "assistant", message: { id: "chatcmpl-9", role: "assistant", content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" } });
-  d.session().prompt("nobody answered these words");
+  d.session().prompt("these words have no answer");
   d.session(new Date(Date.now() - 40 * 86_400_000)).prompt("words from long ago").answer();
   // a second project that is not chosen, and a turn typed there in a session of the first
   const other = join(tmp(), "other place");
@@ -95,12 +95,12 @@ test("R9: sends go only where the person confirms they went: account, route, pro
   const moved = d.session();
   wish(moved, "words still in the first project");
   moved.place = other;
-  wish(moved, "after moving to the other one");
+  wish(moved, "words typed in the other one after that");
   const came = d.session();
   came.place = other;
-  wish(came, "begun over there");
+  wish(came, "words begun over there");
   came.place = d.project;
-  wish(came, "typed here but begun over there");
+  wish(came, "words typed here but begun over there");
 
   const chooseFirst = async (account: string): Promise<string[]> => {
     const screen = await read(f, [""]);
@@ -191,6 +191,41 @@ test("R12: without a person at the keyboard nothing is read or sent", async () =
   }
   assert.equal(f.calls().length, 0);
   assert.ok(!existsSync(join(d.home, "adapt/sends.jsonl")));
+});
+
+test("private messages are left out before the first screen, under one number, and the screen says that this misses some", async () => {
+  const { d, f } = world();
+  const left = ["always keep answers short, I have cancer", "write a test, my salary is late", "the page for our church needs a header", "ich bin krank, bitte antworte kurz", "the password is hunter2-Xy9 for the page", "przycisk nie działa, dodaj test", "the scan of my lung is on the page"];
+  for (const t of ["always end with a summary", ...left]) wish(d.session(), t);
+  const { out } = await read(f, ["all", "all", "p", "yes"]);
+  assert.deepEqual(payload(f), ["always end with a summary"]);
+  assert.match(out, /To be sent: 1\. Left out: 7\.\n {7}7 {2}private, or perhaps, or not plainly about the work\n/);
+  assert.match(out, /THAT MISSES SOME: a hint, or something private in plain words, can still be among them/);
+  for (const word of ["cancer", "salary", "church", "krank", "hunter2", "lung"]) assert.ok(!out.includes(word) && !kept(d).includes(word), word);
+  // no subject is named beside the number, on the screen or in a file
+  assert.doesNotMatch(readFileSync(join(d.home, "adapt/lastread.json"), "utf8") + d.ok("status").split("\n").slice(0, 4).join(), /health|money|belief|family/);
+});
+
+test("what `read` keeps: numbers, and words only of offers that the person called real and chose to keep", async () => {
+  const plan = { candidates: [
+    { do: "End with a summary.", lasting: "said", quotes: [{ find: "end with a summary", say: "always end with a summary" }] },
+    { do: "Use tabs.", lasting: "said", quotes: [{ find: "always use tabs", say: "always use tabs" }] },
+  ] };
+  for (const [answers, stays] of [[["y", "n", "keep"], ["summary"]], [["n", "y", "no"], []], [["n", "n", "keep"], []], [["y", "y", "keep"], ["summary", "tabs"]], [["q"], []]] as const) {
+    const { d, f } = world();
+    wish(d.session(), "always end with a summary");
+    wish(d.session(), "always use tabs");
+    f.plan(plan);
+    const { out } = await read(f, [...YES, ...answers]);
+    assert.match(out, /nothing of them is kept unless you say so at the end/);
+    const all = readdirSync(join(d.home, "adapt"), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => readFileSync(join(e.parentPath, e.name), "utf8")).join("\n");
+    // both offers stand in one order or the other
+    const first = out.indexOf("always end with a summary\n") < out.indexOf("always use tabs\n");
+    const want = (first ? stays : stays.length === 1 ? ["tabs"] : stays) as readonly string[];
+    for (const word of ["summary", "tabs"]) assert.equal(all.includes(`always ${word === "tabs" ? "use tabs" : "end with a summary"}`), want.includes(word), `${answers.join()}: ${word}`);
+    assert.equal(existsSync(join(d.home, "adapt/offers.txt")), stays.length > 0);
+    assert.equal(d.adapt(["status"]).err, "", "what was chosen is not taken for something from before");
+  }
 });
 
 // a real terminal, where the system can make one without help

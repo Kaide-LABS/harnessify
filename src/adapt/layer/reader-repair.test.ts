@@ -73,7 +73,7 @@ test("blocker: a prompt that can not be tied to the chosen project for certain i
   came.place = repository("first");
   wish(came, "words typed in the first");
   came.place = d.project;
-  wish(came, "words after coming from it");
+  wish(came, "words typed here after that");
   rmSync(at("first"), { recursive: true, force: true });
   symlinkSync(at("real"), at("link"), process.platform === "win32" ? "junction" : "dir");
   there(d, at("link"), "words of a link");

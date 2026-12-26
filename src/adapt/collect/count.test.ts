@@ -145,7 +145,7 @@ test("A/A: the same test does see a real difference, so its silence means someth
 test("hand labels: drawn once, kept after a stop, compared without showing what the rules think", () => {
   const d = new Desk();
   const s = d.session(new Date(Date.now() - 9e6));
-  for (let i = 0; i < 60; i++) s.prompt(`write part ${i} of the new book`).answer().prompt(i % 3 === 0 ? `no, part ${i} is wrong` : `thanks, go on with ${i}`).answer();
+  for (let i = 0; i < 60; i++) s.prompt(`write part ${i} of the new page`).answer().prompt(i % 3 === 0 ? `no, part ${i} is wrong` : `thanks, go on with ${i}`).answer();
   d.ok("on", "history");
   assert.match(d.ok("count", "--compare"), /Nothing is labelled yet/);
   const first = d.adapt(["count", "--label"], "y\nx\nn\nq\n").out;

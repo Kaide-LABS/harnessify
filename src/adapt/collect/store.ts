@@ -316,7 +316,7 @@ export class Store {
     for (const f of readdirSync(this.dir(project))) if (f.endsWith(".tmp")) rmSync(join(this.dir(project), f), { recursive: true, force: true });
     let removed = 0;
     // the records from before as well: what is to go goes there too
-    for (const file of [this.events(project), join(this.dir(project), "events.jsonl")].filter((f) => statSync(f, { throwIfNoEntry: false })?.isFile() === true)) {
+    for (const file of [this.events(project), join(this.dir(project), "events.jsonl")].filter((f) => existsSync(f))) {
       const lines = readFileSync(file, "utf8").split("\n").filter((l) => l !== "");
       const kept = lines.filter((l) => !gone(l, parse(l) === null));
       if (kept.length < lines.length) replaceFile(file, kept.map((l) => `${l}\n`).join(""));

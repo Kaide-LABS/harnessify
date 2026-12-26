@@ -1,6 +1,6 @@
 # Adapt: start here (Windows)
 
-Adapt shows you how you work with Claude Code. **Everything is off until you switch it on. Only one command, `read`, sends what you typed, and only after you have seen the text and typed yes.** Another one, `check-skills`, may look up names of packages on the internet, but only if you have installed its second checker.
+Adapt shows you how you work with Claude Code. **Everything is off until you switch it on. The recorder keeps labels such as "fix, python, short", never your words. Only one command, `read`, sends what you typed, and only after you have seen the text and typed yes.** Another one, `check-skills`, may look up names of packages on the internet, but only if you have installed its second checker.
 
 ## Once, to get ready
 
@@ -18,9 +18,10 @@ In each line, put the folder of your own project in place of `C:\my project`. Wh
 node --no-warnings src\adapt\main.ts on history --project "C:\my project"
 ```
 
-- **Does:** reads the sessions that Claude Code has kept of this project (about 30 days) and stores your short prompts and a few facts on this computer. Names, passwords and keys that it recognizes are hidden first. It does not recognize all of them.
-- **Then type** the same line with `count` in place of `on history`. **It shows** how many answers in 100 you corrected at least. With `show` you see what is stored. With `off` it stops.
-- **Names it must never store:** make a list of them before you switch it on. Put your own names between the quotes, as many as you like, with commas between them:
+- **Does:** goes through the sessions that Claude Code has kept of this project (about 30 days), reads each of your messages in memory, and stores only labels from fixed lists on this computer: what kind of task, whether you corrected Claude, which well-known tools. A message that seems private gets no label. Your words are not stored.
+- **Then type** the same line with `count` in place of `on history`. **It shows** how many answers in 100 you corrected at least. With `show` you see what was understood. With `off` it stops.
+- **If an earlier version recorded here,** its records still hold words, and every command says so. Type `node --no-warnings src\adapt\main.ts rebuild`: it makes labels of them and removes the words. It says first what will be lost, and asks.
+- **Names that part 3 must never send:** no name is stored in any case, but you can make a list for the reader. A message with such a name stays here, and gets no label. Put your own names between the quotes, as many as you like, with commas between them:
 
   ```
   $d = "$env:USERPROFILE\.adapt\collect"; New-Item -ItemType Directory -Force $d | Out-Null; Set-Content -Encoding utf8 "$d\never-store.txt" "Zoë Winter", "Acme"
@@ -47,7 +48,7 @@ node --no-warnings src\adapt\main.ts read --once
 ```
 
 - **Does:** asks a small AI model (Claude Haiku) which wishes you have typed again and again in the last 30 days. You pick the projects.
-- **Shows first:** how many of your messages would go, what is left out and why, where they go, and the likely cost. Type `p` to see the exact text. Then come the wishes it found. It changes nothing.
+- **Shows first:** how many of your messages would go, what is left out, where they go, and the likely cost. Private messages are left out as far as word lists can tell. **Some can still be among them**, so type `p` and look at the exact text. Then come the wishes it found. It changes nothing, and keeps your words only if you type `keep` at the end.
 - **Leaves the computer:** the messages shown, to Anthropic, through your own Claude Code. Only if you type `yes` with the number on the screen. Any other answer sends nothing.
 - **Costs:** the estimate on the screen, through your Claude account. Never more than 0.50 dollars at a time and 1.00 dollar in all.
 
@@ -82,4 +83,4 @@ It asks once more, then removes all records, your list of names, what `check-ski
 
 Claude Code's own files are not touched. They still hold what you typed, and so does Anthropic for what `read` sent.
 
-More: [USE.md](USE.md) (all commands, everything that is stored, what the hiding misses).
+More: [USE.md](USE.md) (all commands, everything that is stored, what the rules miss).

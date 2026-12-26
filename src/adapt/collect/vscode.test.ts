@@ -84,7 +84,7 @@ test("a session was read and no message was recognized: `count` says so, with th
 
 test("a long prompt that came three times word for word is no correction, and `count` says how many", () => {
   const d = new Desk();
-  const long = "please check the made up build and report what is wrong";
+  const long = "please check the new build again and show what is wrong";
   const huge = "a made up line of a very long scheduled prompt\n".repeat(40);
   const s = d.session();
   for (const words of [long, long, long, huge, huge, huge]) s.prompt(words, vscode).answer();

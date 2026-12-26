@@ -1,7 +1,7 @@
 // `adapt rebuild`: records from before, which hold words, become labels as far as Claude Code still has the messages; then the words go. Only after the person's own yes. The labels are on the disk before
 // the first file with words is removed, and as long as one such file is there every command says so: a stop in the middle loses nothing and hides nothing, and the command can simply be given again.
 
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { draft, EMITS, here, locate, reader, sessionFiles } from "./claude.ts";
 import { room } from "./core.ts";
@@ -132,7 +132,9 @@ export async function rebuild(store: Store, d: Person): Promise<boolean> {
       const all = new Map(store.read(p.id).records.map((r) => [r.id, r]));
       for (const r of p.records) if (still.has(r.id) && !forgotten.has(r.id) && !all.has(r.id)) all.set(r.id, r);
       store.write(p.id, [...all.values()]);
-      for (const f of store.old(p.id)) {
+      // what the sources remembered then has names of files in it; it is made anew
+      const memory = readdirSync(store.dir(p.id)).filter((f) => /^(?:hooks|history|git|all)-.*\.(?:json|tmp)$/.test(f)).map((f) => join(store.dir(p.id), f));
+      for (const f of [...memory, ...store.old(p.id)]) {
         try {
           drop(f);
         } catch {

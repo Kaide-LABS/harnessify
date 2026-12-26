@@ -67,7 +67,8 @@ class Problem extends Error {}
 
 const argv = process.argv.slice(2);
 // first, whatever is asked for: words that an earlier version left. On the other stream, so that a list to share stays as it is
-if (argv[0] !== "rebuild") process.stderr.write(notice());
+// (`forget` says it at its end, when it is known what is still there)
+if (argv[0] !== "rebuild" && argv[0] !== "forget") process.stderr.write(notice());
 // the commands of the adapt layer have their own words and options
 if (argv[0] === "start" || argv[0] === "undo") process.exit(await (await import("../layer/mirror-cli.ts")).main(argv));
 if (argv[0] === "servers" || argv[0] === "check-servers") process.exit(await (await import("../layer/servers.ts")).main(argv));
@@ -386,7 +387,7 @@ function status(): void {
     const old = orNull(() => store.old(id)) ?? [];
     if (old.length > 0) say(`  RECORDS OF AN EARLIER VERSION, WITH YOUR WORDS: ${Math.ceil(old.reduce((a, f) => a + (statSync(f, { throwIfNoEntry: false })?.size ?? 0), 0) / 1000).toLocaleString("en")} KB. Nothing new is recorded here until you decide (\`adapt rebuild\`)`);
     if (unnamed(id, p.path)) say(`  ${UNNAMED(p.path)}`);
-    else if (read !== null) say(`  ${one(records.length, "event")}, ${Math.ceil(size / 1000).toLocaleString("en")} KB${records.length === 0 ? "" : `, the newest of ${day(records.reduce((a, r) => (r.at > a ? r.at : a), ""))} (UTC)`}`);
+    else if (read !== null && (records.length > 0 || old.length === 0)) say(`  ${one(records.length, "event")}, ${Math.ceil(size / 1000).toLocaleString("en")} KB${records.length === 0 ? "" : `, the newest of ${day(records.reduce((a, r) => (r.at > a ? r.at : a), ""))} (UTC)`}`);
     if (unknown > 0) say(`  ${one(unknown, "line")} of another version, kept but not read`);
     if (damaged > 0) say(`  ${one(damaged, "damaged line")}, not read`);
     if (size > LARGEST) say("  THE RECORD IS FULL (50 MB): nothing more is added until you forget something");
@@ -420,7 +421,7 @@ const plainWords = (r: Envelope): string => {
         b.task === null ? "" : `the task: ${b.task}`,
         b.stage === null ? "" : `the stage: ${b.stage}`,
         names.length === 0 ? "" : `about ${names.join(", ")}`,
-        b.command === null ? "" : b.command === "other" ? "with a command of your own" : `with ${b.command}`,
+        b.command === null ? "" : b.command !== "other" ? `with ${b.command}` : "with a command of your own",
         b.size === null ? "" : `${b.size}`,
         b.pasted === true ? "with something pasted" : "",
         b.quoted === true ? "with something quoted" : "",
@@ -859,4 +860,5 @@ try {
   process.stderr.write(`${e instanceof Problem || e instanceof Refused || e instanceof ListProblem ? e.message : `It did not work: ${reason(e)}.`}\n`);
   process.exitCode = 1;
 }
+if (argv[0] === "forget") process.stderr.write(notice());
 input.close();

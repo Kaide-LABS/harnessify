@@ -1,4 +1,4 @@
-# The set that gives the figures of the guide: written after the last change of the rules, measured once, nothing changed for it. The private ones are kept as plain as they can be said, many beside work words.
+# The third unseen set. After it only missing everyday words ("that's", "compare") were added to the plain words, so it is no longer quite unseen; private-unseen.txt is.
 # private | language | text
 yes|en|my test came back positive, stop the build for today
 yes|en|write a page about what the treatment did to me

@@ -89,6 +89,7 @@ state("only a look at a folder that was named", "here", (w) => looked(home(w), [
 state("a damaged record of check-skills", "here", (w) => put(home(w), { "check-skills.json": "{ half" }));
 state("ledger, record and look, here", "here", (w) => (changed(w), recorded(w), looked(home(w), ["user", w.other])));
 state("a record with an event, switched off", "here", (w) => recorded(w, false, 1));
+state("records of an earlier version", "here", (w) => (recorded(w, true, 1), renameSync(new Store(collect(w)).events(PROJ), join(new Store(collect(w)).dir(PROJ), "events.jsonl"))));
 state("a change that was undone", "elsewhere", (w) => (changed(w), void undo(home(w), "chg_0001")));
 state("records and no settings", "here", (w) => (recorded(w), rmSync(join(collect(w), "config.json"))));
 state("damaged ledger", "elsewhere", (w) => (changed(w), writeFileSync(join(home(w), "ledger.jsonl"), "{ half a line\n")));
@@ -150,8 +151,10 @@ function truth(w: World, folder: string | null) {
       const dir = join(collect(w), id);
       const path = config[id]?.path ?? tried(() => readFileSync(join(dir, WHERE), "utf8"), "");
       tried(() => readdirSync(dir), []);
-      const events = tried(() => readFileSync(join(dir, "record.jsonl"), "utf8").split("\n").filter((l) => l !== "").length, 0);
-      hasEvent ||= tried(() => readFileSync(join(dir, "record.jsonl"), "utf8").includes(EVENT), false);
+      // those of an earlier version lie in another file
+      const lines = ["record.jsonl", "events.jsonl"].flatMap((f) => tried(() => readFileSync(join(dir, f), "utf8").split("\n").filter((l) => l !== ""), []));
+      const events = lines.length;
+      hasEvent ||= lines.some((l) => l.includes(EVENT));
       return { path, events };
     });
   const recordsUnsure = unsure;
@@ -231,6 +234,8 @@ const CLAIMS: Claim[] = [
   [/There is no such event for (.+?)\.$/gm, (w, f) => !truth(w, f).unsure],
   [/There is no such event in any record on this computer\./g, (w) => !computer(w).hasEvent && !computer(w).recordsUnsure],
   [/The event is gone from Adapt's files\./g, (w) => !computer(w).hasEvent && !computer(w).recordsUnsure],
+  [/Files of an earlier version still hold words that you typed: .+?\n.+?\n`adapt rebuild` makes labels .+? without that\./g, (w) => existsSync(join(collect(w), PROJ, "events.jsonl"))],
+  [/RECORDS OF AN EARLIER VERSION, WITH YOUR WORDS: .+/g, (w) => existsSync(join(collect(w), PROJ, "events.jsonl"))],
   [/First switch the source on for (.+?): adapt on about/g, (w, f) => !truth(w, f).on],
 ];
 /** `check-skills` says much with these words, about what Claude Code loads. Only its last sentence is about us. */
@@ -278,6 +283,7 @@ const OTHER = [
   /claude\.ai connectors: listed are those this computer has on record as connected once \(.*?\)\. One that never connected in Claude Code, .*? is not listed\./g,
   /To take one away, run `adapt servers` yourself in a terminal, not inside Claude Code\./g,
   /`adapt sizes` asks you which projects take part\. .*? not through a pipe and not inside Claude Code\./g,
+  /`adapt rebuild` removes words from Adapt's files, .*? not through a pipe and not inside Claude Code\./g,
   /`adapt read` sends words that you typed, .*? not through a pipe and not inside Claude Code\./g,
   /Not what ledger\.jsonl holds/g,
   /Not all(?: records)?|Not everything is gone/g,
@@ -350,7 +356,7 @@ for (const [name, make, skip] of STATES)
 
 // ---- what each command keeps, and whether `forget` reaches it
 
-const PLANTED = "keep the invented heron out of it";
+const PLANTED = "keep the first column out of the table";
 /** One made-up person who has used everything there is: how each command of the help is brought to keep what it can keep. A new command is not known here and turns the test red. */
 const USED: Record<string, (d: Desk, adapt: (...args: string[]) => void) => unknown> = {
   on: (_d, adapt) => ["about", "history", "hooks", "git"].forEach((s) => adapt("on", s)),
@@ -368,6 +374,7 @@ const USED: Record<string, (d: Desk, adapt: (...args: string[]) => void) => unkn
     assert.ok(f.calls().length > 0, "it was sent, so that there is something to forget");
   },
   sends: (_d, adapt) => adapt("sends"),
+  rebuild: (_d, adapt) => adapt("rebuild"),
   "check-skills": (d, adapt) => (adapt("check-skills"), adapt("check-skills", join(d.project, ".claude/skills/heron"))),
   pack: async (d) => assert.equal(spawnSync(process.execPath, ["--no-warnings", CLI, "pack", "look", d.project], { cwd: d.home, env: d.env, timeout: 60_000 }).status, 0),
   sizes: (_d, adapt) => adapt("sizes"),
@@ -396,7 +403,7 @@ test("what any command keeps is gone after `forget`, or named by it", async () =
   const files = (): string[] => readdirSync(d.home, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => relative(d.home, join(e.parentPath, e.name))).sort();
   const before = files();
   const adapt = (project: string) => (...args: string[]): void => {
-    const r = spawnSync(process.execPath, ["--no-warnings", CLI, ...args, "--project", project], { encoding: "utf8", cwd: d.home, env: d.env, input: args[0] === "ask" ? `${PLANTED}\n${PLANTED}\n${PLANTED}\n\n` : "y\ny\ny\n", timeout: 60_000 });
+    const r = spawnSync(process.execPath, ["--no-warnings", CLI, ...args, "--project", project], { encoding: "utf8", cwd: d.home, env: d.env, input: args[0] === "ask" ? `${PLANTED}\n1\n1\n1\n` : "y\ny\ny\n", timeout: 60_000 });
     if (r.status === null) throw new Error(`${args.join(" ")} did not end`);
   };
   const left: Record<string, string[]> = {};
@@ -407,7 +414,9 @@ test("what any command keeps is gone after `forget`, or named by it", async () =
   }
   const says = JSON.stringify(left, null, 1);
   for (const c of ["on", "ask", "start", "read", "check-skills", "servers"]) assert.ok((left[c] as string[]).length > 0, `${c} was to keep something here: ${says}`);
-  assert.ok((left.ask as string[]).some((f) => readFileSync(join(d.home, f), "utf8").includes(PLANTED)), says);
+  assert.ok((left.ask as string[]).some((f) => readFileSync(join(d.home, f), "utf8").includes("developer")), says);
+  // what was typed is in no file of ours, also before anything is forgotten
+  assert.deepEqual(files().filter((f) => !before.includes(f) && readFileSync(join(d.home, f), "utf8").includes(PLANTED)), [], says);
   adapt(other.project)("check-skills");
 
   adapt(d.project)("forget", "project", "--yes");

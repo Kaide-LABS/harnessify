@@ -156,7 +156,7 @@ test("a session in the window: typed, pasted, stopped, undone, and the count of 
   const prompts = events.filter((r) => r.kind === "prompt.submitted");
   assert.deepEqual(prompts.map((r) => [r.author, r.text]), [["person", "add three lines"], ["person", "no, that is wrong"], ["person", "now something long"], ["person", "thanks, go on"]]);
   assert.equal(prompts[1]?.body.pasted, true);
-  assert.deepEqual(prompts.map((r) => r.body.reaction), ["none", "corrected", null, "agreed"]);
+  assert.deepEqual(prompts.map((r) => r.body.reaction), ["none", "corrected", "none", "agreed"]);
   assert.deepEqual(events.filter((r) => r.kind === "action.interrupted").map((r) => [r.author, r.body.reason]), [["person", "stop"]]);
   assert.deepEqual(events.filter((r) => r.kind.startsWith("outcome")).map((r) => [r.kind, r.body.lines, r.body.surviving, r.body.unsure]), [["outcome.edit_reverted", 3, 0, false]]);
   // the small facts, as this version of Claude Code writes them
