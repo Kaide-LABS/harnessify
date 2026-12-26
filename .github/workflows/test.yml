@@ -126,3 +126,6 @@ jobs:
           node-version: 22
       - run: npm install --prefix ../claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
       - run: node --no-warnings --test src/limit/claude.test.ts
+      # the scout in the same Claude Code; its hooks and shell rules are tried on Linux only so far
+      - if: matrix.os == 'ubuntu-latest'
+        run: node --no-warnings --test src/scout/claude.test.ts
