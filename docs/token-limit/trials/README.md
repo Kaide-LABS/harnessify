@@ -18,6 +18,17 @@ Claude Code 2.1.358, 2026-12-26. Free trials ran the real program against a loca
 
 `--task-budget` is **not in `claude --help`, and Anthropic's page on task budgets says they "aren't available in Claude Code"**. The program describes it as "API-side task budget in tokens". It may vanish in any version. The page calls the budget advisory: the service does not stop the model at it, and one that is clearly too small can cause "refusal-like behavior".
 
+## A fixed number for thinking (added with the corrections, free)
+
+| Set, model Sonnet 5.6 unless named | `thinking` in the request |
+|---|---|
+| nothing | `adaptive` |
+| `MAX_THINKING_TOKENS=4000`, also with Opus 5.6, also with `CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING=1` | `adaptive`: the number is dropped |
+| `MAX_THINKING_TOKENS=0` | `adaptive` |
+| `CLAUDE_CODE_EXTRA_BODY={"thinking":{"type":"enabled","budget_tokens":4000}}` | the number is sent; by the API documentation the service answers it with error 400 |
+
+`--effort low` arrives as `output_config.effort`, and the session record names it in `effort` on each answer. [look_errors.py](look_errors.py) works out how often the 8 dollar look decides wrongly ([output](look_errors.txt)).
+
 ## What a hook can see and do
 
 | Question | Result |

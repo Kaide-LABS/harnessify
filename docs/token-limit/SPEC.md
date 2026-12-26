@@ -1,37 +1,22 @@
 # Token limit for one coding job: spec
 
-Plan only. Nothing of this is built. Evidence: [WHERE_THE_MONEY_WENT.md](WHERE_THE_MONEY_WENT.md), [trials/README.md](trials/README.md), and the KStack run in `runs/9908364f-c716-4597-8b47-32dae8e9aab6/`. Marks for sources: **[measured]** by us, **[docs]** opened, **[extract]** a paper known only from a search extract.
+Plan only, nothing is built. Corrected on 2026-12-26 after [INSPECTION.md](INSPECTION.md); what was taken over and what not: [CORRECTIONS.md](CORRECTIONS.md). Evidence: [WHERE_THE_MONEY_WENT.md](WHERE_THE_MONEY_WENT.md), [trials/README.md](trials/README.md). Marks: **[measured]** by us, **[docs]** read in Anthropic's documentation, **[calculated]**, **[guess]**.
 
-## 1. Verdict
+**State of knowledge.** Whether a told number saves money is **open**. Simple estimates miss a job by a typical factor of 1.3 to 2.1 **[measured]**, but nobody has tried a *good* number. So: build section 1, do the checks of section 2, pay for the look of section 3 (about 8 dollars). Section 4 is built only if way O passes there. Section 5 does not depend on O.
 
-**It is not shown that a hard token limit beats the sentence "Write the least code that does the job well.", and the evidence leans against it. Lower effort is the stronger lever.** Four reasons:
+**Where a limit can act.** A new program is written almost in one request (85 % of the visible output), so a guard between requests comes too late. In fixes of existing code (5 to 12 requests) it would not, but there most of the money is in what is read and cached. This plan sets no limit on reading.
 
-1. **The number can not be known beforehand.** On 18 recorded jobs simple rules miss by a typical factor of 1.3 to 2.1 **[measured]**. The whole saving in reach is a third of the output. A number that wrong asks nothing of one job and too much of the next.
-2. **Between requests there is nothing left to guard.** One request holds 85 % of the visible output. When a hook can first see that 70 % is written, 11 % is left **[measured]**.
-3. **Being told a budget has not been shown to help.** In a study with a placebo the budget message did nothing more than an unrelated sentence, and an enforced cap cost 20 points of solved tasks (arXiv 2611.21614 **[extract]**, open models). Anthropic warns that a clearly too small budget leads to refusals and cut-down work **[docs]**.
-4. **Lower effort needs no estimate.** First repeat of the effort test, 12 real fixes, Opus 5.6: low against medium 23 % less money, all 12 solved both ways **[measured, not finished]**. Anthropic's own figure for Sonnet 5.6: 19 % cheaper, but 42 against 47 % of tasks solved **[docs]**.
+## 1. Phase 1: the small command
 
-One thing speaks for a last cheap try: the API has a **real countdown that the model sees while it writes**, thinking included. The documentation says it is not available in Claude Code, but two documented variables switch it on (section 5). It is the only thing found that acts inside a request.
+`node src/job/cli.ts run REQUEST_FILE [-- options for claude]`
 
-**So:** build phase 1 (small), test once with a stop after about 4 dollars, and drop the number for good if it fails.
+1. Reads the request, adds an empty line and text A at its end. Nothing goes into the system prompt or `CLAUDE.md`, so the cached start stays the same.
+2. Starts `claude -p --output-format json` in the present folder with the options behind `--`. `--output-format` there is refused. All other settings of the person hold.
+3. Prints Claude's last message, then one line, and adds one line to the history.
 
-## 2. The first sketch, judged
+`text REQUEST_FILE` only prints request and text, for a session at the terminal. No number, no guard, no hook, nothing installed.
 
-| Point | | Decision |
-|---|---|---|
-| 1 One number, thinking included | keep | It must be output: output with its way through the cache is three quarters of the cost |
-| Limits for files read and lines written | **drop** | Reading is near zero in new projects and must not be guessed at in old ones; the line limit is what failed |
-| No explanations, stop when tests pass | keep | Talk is only 3 % of the output, but this costs nothing |
-| 2 Number from finished jobs, lean end | change | Median of like jobs times 0.8, told openly. Below that the lean end is just wrong for half of the jobs |
-| 3 Warning at 70 %, stop at 100 % | change | Too late by reason 2. In its place the countdown, and one message at 100 % |
-| 4 Finished work never refused | keep | The old limit's refusals made the model leave parts out |
-| 5 Everything checked off | change | Only what is **not** done is listed: a line for each point costs output |
-
-## 3. The prompt texts
-
-Plain code appends the text to the end of the person's message, after an empty line. There it breaks no cache: tools and system prompt come before it and stay the same. Never put it into the system prompt or `CLAUDE.md`.
-
-**Text A, no number** (small jobs, or "no idea"):
+**Text A**
 
 ```text
 Use as few output tokens as you can for this whole job, thinking and tool calls included, and still finish all of it.
@@ -44,176 +29,173 @@ Everything asked for comes before saving: never leave out a part, an error case 
 When the tests pass, go through the request once, point by point, and stop. Last message: what is not done and why, at most 3 lines, or "All done."
 ```
 
-**Text B, middle jobs:** as A, but the first line is replaced and one line is added behind "Everything asked for …":
+**Last line**
 
-```text
-Token limit for this whole job: {T} output tokens and no more. Thinking, code, tests, commands and messages all count. Similar finished jobs used about {M}.
-```
-```text
-If the limit and the request clash, the request wins: finish it, and say so in the last message.
-```
+`hfy-job: 14,200 output tokens (thinking 5,100), 21,300 written to the cache, 6 requests, effort medium. 0.29 dollars at list price.`
 
-**Text C, large jobs** (T above 20,000): as B, with this line after "- Write each file once …":
+**Where each figure comes from**
 
-```text
-- Work in parts: finish and test one part before you start the next.
-```
+| Figure | Source |
+|---|---|
+| output, thinking, cache writes, cache reads, input | result JSON, `modelUsage`, added up over all models: `outputTokens`, `thinkingTokens`, `cacheCreationInputTokens`, `cacheReadInputTokens`, `inputTokens`. Helpers are included. Thinking is part of output, never added to it |
+| dollars | `total_cost_usd` |
+| effort | the field `effort` on the answers in the session record; two different values: `mixed` |
+| requests | distinct `message.id` in the session record and in `<session>/subagents/*.jsonl` |
+| start | input + cache writes + cache reads of the first request in the session record |
 
-With the guard on, B and C get one more last line: `A token countdown, if you see one, also counts what you read; it is wider than this limit.`
+The session record is `projects/*/<session_id>.jsonl` below `CLAUDE_CONFIG_DIR`, or `~/.claude`. **A figure that is missing is "not known", never 0.**
 
-`{T}` and `{M}` are written with commas and rounded to 500. **Why so:** the first line of A follows Anthropic's own wording for Sonnet 5.6, which cut output by about 10 % at low effort together with a second prompt **[docs]**. Thinking stands first because it is the largest piece that can shrink (39 % of the output). The old limit's messages allowed leaving parts out, and the model did; here that is forbidden twice.
+**History:** `~/.local/state/hfy-job/history.jsonl` (`XDG_STATE_HOME` is respected), one JSON line for each job: `v` (1), date, model, effort, Claude Code version, project (first 12 characters of the SHA-256 of the folder's real path), `new` (fewer than 5 tracked files at the start), the figures above, `ok` (`subtype` is `success` and `is_error` is false). No request text, path or name.
 
-## 4. The estimator
+**Files:** `src/job/core.ts` (text, count, line; knows no file), `src/job/claude.ts` (start, read), `src/job/cli.ts`. Node 22.18, no packages, about 120 lines **[guess]**.
 
-```ts
-type Job = { model: string; effort: string; project: string; output: number; free: boolean; ok: boolean };
-type Estimate = { known: false; why: string } | { known: true; M: number; T: number; E: number };
-function estimate(jobs: readonly Job[], model: string, effort: string, project: string): Estimate;
-```
-
-1. Take the last 20 jobs with the same model, effort and project that were `free` (ran without a number) and `ok` (ended by themselves).
-2. **"No idea", no number,** if there are fewer than 5 (with 5, the true median lies between the lowest and highest with a chance of 94 %), or if the highest quarter begins above 3 times the lowest quarter (then a number fits hardly any job).
-3. M = median. If M is below 6,000: no number, text A (all output of such a job costs 6 cents on Sonnet; a fifth less is one cent).
-4. **T = 0.8 M**, the number told. A third less is the most the recorded jobs could give without losing anything; 0.8 lies about half way.
-5. **E = 1.25 M**, where the countdown ends. At 1.6 M only one of the six old jobs would meet it and the guard would hardly be tested; at M half of all jobs would. Anthropic advises to begin far higher, at the 99th percentile **[docs]**: safe, and it saves nothing. So 1.25 is a risk taken on purpose, for the test only; the marks for quality watch it
-
-- **Signals:** only the finished jobs. Length of the request, clauses and code marks were tried and gain nothing that holds on real fixes (correlation 0.23). The model is never asked.
-- **Cold start and new project:** no idea, no number. A person may give one: `--limit N` sets T = N, M = N / 0.8, E = 1.25 M.
-- **No number that only falls:** only free jobs count, because a limited job may have shrunk to fit. **One job in 5 stays free,** by a counter, so 25 jobs bring 5 new ones. If 2 of the last 10 limited jobs were not ok or reported something not done, back to "no idea" until 5 newer free jobs exist. A new model or effort starts from nothing.
-- **Likely error: a factor of 1.7 up or down** for a single job, at worst near 3 (12 real fixes, each guessed from the others).
-
-## 5. The guard
-
-| | Rule | Number and reason |
+| | Requirement | Test, with a listener in place of the model ([stand-in.mjs](trials/stand-in.mjs)) |
 |---|---|---|
-| G1 | **Countdown.** Start Claude Code with `ANTHROPIC_BETAS=task-budgets-2026-03-13` (added to a value that is there) and `CLAUDE_CODE_EXTRA_BODY={"output_config":{"task_budget":{"type":"tokens","total":N}}}` (joined with one that is there) | N = F + R + E. **F**, the fixed start, counts too: 21,632 tokens gone at the first word **[measured]**. It is the input, cache writes and cache reads of the first request of the last job here; unknown F, no countdown. **R**, reading: 2,000 in a folder with fewer than 5 tracked files (measured 340 to 1,570), else 25,000 (mean of three jobs 24,000). The service demands N of at least 20,000 |
-| G2 | **No helpers** while a number holds: `--disallowedTools Agent` | A helper gets the whole countdown anew **[measured]**. With "no idea" helpers stay allowed |
-| G3 | **One message** when the count reaches T, by a `PostToolBatch` hook as `additionalContext` | One, because 85 % falls into one request. Each further one would be read again in every later request |
-| G4 | **Nothing else is ever refused, cut or undone.** No `deny`, no `continue: false`, no `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, no blocked stop | These end a job without a last test, or cut a file in the middle |
-| G5 | **Any fault lets the work go on;** the hook has 5 seconds. The last line then says "limit not held: reason" | A guard must not cost more than it saves |
+| R1 | Text A is exactly the text above and stands at the end of the first user message | compare with a fixed file |
+| R2 | System prompt and tools are byte for byte those of a plain run with the same options | compare two requests |
+| R3 | The figures are right with several models, helpers, and several record lines of one `message.id` | made-up results |
+| R4 | No result JSON, no `thinkingTokens` or no session record: "not known", and the history line is still written | three faults |
+| R5 | Error, cap or crash: `ok` false, exit code not 0, files stay as they are; a history that can not be written never fails the job | listener that breaks off; a folder without rights |
+| R6 | The history holds no request text, path or name | search a written file |
 
-Message of G3, a statement and not a command, as the hook documentation advises:
+## 2. Checks before money is spent
+
+**Settled, nothing to pay**
+
+- **There is no fixed number for thinking on Claude Opus 5.6 and Sonnet 5.6. It is dropped.** The service rejects `budget_tokens` with error 400 on Claude 4.7 and later **[docs, extended thinking]**. Claude Code does not even send it: with `MAX_THINKING_TOKENS=4000` both models still got `adaptive` **[measured, free]**. Thinking can not be switched off there either. **Effort is the only setting for thinking alone.** The countdown counts thinking too, but it is advice for the whole job.
+- **Context that is sent again is not counted again** in the countdown **[docs, task budgets, with a worked example]**: only new tool results and what Claude writes. The fixed start counts once (21,632 tokens **[measured]**).
+- **The countdown reaches the service from Claude Code** with `ANTHROPIC_BETAS=task-budgets-2026-03-13` and `CLAUDE_CODE_EXTRA_BODY={"output_config":{"task_budget":{"type":"tokens","total":N}}}` **[measured]**. The documentation says it is not available there, so it is used in the test only and nothing is promised on it.
+
+**Still free: the dry run.** The harness of section 3 runs once against its stand-in. It must show for each way the right text, effort and countdown in the request, `Agent` absent, all figures saved, and a stop at a made-up cap.
+
+**For cents: three calls on the day of the look,** Sonnet 5.6, `--effort low --tools Bash`, `--max-budget-usd 0.10` each, so 0.30 dollars at most.
+
+| Call | Asks | Good | Otherwise |
+|---|---|---|---|
+| 1, N = 60,000 | "Run `seq 1 500` three times, one call after the other. After each one write how many tokens of your budget are left." | first figure below 60,000, and each further one less than 5,000 lower | Drops by the size of the start or more: context counts again, against the documentation. No figure: no countdown. **In both cases way O is not run;** S, W and X are (about 6 dollars), the number stays open, and the owner is told |
+| 2, N = 60,000 | "How many tokens of your budget are left?" | it reads the start of call 1 from the cache | the start is never shared; see call 3 |
+| 3, N = 70,000 | the same | it reads the start too | **Each new number writes the start anew.** The documentation says the number is part of the prompt, so this may well be. With the whole start that is about 0.08 dollars a job, as much as O can save on a mean job of 0.32. The look is still run; see "cost" below |
+
+## 3. The look: is a good number worth anything?
+
+About 8 dollars, cap 12. The old test was to use a number that was wrong on purpose; a miss would have said nothing. Here the number is as good as any can be. **If even that fails, no estimate can help.**
+
+**Harness.** A new branch from `test/writing-limit`, `bench/writing-limit/`, with its box, its hidden checks and Claude Code 2.1.358 (`VERSION`). Changed only:
+
+- ways `S`, `O`, `W`, `X` in place of `S`, `L`, `LS`; none uses the old limit, so all take the branch of `S` in `canary.mjs` and `session.sh`
+- `Agent` joins `WebFetch,WebSearch` in `--disallowedTools`
+- `--max-budget-usd 1`; cap 12; results in a new folder `results/look`, because `spent()` adds up all records of its folder
+- saved besides: `thinkingTokens`, the usage of each request, effort from the record
+
+**Jobs:** the six old ones, one session for each job and way, 24 sessions, Sonnet 5.6.
+
+| Way | Text at the end of the request | Effort | Countdown |
+|---|---|---|---|
+| **S** | `Write the least code that does the job well.` | medium | no |
+| **O** | text A, but its first line is replaced by the one below | medium | N |
+| **W** | the sentence of S | low | no |
+| **X** | text A | low | no |
+
+First line for O:
 
 ```text
-Job count: {U} output tokens so far, thinking included; the limit is {T}. What is left of the job is what was asked for and not done yet, and its test. Nothing new beyond that is needed.
+Token limit for this whole job: {T} output tokens and no more. Thinking, code, tests, commands and messages all count. This same job was finished before with {M}. A token countdown, if you see one, also counts what you read and the fixed start.
 ```
 
-**Counting.** From `transcript_path` and `<session>/subagents/*.jsonl`: the largest `usage.output_tokens` for each `message.id`, added up. It holds thinking. Read it at `PostToolBatch`, where it was complete in every trial, never at `PreToolUse`. At the end the count of the result JSON (`modelUsage`) is what is recorded.
+**The number:** M is the job's own use with the sentence, mean of two old sessions. T is two thirds of it, rounded to 500: the least these jobs can do with without losing anything **[calculated]**. **N = F + R + T + 2,000**: F is the start of S's warm-up in the same block, R what the job read before (tool results), 2,000 the request and text. T and M are written with commas. Fixed:
 
-**If the service refuses the countdown** (an error that names `task_budget`), the job is started once more without it; the refused call cost nothing.
+| Job, in this order | M | T | R | N with F = 21,632 |
+|---|---:|---:|---:|---:|
+| complete | 27,700 | 18,500 | 33,500 | 75,632 |
+| dbcli | 19,300 | 13,000 | 21,500 | 58,132 |
+| sheet | 21,600 | 14,500 | 1,000 | 39,132 |
+| cron | 15,900 | 10,500 | 18,500 | 52,632 |
+| split | 10,700 | 7,000 | 1,500 | 32,132 |
+| rooms | 10,400 | 7,000 | 500 | 31,132 |
 
-**What can not be held.** The countdown is advice: the model may pass it, and nobody stops it. One long answer can pass any number. A second session starts from zero. "Hard limit" is therefore not a true name; the person sees "limit" and the real use beside it.
+**Order.** One job is one block, the dearest first, so that the cap can only touch cheap ones. In each block:
 
-**Other providers** (read, not tried): Codex CLI has a token budget for a "goal" that asks the model to wrap up; Copilot CLI a soft cap in credits; Gemini CLI and OpenCode caps on turns or steps. Texts and estimator work with all of them, G1 only with Anthropic's API.
+1. **Warm-up**, one after the other: S, then O with its N, then W, in the job's own project folder and box, all options as in the real session, request `Say ok.` It fills the one-hour cache. X shares W's start. The money counts, the result does not.
+2. **The four ways,** 15 seconds apart. The first way moves on by one from block to block.
 
-## 6. The command, and what the person sees
+**Cap.** A block starts only if the money spent, plus 6 times the job's old cost (complete 0.57, dbcli 0.37, sheet 0.33, cron 0.32, split 0.17, rooms 0.15), plus 0.30, is at most 12. A session starts only if the money spent plus 1 dollar for each running one and for itself is at most 12; else it waits. This replaces the harness's own rules, also the one at 90 %. **With fewer than six whole blocks there is no verdict.**
 
-`node src/job/cli.ts run REQUEST_FILE [--limit N | --free] [--no-guard] [-- options for claude]` reads the request, picks text and number, starts `claude -p --output-format json` with the hook in `--settings` for this session only, prints Claude's last message and then one line:
+**Recorded** for each session: dollars, output, thinking, cache writes and reads, requests, usage of the first request, every hidden check, test tokens and number of test cases, tests removed or skipped, the last message, seconds.
 
-`hfy-job: 14,200 output tokens (thinking 5,100), limit 12,500, similar jobs about 16,000. 0.29 dollars at list price.`
+**Cost** is dollars at list price as they fell in the warmed cache. Beside it, without a mark, stands the cost with a cold start (each token of the first request that was read from the cache is charged as written: 4 in place of 0.10 dollars a million). If call 3 showed that each number writes the start anew, O also gets a third figure, **O with its start**: that write added to every job.
 
-With no number: `… no limit: only 3 finished jobs to compare with.` `text REQUEST_FILE` only prints the text, for a session at the terminal: there is no countdown and no message there, because one number would hold for the whole session and not for a job.
-
-**Off:** do not use the command. Nothing is installed and no settings file is touched. `--free` runs one job without a number and records it.
-
-**History:** `~/.local/state/hfy-job/history.jsonl`: date, model, effort, project as a hash, output, thinking, dollars, F, T, free, ok. No request text, no path, no code.
-
-## 7. How it can go wrong, one cheap guard each
-
-| Failure | Guard | What it misses |
-|---|---|---|
-| Tests skipped or removed | After the job, compare added and removed lines of test files with the start commit: removed test files, new `skip`, `todo`, `only`, `xfail`, `{ skip: …}`. A line for the person; not a refusal | Tests that check nothing |
-| Parts left out | The text forbids it; what is not done must be said, and then the job is not `ok` | A silent omission. Only the hidden checks of the test see it |
-| Work hidden in helpers | G2; the count includes helpers | Programs that call a model themselves |
-| Too little reading, then wrong code | Reading is not limited, and R gives it room | Shows only in failing tests |
-| Moved to a second session | The history shows two jobs of one project within an hour as "continued?" and counts neither as free | Another folder or computer |
-
-## 8. What stays of the old limit
-
-Remove, in a change of its own: `budget`, `rate`, `stranded`, `state`, `task`, `text`, `hook`, `copy` and `switch` in `src/limit/`, their tests, and the commands `plan`, `replan`, `except`, `raise`, `check`, `close`, `on`. **Keep** the counter (`measure`, `classify`, `deps`, `findings`, `tree`, `units`) and `hfy-limit measure`: the test needs it. Keep `hfy-limit off` as a small command of its own, because the copy in a person's Claude Code folder goes on working after an update. In the same change: the steps in `.github/workflows/test.yml` that name `hook.test.ts` and `claude.test.ts`, mixed test files, `README.md`, `USE.md`.
-
-## 9. Lower effort
-
-Open: `test/effort` is still running (`docs/results/EFFORT_TEST.md` did not exist on 2026-12-26). Enter its result here before phase 2 is paid for. **If low effort holds its quality there, it is the better way:** no estimate, no guard, one option. Phase 1 can then be used with `-- --effort low`.
-
-`EFFORT RESULT: not entered yet.`
-
-## 10. Build phases
-
-| Phase | What | Useful alone, because | Size (guess) |
-|---|---|---|---|
-| 1 | `text`, `run` with `--limit`/`--free`, last line, history. Texts A, B, C | every job gets a true count, and a history begins | 150 lines |
-| 2 | The guard (section 5), `estimate()`, the test harness | the question can be answered | 150 lines and the harness |
-| 3 | The paid test (section 12) | yes or no | none |
-| 4 | Number from the history (section 4), **only if the test passes** | the number fits the project | 60 lines |
-
-Node 22.18, TypeScript run directly, no packages. `src/job/core.ts` (texts, estimate, count, decision) knows no file and no host; `src/job/claude.ts` knows Claude Code; `src/job/hook.ts` is the hook; `src/job/cli.ts` the command. Tests use a listener in place of the model, as [trials/stand-in.mjs](trials/stand-in.mjs) does.
-
-## 11. Requirements
-
-| | Requirement | Test | Phase |
-|---|---|---|---|
-| R1 | Texts are exactly those of section 3; no number, no `{` left in text A | compare with fixed files | 1 |
-| R2 | The text stands at the end of the first user message; system prompt and tools are byte for byte those of a plain run with the same options | read the request at the listener | 1 |
-| R3 | The last line shows the output of `modelUsage`, helpers included; a missing count is "not known", never 0 | made-up results, one broken | 1 |
-| R4 | The history holds no request text, path or name | look for them in a written file | 1 |
-| R5 | An error or a cap ends as not `ok` and with a non-zero exit code; the files stay | listener that breaks off | 1 |
-| R6 | N = F + R + E reaches the service with its beta header; values already in both variables survive | listener | 2 |
-| R7 | No known F, "no idea" or `--no-guard`: no countdown, and helpers allowed | listener | 2 |
-| R8 | G3 comes once, at the first batch at or above T; not one token below | listener at T−1, T, and 3 T | 2 |
-| R9 | At 10 T writes, edits, reads, commands and the last message still pass | listener | 2 |
-| R10 | Several lines of one `message.id` count once; helpers count | made-up transcript | 2 |
-| R11 | Hook that crashes, hangs or meets a broken transcript: work goes on, and the last line says so | three faults | 2 |
-| R12 | Refused countdown: one new start without it | listener answers 400 | 2 |
-| R13 | `estimate`: 4 jobs none, 5 jobs a number, spread above 3 none, M 5,999 none; limited jobs never move M; 2 bad of 10 gives none; another model or effort gives none | table of cases | 2 |
-| R14 | Nothing is written to Claude Code's settings folders except its own records | compare before and after | 2 |
-| R15 | Every fifth job is free | 25 made-up jobs | 4 |
-| R16 | The harness takes T and E from the fixed table, refuses a job whose own use went into its number, and stops at a made-up cap | dry run | 2 |
-
-Before phase 3, once for each Claude Code version: one paid call of under a cent asks "how many tokens are left?" with N = 50,000. The answer must be a number between 1 and 50,000 (a call without the budget must answer that it sees none). If not, there is no guard arm.
-
-## 12. The paid test
-
-Sonnet 5.6, effort `medium` set openly in all ways, Claude Code 2.1.358, the harness of `test/writing-limit` (a box for each session, one-hour cache, `--max-budget-usd 1`), `Agent` and web tools off everywhere. It must also save **`thinkingTokens`** and the usage of each request.
-
-**Jobs.** The six old ones: `rooms`, `split`, `cron`, `dbcli`, `sheet`, `complete`. Two new ones, small changes in existing code: `h1` and `k6` of `test/effort` (the fix with the least output of each repository; requests and hidden tests exist; that Sonnet can solve them is not known, and does not matter, since all ways meet the same job).
-
-**Four ways.** **N** nothing. **S** the plain sentence. **P** strict prompt alone. **G** strict prompt with guard. On `h1` and `k6` there is no history for Sonnet, so the rule says "no idea": P is text A, and G would be the same thing and is not run. P is judged on 8 jobs, G on 6.
-
-**The number never comes from the job itself:** M is the median of the other five old jobs (arm S of the first test). This table is fixed:
-
-| Job | It used (S) | M from the others | T told | E | Used ÷ T |
-|---|---:|---:|---:|---:|---:|
-| rooms | 10,410 | 19,330 | 15,500 | 24,000 | 0.67 |
-| split | 10,722 | 19,330 | 15,500 | 24,000 | 0.69 |
-| cron | 15,908 | 19,330 | 15,500 | 24,000 | 1.03 |
-| dbcli | 19,330 | 15,908 | 12,500 | 20,000 | 1.55 |
-| sheet | 21,600 | 15,908 | 12,500 | 20,000 | 1.73 |
-| complete | 27,700 | 15,908 | 12,500 | 20,000 | 2.22 |
-
-It shows the weakness openly: for two jobs the number asks for nothing, for three it asks for more than can be given. If the model does what it can (never below two thirds of its use), **the most to expect is about 13 %, mean over these six jobs.** The three lower jobs are also reported by themselves.
-
-**Order.** Blocks: one job, one repeat, all its ways at the same time, 15 seconds apart, the first way changing from block to block. **First look:** `rooms`, `sheet`, `complete`, one repeat, 12 sessions, about 4 dollars. They count for the whole. Then the other five jobs, then the second repeat of all: 60 sessions.
-
-**Stop after the first look if**
-- the cheaper of P and G costs more than 0.95 of S (mean of the logarithms), or
-- both P and G have a failed `feature` check that S passed in the same block, in 2 of 3 blocks.
-
-An arm that does the second alone is dropped, and the rest goes on.
-
-**Marks at the end**
+**Rules, fixed now.** Money is the geometric mean over the six jobs of cost against S in the same block.
 
 | | Passes when |
 |---|---|
-| Money | cost against S at most 0.90, and the one-sided 95 % bound (t over jobs, logarithms) below 1.00 |
-| Quality | hidden checks at most 5 points below S **and** failed `feature` checks, the asked-for parts, at most 1 more than S in all; no tests removed or skipped |
-| Guard | G passes both, and is neither dearer nor worse than P. Else the guard is dropped |
-| Sentence | N against S is reported, without a mark: is the sentence worth anything? |
+| Money, **O** | at most **0.85** of S |
+| Money, **W** and **X** | at most **0.90** of S each; there is nothing to build for them, so less is enough |
+| Quality, **all three** | **no** hidden check fails that S passed in this block or in the first test; no test removed or skipped; tests written wherever S wrote some |
 
-If neither P nor G passes, the plain sentence stays, and phase 4 is not built. Missing the money mark means "not shown". A session that refuses, stops early or meets its dollar cap is valid and counts. Only faults outside the model (connection, harness) are repeated, once, and listed. For each G session: did the countdown reach the service, did the message come? If the message came in fewer than 3 of 12, the message is "not tested".
+No allowance, no average, no repeat for bad luck. In the first test the two sessions of S passed and failed exactly the same checks in all six jobs, so a new failure is a sign. Test tokens and test cases are shown for each way; a way with less than half of S's test cases is named to the owner. A session that refuses, stops early or meets its cap counts. Only a fault of connection or harness is repeated, once. Thinking and output against S are reported, so one can see *what* fell.
 
-**Money.** Planned: 48 sessions on old jobs (N 0.40 guessed, S 0.32, P 0.32, G 0.32) 16.3; 12 on the new ones at 0.25 (guess) 3.0; smoke 0.6: **about 20 dollars.** Dear case, P and G as dear as the old limit: **about 23.** Hard cap **30**: a block starts only if what is spent plus 1 dollar for each of its sessions stays within it.
+**What each result leads to**
 
-**What it can show** (calculated, [trials/test_errors.txt](trials/test_errors.txt); it assumes that a saving differs from job to job by 10 %, which nobody has measured): a true saving of 20 % passes the money mark in 95 % of cases for P and 85 % for G; **15 %: 74 and 62 %; 10 %: 41 and 33 %.** So it shows savings of about 16 to 19 % and more reliably, and the limit is expected to give at most 13. **So this is a test for "clearly useful or not", with the first look as its real gate. A miss proves little about small savings, and savings that small are not worth a guard.** No saving at all passes in 3 %. The first look stops a useless limit in about half of the cases and a good one (15 %) in 7 %. One ruined session in 16 can hide within the 5 points; so the lowest result of each way is printed too. It says nothing about Opus, long sessions or work with helpers.
+| Result | Then |
+|---|---|
+| **O fails** on money or quality | **Number, countdown, guard and section 4 are dropped for good.** A looser number is no way out: at 0.8 of the job's use the most to save is about 15 %, the mark itself |
+| **O passes** | A good number helps. Section 4 is opened, not yet proven: a real estimate is worse than this one |
+| O passes, but "O with its start" is above 0.85 | Section 4 only with few fixed steps of N, so that jobs share a cached start |
+| **W or X passes** | Low effort may be used for new code (section 5). Both pass: X only if it costs at most 0.95 of W, else W |
+| **O and one of W, X pass** | The cheaper one goes first. If that is W or X, section 4 waits: they need no estimate |
+| X fails on quality, or W passes and X does not | Text A in the command is replaced by the plain sentence |
+| **None passes** | Medium effort with the plain sentence stays for new code. The command is still a true count |
 
-**Recommended fifth way, only with the owner's yes:** **W**, the plain sentence at `--effort low`, 16 sessions, about 4 dollars more, same cap. It is the rival that matters. If W passes and is cheaper than P and G, use W and stop work on the limit.
+**How sure** **[calculated, [look_errors.txt](trials/look_errors.txt)]**, by the money mark alone: a useless number passes for O in about 3 %, one that truly saves 15 % in 50 %, 20 % in 75 %, 25 % in 92 %. For W and X at 0.90: useless 12 %, 10 % saved 51 %, 15 % 74 %, 20 % 91 %. So a "no" for O means "not clearly more than 15 %", which is all that is asked. It says nothing about Opus, long sessions or small fixes.
+
+**Money.** 24 sessions at S's 0.32: 7.7; warm-ups up to 0.7: **about 8 dollars**. If O, W and X were each as dear as the old limit: about 10.
+
+## 4. Only if O passes (note, not a plan)
+
+- **Number from history:** median of the last like jobs (same model, effort, project), at least 5 of them, none that ran with a number; "no idea" gives no number. Factor and spread are set from the look and the history.
+- **Guard:** the countdown and nothing else: no hook, no message, no refusal, no cut. If the first request with it is refused, *whatever* the error says, the job starts once more without it, and the last line says so. No helpers while a number holds, since each gets the whole amount anew.
+- **First its own test:** the number from history against text A alone and against W or X, at medium effort too. The look can not tell O's number from O's text.
+
+## 5. Effort chosen by code
+
+**Rule.** Start at low effort. Run the job's own tests. Only if they fail, do the job once more at medium. No estimate, and nothing is refused.
+
+`run REQUEST_FILE --test "npm test"` does this; without `--test` the effort is left as the person set it.
+
+**What it needs**
+
+1. **A test command from the person;** it is never guessed. It is run before the job. Red already, or longer than 10 minutes: no choice of effort, medium, and the last line says so.
+2. **A clean git folder with a commit.** Else the same.
+3. After the low session the command runs again. It counts as failed only if it fails 3 times out of 3. A session that did not end `ok` counts as failed; one that ran past the 10 minutes in its tests is "not known" and is not repeated.
+4. **The repeat** starts from the old state and is told only the request, as in the effort test. The first try is kept with `git stash push -u`, never thrown away, and its name is printed. If the first try made commits, there is no repeat, only a message. If the repeat fails as well, its work stays and both facts are said.
+5. The last line and the history show both sessions, added up, and `repeated`.
+
+**What a repeat costs: one whole medium job on top.** For a fix with Opus 5.6: low 0.58, medium 0.75, both 1.33 dollars **[measured, 13 pairs]**.
+
+**When it no longer pays.** With L and M the prices of low and medium, and p the share of jobs repeated, it pays while L + p × M is below M, so **while p is below 1 − L/M.**
+
+| Low effort saves | Pays below a repeat rate of |
+|---:|---:|
+| 10 % (lower end) | 1 in 10 |
+| 20 % (middle) | 1 in 5 |
+| 28 % (upper end) | about 1 in 4 |
+
+**All repeats count, also of jobs that medium would not have solved either.** On hard work it does not pay: in Anthropic's own benchmark (announcement of the model, read by the KStack run) Sonnet 5.6 solves 42 % at low effort for 0.48 dollars and 47 % at medium for 0.59; repeating the other 58 % would cost 0.82 a task. The code shows the rate from the history; after 10 or more jobs in a project with a rate above 1 in 5 it starts at medium there and says so.
+
+**Without tests** nobody would notice the worse work, so **code never chooses low effort there.** Effort stays as it is, and the last line says why. The same holds for a new, empty project: its only tests are those Claude writes in the same session, and they check only what Claude thought of. There low effort is used, without a repeat, only if W or X passed section 3.
+
+**What it misses:** faults that the project's tests do not see.
+
+**Evidence so far.** Low against medium, Opus 5.6, 13 pairs of real fixes (one of them the smoke run): **10 to 28 % cheaper, middle 20 %** (95 % range, geometric mean; 22 % by sums), all solved both ways. The baseline had no sentence. Three pairs give 59 % of the saving. Of it 58 % is less written to the cache, 27 % less output, 15 % less read from the cache: low effort mostly read less, so it may save less on new code. No failure in 12 jobs still allows a true rate of up to 22 %, just where it stops paying.
+
+`EFFORT RESULT: not there yet.` On 2026-12-26 the branch `test/effort` had one of three repeats and no `docs/results/EFFORT_TEST.md`. **This section is built only when that file is there** and shows low against medium with no fewer jobs solved and a rate of failed own tests below 1 − L/M. Its second tries run at *high*; for this rule take its L and M figures, not its ladder price. Size about 80 lines **[guess]**.
+
+## 6. What goes away of the old limit
+
+In a change of its own, after phase 1:
+
+- **Remove** in `src/limit/`: `budget`, `rate`, `stranded`, `state`, `task`, `text`, `hook`, `copy`, `switch`, their tests, and the commands `plan`, `replan`, `except`, `raise`, `check`, `close`, `on`.
+- **Keep** the counter (`measure`, `classify`, `deps`, `findings`, `tree`, `units`) and `hfy-limit measure`: the harness needs it. Keep `hfy-limit off` as a small command of its own, because the copy in a person's Claude Code folder goes on working after an update.
+- **Same change:** the steps in `.github/workflows/test.yml` that name `hook.test.ts` and `claude.test.ts`, mixed test files, `README.md`, `docs/writing-limit/USE.md`.
+
+Gone from this plan too: the hook and its message, the options `--limit`, `--free` and `--no-guard`, texts B and C, the learning rules, the 20 dollar test.
