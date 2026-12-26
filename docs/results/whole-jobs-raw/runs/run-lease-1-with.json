@@ -1,0 +1,193 @@
+{
+ "id": "run-lease-1-with",
+ "part": "run",
+ "job": "lease",
+ "round": 1,
+ "side": "with",
+ "version": "2.1.358",
+ "end": "success",
+ "failedCall": false,
+ "right": true,
+ "failed": [],
+ "seconds": 30.9,
+ "usd": 0.27659199999999995,
+ "claude": 0.26092899999999997,
+ "models": {
+  "claude-opus-5-6": 0.26092899999999997
+ },
+ "cold": 0.35437119999999994,
+ "warm": 0.07777919999999999,
+ "listed": 0.260929,
+ "hour": 0.112596,
+ "scout": {
+  "usd": 0.015663,
+  "questions": [
+   {
+    "path": 5,
+    "ms": 10104,
+    "tokens": 743,
+    "usd": 0.003986
+   },
+   {
+    "path": 5,
+    "ms": 1743,
+    "tokens": 1176,
+    "usd": 0.004017
+   },
+   {
+    "path": 5,
+    "ms": 1875,
+    "tokens": 1618,
+    "usd": 0.003876
+   },
+   {
+    "path": 5,
+    "ms": 1501,
+    "tokens": 689,
+    "usd": 0.003784
+   }
+  ]
+ },
+ "tokens": {
+  "claude-opus-5-6": {
+   "input": 8,
+   "written": 37532,
+   "read": 121785,
+   "output": 2444,
+   "thinking": 274
+  }
+ },
+ "requests": 4,
+ "helpers": 0,
+ "finds": 4,
+ "gets": 2,
+ "questions": [
+  {
+   "question": "How does claim lease expiry work: default lease duration, heartbeat renewing the lease",
+   "words": [
+    "lease_expires_at",
+    "heartbeat",
+    "DefaultLeaseTTL",
+    "lease",
+    "claim"
+   ]
+  },
+  {
+   "question": "reclaim expired leases: command, default grace period, what fields are reset, event recorded",
+   "words": [
+    "reclaim",
+    "ReclaimExpiredLeases",
+    "older-than",
+    "grace",
+    "EventReclaimed"
+   ]
+  },
+  {
+   "question": "why reclaim skips leases granted on another replica / clone, federation sync",
+   "words": [
+    "replica",
+    "lease",
+    "granted",
+    "skipped",
+    "foreign",
+    "reclaim"
+   ]
+  },
+  {
+   "question": "claiming again by the same holder: does it renew the lease (idempotent re-claim)",
+   "words": [
+    "UpsertLeaseInTx",
+    "ClaimIssueInTx",
+    "idempotent",
+    "re-claim"
+   ]
+  }
+ ],
+ "calls": {
+  "mcp__plugin_hfy-search_hfy__find": 4,
+  "mcp__plugin_hfy-search_hfy__get": 2,
+  "Grep": 2,
+  "Bash": 1
+ },
+ "searchesBefore": 0,
+ "searchesAfter": 3,
+ "readsAfter": 1,
+ "filesAfter": 1,
+ "money": {
+  "store start": 0.132328,
+  "write thinking": 0.00548,
+  "write find": 0.01406508372066232,
+  "carry start": 0.015878651056424078,
+  "store own": 0.007926452808775995,
+  "store find": 0.07285007236786707,
+  "write search": 0.014734916279337679,
+  "carry own": 0.0002861861161388529,
+  "carry find": 0.003933868659655862,
+  "store search": 0.05560747482335692,
+  "carry search": 0.0010174941677812094,
+  "write text": 0.0146
+ },
+ "steps": [
+  "1 find",
+  "1 find",
+  "1 find",
+  "2 find",
+  "2 search",
+  "2 find",
+  "2 search",
+  "3 search",
+  "3 find"
+ ],
+ "perRequest": [
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 10260,
+   "w1": 0,
+   "read": 16204,
+   "out": 424,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 6835,
+   "w1": 0,
+   "read": 26464,
+   "out": 583,
+   "thinking": 76
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 12519,
+   "w1": 0,
+   "read": 33299,
+   "out": 578,
+   "thinking": 69
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 7918,
+   "w1": 0,
+   "read": 45818,
+   "out": 859,
+   "thinking": 129
+  }
+ ],
+ "denied": [],
+ "refused": [],
+ "index": {
+  "seconds": 8.902304017999999,
+  "status": 0
+ },
+ "servers": [
+  "plugin:hfy-search:hfy: connected"
+ ],
+ "errors": ""
+}

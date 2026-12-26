@@ -1,0 +1,20 @@
+**The task stays with the dead agent until someone runs `bd reclaim`. Nothing in bd runs it for you.**
+
+- **Length of hold:** 5 minutes from the claim, unless it was made with `--ttl`. Expiry alone changes nothing: the task stays `in_progress` under the dead agent's name.
+- **What keeps it alive:** the holder running `bd heartbeat <id>`. Each one resets the expiry to now plus 5 minutes, or plus its own `--ttl`, which must be repeated every time. Claiming the task again doesn't extend it.
+- **What gives it back:** `bd reclaim`. I found no timer or background job that calls it, so schedule it yourself, e.g. with cron.
+- **Default wait:** it only takes tasks whose hold expired over 10 minutes ago (`--older-than`). That is about 15 minutes after the last heartbeat or claim, plus the time until your next run.
+- **What changes:** status returns to `open`, the assignee and start time are cleared, and the hold record is deleted.
+- **Trace:** a "lease reclaimed" event stays in the task's history, naming the previous holder and who ran the clean-up.
+
+**Why synced copies may miss tasks**
+- **Holds stay local.** The status and assignee sync between copies, but hold records don't. Another copy normally has no hold to judge, so it silently skips the task.
+- **Holds from other copies are protected.** A JSONL import can bring in a hold from elsewhere. If `node_id` is set, reclaim skips holds naming another copy and reports the count on stderr. That copy's information may be out of date, and the agent may still be alive. `node_id` is unset by default, which turns this protection off.
+
+Run reclaim on the copy where the task was claimed. If that copy is gone for good:
+- **Its hold was imported here:** `bd reclaim --any-replica --id <id>`
+- **No hold record here:** `bd unclaim --force <id>`
+
+Tasks assigned by a plain update, with no heartbeat since, have no hold either, so reclaim never finds them.
+
+Main code: `internal/storage/issueops/lease.go:28`, `:404`, `:868`, `:958`; `cmd/bd/reclaim.go:286`. I read the code but didn't run it.
