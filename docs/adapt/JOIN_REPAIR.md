@@ -20,7 +20,7 @@ The reviewer's repairs were taken, with one fault put right: `forget project`, t
 
 - **New tests on the old code:** all that ask for a repair fail there.
 - **Full suite here,** in two parts side by side: `tests 1233, pass 1184, fail 0, skipped 49`. Types: all four parts clean. No test was weakened; in the old ones only "our files" became "Adapt's files".
-- **Online,** `504c87d`: `mirror` (run 51950830627) is green on Linux, Windows and macOS. `unit tests` (run 51950830566) is NOT finished; when this was written: queued 33, success 1. The Windows job with the list of names was green on the commit before, `008547b`, whose code is the same but for one test.
+- **Online,** `504c87d`: `mirror` (run 51950830627) green on Linux, Windows and macOS. `unit tests` (run 51950830566): 25 of 34 jobs green, none red; 9 got no machine before the run was cancelled from the owner's account, and were not started again. 5 of these 9 were green on `008547b` (run 51948950081), the same code but for one test. **Without an online result: 4 Windows jobs,** `collect-windows` `join`, `switch` and `repair`, and `limit-windows (speed)`. Later commits have runs of their own.
 - **On Windows, in the real `powershell.exe` (5.1) and `pwsh` (7):** the line is taken out of START.md and run as it stands. Both listed names were hidden in what is stored and in what would be sent. `>` in both shells works as well; `Set-Content` without an encoding stops in 5.1.
 - The first push had one red test: it did not know two new, true sentences for a folder that may not be read. The test now checks them.
 
@@ -28,5 +28,5 @@ The reviewer's repairs were taken, with one fault put right: `forget project`, t
 
 - A list in UTF-16 without a mark, with one single name in Chinese or the like and no line end, can be taken for other letters. The number of words is then right and the name is not hidden. Names that a program wrote as `?` are not noticed either.
 - `forget project` also takes out what was noted about folders named to `check-skills` by hand, for all projects: that note does not say where they lie.
-- **New, not repaired, as it was not asked for:** a command of 200,000 empty lines takes `sizes` 30 seconds, in the pattern for commits (`COMMIT` in `size.ts`).
+- Not repaired here, as it was not asked for: a command of 200,000 empty lines takes `sizes` 30 seconds, in the pattern for commits (`COMMIT` in `size.ts`). `c274474`, by another session, says that it repairs this.
 - The other points under "Fix later" in the review stay open.
