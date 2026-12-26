@@ -40,7 +40,8 @@ export function project(folder: string): Project {
 
 const TABLES = `
 CREATE TABLE IF NOT EXISTS evidence(eid TEXT PRIMARY KEY, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, twins TEXT);
-CREATE TABLE IF NOT EXISTS finding(qid TEXT PRIMARY KEY, question TEXT, eids TEXT, said TEXT, digest TEXT, created INTEGER, used INTEGER);
+CREATE TABLE IF NOT EXISTS finding(qid TEXT PRIMARY KEY, question TEXT, eids TEXT, said TEXT, digest TEXT, created INTEGER, used INTEGER, names TEXT);
+CREATE TABLE IF NOT EXISTS spent(day TEXT PRIMARY KEY, calls INTEGER, usd REAL);
 CREATE TABLE IF NOT EXISTS run(id TEXT PRIMARY KEY, created INTEGER, command TEXT, exit INTEGER, signal TEXT, verdict TEXT, report TEXT);
 CREATE TABLE IF NOT EXISTS agent_run(agent TEXT, run TEXT, PRIMARY KEY(agent, run));
 CREATE TABLE IF NOT EXISTS asked(session TEXT, prompt TEXT, created INTEGER);
@@ -57,6 +58,14 @@ export function layer(p: Project): DatabaseSync {
       db.exec("PRAGMA busy_timeout=20000;");
       db.exec(`PRAGMA journal_mode=WAL; ${TABLES}`);
       chmodSync(file, 0o600);
+      // a layer made before `hfy find` has no names; two processes may both see that
+      if (db.prepare("SELECT 1 FROM pragma_table_info('finding') WHERE name = 'names'").get() === undefined) {
+        try {
+          db.exec("ALTER TABLE finding ADD COLUMN names TEXT");
+        } catch (e) {
+          if (!/duplicate column/i.test((e as Error).message)) throw e;
+        }
+      }
       return db;
     } catch (e) {
       db.close();

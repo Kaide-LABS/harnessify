@@ -15,15 +15,19 @@ const RULES: readonly [RegExp, string][] = [
 const KEY_START = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 const KEY_END = /-----END [A-Z ]*PRIVATE KEY-----/;
 
+/** For what leaves the machine: any long run of key-like characters in quotes, whatever stands before it. Not for logs, where it would take every hash. */
+const QUOTED_RUN: readonly [RegExp, string] = [/(["'`])[A-Za-z0-9+/=_-]{32,}\1/g, "$1[removed]$1"];
+
 /** Line by line, for a stream: a private key block spans lines. */
-export function redactor(): (line: string) => string {
+export function redactor(outgoing = false): (line: string) => string {
+  const rules = outgoing ? [...RULES, QUOTED_RUN] : RULES;
   let inKey = false;
   return (line) => {
     if (inKey || KEY_START.test(line)) {
       inKey = !KEY_END.test(line);
       return "[removed: private key]";
     }
-    return RULES.reduce((text, [pattern, to]) => text.replace(pattern, to), line);
+    return rules.reduce((text, [pattern, to]) => text.replace(pattern, to), line);
   };
 }
 export const redact = (text: string): string => text.split("\n").map(redactor()).join("\n");
