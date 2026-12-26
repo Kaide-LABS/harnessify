@@ -63,12 +63,23 @@ export function layer(p: Project): DatabaseSync {
       throw e;
     }
   };
+  // SQLite does not wait, whatever busy_timeout says, while another process is switching a new file to WAL; so the opening is tried again
+  const patiently = (): DatabaseSync => {
+    for (const end = Date.now() + 20_000; ; ) {
+      try {
+        return open();
+      } catch (e) {
+        if (!/database is locked|busy/i.test((e as Error).message) || Date.now() > end) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 + Math.floor(Math.random() * 20));
+      }
+    }
+  };
   try {
-    return open();
+    return patiently();
   } catch (e) {
     if (!/not a database|malformed/i.test((e as Error).message)) throw e;
     renameSync(file, `${file}.bad-${Date.now()}`);
     console.error(`hfy: warning: ${file} could not be read; it was put aside and a new one begun.`);
-    return open();
+    return patiently();
   }
 }

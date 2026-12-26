@@ -19,7 +19,7 @@ function moved(d: Desk) {
   const e = desk();
   return { dir: to, ...at(d, to), base: e.base };
 }
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { CLI, HOOK, NODE } from "./texts.ts";
 function at(d: Desk, dir: string) {
   const hfy = (...args: string[]) => spawnSync(NODE, ["--no-warnings", CLI, ...args], { cwd: dir, env: d.env, encoding: "utf8" });
@@ -157,4 +157,21 @@ test("a reader's answer with more than 30 ids or lines: what is not checked is s
   const text = [many((i) => `gone${i}.js:1`), many((i) => `E${String(i).padStart(8, "0")}`), many((i) => `Q${String(i).padStart(12, "0")}`)].join("\n");
   const said = d.hook({ hook_event_name: "PostToolUse", tool_name: "Agent", tool_input: { subagent_type: "reader" }, tool_response: { status: "completed", agentId: "i", content: [{ type: "text", text }] } }).out.additionalContext as string;
   assert.match(said, /NOT CHECKED: 3 more Q keys, 3 more evidence ids, 3 more path:line/);
+});
+
+// seen once on the macOS job: the first opening of a layer by two commands at the same moment
+test("many commands that open a new layer at the same moment all get it", async () => {
+  const open = `process.env.XDG_STATE_HOME = process.argv[1]; const { layer, project } = await import(${JSON.stringify(new URL("./state.ts", import.meta.url).href)}); const p = project(process.argv[1]); while (Date.now() < Number(process.argv[2])); layer(p).close();`;
+  const failed: string[] = [];
+  for (let round = 0; round < 8; round++) {
+    const d = desk();
+    const at = Date.now() + 1500;
+    await Promise.all([1, 2, 3, 4].map(() => new Promise<void>((done) => {
+      const p = spawn(NODE, ["--no-warnings", "--input-type=module", "-e", open, d.home, String(at)]);
+      let said = "";
+      p.stderr.on("data", (b) => (said += b));
+      p.on("close", (status) => (status === 0 || failed.push(/Error: [^\n]*/.exec(said)?.[0] ?? said), done()));
+    })));
+  }
+  assert.deepEqual(failed, []);
 });
