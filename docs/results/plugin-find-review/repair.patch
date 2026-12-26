@@ -1,0 +1,109 @@
+diff --git a/bin/scout-hook.mjs b/bin/scout-hook.mjs
+new file mode 100644
+index 0000000..7065a01
+--- /dev/null
++++ b/bin/scout-hook.mjs
+@@ -0,0 +1,3 @@
++// The scout's hooks in Claude Code. They are started by this file and not by their source: installed, that lies below node_modules, where Node does not take types out by itself.
++import "./hook.mjs";
++await import("../src/scout/hook.ts");
+diff --git a/docs/START_SEARCH.md b/docs/START_SEARCH.md
+index 2054103..1e689f9 100644
+--- a/docs/START_SEARCH.md
++++ b/docs/START_SEARCH.md
+@@ -3,7 +3,7 @@
+ 1. Install Node ("LTS" on <https://nodejs.org>) and Git for Windows. Press the Windows key, type `cmd`, press Enter. Type the lines below there, **not** inside Claude Code.
+ 2. `npm install -g --allow-remote=root https://github.com/Kaide-LABS/harnessify/archive/refs/heads/main.tar.gz` (until this work is in `main`, write `feat/plugin-find` in place of `main`)
+ 3. `hfy on search` and then `y`. This holds for all projects.
+-4. `cd "C:\path to\my project"` and then `hfy scout on`. This lets a cheap model help **in this project**; it says what is sent where, and at most $1 a day is spent. Without this line only plain code searches: free, but it finds clearly less.
++4. `cd /d "C:\path to\my project"` and then `hfy scout on`. This lets a cheap model help **in this project**; it says what is sent where, and at most $1 a day is spent on questions to `find`. It also gives Claude two helpers on the cheap model; what they cost is not counted and not limited. Without this line only plain code searches: free, but it finds clearly less.
+ 5. Start Claude Code anew in the project and ask as always, for example: "Where do we check the password?"
+ 
+ **What you see:** Claude uses `find` before it reads files. The first time it asks for permission; choose "Yes, and don't ask again". `scout: off` in the answer means that line 4 was not typed here.
+diff --git a/src/mcp/daily.test.ts b/src/mcp/daily.test.ts
+index 75c4e7c..cb42ca2 100644
+--- a/src/mcp/daily.test.ts
++++ b/src/mcp/daily.test.ts
+@@ -1,7 +1,7 @@
+ // A day with the search as a person has it: a really installed copy, everything in folders with spaces, the commands of docs/START_SEARCH.md one after another.
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { spawn } from "node:child_process";
++import { spawn, spawnSync } from "node:child_process";
+ import { existsSync, mkdirSync, readFileSync } from "node:fs";
+ import { join } from "node:path";
+ import { git, put } from "../limit/testkit.ts";
+@@ -52,6 +52,15 @@ test("on search, scout on, a question, status, log, off, remove: installed, with
+   const question = "how is a session renewed before it runs out";
+   assert.match((await ask(question)).text, /path=4 .*\nscout: off \(not switched on/);
+   assert.match(hfy("scout", "on"), /is on in/);
++  // each hook and each helper command as Claude Code starts them: from the installed copy
++  const local = readFileSync(join(h.project, ".claude/settings.local.json"), "utf8");
++  const hook = JSON.parse(local).hooks.SessionStart[0].hooks[0];
++  const began = spawnSync(hook.command, hook.args, { cwd: h.project, env: { ...h.env, CLAUDE_PROJECT_DIR: h.project }, input: '{"hook_event_name":"SessionStart","session_id":"s"}', encoding: "utf8" });
++  assert.equal(began.status, 0, began.stderr);
++  assert.match(began.stdout, /Ask the hfy tool/);
++  const [, node, cli] = /HFY stands for: '([^']+)' --no-warnings '([^']+)'/.exec(readFileSync(join(h.project, ".claude/agents/reader.md"), "utf8")) as RegExpExecArray;
++  const packed = spawnSync(node as string, ["--no-warnings", cli as string, "pack", "session"], { cwd: h.project, env: h.env, encoding: "utf8" });
++  assert.equal(packed.status, 0, packed.stderr);
+   const answered = await ask(question);
+   assert.match(answered.text, /path=5 .*scout=used\n\nsrc\/area \d+\/session\d+\.js:\d+-\d+ E|"src\/area \d+\/session\d+\.js":\d+-\d+ E/);
+   assert.ok(answered.ms < 30_000, "the time Claude Code gives a server to start");
+diff --git a/src/scout/cli.ts b/src/scout/cli.ts
+index cd43c28..344e1e1 100644
+--- a/src/scout/cli.ts
++++ b/src/scout/cli.ts
+@@ -1,5 +1,8 @@
+ // `hfy scout on | off | status`, and the commands of the helpers: keep, get, check, log.
+ 
++import { realpathSync } from "node:fs";
++import { homedir } from "node:os";
++import { dirname } from "node:path";
+ import { parseArgs } from "node:util";
+ import { HfyIndex } from "../index.ts";
+ import { find, off, on, status } from "./install.ts";
+@@ -33,10 +36,12 @@ export async function main(argv: string[]): Promise<number> {
+       // Only the person decides that code goes to a model. This keeps an AI from doing it by the way; it is no wall against one that sets out to get around it.
+       const by = BY_AI.find((name) => (process.env[name] ?? "") !== "");
+       if (by !== undefined) throw new Error(`only a person switches the scout on, in an ordinary terminal: this one was started by an AI tool ($${by} is set). Nothing was changed`);
++      // there the helpers would be the person's own, in every project, and no hook would hold them; on Windows `cd D:\\...` without /d stays in the home folder
++      if (dirname(p.root) === p.root || p.root === realpathSync.native(homedir())) throw new Error(`${p.root} is your home folder or a whole disk, not a project. Go into the folder of one project first (on Windows: cd /d "D:\\path\\to\\it"). Nothing was changed`);
+       const c = settings();
+       const wanted = { find: destination(c), model: text.model, minFiles: whole("min-files"), minTokens: whole("min-tokens") };
+       console.log(on(p, Object.fromEntries(Object.entries(wanted).filter(([, v]) => v !== undefined)) as Partial<Settings>));
+-      console.log(`\nFrom now on \`hfy find\` may ask a cheap model. It sends the question, names and pieces of this project's code (${privately(p)})\nto: ${destination(c)}.\nKeys and passwords of common forms are taken out first, but not every secret is recognised: do not switch this on where a secret in the code must not reach that provider.\nAt most $${c.dailyCap} a day for this repository. \`hfy find --no-scout\` sends nothing. Another provider: docs/FIND.md. To stop: hfy scout off.`);
++      console.log(`\nFrom now on \`hfy find\` may ask a cheap model. It sends the question, names and pieces of this project's code (${privately(p)})\nto: ${destination(c)}.\nKeys and passwords of common forms are taken out first, but not every secret is recognised: do not switch this on where a secret in the code must not reach that provider.\nAt most $${c.dailyCap} a day for \`hfy find\` in this repository; what the helpers \`reader\` and \`checker\` cost is not counted and has no limit here. \`hfy find --no-scout\` sends nothing. Another provider: docs/FIND.md. To stop: hfy scout off.`);
+     } else if (command === "off") console.log(off(p));
+     else if (command === "status") {
+       console.log(status(p));
+diff --git a/src/scout/install.test.ts b/src/scout/install.test.ts
+index 209753e..6d640f3 100644
+--- a/src/scout/install.test.ts
++++ b/src/scout/install.test.ts
+@@ -186,3 +186,11 @@ test("a linked work folder is offered the helpers without their hooks: on says s
+   assert.doesNotMatch(there("status"), /WARNING/);
+   assert.doesNotMatch(ok(d.hfy("scout", "status")), /WARNING/);
+ });
++
++test("the home folder is no project: scout on refuses there and writes nothing", () => {
++  const d = desk();
++  const r = d.hfy("scout", "on", "--repo", d.home);
++  assert.equal(r.status, 2);
++  assert.match(r.stderr, /is your home folder/);
++  assert.equal(existsSync(`${d.home}/.claude/agents`), false);
++});
+diff --git a/src/scout/texts.ts b/src/scout/texts.ts
+index bbe61cf..03f2a8b 100644
+--- a/src/scout/texts.ts
++++ b/src/scout/texts.ts
+@@ -3,8 +3,8 @@
+ import { fileURLToPath } from "node:url";
+ 
+ const slashes = (path: string): string => path.replaceAll("\\", "/");
+-export const CLI = slashes(fileURLToPath(new URL("../cli.ts", import.meta.url)));
+-export const HOOK = slashes(fileURLToPath(new URL("./hook.ts", import.meta.url)));
++export const CLI = slashes(fileURLToPath(new URL("../../bin/hfy.mjs", import.meta.url)));
++export const HOOK = slashes(fileURLToPath(new URL("../../bin/scout-hook.mjs", import.meta.url)));
+ export const EARLY = slashes(fileURLToPath(new URL("./early.cjs", import.meta.url)));
+ export const NODE = slashes(process.execPath);
+ const quoted = (s: string): string => `'${s.replaceAll("'", "'\\''")}'`;
