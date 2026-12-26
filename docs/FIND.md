@@ -14,6 +14,26 @@ hfy scout off
 
 `path=` in the first line says how it was answered: 1 known answer, 2 a name, 3 little code, 4 the scout is off, 5 the scout was asked.
 
+## What is sent, and what is not
+
+The question, names, and pieces of files that git does not ignore. Outside a git repository (a ZIP from GitHub) **no ignore list counts, a `.gitignore` neither**: only files whose names look like secrets are left out. `git init` in that folder makes the ignore list count. `hfy scout on` says which of the two holds.
+
+Secrets are taken out first: known kinds of keys, key blocks, passwords in addresses, and what stands behind names such as `password`, `token` or `api_key`. In settings files (YAML, INI, TOML, JSON, XML, properties) rather too much goes than too little; in source code variables and types stay, so that the place can be found.
+
+**Not every secret is recognised.** It is a list of forms. Known to be sent all the same:
+
+- a secret behind a name that does not say so (`key: ...`, `dsn: ...`, `connect("root", "...")`), or in a sentence (`the password is ...`);
+- in YAML and JSON a `value:` that stands *above* its `name: DB_PASSWORD`;
+- in source code a plain word without quotes outside a comment (`password: hunter` in a text block), and a quoted text of less than 4 signs;
+- in Markdown and shell scripts a value on the line below its name, or without quotes, below 12 signs and with more text behind it (`password: Winter2024! for now`);
+- an address whose password begins with a number and `/`, `?` or `#`, or holds blanks or quotes; keys of providers that are not in the list, unless they are quoted and at least 32 signs long.
+
+If a secret in the code must not reach the provider, do not switch the scout on there, or use a local model.
+
+## If something is broken
+
+`hfy find --no-scout` reads no settings and asks nobody. A wrong `config.json`: correct it or delete it. A damaged index: delete the file that is named; it is built anew. A damaged record of `on`: run `hfy scout on` again.
+
 ## Another model or provider
 
 Without a file, the scout is Claude Code on its cheap model (`claude -p --model haiku`, without tools), so a signed-in agent is enough. To change it, write `~/.config/hfy/config.json` (or `$XDG_CONFIG_HOME/hfy/config.json`) and run `hfy scout on` again. Until you do, nothing is sent to the new place.

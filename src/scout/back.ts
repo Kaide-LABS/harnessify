@@ -93,6 +93,15 @@ export function config(file = configFile()): Config {
   };
 }
 
+/** The person's settings, for the commands: an error also says what to do. */
+export function settings(): Config {
+  try {
+    return config();
+  } catch (e) {
+    throw new Error(`${(e as Error).message}. Correct it, or delete the file for the usual settings. \`hfy find --no-scout\` works without it`);
+  }
+}
+
 /** Where the scout sends what. The person agrees to these words with `hfy scout on`; if they change, the scout is off until the person agrees again. */
 export function destination(c: Config): string {
   if (c.kind === "command") return `the program \`${c.command.map((a) => (/^[\w./:=@,+-]+$/.test(a) ? a : JSON.stringify(a))).join(" ")}\`, and through it to the provider that it is signed in to`;

@@ -10,19 +10,19 @@ import { fetchEvidence, serveEvidence } from "../fetch.ts";
 import type { FetchResult } from "../fetch.ts";
 import { askGit } from "../git.ts";
 import { guardLines } from "../guard.ts";
-import { HfyIndex } from "../index.ts";
+import { HfyIndex, defaultDbPath } from "../index.ts";
 import { buildPack } from "../pack.ts";
 import { queryTerms } from "../query-terms.ts";
 import { fileNameIn } from "../question.ts";
 import { searchIndex } from "../search.ts";
 import type { SearchResult } from "../search.ts";
 import { nameKey, tokenize } from "../tokenize.ts";
-import { back, config, destination, most } from "./back.ts";
+import { back, destination, most, settings } from "./back.ts";
 import type { Ask, Config } from "./back.ts";
 import { DEFAULTS, find as whereOn } from "./install.ts";
 import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, keyOf, normal, pieces, pointer, size, store, touch } from "./layer.ts";
 import type { Finding, Piece, Pointer, Thresholds } from "./layer.ts";
-import { outgoing, redact } from "./redact.ts";
+import { kindOf, outgoing, redact } from "./redact.ts";
 import { layer, project } from "./state.ts";
 import type { Project } from "./state.ts";
 
@@ -102,20 +102,21 @@ function namesPrompt(ix: HfyIndex, question: string, s: SearchResult): string {
   const out: string[] = [];
   files.forEach((path, i) => {
     const share = room / (files.length - i);
-    let line = `${plain(path)}:`;
+    let line = "";
     for (const { name } of of.all(path) as { name: string }[]) {
-      if (line.length + name.length + 2 > share) break;
-      line += ` ${name},`;
+      if (path.length + line.length + name.length + 3 > share) break;
+      line += ` ${outgoing([name])[0]},`; // the heading of a document is a name too, and may hold a password
     }
-    if (line.length > share) return;
-    room -= line.length + 1;
-    out.push(clean(line.replace(/,$/, "")));
+    const head = `${plain(path)}:`;
+    if (head.length + line.length > share) return;
+    room -= head.length + line.length + 1;
+    out.push(clean(head) + clean(line.replace(/,$/, ""))); // each by itself: a name behind "token.js:" is not a password
   });
   return `${ASK_NAMES}\n${DIVIDE}\nquestion: ${clean(question)}\n${out.join("\n")}\n`;
 }
 
 function picksPrompt(question: string, list: readonly Piece[]): string {
-  const shownAs = list.map((p, i) => `piece ${i + 1}: ${clean(p.path)}\n${guardLines(outgoing(p.file.lines, p.start, p.end)).lines.map((l, j) => `${p.start + j}| ${l}`).join("\n")}`);
+  const shownAs = list.map((p, i) => `piece ${i + 1}: ${clean(p.path)}\n${guardLines(outgoing(p.file.lines, p.start, p.end, kindOf(p.path))).lines.map((l, j) => `${p.start + j}| ${l}`).join("\n")}`);
   return `${ASK_PICKS}\n${DIVIDE}\nquestion: ${clean(question)}\n\n${shownAs.join("\n\n")}\n`;
 }
 
@@ -362,19 +363,30 @@ export const spent = (db: DatabaseSync): number => (db.prepare("SELECT usd FROM 
 
 /** The index of a project. One that the repository itself brings along is not opened: hfy makes its own in the state folder. */
 export function openIndex(p: Project): HfyIndex {
-  if (process.env.HFY_DB) return new HfyIndex(p.root);
-  const brought = askGit(p.root, ["ls-files", "--", ".hfy"]).out.trim() !== "";
-  return brought ? new HfyIndex(p.root, join(p.dir, "index.db")) : new HfyIndex(p.root);
+  return new HfyIndex(p.root, indexFile(p));
+}
+function indexFile(p: Project): string {
+  const brought = !process.env.HFY_DB && askGit(p.root, ["ls-files", "--", ".hfy"]).out.trim() !== "";
+  return brought ? join(p.dir, "index.db") : defaultDbPath(p.root);
+}
+/** An error of the index in words that say what to do. */
+export function indexError(p: Project, e: unknown): Error {
+  const said = (e as Error).message;
+  if (/not a database|malformed/i.test(said)) return new Error(`the index ${indexFile(p)} is damaged. Delete this file and ask again: it is built anew from the project, nothing else is lost`);
+  if (/unable to open|readonly|read-only|disk I\/O/i.test(said)) return new Error(`the index ${indexFile(p)} can not be opened or written (${said}). Check who owns its folder and whether the disk is full; HFY_DB=<file> puts the index elsewhere`);
+  return e as Error;
 }
 
-/** Who may be asked, by what the person has switched on. */
-export function tools(p: Project, ix: HfyIndex, db: DatabaseSync | null): Tools {
+/** Who may be asked, by what the person has switched on. `nobody`: why no one is asked this time; then the settings are not even read. */
+export function tools(p: Project, ix: HfyIndex, db: DatabaseSync | null, nobody = ""): Tools {
   const on = whereOn(p);
   const limits = on?.record.settings ?? DEFAULTS;
   const off = (why: string): Tools => ({ ix, db, ask: null, why, limits, timeout: 0 });
+  if (nobody !== "") return off(nobody);
+  if (on?.how === "lost") return off("the record of `hfy scout on` is gone or damaged; the person can run it again: hfy scout on");
   if (on === null || on.how !== "here") return off("not switched on in this folder; the person can: hfy scout on");
   if (db === null) return off("the layer can not be used, so nothing counts what is spent");
-  const c = config();
+  const c = settings();
   if (on.record.settings.find !== destination(c)) return off("the person has not agreed to where it sends code now: hfy scout on");
   if (c.dailyCap === 0 || spent(db) + most(c, "") > c.dailyCap) return off(`the day's limit of $${c.dailyCap} is reached`);
   return { ix, db, ask: capped(db, c, back(c, p.root)), why: "", limits, timeout: c.timeout };
@@ -410,7 +422,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       ix = openIndex(p);
       if (argv[0] === "find" && o["no-update"] !== true) ix.update();
     } catch (e) {
-      return say(e, 3);
+      return say(indexError(p, e), 3);
     }
     if (argv[0] === "get") {
       const g = get(ix, db, asked, around);
@@ -418,10 +430,14 @@ export async function main(argv: readonly string[]): Promise<number> {
       process.stdout.write(g.text);
       return g.code;
     }
-    const all = tools(p, ix, db);
     const current = o["no-update"] !== true;
-    const t = !current ? { ...all, ask: null, why: "the index was not updated" } : o["no-scout"] === true ? { ...all, ask: null, why: "--no-scout" } : all;
-    const r = await find(t, asked, budget, current);
+    const t = tools(p, ix, db, !current ? "the index was not updated" : o["no-scout"] === true ? "--no-scout" : "");
+    let r: Result;
+    try {
+      r = await find(t, asked, budget, current);
+    } catch (e) {
+      throw indexError(p, e);
+    }
     const told = current ? r : { ...r, notes: ["layer: not checked", ...r.notes] };
     process.stdout.write(o.json === true ? `${JSON.stringify(told, null, 1)}\n` : render(told));
     return 0;

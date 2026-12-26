@@ -50,18 +50,27 @@ const textOf = (path: string): string => {
 const idsIn = (text: string): string[] => [...new Set([...text.matchAll(/(?:\bon-|^# hfy-scout )([0-9a-f]{16})\b/gm)].map((m) => m[1] as string))];
 const idsOf = (root: string): string[] => idsIn([settingsOf(root), ...helpersOf(root, "", "").map(([f]) => f)].map(textOf).join("\n"));
 
+/** Whether a record has all that is read from it; one that is cut or was edited may be good JSON all the same. */
+function whole(r: unknown): r is Record_ {
+  if (!table(r) || !table(r.settings) || !Array.isArray(r.changes) || !Array.isArray(r.folders)) return false;
+  const s = r.settings;
+  return typeof s.model === "string" && Number.isInteger(s.minFiles) && Number.isInteger(s.minTokens) && (s.find === undefined || typeof s.find === "string") && r.folders.every((f) => typeof f === "string")
+    && r.changes.length > 0 && r.changes.every((c) => table(c) && typeof c.path === "string" && ["own", "settings", "exclude"].includes(c.kind as string) && (c.before === null || typeof c.before === "string") && typeof c.written === "string");
+}
+
 /** A record by its id, from the person's own state folder and nowhere else. Null if it is gone or damaged. */
 function load(p: Project, id: string): Found | null {
   const states = existsSync(stateHome()) ? readdirSync(stateHome()) : [];
   const file = states.map((repository) => join(stateHome(), repository, `on-${id}.json`)).find((f) => existsSync(f));
   if (file === undefined) return null;
-  let record: Record_;
+  let record: unknown;
   try {
-    record = JSON.parse(readFileSync(file, "utf8")) as Record_;
+    record = JSON.parse(readFileSync(file, "utf8"));
   } catch (e) {
     if (e instanceof SyntaxError) return null;
-    throw e;
+    throw new Error(`the record ${file} can not be read (${(e as { code?: string }).code ?? "error"}). Make it readable for you, or delete it and run \`hfy scout on\` again`);
   }
+  if (!whole(record)) return null;
   const first = madeFor(record);
   const how = existsSync(first) && realpathSync.native(first) === p.root ? "here" : idsOf(first).includes(id) ? "copy" : "moved";
   return { record, id, file, how };

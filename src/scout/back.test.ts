@@ -1,7 +1,7 @@
 // The scout's back ends and the switch: what is sent, to whom, how much it may cost, and what a bad scout can do (SPEC 5.5, 5.7, 10.4 to 10.7).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import { back, config, destination } from "./back.ts";
 import type { Config } from "./back.ts";
 import { GOOD, WIDE, bench, configure, honest, program, project } from "./findkit.ts";
 import { HFY, NODE, leader } from "./texts.ts";
-import { outgoing } from "./redact.ts";
+import { kindOf, outgoing } from "./redact.ts";
 import { desk } from "./testkit.ts";
 
 type Desk = ReturnType<typeof desk>;
@@ -268,13 +268,195 @@ test("X-7: a password is taken out however the language writes it, and a hostile
   assert.ok(performance.now() - t < 3000, `${performance.now() - t}`);
 });
 
+// Made-up secrets. The ones with the shape of a real provider's key are put together here, so that no scanner takes this file for a leak.
+const PW = "Winter2024!";
+const long = (n: number): string => Array.from({ length: n }, (_, i) => "aB3dE5fG7hJ9kL1m"[(i * 7) % 16]).join("");
+const gone = (forms: readonly [string, string, string?][]): void => {
+  for (const [path, text, secret = PW] of forms) {
+    assert.ok(text.includes(secret), text);
+    const lines = text.split("\n");
+    assert.ok(!outgoing(lines, 1, lines.length, kindOf(path)).join("\n").includes(secret), `${path}: ${text}`);
+  }
+};
+
+test("a password without quotes is taken out, whatever its length, in settings, scripts, notes and comments", () => {
+  gone([
+    ["docker-compose.yml", `    POSTGRES_PASSWORD: ${PW}`], ["docker-compose.yml", `    - POSTGRES_PASSWORD=${PW}`], ["application.yml", `password: ${PW} # for now`], ["settings.ini", "password = Spring22", "Spring22"], ["settings.ini", `db_pass = ${PW}`],
+    ["a.properties", `spring.datasource.password=${PW}`], ["a.yml", `encryption_key: ${PW}`], ["a.yml", `signing-key: ${PW}`], ["a.yml", `master_key: ${PW}`], ["a.yml", "password: 123456", "123456"], ["a.yml", "password: ab", "ab"], ["a.yml", 'password: "ab"', "ab"],
+    ["a.yml", `url: redis://:${PW}@cache`], ["a.yml", `url: postgres://app:Win/ter@${PW}@db/x`], ["a.yml", "url: postgres://app:qz@db/x", "qz"], ["a.yml", `c: AccountName=x;AccountKey=${long(43)}=`, long(43)], ["a.json", `{"c": "AccountName=x;AccountKey=${PW};E=y"}`],
+    ["README.md", `password: ${PW}`], ["a.py", `# password: ${PW}`], ["a.js", "// password: winter", "winter"], ["a.sh", `export DB_PASSWORD=${PW}`],
+  ]);
+});
+
+test("in settings all goes that belongs to the name of a secret, also on the lines below it", () => {
+  gone([
+    ["k.yml", `- name: DB_PASSWORD\n  value: ${PW}`], ["k.json", `"name": "X_TOKEN",\n"value": "${PW}"`], ["k.yml", `password: >-\n  ${PW}`], ["k.yml", `passwords:\n- ${PW}\n- x`], ["k.yml", `password: "one\n  ${PW}"`], ["k.yml", `password: &a ${PW}`], ["k.yml", `password: a ${PW}, (x)`],
+    ["k.yml", `password: \${DB:-${PW}}`], ["k.yml", `password: \${DB-Winter2024}`, "Winter2024"], ["k.yml", `{user: a, password: ${PW}, x: 1}`], ["k.yml", `kind: Secret\ndata:\n  DB: ${PW}`], ["c.ini", `[credentials]\nroot = ${PW}`], ["c.ini", `password =\n   ${PW}`], ["k.yml", `# it's here: password: "it's ${PW}"`],
+    ["h.xml", `<name>x.password</name>\n<value>${PW}</value>`], ["h.xml", `<password>\n  ${PW}\n</password>`], ["p.plist", `<key>password</key>\n<string>${PW}</string>`], ["j.json", `"tokens": [\n  "${PW}",\n  "b"\n]`], ["k.yml", `password: ${PW}\r`],
+  ]);
+  assert.ok(!outgoing(["password: |", "  one", `  ${PW}`], 3, 3, "settings").join("").includes(PW), "a piece that begins below the name");
+  const kept = ["services:", "  db:", "    image: postgres:16", "    environment:", "      POSTGRES_USER: app", "      POSTGRES_PASSWORD: ${DB_PW}", "    ports:", '      - "5432:5432"', "tokens:", "  web:", "    enabled: true", "port: 80"];
+  assert.deepEqual(outgoing(kept, 1, kept.length, "settings"), kept, "names, references and what is no secret stay");
+});
+
+test("the forms without a name and a sign before the secret, and three more kinds of key", () => {
+  gone([
+    ["a.txt", ["SG", long(22), long(43)].join("."), long(43)], ["a.js", `post("https://hooks.${"slack"}.com/services/T000/B000/${long(24)}")`, long(24)], ["a.sh", `STRIPE_KEY=${PW}`], ["a.py", 'STRIPE_KEY = "abc123def"', "abc123def"], ["a.sh", `APP_KEY=base64:${long(20)}`, long(20)], ["a.txt", `//registry/:_auth=${long(20)}`, long(20)],
+    ["a.sh", `curl -u admin:${PW} https://example.com`], ["a.sh", `mysql -u root -p${PW} shop`], ["a.sh", `mysqldump --password ${PW} shop`], ["a.yml", `command: redis-server --requirepass ${PW}`], ["a.md", `ENV DB_PASSWORD ${PW}`], ["a.txt", `machine h login u password ${PW}`], ["a.txt", `  password ${PW}`], ["a.md", `Authorization: token ${PW} x`],
+  ]);
+});
+
+test("source code keeps its words: variables, types, members, ports, and names behind the name of a file", async () => {
+  const code: [string, string][] = [
+    ["a.ts", "  token: string"], ["a.ts", "  password?: string | undefined"], ["a.py", "        password = password1"], ["a.py", "    token = self.token"], ["a.rb", "  @token = token"], ["a.rs", "    secret: &str"], ["a.go", "  secret := os.Getenv(name)"], ["a.py", "    if token == other:"],
+    ["a.py", "    def login(self, user, secret_key=None):"], ["a.py", "@override(SECRET_KEY=None)"], ["a.py", "    pass  # nothing to do"], ["a.ts", "const url = `http://localhost:3000/users/@me`;"], ["a.js", 'import x from "https://example.com:443/@scope/pkg";'], ["a.js", 'const CACHE_KEY = "sessions";'], ["a.yml", "keywords: a"],
+  ];
+  for (const [path, line] of code) assert.deepEqual(outgoing([line], 1, 1, kindOf(path)), [line], path);
+  const b = bench(project({ "docs/a.md": `# session renewed password: ${PW}\n\n# before it runs out\n`, "src/token.js": "export function renewToken24(session) {\n  // session renewed before it runs out\n  return session;\n}\n" }));
+  await b.go(WIDE, honest());
+  assert.match(b.calls[0] as string, /^src\/token\.js: renewToken24$/m);
+  assert.match(b.calls[0] as string, /^docs\/a\.md: session renewed password: \[removed\], before it runs out$/m, "but a heading may hold a password");
+});
+
+test("long hostile lines cost no time in any kind of file", () => {
+  const bad = ["password:", "password: x ", "pass=a ", "secret - ", "token \t", "token;", "://a:", "://:", "://a:b@", " -u a:", "mysql ", "mysql -p", "sshpass -p ", "--pass ", "--a-", "login a ", "login a password", "authorization: ", "A_KEY=", "A_", "SG.", "ENV ", "key: ", "name: password ", "[", "{", "<a>", ">a<", "value: ", "'", "- ", " ", "# "];
+  const t = performance.now();
+  for (const kind of ["settings", "code", "text"] as const) for (const b of bad) for (const end of ["", " x;"]) outgoing([b.repeat(100_000 / b.length) + end], 1, 1, kind);
+  assert.ok(performance.now() - t < 6000, `${performance.now() - t}`);
+});
+
+test("the four secrets of the review, in the files they stood in, are in no prompt", async () => {
+  const about = "# the database connection of the shop";
+  const b = bench(project({
+    "docker-compose.yml": `${about}\nservices:\n  db:\n    environment:\n      POSTGRES_PASSWORD: ${PW}\n`,
+    "config/application.yml": `${about}\nshop:\n  database:\n    connection: main\n    password: ${PW}\n  cache: redis://:Summer2025secret@cache\n`,
+    "config/settings.ini": `${about}\n[database]\nconnection = shop\npassword = Spring22\n`,
+    ...Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`src/db${i}.js`, `// the database connection of the shop, part ${i}\nexport function connectShop${i}(database) {\n  return database.connection(${i});\n}\n`])),
+  }));
+  await b.go("how does the shop connect to its database", honest());
+  const sent = b.calls.join("\n");
+  for (const f of ["docker-compose.yml", "config/application.yml", "config/settings.ini"]) assert.match(sent, new RegExp(`^piece \\d+: ${f.replace(".", "\\.")}`, "m"));
+  assert.match(sent, /POSTGRES_PASSWORD: \[removed\]/);
+  for (const s of [PW, "Summer2025secret", "Spring22"]) assert.ok(!sent.includes(s), s);
+});
+
+/** A project where the scout is on; its program leaves a mark when it is started. */
+const marked = (): { d: Desk; asked: () => boolean } => {
+  const d = desk(project());
+  const mark = join(d.base, "asked");
+  program(d, `require("fs").writeFileSync(${JSON.stringify(mark)}, "");${GOOD}`);
+  assert.equal(d.hfy("scout", "on").status, 0);
+  return { d, asked: () => existsSync(mark) && (rmSync(mark), true) };
+};
+
+test("a folder that was moved or copied asks nobody until the person agrees there", () => {
+  const { d, asked } = marked();
+  assert.match(d.hfy("find", WIDE).stdout, /scout=used/);
+  assert.ok(asked());
+  const copy = join(d.base, "a copy");
+  cpSync(d.dir, copy, { recursive: true });
+  assert.match(d.hfy("find", `${WIDE} copied`, "--repo", copy).stdout, /path=4 .*scout=off\nscout: off \(not switched on in this folder/);
+  assert.ok(!asked(), "the copy");
+  const moved = join(d.base, "moved");
+  renameSync(d.dir, moved);
+  mkdirSync(d.dir); // the commands of this test start here
+  assert.match(d.hfy("find", `${WIDE} moved`, "--repo", moved).stdout, /path=4 .*scout=off\nscout: off \(not switched on in this folder/);
+  assert.ok(!asked(), "the moved one");
+  assert.equal(d.hfy("scout", "on", "--repo", moved).status, 0);
+  assert.match(d.hfy("find", `${WIDE} agreed`, "--repo", moved).stdout, /scout=used/);
+  assert.ok(asked());
+});
+
+test("--no-scout asks nobody, and needs no settings: a broken file does not stop it", () => {
+  const { d, asked } = marked();
+  assert.match(d.hfy("find", WIDE, "--no-scout").stdout, /path=4 .*scout=off\nscout: off \(--no-scout\)[^]*^\d+\| /m);
+  assert.ok(!asked());
+  d.put({ "../my home/.config/hfy/config.json": '{"scout": ' });
+  const without = d.hfy("find", WIDE, "--no-scout");
+  assert.deepEqual([without.status, without.stderr], [0, ""]);
+  assert.match(without.stdout, /scout: off \(--no-scout\)[^]*^\d+\| /m);
+  const r = d.hfy("find", WIDE);
+  assert.deepEqual([r.status, r.stdout], [2, ""]);
+  assert.match(r.stderr, /config\.json can not be read as JSON\. Correct it, or delete the file[^\n]*--no-scout` works without it/);
+  assert.ok(!asked());
+});
+
+test("a program inside the project is not started: by its path, by the PATH, or through a link", async () => {
+  const windows = process.platform === "win32";
+  const d = desk(project());
+  const name = windows ? "helper.cmd" : "helper";
+  const file = join(d.dir, "bin", name);
+  const mark = join(d.base, "started");
+  d.put({ [`bin/${name}`]: windows ? `@echo off\r\necho x> "${mark}"\r\necho {}\r\n` : `#!/bin/sh\ntouch "${mark}"\necho '{}'\n` });
+  if (!windows) chmodSync(file, 0o755);
+  // outside the project the same file runs, so it is the place that is refused
+  assert.equal((await back({ ...config(join(d.base, "none")), command: [file] }, join(d.base, "my home"))("x", 20_000)).text.trim(), "{}");
+  assert.ok(existsSync(mark));
+  rmSync(mark);
+  const refused = async (command: string): Promise<void> => {
+    await assert.rejects(back({ ...config(join(d.base, "none")), command: [command] }, d.dir)("x", 20_000), /not found on the PATH outside the project/, command);
+    assert.ok(!existsSync(mark), command);
+  };
+  await refused(file);
+  const path = process.env.PATH;
+  process.env.PATH = `${join(d.dir, "bin")}${windows ? ";" : ":"}${path}`;
+  try {
+    await refused(name);
+  } finally {
+    process.env.PATH = path;
+  }
+  if (windows) return; // a link needs special rights there
+  symlinkSync(file, join(d.base, "link"));
+  await refused(join(d.base, "link"));
+});
+
+test("`scout on` says that not every secret is recognised, and without git that no ignore list counts", () => {
+  const files = project({ ".gitignore": "private/\n", "private/x.js": "export const x = 1;\n" });
+  const d = desk(files);
+  program(d, GOOD);
+  const said = d.hfy("scout", "on").stdout;
+  assert.match(said, /not every secret is recognised/);
+  assert.match(said, /\(nothing that git ignores\)/);
+  const bare = desk(files, false);
+  program(bare, GOOD);
+  const there = bare.hfy("scout", "on").stdout;
+  assert.match(there, /NO ignore list counts, a \.gitignore neither/);
+  assert.doesNotMatch(there, /nothing that git ignores/);
+  assert.match(there, /not every secret is recognised/);
+});
+
+test("a damaged index and a damaged record of `on` end in a sentence with what to do, and doing it helps", () => {
+  const d = open();
+  const db = join(d.dir, ".hfy/index.db");
+  d.hfy("update");
+  for (const f of readdirSync(join(d.dir, ".hfy")).filter((f) => f.startsWith("index.db-"))) rmSync(join(d.dir, ".hfy", f));
+  d.put({ ".hfy/index.db": "rubbish ".repeat(999) });
+  for (const command of [["find", WIDE], ["get", "src/area3/session3.js:1-3"], ["scout", "get", "E00000000"]]) {
+    const r = d.hfy(...command);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /the index [^\n]*index\.db is damaged\. Delete this file and ask again/, command.join(" "));
+  }
+  rmSync(db);
+  assert.match(d.hfy("find", WIDE).stdout, /scout=used/);
+  const state = join(d.home, "state/hfy");
+  const [record] = readdirSync(state, { recursive: true, encoding: "utf8" }).filter((f) => /on-[0-9a-f]{16}\.json$/.test(f)) as [string];
+  for (const bad of ["{}", "null", '{"v":1,"settings":{},"changes":[{}],"folders":[]}', "{"]) {
+    d.put({ [`../my home/state/hfy/${record.replaceAll("\\", "/")}`]: bad });
+    const r = d.hfy("find", `${WIDE} ${bad.length}`);
+    assert.deepEqual([r.status, r.stderr], [0, ""], bad);
+    assert.match(r.stdout, /scout=off\nscout: off \(the record of `hfy scout on` is gone or damaged; [^\n]*hfy scout on\)/, bad);
+    assert.equal(d.hfy("scout", "status").status, 0);
+  }
+  assert.equal(d.hfy("scout", "on").status, 0);
+  assert.match(d.hfy("find", `${WIDE} again`).stdout, /scout=used/);
+});
+
 test("a limit of 0 asks nobody, also when the price is 0", () => {
   assert.match(open(GOOD, { dailyCap: 0 }).hfy("find", WIDE).stdout, /path=4 .*scout=off/);
 });
 
 test("another project at the place of one that agreed has not agreed", async () => {
   const d = open();
-  const { renameSync, mkdirSync } = await import("node:fs");
   const { commit, git } = await import("../limit/testkit.ts");
   renameSync(d.dir, `${d.dir} before`);
   mkdirSync(d.dir);
