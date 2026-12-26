@@ -7,7 +7,7 @@ import { draft, EMITS, here, locate, reader, sessionFiles } from "./claude.ts";
 import { room } from "./core.ts";
 import { misfit, numberOf, pick, SOURCES, STOPS } from "./form.ts";
 import type { Envelope } from "./form.ts";
-import { oldLog, oldProjects } from "./old.ts";
+import { oldLog, oldProjects, pause, STOPPED } from "./old.ts";
 import { idOf, seal } from "./seal.ts";
 import { replaceFile, WHERE } from "./store.ts";
 import type { Config, Store } from "./store.ts";
@@ -98,17 +98,30 @@ const n = (count: number, word: string): string => `${count.toLocaleString("en")
 /** Gives false if something with words is still there. */
 export async function rebuild(store: Store, d: Person): Promise<boolean> {
   const layer = dirname(store.home);
+  let c: Config | null = null;
+  let known = true;
+  try {
+    c = store.config();
+  } catch {
+    known = false; // the earlier program can not read them either, so it stores nothing
+  }
+  // first, as with every other command: an earlier hook that still runs would store words again, right after they were taken out
+  if (c?.v === 1) {
+    let why = "another `adapt` command is at work";
+    try {
+      if (pause(store)) d.say(STOPPED);
+      c = store.config();
+    } catch (e) {
+      why = (e as NodeJS.ErrnoException).code ?? "our settings could not be written";
+    }
+    if (c?.v === 1) return d.say(`The earlier program, which stores words, could not be stopped (${why}). No record was changed. Give the command again in ten seconds.`), false;
+  }
   const ids = oldProjects(store);
   const log = oldLog(layer);
   if (ids.length + log.length === 0) return d.say("There is nothing from an earlier version here that holds words of yours."), true;
   store.names(); // with a list that can not be read a message with such a word could get a label
-  let c: Config | null = null;
-  try {
-    c = store.config();
-  } catch {
-    d.say("Our settings can not be read, so no old record can be matched to a message.");
-  }
-  d.say("Looking at what Claude Code still has. Nothing is changed yet.");
+  if (!known) d.say("Our settings can not be read, so no old record can be matched to a message.");
+  d.say("Looking at what Claude Code still has. No record is changed yet.");
   const plans = ids.map((id) => plan(store, c, id));
   for (const p of plans) {
     d.say(`\n${p.path ?? `A project whose folder is not known (${store.dir(p.id)})`}`);
@@ -120,7 +133,7 @@ export async function rebuild(store: Store, d: Person): Promise<boolean> {
   if (plans.length > 0) d.say("\nLOST everywhere: the words themselves, names of your own skills, commands and connected servers, versions, exact lengths and numbers of tokens. What you decided with --settle and --label stays for the messages that stay.");
   if (log.length > 0) d.say(`\nFrom \`adapt read\`: ${log.map((f) => basename(f)).join(" and ")}. The words of what was sent go, and how often and how much was sent stays; offers that you did not choose to keep go.`);
   d.say("\nClaude Code's own files are not changed; they still hold what you typed. So may backups of this disk.");
-  if (!/^yes$/i.test((await d.question("This can not be undone. Type yes to do it: ")) ?? "")) return d.say("Nothing was changed. The words are still there, and nothing new is recorded beside them."), false;
+  if (!/^yes$/i.test((await d.question("This can not be undone. Type yes to do it: ")) ?? "")) return d.say("No record was changed. The words are still there, and nothing new is recorded beside them."), false;
 
   const stuck: string[] = [];
   for (const p of plans) {

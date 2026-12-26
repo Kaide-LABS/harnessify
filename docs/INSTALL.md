@@ -86,6 +86,8 @@ What `adapt` recorded stays with `--data` too. `adapt forget everything` deletes
 
 After an update of Node or Harnessify type `hfy on` again for each feature that is on (for the limit: in each folder), also when `hfy features` still says on.
 
+If the recorder of `adapt` was on, type `adapt status` once: before that, the earlier recorder can go on storing what you type (see [adapt/USE.md](adapt/USE.md)).
+
 ## What was tried
 
 On Linux: the install from GitHub, `on`, `off` and `remove`, by hand and by automatic tests. On Windows and macOS: automatic tests only, with a packed copy instead of the download; nobody has tried it there by hand. `hfy on search` was tried in Claude Code 2.1.358 on Linux; see [MCP.md](MCP.md). Only the search, for Windows, in a few lines: [START_SEARCH.md](START_SEARCH.md).

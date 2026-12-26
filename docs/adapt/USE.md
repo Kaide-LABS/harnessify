@@ -2,6 +2,8 @@
 
 New here, or on Windows? Begin with [START.md](START.md).
 
+> **You had `adapt on hooks` or `adapt on git` before, and have just updated? Type `adapt status` once.** The update alone changes nothing in Claude Code: the earlier recorder there **goes on storing your words** until one of our commands runs. Any `adapt` command ends that (except `check-skills`, `pack`, and a `rebuild` that was refused). So does any `hfy` command, and `hfy` as search server or scout when Claude Code starts it. Then `adapt rebuild` takes the old words out, and `adapt on hooks` puts the new recorder in.
+
 It records how you work with Claude Code, **on this computer only**, and counts how often you correct Claude. **It keeps labels from fixed lists, never your words.** It suggests nothing and changes nothing about how Claude Code behaves. Only `adapt read` sends what you typed or asks an AI model, and only after your own yes (below); `adapt check-skills` may look up names of packages on the internet, if you installed its second checker.
 
 `adapt` below stands for `node --no-warnings src/adapt/main.ts` in the folder of this repository. It works on the project you are in, or on the one named with `--project DIR`.

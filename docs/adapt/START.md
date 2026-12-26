@@ -2,6 +2,8 @@
 
 Adapt shows you how you work with Claude Code. **Everything is off until you switch it on. The recorder keeps labels such as "fix, python, short", never your words. Only one command, `read`, sends what you typed, and only after you have seen the text and typed yes.** Another one, `check-skills`, may look up names of packages on the internet, but only if you have installed its second checker.
 
+**Used Adapt before and just updated?** Type `node --no-warnings src\adapt\main.ts status` once. Until you type a command, the earlier recorder goes on storing your words.
+
 ## Once, to get ready
 
 1. Install **Node.js**, version 22.18 or newer, from <https://nodejs.org> (the "LTS" button).

@@ -5,7 +5,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { line, misfit } from "./form.ts";
+import { line, misfit, numberOf } from "./form.ts";
 import type { Envelope } from "./form.ts";
 import { list } from "./names.ts";
 import type { List } from "./names.ts";
@@ -357,7 +357,7 @@ export class Store {
   }
 
   failureFile(session?: string): string {
-    return join(this.home, session === undefined ? "last-failure.json" : `rest-${session.replace(/[^\w-]/g, "").slice(0, 64)}`);
+    return join(this.home, session === undefined ? "last-failure.json" : `rest-${numberOf(session)}`);
   }
   /** The session is over, and with it the rest. */
   rested(file: string): void {

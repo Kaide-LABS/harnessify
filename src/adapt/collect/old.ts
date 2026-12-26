@@ -26,7 +26,7 @@ export const oldProjects = (store: Store): string[] => store.projects().filter((
  * Settings of an earlier version: a copy of the old program may still run in Claude Code and store words. It can not read the new form of our settings, so writing them anew stops it. What the sources
  * remembered, with names of files in it, goes as well; it is made anew. Gives whether that was needed.
  */
-function pause(store: Store): boolean {
+export function pause(store: Store): boolean {
   if (store.config()?.v !== 1) return false;
   return store.alone("config", 2000, () => {
     const c = store.config();
@@ -37,6 +37,7 @@ function pause(store: Store): boolean {
   }) ?? false;
 }
 
+export const STOPPED = "The earlier program that Claude Code was running is stopped, because it stored words. `adapt on hooks` puts the new one in its place.";
 /** What every command says first, "" if there is nothing from before. `only`: for the commands that promise to write nothing, so the earlier program is not stopped by them. */
 export function notice(env: NodeJS.ProcessEnv = process.env, only: "say" | "say and stop" = "say and stop"): string {
   const store = new Store(homeOf(env));
@@ -54,6 +55,6 @@ export function notice(env: NodeJS.ProcessEnv = process.env, only: "say" | "say 
     words.length === 0 ? "" : `Files of an earlier version still hold words that you typed: ${words.join(", ")}.\n`
       + (projects.length === 0 ? "" : "Adapt now keeps labels only. It does not use these records, and records nothing new for these projects until you decide.\n")
       + "`adapt rebuild` makes labels of what Claude Code still has and removes the words. It says first what will be lost, and asks. `adapt forget project` or `adapt forget everything` removes them without that.\n",
-    stopped ? "The earlier program that Claude Code was running is stopped, because it stored words. `adapt on hooks` puts the new one in its place.\n" : "",
+    stopped ? `${STOPPED}\n` : "",
   ].join("");
 }

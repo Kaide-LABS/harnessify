@@ -253,7 +253,7 @@ test("how much that is private gets past the lists: the figures of the guide", (
 
 test("words of programs are not taken for private ones", () => {
   for (const text of ["fix the health check endpoint, it returns 503", "kill the child process when the server stops", "add a third-party package", "I am not sure this is the right file", "use a union type here"]) assert.equal(touches(text), false, text);
-  for (const text of ["i am in debt", "my son is ill", "we fired tom yesterday", "ich bin schwanger", "tengo cáncer"]) assert.equal(mayBePrivate(text), true, text);
+  for (const text of ["i want to kill myself", "make the page shorter, I want to die", "i am in debt", "my son is ill", "we fired tom yesterday", "ich bin schwanger", "tengo cáncer"]) assert.equal(mayBePrivate(text), true, text);
 });
 
 test("the number of a record is made with a key of this computer, so it can not be guessed from outside", () => {

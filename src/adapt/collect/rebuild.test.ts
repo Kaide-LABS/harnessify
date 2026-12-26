@@ -93,6 +93,36 @@ test("the earlier program in Claude Code is stopped by the first command; a hook
   assert.deepEqual(print(d.folder), before);
 });
 
+test("`adapt rebuild` as the very first command stops the earlier program too, before it asks; if it can not, it takes no word out", async () => {
+  const running = (d: Desk): void => {
+    const c = d.config();
+    c.projects[d.id].on = { hooks: { grant: "g_1", since: new Date(0).toISOString() } };
+    writeFileSync(join(d.store, "config.json"), JSON.stringify({ ...c, v: 1 }));
+  };
+  for (const answer of ["no", "yes"]) {
+    const d = old();
+    running(d);
+    const r = await run(d, answer, () => assert.equal(d.config().v, 2, "stopped before the question"));
+    assert.match(r.out, /^The earlier program that Claude Code was running is stopped, because it stored words/);
+    assert.equal(r.done, answer === "yes");
+    assert.equal(d.config().v, 2);
+  }
+  // nothing recorded yet, but the earlier program runs
+  const d = old();
+  running(d);
+  for (const f of ["events.jsonl", "about-answers.txt"]) rmSync(join(d.folder, f));
+  assert.match((await run(d, "yes")).out, /is stopped, because it stored words[^]*There is nothing from an earlier version/);
+  // another command holds the settings
+  const busy = old();
+  running(busy);
+  const words = readFileSync(join(busy.folder, "events.jsonl"), "utf8");
+  put(busy.store, { [`config.lock/${process.pid}-other-x`]: "" });
+  const r = await run(busy, "yes");
+  assert.equal(r.done, false);
+  assert.match(r.out, /could not be stopped[^]*No record was changed/);
+  assert.equal(readFileSync(join(busy.folder, "events.jsonl"), "utf8"), words);
+});
+
 test("a no changes nothing; a yes makes labels, says before what is lost, and no word is left", async () => {
   const d = old();
   d.adapt(["status"]);
@@ -104,7 +134,7 @@ test("a no changes nothing; a yes makes labels, says before what is lost, and no
   for (const answer of ["", "y", "no", null]) {
     const r = await run(d, answer);
     assert.equal(r.done, false);
-    assert.match(r.out, /Nothing was changed/);
+    assert.match(r.out, /No record was changed/);
     assert.deepEqual(print(join(d.home, "adapt")), before);
   }
   const r = await run(d, "yes");
@@ -198,7 +228,7 @@ test("not through a pipe and not inside Claude Code", { timeout: 60_000 }, () =>
     const at = (env: NodeJS.ProcessEnv): string => spawnSync("script", ["-qec", `'${process.execPath}' --no-warnings '${CLI}' rebuild`, "/dev/null"], { env, input: "no\n", encoding: "utf8", cwd: d.home, timeout: 30_000 }).stdout;
     assert.match(at({ ...d.env, CLAUDECODE: "1" }), /only after your own yes/);
     // these tests can themselves run below Claude Code, and then it has to refuse
-    assert.match(at({ ...d.env, CLAUDECODE: undefined }), fromHost(process.pid) ? /only after your own yes/ : /Nothing was changed/);
+    assert.match(at({ ...d.env, CLAUDECODE: undefined }), fromHost(process.pid) ? /only after your own yes/ : /No record was changed/);
   }
   assert.deepEqual(print(join(d.home, "adapt")), before);
 });
