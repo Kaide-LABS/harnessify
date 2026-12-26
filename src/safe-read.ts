@@ -4,7 +4,7 @@
 import { isUtf8 } from "node:buffer";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import type { Stats } from "node:fs";
-import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 /** Bytes to text. Files that are not valid UTF-8 are read as Latin-1, where every byte is one character, so no byte is lost as U+FFFD. */
 export const decode = (buf: Buffer): string => buf.toString(isUtf8(buf) ? "utf8" : "latin1");
@@ -13,6 +13,7 @@ export class RepoReader {
   readonly repoDir: string;
   private root: string | null = null;
   private readonly dirs = new Map<string, boolean>();
+  private folders: Map<string, string> | null = null;
 
   constructor(repoDir: string) {
     this.repoDir = repoDir;
@@ -44,11 +45,31 @@ export class RepoReader {
     this.dirs.clear();
   }
 
+  /** Runs `f`, a single search. Where a folder really is, is looked up once in it and not for each file: a search reads hundreds of files from a few folders. */
+  once<T>(f: () => T): T {
+    if (this.folders !== null) return f();
+    this.folders = new Map();
+    try {
+      return f();
+    } finally {
+      this.folders = null;
+    }
+  }
+
+  private really(path: string): string {
+    const full = resolve(`${this.repoDir}/${path}`);
+    if (this.folders === null || lstatSync(full).isSymbolicLink()) return realpathSync(full);
+    const folder = dirname(full);
+    let real = this.folders.get(folder);
+    if (real === undefined) this.folders.set(folder, (real = realpathSync(folder)));
+    return join(real, basename(full));
+  }
+
   /** Where a repo-relative path really is, relative to the repo, or null if it is missing or resolves to somewhere outside. */
   realPath(path: string): string | null {
     if (path === "" || path.includes("\0") || isAbsolute(path) || path.split(/[\\/]/).includes("..")) return null;
     try {
-      const real = realpathSync(`${this.repoDir}/${path}`);
+      const real = this.really(path);
       return this.inside(real) ? relative(this.root as string, real) : null;
     } catch {
       return null;

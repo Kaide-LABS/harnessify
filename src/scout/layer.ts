@@ -115,6 +115,9 @@ export function evidence(ix: HfyIndex, db: DatabaseSync, eid: string): FetchResu
   return own === undefined ? fetchEvidence(ix, id) : serveEvidence(ix, id, own);
 }
 
+/** The files that these pointers mean. */
+export const pathsOf = (db: DatabaseSync, eids: readonly string[]): string[] => eids.flatMap((e) => rowOf(db, e)?.path ?? []);
+
 export interface Kept { readonly id: string; readonly text: string; readonly ids: string[] }
 
 /** Stores what a reader found. Every pointer is checked; a finding with none that holds is not stored. */

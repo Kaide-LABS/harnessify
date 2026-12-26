@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, parse } from "node:path";
 import { short } from "../hash.ts";
+import { config } from "../scout/back.ts";
 import { ROOT, git, put, tmp } from "../limit/testkit.ts";
 import { home, launch } from "../setup/testkit.ts";
 import type { Home } from "../setup/testkit.ts";
@@ -385,6 +386,46 @@ test("a scout that fails says why in the server's answer too, without the key", 
   assert.match(text, /path=5 .*scout=failed\nscout: failed \(the key in ANTHROPIC_API_KEY of your environment, which goes before your sign-in, was refused; .*`unset ANTHROPIC_API_KEY` in a Unix shell\)\n/);
   assert.ok(!text.includes("Zq7Xw9"));
   await s.close();
+});
+
+test("the server asks git once where the project lies, and sees that a repository has come nearer", TIME, async () => {
+  const h = wide(GOOD);
+  const trace = join(h.dir, "trace");
+  const inner = join(h.project, "area 3");
+  put(h.project, { "area 3/inner.js": "export function innerOnly() {\n  return 3;\n}\n" });
+  const s = start(h, ["--repo", inner], h.project, { GIT_TRACE: trace });
+  const asks = async (question: string): Promise<{ text: string; places: number }> => {
+    writeFileSync(trace, "");
+    const { text } = await tool(s, "find", { question });
+    return { text, places: readFileSync(trace, "utf8").match(/built-in: git rev-parse/g)?.length ?? 0 };
+  };
+  const one = await asks("renewSession3");
+  assert.deepEqual([one.places, /renewSession3/.test(one.text)], [1, true]);
+  assert.equal((await asks("renewSession4")).places, 0);
+  git(inner, "init", "-q");
+  const two = await asks("renewSession5");
+  assert.ok(two.places > 0 && !/area 5/.test(two.text), two.text);
+  await s.close();
+});
+
+test("the server keeps one program open for a question, says where the time went, and leaves nothing running", TIME, async () => {
+  const h = wide("");
+  const { calls } = h;
+  const file = join(h.dir, "claude.cjs");
+  writeFileSync(file, `const fs = require("fs"); fs.appendFileSync(${JSON.stringify(calls)}, process.pid + "\\n"); let n = 0, all = "";
+const answer = (prompt) => { const say = console.log; const console_ = { log: (t) => say(JSON.stringify({ type: "result", result: t, total_cost_usd: ++n / 100, duration_api_ms: 40 * n, usage: { output_tokens: 90, output_tokens_details: { thinking_tokens: 0 } } })) }; ((console) => { ${GOOD} })(console_); };
+process.stdin.on("data", (b) => { all += b; let i; while ((i = all.indexOf("\\n")) >= 0) { const l = all.slice(0, i); all = all.slice(i + 1); answer(JSON.parse(l).message.content); } });`);
+  put(h.env.XDG_CONFIG_HOME as string, { "hfy/config.json": JSON.stringify({ scout: { command: [process.execPath, file, ...config("/none").command.slice(1)], price: { input: 0, output: 0 } } }) });
+  const off = start(h);
+  assert.doesNotMatch((await tool(off, "find", { question: WIDE })).text, /^time: /m, "plain code alone is as before");
+  await off.close();
+  assert.equal(launch(h, "hfy", "scout", "on", "--yes").status, 0);
+  const s = start(h);
+  for (const q of [WIDE, `${WIDE} later`]) assert.match((await tool(s, "find", { question: q })).text, /path=5 .*scout=used\n[^]*\ntime: [\d.]+ s in all; plain code [\d.]+ s; scout [\d.]+ s, calls: 2: [^\n]*, 0 of them thinking\)\n$/);
+  await s.close();
+  const pids = readFileSync(calls, "utf8").trim().split("\n").map(Number);
+  assert.equal(pids.length, 2, "one start for a question, not two");
+  for (const pid of pids) assert.ok(await gone(pid), `${pid}`);
 });
 
 test("the scout is asked only after the person switched it on; without it plain code answers and says so in one line", TIME, async () => {

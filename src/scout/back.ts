@@ -2,7 +2,7 @@
 // set by the person in ~/.config/hfy/config.json; without that file it is Claude Code itself on its cheap model.
 
 import { spawn, spawnSync } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
+import type { ChildProcess, ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
@@ -35,10 +35,14 @@ export type Ask = (prompt: string, ms: number) => Promise<Answer>;
 
 /** Claude Code without tools, servers, settings of a project, hooks or a record of the session. */
 const CLAUDE = ["claude", "-p", "--model", "haiku", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--safe-mode", "--no-session-persistence"];
+/** Whether these settings start Claude Code just as hfy does by itself, whatever stands in front of it: only then hfy knows how it can be made faster. */
+export const isOurs = (command: readonly string[]): boolean => command.length >= CLAUDE.length && CLAUDE.slice(1).every((a, i) => command.at(i - CLAUDE.length + 1) === a);
+/** The same command for several questions one after the other. */
+export const forTurns = (command: readonly string[]): string[] => [...command.slice(0, 1 - CLAUDE.length), ...CLAUDE.slice(1).flatMap((a) => (a === "--output-format" ? ["--input-format", "stream-json", a] : a === "json" ? ["stream-json", "--verbose"] : [a]))];
 const HAIKU = "claude-haiku-5-5";
 const HAIKU_PRICE = { input: 0.1, output: 0.5 };
 const ANSWER_TOKENS = 4000; // thinking counts too
-const ANSWER_BYTES = 1 << 20;
+export const ANSWER_BYTES = 1 << 20;
 
 export const configFile = (): string => {
   const xdg = process.env.XDG_CONFIG_HOME ?? "";
@@ -115,8 +119,8 @@ export function destination(c: Config): string {
 export const most = (c: Config, prompt: string): number => ((Buffer.byteLength(prompt) / 3 + (c.kind === "command" ? 8000 : 0)) * c.price.input + ANSWER_TOKENS * c.price.output) / 1e6;
 
 /** The back end of these settings. `project`: a program that lies in there is never started. Errors are in hfy's own words: nothing a provider said is passed on, and of a program that failed only its cleaned first line (why.ts). */
-export function back(c: Config, project: string): Ask {
-  if (c.kind === "command") return (prompt, ms) => run(c.command, project, prompt, ms);
+export function back(c: Config, project: string, quick = true): Ask {
+  if (c.kind === "command") return (prompt, ms) => run(c.command, project, prompt, ms, quick && isOurs(c.command));
   const key = c.keyEnv === "" ? "" : (process.env[c.keyEnv] ?? "");
   return async (prompt, ms) => {
     if (c.keyEnv !== "" && key === "") throw new Error(`$${c.keyEnv} is not set`);
@@ -129,20 +133,22 @@ export function back(c: Config, project: string): Ask {
     return { text: typeof text === "string" ? text : "", usd: price(typeof input === "number" && typeof output === "number" ? (input * c.price.input + output * c.price.output) / 1e6 : null) };
   };
 }
-const price = (usd: unknown): number | null => (typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null);
+export const price = (usd: unknown): number | null => (typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null);
 const model = (r: any): Pick<Answer, "model"> => {
   const [ms, out, thinking] = [r.duration_api_ms, r.usage?.output_tokens, r.usage?.output_tokens_details?.thinking_tokens ?? 0].map(price);
   return typeof ms === "number" && typeof out === "number" ? { model: { ms, out, thinking: thinking ?? 0 } } : {};
 };
-/** A failed call of the scout's program. `usd`: what the program says it cost, null if it says nothing. */
+/** A failed call of the scout's program. `usd`: what the program says it cost, null if it says nothing. `status`: what the provider answered, if the program says it. */
 export class Failed extends Error {
   readonly usd: number | null;
-  constructor(message: string, usd: number | null) {
+  readonly status: unknown;
+  constructor(message: string, usd: number | null, status?: unknown) {
     super(message);
     this.usd = usd;
+    this.status = status;
   }
 }
-const late = (ms: number): Error => new Error(`no answer within ${Math.round(ms / 1000)} s`);
+export const late = (ms: number): Error => new Error(`no answer within ${Math.round(ms / 1000)} s`);
 
 async function post(url: string, headers: Record<string, string>, body: object, ms: number): Promise<any> {
   const signal = AbortSignal.timeout(ms);
@@ -185,7 +191,7 @@ function locate(name: string, project: string): string {
 }
 
 /** Stops a program and all that it started. */
-function stop(child: ChildProcess): void {
+export function stop(child: ChildProcess): void {
   if (child.pid === undefined) return;
   try {
     if (process.platform === "win32") spawnSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"), ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", timeout: 5000, windowsHide: true });
@@ -201,8 +207,28 @@ const running = new Set<() => void>();
 let over = false;
 /** Stops them, and lets no other start. */
 export const stopAll = (): void => ((over = true), running.forEach((halt) => halt()));
-/** Runs the program in an empty folder of its own, with the prompt on its standard input. */
-async function run(command: readonly string[], project: string, prompt: string, ms: number): Promise<Answer> {
+/**
+ * Thinking off, for our own call of Claude Code. The cheap model answers at once then: choosing lines is recognising them. The first two are the switches of Claude Code; with
+ * a model that thinks unless it is told not to (Haiku 5.5) the first only leaves the word about thinking out, and the second does nothing. So the request itself says it.
+ * What the person set is not changed: it only does not reach this one program, except for other fields of the request, which a gateway may need.
+ */
+export function unthinking(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const ours = /^(?:CLAUDE_CODE_DISABLE_THINKING|MAX_THINKING_TOKENS|CLAUDE_CODE_EXTRA_BODY)$/i; // on Windows a name counts in any case
+  const out: NodeJS.ProcessEnv = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !ours.test(k))), CLAUDE_CODE_DISABLE_THINKING: "1", MAX_THINKING_TOKENS: "0" };
+  if (/^(?:xhigh|max)$/i.test(env.CLAUDE_CODE_EFFORT_LEVEL ?? "")) out.CLAUDE_CODE_EFFORT_LEVEL = "high"; // above it the provider refuses a request without thinking
+  let more: unknown = {};
+  try {
+    more = JSON.parse(env.CLAUDE_CODE_EXTRA_BODY || "{}");
+  } catch {
+    // Claude Code can not read it either
+  }
+  out.CLAUDE_CODE_EXTRA_BODY = JSON.stringify({ ...(typeof more === "object" && !Array.isArray(more) ? more : {}), thinking: { type: "disabled" } });
+  return out;
+}
+
+export interface Started { readonly child: ChildProcessWithoutNullStreams; /** Forgets it and takes its folder away; it must have ended or been stopped. */ readonly done: () => void }
+/** Starts the program in an empty folder of its own. Until `done`, a signal to hfy and `stopAll` stop it with all that it started. */
+export function start(command: readonly string[], project: string, quick: boolean): Started {
   if (over) throw new Error("the search is being stopped");
   let file = locate(command[0] as string, project);
   let args = command.slice(1);
@@ -214,7 +240,7 @@ async function run(command: readonly string[], project: string, prompt: string, 
     file = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
     verbatim = true;
   }
-  const env = { ...process.env };
+  const env = quick ? unthinking(process.env) : { ...process.env };
   delete env.CLAUDECODE; // set inside a session of Claude Code
   delete env.CLAUDE_PROJECT_DIR;
   // without a network or with a wrong key Claude Code tries for longer than the scout waits, and then the reason is never heard.
@@ -228,8 +254,29 @@ async function run(command: readonly string[], project: string, prompt: string, 
       // an empty folder that a stopped program still holds
     }
   };
+  const child = spawn(file, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true, windowsVerbatimArguments: verbatim });
+  const halt = (): void => (stop(child), clear());
+  const cut = (): void => (halt(), process.exit(130));
+  running.add(halt);
+  for (const s of ENDS) process.once(s, cut);
+  child.stdin.on("error", () => {}); // it ended without reading
+  return {
+    child,
+    done() {
+      for (const s of ENDS) process.off(s, cut);
+      running.delete(halt);
+      if (process.platform !== "win32") stop(child); // what it started and left behind
+      child.stdout.destroy();
+      child.stderr.destroy();
+      clear();
+    },
+  };
+}
+
+/** One question, one start of the program, with the prompt on its standard input. */
+async function run(command: readonly string[], project: string, prompt: string, ms: number, quick: boolean): Promise<Answer> {
+  const { child, done: tidy } = start(command, project, quick);
   return new Promise<Answer>((resolve, reject) => {
-    const child = spawn(file, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32", windowsHide: true, windowsVerbatimArguments: verbatim });
     const parts: Buffer[] = [];
     let size = 0;
     let errors = ""; // the beginning of what it wrote on stderr
@@ -238,20 +285,11 @@ async function run(command: readonly string[], project: string, prompt: string, 
       if (over) return;
       over = true;
       clearTimeout(timer);
-      for (const s of ENDS) process.off(s, cut);
-      running.delete(halt);
-      if (process.platform !== "win32") stop(child); // what it started and left behind
-      child.stdout.destroy();
-      child.stderr.destroy();
-      clear();
+      tidy();
       done();
     };
     const fail = (why: Error): void => (stop(child), end(() => reject(why)));
-    const halt = (): void => (stop(child), clear());
-    const cut = (): void => (halt(), process.exit(130));
-    running.add(halt);
     const timer = setTimeout(() => fail(late(ms)), ms);
-    for (const s of ENDS) process.once(s, cut);
     child.on("error", () => fail(new Error("the scout's program could not be started")));
     child.stdout.on("data", (b: Buffer) => {
       parts.push(b);
@@ -261,7 +299,6 @@ async function run(command: readonly string[], project: string, prompt: string, 
     child.stderr.setEncoding("utf8").on("data", (t: string) => {
       if (errors.length < 8000) errors += t;
     });
-    child.stdin.on("error", () => {}); // it ended without reading
     child.stdin.end(prompt);
     // Something that the program started and left behind may hold its output open for as long as it lives; a whole answer does not wait for that.
     const whole = (code: number): void => {
@@ -289,7 +326,7 @@ async function run(command: readonly string[], project: string, prompt: string, 
       // Claude Code wraps its answer: {"result": text, "is_error": ..., "total_cost_usd": ...}
       const wrapped = typeof r?.result === "string";
       const json = typeof r === "object" ? r : null;
-      if (code !== 0 || json?.is_error === true) end(() => reject(new Failed(why(code, json, text, errors, prompt), price(json?.total_cost_usd))));
+      if (code !== 0 || json?.is_error === true) end(() => reject(new Failed(why(code, json, text, errors, prompt), price(json?.total_cost_usd), json?.api_error_status)));
       else end(() => resolve(wrapped ? { text: r.result, usd: price(r.total_cost_usd), ...model(r) } : { text, usd: null }));
     };
   });

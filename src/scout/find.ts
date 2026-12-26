@@ -6,26 +6,30 @@ import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
-import { fetchEvidence, serveEvidence } from "../fetch.ts";
+import { allowing, fetchEvidence, serveEvidence } from "../fetch.ts";
 import type { FetchResult } from "../fetch.ts";
 import { askGit } from "../git.ts";
+import { listOf, trackedHfy } from "../files.ts";
+import type { Listing } from "../files.ts";
 import { guardLines } from "../guard.ts";
 import { HfyIndex, defaultDbPath } from "../index.ts";
 import { buildPack } from "../pack.ts";
 import { queryTerms } from "../query-terms.ts";
-import { fileNameIn } from "../question.ts";
+import { callerTargets, fileNameIn } from "../question.ts";
 import { searchIndex } from "../search.ts";
 import type { SearchResult } from "../search.ts";
 import { nameKey, tokenize } from "../tokenize.ts";
-import { back, destination, Failed, most, settings } from "./back.ts";
+import { destination, Failed, most, settings } from "./back.ts";
 import type { Answer, Ask, Config } from "./back.ts";
 import { DEFAULTS, find as whereOn } from "./install.ts";
-import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, keyOf, normal, pieces, pointer, size, store, touch } from "./layer.ts";
+import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, keyOf, normal, pathsOf, pieces, pointer, size, store, touch } from "./layer.ts";
 import type { Finding, Piece, Pointer, Thresholds } from "./layer.ts";
 import { kindOf, outgoing, typed } from "./redact.ts";
 import { note } from "./log.ts";
 import { layer, project } from "./state.ts";
 import type { Project } from "./state.ts";
+import { talk } from "./talk.ts";
+import type { Talk } from "./talk.ts";
 
 export const BUDGET = { least: 500, usual: 2500, most: 8000 };
 const QUESTION_CHARS = 2000;
@@ -80,6 +84,8 @@ export interface Tools {
   readonly until?: number;
   /** What the scout has cost for this question so far. */
   readonly paid?: { usd: number };
+  /** The scout's program, if one is kept open for this question. */
+  readonly talk?: Talk;
 }
 
 // ---- the scout ------------------------------------------------------------------------------------------------------------------------
@@ -222,14 +228,48 @@ function holdsName(ix: HfyIndex, question: string): boolean {
 }
 
 /** The five rules of SPEC 5.1, in their order. The index must have been brought up to date, unless `current` is false. */
-export async function find(t: Tools, asked: string, budget: number, current = true): Promise<Result> {
-  const r = await answer(t, asked, budget, current);
+export async function find(t: Tools, asked: string, budget: number, current = true, had?: SearchResult): Promise<Result> {
+  const r = await answer(t, asked, budget, current, had);
   return t.ix.privacy === "" ? r : { ...r, notes: [`WARNING: ${t.ix.privacy}.`, ...r.notes] };
 }
-async function answer(t: Tools, asked: string, budget: number, current: boolean): Promise<Result> {
+/** From here on without secrets: this is what is kept and sent. */
+const cleanly = (asked: string): string => typed(asked.replace(/\s+/g, " ").trim());
+/** The rules 2, 3 and 5: whether plain code can answer alone. */
+function ruled(ix: HfyIndex, question: string, limits: Thresholds, had?: SearchResult): { path: 2 | 3 | 5; s: SearchResult } {
+  const word = /^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(question) && ix.db.prepare("SELECT 1 FROM symbols WHERE lname = ? LIMIT 1").get(nameKey(question).replaceAll("$", "")) !== undefined;
+  const s = had ?? searchIndex(ix, word ? `${question}()` : question);
+  if (s.intent !== "behaviour" || holdsName(ix, question)) return { path: 2, s };
+  const { files, tokens: long } = size(s);
+  return { path: files < limits.minFiles && long < limits.minTokens ? 3 : 5, s };
+}
+
+/**
+ * Brings the index up to date and answers. The scout's program takes seconds to start, so it is started before that if the index as it was last time says that the scout
+ * will be needed. What is answered depends on the present index alone; if it says something else, the program ends without a question, and that costs nothing.
+ */
+export async function findNow(t: Tools, asked: string, budget: number, listing?: Listing, ready: () => void = () => {}): Promise<Result> {
+  const { ix, db } = t;
+  let s: SearchResult | undefined;
+  const before = ix.generation();
+  const question = cleanly(asked);
+  // a question about a name is settled by the name, without a search
+  if (t.talk !== undefined && db !== null && ix.totalFiles() > 0 && /\s/.test(question) && finding(db, keyOf(asked)) === null && !holdsName(ix, question) && callerTargets(question).length === 0) {
+    const r = ruled(ix, question, t.limits);
+    if (r.path === 5) {
+      s = r.s;
+      t.talk.begin();
+    }
+  }
+  ix.update(listing);
+  ready();
+  // nothing changed: the same search would find the same
+  return find(t, asked, budget, true, ix.generation() === before ? s : undefined);
+}
+
+async function answer(t: Tools, asked: string, budget: number, current: boolean, had?: SearchResult): Promise<Result> {
   const { ix, db } = t;
   const id = keyOf(asked);
-  const question = typed(asked.replace(/\s+/g, " ").trim()); // from here on without secrets: this is what is kept and sent
+  const question = cleanly(asked);
   const nothing = { key: "", reason: "", ranges: [], cut: [], stale: 0, notes: [], notFound: [], nearest: [], files: ix.totalFiles() };
 
   /** What today's search finds, cut to the budget. */
@@ -265,7 +305,7 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean)
   if (db !== null && current && (held = finding(db, id)) !== null) {
     const first = searchIndex(ix, held.question);
     if (digestOf(pieces(ix, held.question, held.names ?? [], held.guesses ?? [], first)) === held.digest) {
-      const parts = held.eids.map((eid) => ({ eid, now: evidence(ix, db, eid) }));
+      const parts = allowing(ix, pathsOf(db, held.eids), () => (held as Finding).eids.map((eid) => ({ eid, now: evidence(ix, db, eid) })));
       if (parts.every((p) => p.now.lines !== null)) {
         try {
           touch(db, id);
@@ -277,12 +317,9 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean)
     }
   }
   // 2. a name, a definition or callers: looked up exactly
-  const word = /^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(question) && ix.db.prepare("SELECT 1 FROM symbols WHERE lname = ? LIMIT 1").get(nameKey(question).replaceAll("$", "")) !== undefined;
-  const s = searchIndex(ix, word ? `${question}()` : question);
-  if (s.intent !== "behaviour" || holdsName(ix, question)) return candidates(2, "none", "", s);
   // 3. so little to read that a call does not pay
-  const { files, tokens: long } = size(s);
-  if (files < t.limits.minFiles && long < t.limits.minTokens) return candidates(3, "none", "", s);
+  const { path, s } = ruled(ix, question, t.limits, had);
+  if (path !== 5) return candidates(path, "none", "", s);
   // 4. nobody to ask
   if (t.ask === null || db === null) return candidates(4, "off", t.why, s);
   // 5. the scout
@@ -295,9 +332,10 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean)
     const list = pieces(ix, question, names, guesses, s);
     if (list.length === 0) throw new Error("the candidates are too long to send");
     const picks = await call(picksPrompt(question, list), '{"picks": [{"piece": 1, "from": 1, "to": 2, "anchor": "name"}], "none": false}', readPicks);
+    t.talk?.last();
     const rows = checked(picks, list).map((c): Pointer => pointer(ix, c.piece.path, c.piece.file, c.from, c.to));
     if (picks.length > 0 && rows.length === 0) throw new Error("no valid range");
-    const parts = rows.map((row) => ({ eid: row.eid, now: serveEvidence(ix, row.eid, row) }));
+    const parts = allowing(ix, rows.map((row) => row.path), () => rows.map((row) => ({ eid: row.eid, now: serveEvidence(ix, row.eid, row) })));
     if (rows.length > 0 && parts.every((p) => p.now.lines === null)) throw new Error("the files changed meanwhile");
     let result = chosen(5, parts, s);
     try {
@@ -312,10 +350,10 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean)
   }
 }
 
-/** Where the time went, for the person who wonders why a question takes long. Counted from the start of the program. */
+/** Where the time went, for the person who wonders why a question takes long. Counted from the start of the program, or in a server from the question on. */
 export interface Time { readonly all: number; readonly plain: number; readonly scout: number; readonly calls: readonly { readonly ms: number; readonly model?: NonNullable<Answer["model"]> }[] }
 /** Notes how long each call takes, one that fails too. */
-export function timed(ask: Ask): { ask: Ask; time(): Time } {
+export function timed(ask: Ask, start = 0): { ask: Ask; time(): Time } {
   const calls: Time["calls"][number][] = [];
   return {
     ask: async (prompt, ms) => {
@@ -328,7 +366,7 @@ export function timed(ask: Ask): { ask: Ask; time(): Time } {
       }
     },
     time() {
-      const all = Math.round(performance.now());
+      const all = Math.round(performance.now() - start);
       const scout = calls.reduce((n, c) => n + c.ms, 0);
       return { all, plain: all - scout, scout, calls };
     },
@@ -401,10 +439,10 @@ function lines(ix: HfyIndex, db: DatabaseSync | null, key: string, around: numbe
 // ---- the commands ---------------------------------------------------------------------------------------------------------------------
 
 /** One call's price is set aside before the call and corrected after it: a call that hangs or is killed may have been paid for all the same. */
-function capped(db: DatabaseSync, c: Config, ask: Ask, paid: { usd: number }): Ask {
+function capped(db: DatabaseSync, c: Config, ask: Ask, paid: { usd: number }, before: () => number): Ask {
   const day = (): string => new Date().toISOString().slice(0, 10);
   return async (prompt, ms) => {
-    const usd = most(c, prompt);
+    const usd = most(c, prompt) + ((before() / 3) * c.price.input) / 1e6;
     const today = day();
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -435,11 +473,11 @@ function capped(db: DatabaseSync, c: Config, ask: Ask, paid: { usd: number }): A
 export const spent = (db: DatabaseSync): number => (db.prepare("SELECT usd FROM spent WHERE day = ?").get(new Date().toISOString().slice(0, 10)) as { usd: number } | undefined)?.usd ?? 0;
 
 /** The index of a project. One that the repository itself brings along is not opened: hfy makes its own in the state folder. */
-export function openIndex(p: Project): HfyIndex {
-  return new HfyIndex(p.root, indexFile(p));
+export function openIndex(p: Project, listing?: Listing): HfyIndex {
+  return new HfyIndex(p.root, indexFile(p, listing));
 }
-function indexFile(p: Project): string {
-  const brought = !process.env.HFY_DB && askGit(p.root, ["ls-files", "--", ".hfy"]).out.trim() !== "";
+function indexFile(p: Project, listing?: Listing): string {
+  const brought = !process.env.HFY_DB && (listing === undefined || trackedHfy(listing)) && askGit(p.root, ["ls-files", "--", ".hfy"]).out.trim() !== "";
   return brought ? join(p.dir, "index.db") : defaultDbPath(p.root);
 }
 /** An error of the index in words that say what to do. */
@@ -463,7 +501,8 @@ export function tools(p: Project, ix: HfyIndex, db: DatabaseSync | null, nobody 
   if (on.record.settings.find !== destination(c)) return off("the person has not agreed to where it sends code now: hfy scout on");
   if (c.dailyCap === 0 || spent(db) + most(c, "") > c.dailyCap) return off(`the day's limit of $${c.dailyCap} is reached`);
   const paid = { usd: 0 };
-  return { ix, db, ask: capped(db, c, back(c, p.root), paid), why: "", limits, timeout: c.timeout, paid };
+  const open = talk(c, p.root, (ask, before) => capped(db, c, ask, paid, before));
+  return { ix, db, ask: open.ask, why: "", limits, timeout: c.timeout, paid, talk: open };
 }
 
 const USAGE = 'usage: hfy find "<question or name>" [--budget 500..8000] [--no-scout] [--no-update] [--json] [--verbose] | hfy get <E...|Q...|path:10-40> [--around 0..200]   (both take --repo DIR; -- before a question that starts with -)';
@@ -473,6 +512,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   const say = (e: unknown, code: number): number => (console.error(`hfy: ${plain((e as Error).message)}`), code);
   let ix: HfyIndex | null = null;
   let db: DatabaseSync | null = null;
+  let t: Tools | null = null;
   try {
     const { values: o, positionals } = parseArgs({ args: argv.slice(1), allowPositionals: true, options: { repo: { type: "string" }, budget: { type: "string" }, around: { type: "string" }, "no-scout": { type: "boolean" }, "no-update": { type: "boolean" }, json: { type: "boolean" }, verbose: { type: "boolean" } } });
     const whole = (v: string | undefined, name: string, usual: number, least: number, top: number): number => {
@@ -492,9 +532,10 @@ export async function main(argv: readonly string[]): Promise<number> {
     } catch (e) {
       say(new Error(`warning: the layer can not be used (${(e as Error).message})`), 0);
     }
+    const current = o["no-update"] !== true;
+    const listing = argv[0] === "find" && current ? listOf(p.root) : undefined;
     try {
-      ix = openIndex(p);
-      if (argv[0] === "find" && o["no-update"] !== true) ix.update();
+      ix = openIndex(p, listing);
     } catch (e) {
       return say(indexError(p, e), 3);
     }
@@ -504,14 +545,25 @@ export async function main(argv: readonly string[]): Promise<number> {
       process.stdout.write(g.text);
       return g.code;
     }
-    const current = o["no-update"] !== true;
-    const from = Date.now();
-    const t = tools(p, ix, db, !current ? "the index was not updated" : o["no-scout"] === true ? "--no-scout" : "");
+    let from = Date.now();
+    let updated = !current;
+    try {
+      t = tools(p, ix, db, !current ? "the index was not updated" : o["no-scout"] === true ? "--no-scout" : "");
+    } catch (e) {
+      try {
+        if (current) ix.update(listing); // an index that is damaged is told first
+      } catch (e) {
+        return say(indexError(p, e), 3);
+      }
+      throw e;
+    }
     const watch = timed(t.ask ?? (() => Promise.reject(new Error("nobody to ask"))));
+    const mine = t.ask === null ? t : { ...t, ask: watch.ask };
     let r: Result;
     try {
-      r = await find(t.ask === null ? t : { ...t, ask: watch.ask }, asked, budget, current);
+      r = current ? await findNow(mine, asked, budget, listing, () => ((updated = true), (from = Date.now()))) : await find(mine, asked, budget, false);
     } catch (e) {
+      if (!updated) return say(indexError(p, e), 3);
       throw indexError(p, e);
     }
     const told = current ? r : { ...r, notes: ["layer: not checked", ...r.notes] };
@@ -522,6 +574,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   } catch (e) {
     return e instanceof Usage || (e as { code?: string }).code?.startsWith("ERR_PARSE_ARGS") === true ? say(e, 1) : say(e, 2);
   } finally {
+    await t?.talk?.close();
     db?.close();
     ix?.close();
   }

@@ -98,7 +98,7 @@ function call(repo: string | undefined, name: string, args: unknown, longest: nu
 /** Ends what a call has started, above all a scout that still runs. Claude Code gives the server 0.3 to 0.5 seconds for this. */
 function stopped(): Promise<void> {
   const w = worker;
-  if (w === null || waiting.size === 0) return Promise.resolve();
+  if (w === null) return Promise.resolve(); // without a call too: the scout of the last one may just be ending
   return new Promise((done) => {
     w.on("message", (m: Said) => m === "stopped" && done());
     setTimeout(done, 250);

@@ -1,6 +1,6 @@
-// Where the plain part of `hfy find` spends its time, without a model: a made-up scout answers at once. For any system; needs git and Node only.
+// Where the plain part of `hfy find` spends its time, without a model: a made-up scout needs a second to start and then answers at once. For any system; needs git and Node only.
 //   node bench/plain-time.mjs [checkout of hfy, default this one] [project to search, default this one] [rounds]
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -16,11 +16,16 @@ git("init", "-q"); git("config", "core.autocrlf", "false"); git("add", "-A"); gi
 const home = join(base, "home");
 mkdirSync(join(home, ".config", "hfy"), { recursive: true });
 const scout = join(base, "scout.cjs");
-writeFileSync(scout, `let p = ""; process.stdin.on("data", (b) => (p += b)).on("end", () => {
-  if (!p.includes('{"picks": [{"piece": 3')) return console.log('{"names": ["update"], "words": ["changed", "stale", "refresh"]}');
+// it takes a second to start, as Claude Code does, and then answers at once, one question or several
+const START_MS = 1000;
+writeFileSync(scout, `let n = 0; const turns = process.argv.includes("--input-format");
+const answer = (p) => { const say = (t) => console.log(JSON.stringify({ type: "result", result: t, total_cost_usd: 0, duration_api_ms: 0, usage: { output_tokens: 1 } }));
+  if (!p.includes('{"picks": [{"piece": 3')) return say('{"names": ["update"], "words": ["changed", "stale", "refresh"]}');
   const picks = [...p.matchAll(/^piece (\\d+): .*\\n(\\d+)\\| (.*)/gm)].flatMap((m) => { const a = /[A-Za-z_]{3,}/.exec(m[3]); return a ? [{ piece: +m[1], from: +m[2], to: +m[2], anchor: a[0] }] : []; }).slice(0, 5);
-  console.log(JSON.stringify({ picks, none: picks.length === 0 })); });`);
-writeFileSync(join(home, ".config", "hfy", "config.json"), JSON.stringify({ scout: { command: [process.execPath, scout], price: { input: 0, output: 0 } } }));
+  say(JSON.stringify({ picks, none: picks.length === 0 })); };
+setTimeout(() => { let all = ""; process.stdin.on("data", (b) => { all += b; let i; while (turns && (i = all.indexOf("\\n")) >= 0) { const l = all.slice(0, i); all = all.slice(i + 1); answer(JSON.parse(l).message.content); } }).on("end", () => { if (!turns) answer(all); }); }, ${START_MS});`);
+const { config } = await import(pathToFileURL(join(resolve(hfy), "src/scout/back.ts")).href);
+writeFileSync(join(home, ".config", "hfy", "config.json"), JSON.stringify({ scout: { command: [process.execPath, scout, ...config("/none").command.slice(1)], price: { input: 0, output: 0 } } }));
 const env = { ...process.env, HOME: home, USERPROFILE: home, XDG_STATE_HOME: join(home, "state"), XDG_CONFIG_HOME: join(home, ".config"), HFY_DB: "", CLAUDE_CONFIG_DIR: join(home, ".claude") };
 for (const k of ["HFY_DB", "CLAUDECODE", "AI_AGENT", "CLAUDE_PROJECT_DIR"]) delete env[k]; // as the tests do: a home and a project that are made up
 // counts what the program asks of the system
@@ -50,4 +55,15 @@ for (const [name, args] of Object.entries(kinds)) {
   const keys = [...new Set(watched.flatMap((w) => Object.keys(w.seen)))];
   for (const [k, n, ms] of keys.map((k) => [k, mid(watched.map((w) => w.seen[k]?.[0] ?? 0)), mid(watched.map((w) => w.seen[k]?.[1] ?? 0))]).sort((a, b) => b[2] - a[2]).filter((x) => x[2] >= 0.5)) console.log(`  ${ms.toFixed(1).padStart(7)} ms  ${String(n).padStart(5)} x  ${k}`);
 }
+// a server that lives between questions
+const server = spawn(process.execPath, [join(resolve(hfy), "bin", "hfy.mjs"), "mcp"], { cwd: dir, env, stdio: ["pipe", "pipe", "ignore"] });
+let rest = "", got = () => {};
+server.stdout.on("data", (b) => { rest += b; if (rest.endsWith("\n")) { const t = rest; rest = ""; got(t); } });
+const ask = (question) => new Promise((ok) => { const t = performance.now(); got = () => ok(performance.now() - t); server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "find", arguments: { question } } })}\n`); });
+const opening = await ask("tryUpdate");
+const names = [], scouts = [];
+for (let i = 0; i < +rounds; i++) { names.push(await ask("tryUpdate")); scouts.push(await ask(`how does the index notice that a file has changed, server ${i}`)); }
+console.log(`\nserver: first question ${opening.toFixed(0)} ms (the index is built), then by a name ${mid(names).toFixed(0)} ms, with the scout ${mid(scouts).toFixed(0)} ms, starts of ${START_MS} ms included`);
+server.stdin.end();
+await new Promise((ok) => server.once("close", ok));
 rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

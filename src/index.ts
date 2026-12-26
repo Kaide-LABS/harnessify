@@ -10,6 +10,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync
 import { basename, dirname, join } from "node:path";
 import { bare, chunkFile, keyOf } from "./chunker.ts";
 import { MAX_FILE_BYTES, isIndexable, listFiles, looksSecret } from "./files.ts";
+import type { Listing } from "./files.ts";
 import { secretPath } from "./fetch.ts";
 import { sha256 } from "./hash.ts";
 import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
@@ -134,7 +135,7 @@ export class HfyIndex {
     this.db.exec("BEGIN");
     this.reading = true;
     try {
-      return f();
+      return this.reader.once(f);
     } finally {
       this.reading = false;
       this.db.exec("COMMIT");
@@ -196,21 +197,22 @@ export class HfyIndex {
   /**
    * Brings the index up to date with the working tree. Scan: list files, stat each, hash only those whose size or mtime moved. Work: for each file whose
    * HASH changed, delete its rows and insert the new ones. Deleted files lose their rows. A file whose content hash equals a vanished file's is counted
-   * as a rename (its rows are still rewritten under the new path, because the path is part of the indexed text).
+   * as a rename (its rows are still rewritten under the new path, because the path is part of the indexed text). `listing`: what git listed a moment ago.
    */
-  update(): UpdateStats {
-    for (;;) {
-      const r = this.tryUpdate();
+  update(listing?: Listing): UpdateStats {
+    for (let now = listing; ; now = undefined) {
+      const r = this.tryUpdate(now);
       if (r !== null) return r;
     }
   }
 
-  private generation(): number {
+  /** Another number after every change of what is indexed. */
+  generation(): number {
     return Number((this.db.prepare("SELECT v FROM meta WHERE k='generation'").get() as { v: string }).v);
   }
 
   /** One scan and write. Null if another process changed the index between the two: the scan was compared with rows that are gone, so scan again. */
-  private tryUpdate(): UpdateStats | null {
+  private tryUpdate(listing?: Listing): UpdateStats | null {
     const t0 = performance.now();
     type Known = { id: number; path: string; size: number; mtime: number; ctime: number; sha: string };
     const generation = this.generation();
@@ -218,9 +220,10 @@ export class HfyIndex {
     for (const r of this.db.prepare("SELECT id, path, size, mtime, ctime, sha FROM files").all() as Known[]) known.set(r.path, r);
 
     this.reader.reset();
-    const { files, warning, unheeded } = listFiles(this.repoDir);
+    const { files, warning, unheeded } = listFiles(this.repoDir, listing);
     this._listing = { warning, unheeded };
-    const listed = files.filter((p) => isIndexable(p) && !(this.strict && secretPath(this.repoDir, p)));
+    const folders = new Map<string, string>();
+    const listed = files.filter((p) => isIndexable(p) && !(this.strict && secretPath(this.repoDir, p, folders)));
     type Todo = { path: string; size: number; mtime: number; ctime: number; sha: string; text: string; prevId: number | null };
     const todo: Todo[] = [];
     const seen = new Set<string>();
