@@ -27,6 +27,8 @@ export interface Answer {
   readonly text: string;
   /** What the call cost, if the provider says so. */
   readonly usd: number | null;
+  /** What Claude Code says of the call: milliseconds until the model had answered, tokens written, and how many of them were thinking. */
+  readonly model?: { readonly ms: number; readonly out: number; readonly thinking: number };
 }
 export type Ask = (prompt: string, ms: number) => Promise<Answer>;
 
@@ -127,6 +129,10 @@ export function back(c: Config, project: string): Ask {
   };
 }
 const price = (usd: unknown): number | null => (typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null);
+const model = (r: any): Pick<Answer, "model"> => {
+  const [ms, out, thinking] = [r.duration_api_ms, r.usage?.output_tokens, r.usage?.output_tokens_details?.thinking_tokens ?? 0].map(price);
+  return typeof ms === "number" && typeof out === "number" ? { model: { ms, out, thinking: thinking ?? 0 } } : {};
+};
 const late = (ms: number): Error => new Error(`no answer within ${Math.round(ms / 1000)} s`);
 
 async function post(url: string, headers: Record<string, string>, body: object, ms: number): Promise<any> {
@@ -214,7 +220,10 @@ async function run(command: readonly string[], project: string, prompt: string, 
     const child = spawn(file, args, { cwd, env, stdio: ["pipe", "pipe", "ignore"], detached: process.platform !== "win32", windowsHide: true, windowsVerbatimArguments: verbatim });
     const parts: Buffer[] = [];
     let size = 0;
+    let over = false;
     const end = (done: () => void): void => {
+      if (over) return;
+      over = true;
       clearTimeout(timer);
       for (const s of ENDS) process.off(s, cut);
       running.delete(halt);
@@ -233,10 +242,22 @@ async function run(command: readonly string[], project: string, prompt: string, 
     child.stdout.on("data", (b: Buffer) => {
       parts.push(b);
       if ((size += b.length) > ANSWER_BYTES) fail(new Error("the answer is too long"));
+      else if (child.exitCode === 0) whole();
     });
     child.stdin.on("error", () => {}); // it ended without reading
     child.stdin.end(prompt);
-    child.on("close", (code) => {
+    // Something that the program started and left behind may hold its output open for as long as it lives; a whole answer does not wait for that.
+    const whole = (): void => {
+      try {
+        if (typeof JSON.parse(Buffer.concat(parts).toString("utf8")) === "object") finish(0);
+      } catch {
+        // not all is read yet, or it is plain text: "close" tells
+      }
+    };
+    child.on("exit", (code) => code === 0 && whole());
+    child.on("close", (code) => finish(code));
+    const finish = (code: number | null): void => {
+      if (over) return;
       const text = Buffer.concat(parts).toString("utf8");
       let r: any = null;
       try {
@@ -248,7 +269,7 @@ async function run(command: readonly string[], project: string, prompt: string, 
       const wrapped = typeof r?.result === "string";
       if (code !== 0) end(() => reject(new Error(`the scout's program ended with code ${code ?? "none"}`)));
       else if (wrapped && r.is_error === true) end(() => reject(new Error("the scout's program reported an error")));
-      else end(() => resolve(wrapped ? { text: r.result, usd: price(r.total_cost_usd) } : { text, usd: null }));
-    });
+      else end(() => resolve(wrapped ? { text: r.result, usd: price(r.total_cost_usd), ...model(r) } : { text, usd: null }));
+    };
   });
 }

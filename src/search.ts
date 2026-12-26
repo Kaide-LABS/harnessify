@@ -47,6 +47,8 @@ export interface SearchOptions {
   readonly weights?: Partial<Weights>;
   /** Treat every question as "behaviour" (for measuring what the other two kinds are worth). */
   readonly plain?: boolean;
+  /** The person's question, if `query` is something made from it: it alone says whether tests and documents are wanted. */
+  readonly asked?: string;
 }
 
 export type Intent = "callers" | "name" | "behaviour";
@@ -208,8 +210,8 @@ function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult 
   const N = Math.max(1, ix.totalChunks());
   const files = new LiveFiles(ix);
   const db = ix.db;
-  const askTests = wantsTests(query);
-  const specQ = isSpecQuestion(query);
+  const askTests = wantsTests(opts.asked ?? query);
+  const specQ = isSpecQuestion(opts.asked ?? query);
   const skipTest = (path: string): boolean => !askTests && isTestFile(path);
 
   // the question's words

@@ -32,28 +32,35 @@ export interface Piece { readonly path: string; readonly start: number; readonly
 export interface Seen { readonly lines: readonly string[]; readonly sha: string }
 export const MOST_PIECES = 40;
 const PIECE_CHARS = 56_000; // about 14,000 tokens
+const GUESSED_PIECES = 10;
+const GUESSED_CHARS = 14_000;
 const PIECE_HEAD = 40;
 
 /**
- * The pieces for a question, best first: what the search finds for its words and, in turn, what it finds for the given names (their definitions first). The same
- * list is shown to the scout and kept as a digest, so a finding is current exactly as long as the scout would be shown the same code.
+ * The pieces for a question: what the search finds for the given names (their definitions first) and, in turn, what it finds for the question's own words. Behind them,
+ * in places of their own, what it finds for the guessed words: so a wrong guess pushes nothing out, and without guesses nothing changes. The same list is shown to the
+ * scout and kept as a digest, so a finding is current exactly as long as the scout would be shown the same code.
  */
-export function pieces(ix: HfyIndex, question: string, names: readonly string[], first: SearchResult = searchIndex(ix, question)): Piece[] {
-  const lists = [first, ...(names.length === 0 ? [] : [searchIndex(ix, names.map((n) => `${n}()`).join(" "), { plain: true })])];
+export function pieces(ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[] = [], first: SearchResult = searchIndex(ix, question)): Piece[] {
   const out: Piece[] = [];
-  let room = PIECE_CHARS;
-  for (let i = 0; i < Math.max(...lists.map((l) => l.hits.length)); i++) {
-    for (const s of [...lists].reverse()) {
-      const h = s.hits[i];
-      const file = h === undefined ? null : s.files.get(h.path);
-      if (h === undefined || file === null || out.length === MOST_PIECES || out.some((p) => p.path === h.path && p.start <= h.start && h.end <= p.end)) continue;
-      const end = Math.min(h.end, file.lines.length);
-      const cost = file.lines.slice(h.start - 1, end).reduce((n, l) => n + l.length + 8, h.path.length + PIECE_HEAD);
-      if (end < h.start || cost > room) continue;
-      room -= cost;
-      out.push({ path: h.path, start: h.start, end, file });
+  const add = (lists: readonly SearchResult[], most: number, chars: number): void => {
+    let room = chars;
+    const full = out.length + most;
+    for (let i = 0; i < Math.max(...lists.map((l) => l.hits.length)); i++) {
+      for (const s of lists) {
+        const h = s.hits[i];
+        const file = h === undefined ? null : s.files.get(h.path);
+        if (h === undefined || file === null || out.length === full || out.some((p) => p.path === h.path && p.start <= h.start && h.end <= p.end)) continue;
+        const end = Math.min(h.end, file.lines.length);
+        const cost = file.lines.slice(h.start - 1, end).reduce((n, l) => n + l.length + 8, h.path.length + PIECE_HEAD);
+        if (end < h.start || cost > room) continue;
+        room -= cost;
+        out.push({ path: h.path, start: h.start, end, file });
+      }
     }
-  }
+  };
+  add([...(names.length === 0 ? [] : [searchIndex(ix, names.map((n) => `${n}()`).join(" "), { plain: true })]), first], MOST_PIECES, PIECE_CHARS);
+  if (guesses.length > 0) add([searchIndex(ix, guesses.join(" "), { plain: true, asked: question })], GUESSED_PIECES, GUESSED_CHARS);
   return out;
 }
 
@@ -124,18 +131,18 @@ export function keep(ix: HfyIndex, db: DatabaseSync, question: string, refs: rea
   if (good.length === 0) return { id: "", ids: [], text: `${refused}nothing was kept: no pointer holds.\n` };
   const id = keyOf(question);
   const shown = redact(question); // the words are kept without secrets; the key is of the question as it was asked
-  store(db, id, shown, good, null, digestOf(pieces(ix, shown, [])));
+  store(db, id, shown, good, null, null, digestOf(pieces(ix, shown, [])));
   return { id, ids: good.map((g) => g.eid), text: `${refused}kept ${id}: ${good.map((g) => `${g.eid} ${g.path}:${g.start}-${g.end}`).join(", ")}\n` };
 }
 
-/** `names`: what the scout of `hfy find` named for this question; null if a reader kept it. */
-export function store(db: DatabaseSync, id: string, question: string, rows: readonly Pointer[], names: readonly string[] | null, digest: string): void {
+/** `names`, `guesses`: what the scout of `hfy find` named and guessed for this question; null if a reader kept it. */
+export function store(db: DatabaseSync, id: string, question: string, rows: readonly Pointer[], names: readonly string[] | null, guesses: readonly string[] | null, digest: string): void {
   const now = Date.now();
   db.exec("BEGIN IMMEDIATE");
   try {
     const add = db.prepare("INSERT OR REPLACE INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?)");
     for (const g of rows) add.run(g.eid, g.path, g.start, g.end, g.file_sha, g.range_sha, g.line_hashes, g.copies, g.ordinal, g.twins);
-    db.prepare("INSERT OR REPLACE INTO finding(qid, question, eids, digest, created, used, names) VALUES(?,?,?,?,?,?,?)").run(id, question, rows.map((g) => g.eid).join(","), digest, now, now, names === null ? null : JSON.stringify(names));
+    db.prepare("INSERT OR REPLACE INTO finding(qid, question, eids, digest, created, used, names, words) VALUES(?,?,?,?,?,?,?,?)").run(id, question, rows.map((g) => g.eid).join(","), digest, now, now, ...[names, guesses].map((l) => (l === null ? null : JSON.stringify(l))));
     db.prepare("DELETE FROM finding WHERE used < ? OR qid IN (SELECT qid FROM finding ORDER BY used DESC LIMIT -1 OFFSET ?)").run(now - MONTH_MS, MOST_FINDINGS);
     db.prepare("DELETE FROM evidence WHERE rowid <= (SELECT max(rowid) FROM evidence) - ?").run(MOST_EVIDENCE);
     db.exec("COMMIT");
@@ -145,11 +152,13 @@ export function store(db: DatabaseSync, id: string, question: string, rows: read
   }
 }
 
-export interface Finding { readonly question: string; readonly eids: readonly string[]; readonly names: readonly string[] | null; readonly digest: string; readonly created: number }
+export interface Finding { readonly question: string; readonly eids: readonly string[]; readonly names: readonly string[] | null; /** Null also if it was kept before the scout guessed words. */ readonly guesses: readonly string[] | null; readonly digest: string; readonly created: number }
 /** What is kept under a key; null if nothing is. No id in it means: the scout looked and chose nothing. */
 export function finding(db: DatabaseSync, id: string): Finding | null {
-  const f = db.prepare("SELECT question, eids, names, digest, created FROM finding WHERE qid = ?").get(id) as { question: string; eids: string; names: string | null; digest: string; created: number } | undefined;
-  return f === undefined ? null : { ...f, eids: f.eids.split(",").filter((e) => e !== ""), names: f.names === null ? null : (JSON.parse(f.names) as string[]) };
+  const f = db.prepare("SELECT question, eids, names, words, digest, created FROM finding WHERE qid = ?").get(id) as { question: string; eids: string; names: string | null; words: string | null; digest: string; created: number } | undefined;
+  if (f === undefined) return null;
+  const list = (v: string | null): string[] | null => (v === null ? null : (JSON.parse(v) as string[]));
+  return { question: f.question, eids: f.eids.split(",").filter((e) => e !== ""), names: list(f.names), guesses: list(f.words), digest: f.digest, created: f.created };
 }
 export const touch = (db: DatabaseSync, id: string): void => void db.prepare("UPDATE finding SET used = ? WHERE qid = ?").run(Date.now(), id);
 
@@ -170,7 +179,7 @@ export function served(ix: HfyIndex, db: DatabaseSync, id: string): Served | nul
     return { before, now: evidence(ix, db, eid) };
   });
   const gone = parts.filter((p) => p.now.status === "STALE").length;
-  const moved = digestOf(pieces(ix, f.question, f.names ?? [])) !== f.digest;
+  const moved = digestOf(pieces(ix, f.question, f.names ?? [], f.guesses ?? [])) !== f.digest;
   const out = [`finding ${id}, kept ${new Date(f.created).toISOString().slice(0, 16)}Z for: ${words(f.question)}`];
   if (gone > 0) out.push(`STALE: ${gone} of ${parts.length} ranges changed or are gone since the reader looked; ask again.`);
   if (moved) out.push("CHANGED SINCE: code that this question touches was changed or added; these lines may no longer be the whole answer.");
