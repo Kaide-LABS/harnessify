@@ -68,7 +68,7 @@ test("on search, scout on, a question, status, log, off, remove: installed, with
   const [, node, cli] = /HFY stands for: '([^']+)' --no-warnings '([^']+)'/.exec(readFileSync(join(h.project, ".claude/agents/reader.md"), "utf8")) as RegExpExecArray;
   assert.ok(cli?.startsWith(copy.root.replaceAll("\\", "/")) || realpathSync.native(cli as string).startsWith(realpathSync.native(copy.root)), cli);
   const helper = (...args: string[]) => spawnSync(node as string, ["--no-warnings", cli as string, ...args], { cwd: h.project, env: h.env, encoding: "utf8" });
-  for (const args of [["pack", "how is a session renewed"], ["scout", "keep", "--question", "what is this", "src/area 1/session1.js:1-3"], ["scout", "check", `"${process.execPath}" -e 0`]]) {
+  for (const args of [["pack", "how is a session renewed"], ["scout", "keep", "--question", "what is this", "src/area 1/session1.js:1-3"], ["scout", "check", "node -e 0"]]) {
     const r = helper(...args);
     assert.equal(r.status, 0, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
   }

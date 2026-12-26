@@ -146,7 +146,7 @@ test("X-9: the day's money ends, whatever the scout does and however many ask at
   const all = (await Promise.all(Array.from({ length: 9 }, (_, i) => d.later("find", `${WIDE} no ${i}`)))).map((r) => (assert.equal(r.status, 0, r.stderr), r.stdout));
   assert.equal(all.filter((t) => t.includes("ended with code 1")).length, 5, all.map((t) => t.split("\n")[1]).join("\n"));
   assert.match(d.hfy("find", WIDE).stdout, /scout=off\nscout: off \(the day's limit of \$0\.1 is reached\)/);
-  assert.match(d.hfy("scout", "status").stdout, /spent today: \$0\.1000/);
+  assert.match(d.hfy("scout", "status").stdout, /spent today on those questions: \$0\.1000/);
 });
 
 test("two at once with the same question both answer, and the layer stays whole", async () => {

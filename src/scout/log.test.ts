@@ -27,7 +27,7 @@ test("each question is one line of four numbers: no question, no code, no name",
   }
   assert.ok(lines[0].usd > 0 && lines[1].usd === 0 && lines[0].tokens > 0);
   const said = d.hfy("scout", "status").stdout;
-  assert.match(said, /Today: 3 questions \(known from before: 1, by a name in the question: 1, with the cheap model: 1\)\. [\d.]+ s on average, [\d.]+ s at most\. About \d+ tokens given\. The cheap model cost \$0\.\d{4}\./);
+  assert.match(said, /Today: 3 questions \(known from before: 1, by a name in the question: 1, with the cheap model: 1\)\. [\d.]+ s on average, [\d.]+ s at most\. About \d+ tokens given\. The cheap model cost \$0\.\d{4} for these questions\./);
   assert.ok(said.includes(d.hfy("log").stdout.trim()), "the same lines under hfy log");
 });
 
