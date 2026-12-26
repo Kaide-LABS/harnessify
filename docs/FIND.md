@@ -18,14 +18,15 @@ hfy scout off
 
 The question, names, and pieces of files that git does not ignore. Outside a git repository (a ZIP from GitHub) **no ignore list counts, a `.gitignore` neither**: only files whose names look like secrets are left out. `git init` in that folder makes the ignore list count. `hfy scout on` says which of the two holds.
 
-Secrets are taken out first: known kinds of keys, key blocks, passwords in addresses, and what stands behind names such as `password`, `token` or `api_key`. In settings files (YAML, INI, TOML, JSON, XML, properties) rather too much goes than too little; in source code variables and types stay, so that the place can be found.
+Secrets are taken out first: known kinds of keys, key blocks, passwords in addresses, and what stands behind names such as `password`, `token` or `api_key`. In settings files (YAML, INI, TOML, JSON, XML, properties) rather too much goes than too little; in source code variables and types stay, so that the place can be found. A password typed into the question goes too, if a name and `:` or `=` stand before it: the text in quotes, or one word.
 
 **Not every secret is recognised.** It is a list of forms. Known to be sent all the same:
 
-- a secret behind a name that does not say so (`key: ...`, `dsn: ...`, `connect("root", "...")`), or in a sentence (`the password is ...`);
+- a secret behind a name that does not say so (`dsn: ...`, `connect("root", "...")`; `key: ...` outside settings files, and in them if it has less than 8 signs or no digit), or in a sentence (`the password is ...`);
 - in YAML and JSON a `value:` that stands *above* its `name: DB_PASSWORD`;
 - in source code a plain word without quotes outside a comment (`password: hunter` in a text block), and a quoted text of less than 4 signs;
 - in Markdown and shell scripts a value on the line below its name, or without quotes, below 12 signs and with more text behind it (`password: Winter2024! for now`);
+- a password as the third argument of `getConnection` or the second of `auth=(...)` if the call goes over several lines, and one without quotes behind `IDENTIFIED BY`;
 - an address whose password begins with a number and `/`, `?` or `#`, or holds blanks or quotes; keys of providers that are not in the list, unless they are quoted and at least 32 signs long.
 
 If a secret in the code must not reach the provider, do not switch the scout on there, or use a local model.
