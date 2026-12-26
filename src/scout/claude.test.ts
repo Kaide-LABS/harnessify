@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { git } from "../limit/testkit.ts";
 import { desk, HFY } from "./testkit.ts";
 import type { Ran } from "./testkit.ts";
 
@@ -120,4 +121,21 @@ test("idle cost: what the scout adds to a first request", options, async (t) => 
   const added = (await size()) - without;
   t.diagnostic(`the scout adds ${added} characters to the first request, about ${Math.round(added / 4)} tokens`);
   assert.ok(added > 0 && added < 4000, `${added}`);
+});
+
+// What Claude Code does here is not ours to change; if the first half ever fails, the warning about linked work folders can go.
+test("in a linked work folder the main folder's helpers run unheld, and are held once the scout is on there", options, async () => {
+  const d = desk({ "a.js": "1\n" });
+  d.hfy("scout", "on");
+  const tree = `${d.base}/a tree`;
+  git(d.dir, "worktree", "add", "-q", "--detach", tree);
+  for (const on of [false, true]) {
+    if (on) assert.equal(d.hfy("scout", "on", "--repo", tree).status, 0);
+    const s = await session({ ...d, dir: tree }, { ASKED: [[say("PASS all tests passed")]], GO: [[helper("checker", "ASKED: look", { model: "opus" })], [say("ready")]] });
+    const helpers = s.asked.filter((a) => !a.tools.some((t: any) => t.name === "Agent"));
+    assert.ok(helpers.length > 0, `${on}`);
+    for (const a of helpers) assert.match(a.model, on ? /haiku/ : /opus/);
+    assert.equal(/NO CHECK WAS RUN/.test(s.shown()), on);
+    assert.match(d.hfy("scout", "status", "--repo", tree).stdout, on ? /is on/ : /WARNING: it is on in the main folder/);
+  }
 });

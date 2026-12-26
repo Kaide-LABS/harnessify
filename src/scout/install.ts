@@ -5,10 +5,10 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { askGit, within } from "../git.ts";
 import { sha256 } from "../hash.ts";
-import { layer, stateHome } from "./state.ts";
+import { layer, project, stateHome } from "./state.ts";
 import type { Project } from "./state.ts";
 import { CLI, HOOK, NODE, checker, reader } from "./texts.ts";
 
@@ -290,11 +290,13 @@ export function on(p: Project, wanted: Partial<Settings> = {}): string {
     const had = find(p);
     const settings: Settings = { ...DEFAULTS, ...had?.record.settings, ...wanted };
     checkSettings(settings);
+    // Claude Code looks for helpers in the main folder too, and for hooks only in the folder it runs in
+    const linked = p.exclude === null || mainFolder(p) !== null ? [] : ["In a linked work folder of this repository (`git worktree add`, `claude --worktree`) Claude Code offers these helpers without the scout's hooks, so nothing holds or checks them there until you run `hfy scout on` in that folder too."];
     const agents = join(p.root, ".claude", "agents");
     const local = settingsOf(p.root);
     if (had !== null) {
       const same = had.how === "here" && had.record.changes.every((c) => bytes(c.path) !== null && sha256(bytes(c.path) as Buffer) === c.written) && helpersOf(p.root, settings.model, had.id).every(([f, data]) => bytes(f)?.equals(data) === true);
-      if (same && JSON.stringify(settings) === JSON.stringify(had.record.settings)) return `hfy scout is already on in ${p.root}.`;
+      if (same && JSON.stringify(settings) === JSON.stringify(had.record.settings)) return [`hfy scout is already on in ${p.root}.`, ...linked].join("\n");
       const left = restore(p, had);
       if (left.length > 0) throw new Error(`${left.join("\n")}\nhfy scout is now off; switch it on again when that is settled.`);
     }
@@ -337,8 +339,18 @@ export function on(p: Project, wanted: Partial<Settings> = {}): string {
       notes.push(`${local} is not left out by git and now holds paths of this computer (they often hold your user name): do not commit it while the scout is on. \`off\` puts it back.`);
     const user = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "agents");
     for (const f of sameNames(user)) notes.push(`${f} has the same name: in this project the scout's helper is used instead of it. It was not touched.`);
-    return [`hfy scout is on in ${p.root}: helpers \`reader\` and \`checker\` on model ${settings.model}. It works in sessions of Claude Code that start from now on. To undo: hfy scout off.`, ...notes].join("\n");
+    return [`hfy scout is on in ${p.root}: helpers \`reader\` and \`checker\` on model ${settings.model}. It works in sessions of Claude Code that start from now on. To undo: hfy scout off.`, ...linked, ...notes].join("\n");
   });
+}
+
+/** The main folder of the repository if this is a linked work folder of it (`git worktree add`, `claude --worktree`), else null. */
+function mainFolder(p: Project): string | null {
+  const r = p.exclude === null ? null : askGit(p.root, ["rev-parse", "--git-common-dir"]);
+  if (r === null || r.status !== 0) return null;
+  const common = resolve(p.root, r.out.replace(/\r?\n$/, ""));
+  if (basename(common) !== ".git" || !existsSync(common)) return null; // a bare repository has no main folder
+  const main = dirname(realpathSync.native(common));
+  return main === p.root ? null : main;
 }
 
 /** What in Claude Code's settings would take the choice of the model away. */
@@ -382,7 +394,11 @@ function lostHooks(path: string): string[] {
 
 export function status(p: Project): string {
   const f = find(p);
-  if (f === null) return `hfy scout is off in ${p.root}.`;
+  if (f === null) {
+    const main = mainFolder(p);
+    const unheld = main !== null && find(project(main)) !== null ? [`WARNING: it is on in the main folder ${main}, and Claude Code offers its helpers here too, without the scout's hooks: nothing holds their model or their shell, and no answer is checked. Run \`hfy scout on\` here, in ${p.root}.`] : [];
+    return [`hfy scout is off in ${p.root}.`, ...unheld].join("\n");
+  }
   const r = f.record;
   const out = [`hfy scout is on in ${p.root}.`, `helper model set: ${r.settings.model}. reader limits: ${r.settings.minFiles} files, ${r.settings.minTokens} tokens.`];
   const problems: string[] = [];
@@ -414,8 +430,8 @@ export function status(p: Project): string {
   out.push(
     unheld
       ? "can promise: nothing, while a hook is missing or switched off: a model given per call replaces the helper's, and nothing holds its shell. Run `hfy scout off`, then `on`."
-      : "can promise: while the hooks run, a model given for one call of `reader` or `checker` is taken out, so the helper file's model is asked for; the model each run reports is shown here.",
-    "can not promise: that the provider serves that model (availableModels, a gateway or CLAUDE_CODE_SUBAGENT_MODEL_FORCE replace it, also from managed settings, which are not read here); that the leading model hands work to the helpers at all.",
+      : "can promise: while the hooks run, a model given for one call of `reader` or `checker` with the Agent tool is taken out, so the helper file's model is asked for; the model each run reports is shown here.",
+    "can not promise: anything about a helper that is started another way (a script of the Workflow tool, a skill with `context: fork`) or in a linked work folder where the scout is not on; that the provider serves that model (availableModels, a gateway or CLAUDE_CODE_SUBAGENT_MODEL_FORCE replace it, also from managed settings, which are not read here); that the leading model hands work to the helpers at all.",
   );
   return out.join("\n");
 }

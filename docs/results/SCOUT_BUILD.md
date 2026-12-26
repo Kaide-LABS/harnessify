@@ -14,6 +14,8 @@ hfy scout off       # puts back what was there
 
 `on` adds `.claude/agents/reader.md` and `checker.md`, four hooks in `.claude/settings.local.json`, and lines in `.git/info/exclude`. It refuses if you have a helper of the same name in the project, or if a link is in the way. What `off` finds changed by you stays, and it says so. Findings and check logs stay in `~/.local/state/hfy`.
 
+**Linked work folders** (`git worktree add`, `claude --worktree`): switch the scout on in each of them. Claude Code offers the main folder's helpers there but does not run its hooks, so their model, their shell and their answers are not held or checked until you run `hfy scout on` in that folder. `status` there warns.
+
 ## Example (real output, shortened)
 
 ```
@@ -37,17 +39,18 @@ Enforced, **while the hooks run**:
 - A model given for one call of `reader` or `checker` is removed, so the file's model is used. Without this a call with `model: "opus"` ran the helper on Opus (seen in Claude Code 2.1.356).
 - Helpers have no edit tool. The reader's shell takes only `hfy pack`, `fetch`, `scout keep`, `scout get`. The checker's takes only `hfy scout check` and `log`, and only a command the leader wrote in backticks or on a line of its own.
 - Every id, path and line in a reader's answer is checked against the disk, and the result is put beside the answer. The same question, ignoring case, spacing, closing marks and "a, an, the", is answered without a model, but not after the cited code or what the search finds for it has changed.
-- PASS needs exit code 0, tests seen to pass, none seen to fail, and a command that is one plain call of a known test runner (`npm test`, `pytest a.py`): no `cd`, pipe, second command, shell or script around it. Anything else is at best UNSURE. The leader gets this verdict beside the checker's words.
+- PASS needs exit code 0, tests seen to pass, none seen to fail, and a command that is one plain call of a known test runner (`npm test`, `pytest a.py`): no `cd`, pipe, second command, shell or script around it. Anything else is at best UNSURE. With Node's own runner every test file must also be seen to end in order: one that calls `process.exit`, also in `after` and also when all is well, is UNSURE, because Node may have lost a result. Close what keeps the file open, or use `--test-force-exit`. A script that sets `NODE_OPTIONS` anew is UNSURE too: hfy can not watch its files. The leader gets this verdict beside the checker's words.
 
 **Not enforced:**
 
 - That the leader hands anything over, follows "pack first", or believes the code's verdict over the helper's words.
 - The check command itself can write any file. It goes through your normal permission question, but it is wrapped in `hfy scout check`: your allow and deny rules for the inner command do not match it, and a broad rule such as `Bash(node:*)` lets any check run unasked.
 - The provider's model. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `availableModels` or a gateway replace it. `status` reads the usual settings files, not managed ones.
-- If the hooks cannot run (disabled, node or this folder moved), the helpers still exist and nothing holds them.
+- If the hooks cannot run (disabled, node or this folder moved, a linked work folder where the scout is not on), the helpers still exist and nothing holds them.
+- A helper started by something other than the Agent tool: a script of the Workflow tool with `agentType: 'reader', model: 'opus'` runs on Opus and its answer is not checked; so does a skill with `context: fork` and a model of its own.
 - `hfy pack`, `fetch`, `scout get`, `log` and `status` by the leader run without a permission question.
 
-**PASS can still be wrong:** output that forges a runner's summary and result lines; a test with an empty body; an npm script that hides its exit code or adds `--dry-run`. Secrets are removed by a list of common patterns, not all.
+**PASS can still be wrong:** output that forges a runner's summary and result lines; a test with an empty body; an npm script that hides its exit code; a test file that starts its real tests in a program of its own, which leaves early. Secrets are removed by a list of common patterns, not all.
 
 ## Tests
 

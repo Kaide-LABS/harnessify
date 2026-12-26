@@ -164,3 +164,25 @@ test("many on and off at the same moment end in one whole state", async () => {
   ok(d.hfy("scout", "off"));
   assert.deepEqual(all(d.dir), before);
 });
+
+test("a linked work folder is offered the helpers without their hooks: on says so, status there warns until on was run there", () => {
+  const d = desk();
+  const tree = join(d.base, "a tree");
+  git(d.dir, "worktree", "add", "-q", "--detach", tree);
+  const there = (command: string): string => ok(d.hfy("scout", command, "--repo", tree));
+  assert.doesNotMatch(there("status"), /WARNING/, "off everywhere: there is no helper to warn of");
+  for (const again of [/ is on in /, /already on/]) {
+    const said = ok(d.hfy("scout", "on"));
+    assert.match(said, again);
+    assert.match(said, /linked work folder[^\n]*git worktree add[^\n]*without the scout's hooks[^\n]*run `hfy scout on` in that folder/);
+  }
+  const warned = there("status");
+  assert.match(warned, /is off in [^\n]*a tree\.\nWARNING: it is on in the main folder [^\n]*a project,[^\n]*Run `hfy scout on` here, in [^\n]*a tree\./);
+  assert.doesNotMatch(there("on"), /linked work folder/);
+  assert.match(there("status"), /is on in/);
+  assert.doesNotMatch(there("status"), /WARNING/);
+  there("off");
+  ok(d.hfy("scout", "off"));
+  assert.doesNotMatch(there("status"), /WARNING/);
+  assert.doesNotMatch(ok(d.hfy("scout", "status")), /WARNING/);
+});
