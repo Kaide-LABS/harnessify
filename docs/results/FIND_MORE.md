@@ -40,7 +40,7 @@ Each run of the new wording found more than each run of the old one; by luck alo
 
 ## Tests
 
-Types of both folders pass. Full suite here, in three parts: 908, 871 pass, 0 fail, 37 skipped; the 6 scout tests that start Claude Code itself were run separately and pass. Online, run 51947501421 on `b0c4662`: **not finished when this was written**, most of its 16 jobs still waited for a machine.
+Types of both folders pass. Full suite here, in three parts: 908, 871 pass, 0 fail, 37 skipped; the 6 scout tests that start Claude Code itself were run separately and pass. Online, run 51947501421 on `b0c4662`: 16 of 16 jobs green on Linux, Windows and macOS, at the first try.
 
 ## Known limits
 
