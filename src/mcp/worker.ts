@@ -8,7 +8,7 @@ import { parentPort } from "node:worker_threads";
 import { sha256, short } from "../hash.ts";
 import { HfyIndex } from "../index.ts";
 import { stopAll } from "../scout/back.ts";
-import { BUDGET, findNow, get, render, timeLine, timed, tools } from "../scout/find.ts";
+import { BUDGET, findNow, get, ownWords, render, timeLine, timed, tools } from "../scout/find.ts";
 import type { Tools } from "../scout/find.ts";
 import { find as whereOn } from "../scout/install.ts";
 import { note } from "../scout/log.ts";
@@ -16,7 +16,7 @@ import { layer, project, stateHome, tooWide } from "../scout/state.ts";
 import type { Project } from "../scout/state.ts";
 import { indexFolder } from "../setup/saved.ts";
 
-export interface Call { readonly n: number; readonly repo: string | undefined; readonly name: string; readonly args: { readonly question: string; readonly ref: string; readonly around?: number }; /** When the server stops waiting. */ readonly until: number }
+export interface Call { readonly n: number; readonly repo: string | undefined; readonly name: string; readonly args: { readonly question: string; /** As it came: what is wrong in it is left out. */ readonly words?: unknown; readonly ref: string; readonly around?: number }; /** When the server stops waiting. */ readonly until: number }
 /** `ready`: the index is up to date, only the search is left. */
 export type Said = { readonly n: number; readonly ready: true } | { readonly n: number; readonly text: string; readonly isError: boolean } | "stopped";
 
@@ -101,9 +101,9 @@ async function answer(c: Call): Promise<{ text: string; isError: boolean }> {
     }
     t = { ...scoutOf(p, ix, db), until: c.until - 3000 };
     const watch = timed(t.ask ?? (() => Promise.reject(new Error("nobody to ask"))), start);
-    const r = await findNow(t.ask === null ? t : { ...t, ask: watch.ask }, c.args.question, BUDGET.usual, undefined, () => parentPort?.postMessage({ n: c.n, ready: true } satisfies Said));
+    const r = await findNow(t.ask === null ? t : { ...t, ask: watch.ask }, c.args.question, BUDGET.usual, undefined, () => parentPort?.postMessage({ n: c.n, ready: true } satisfies Said), ownWords(c.args.words));
     const time = watch.time(); // told only if the cheap model was asked: plain code is quick
-    const text = `${render({ ...r, notes: [...(p.root === asked ? [] : [`paths begin at ${p.root}`]), ...r.notes] }, "get with a key")}${time.calls.length === 0 ? "" : timeLine(time)}`;
+    const text = render({ ...r, notes: [...(p.root === asked ? [] : [`paths begin at ${p.root}`]), ...r.notes] }, { lines: "get with a key", words: "`words`" }, time.calls.length === 0 ? "" : timeLine(time));
     log(r.path, text, t.paid?.usd);
     return { text, isError: false };
   } catch (e) {

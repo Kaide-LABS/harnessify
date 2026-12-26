@@ -168,7 +168,10 @@ export class HfyIndex {
 
   private createTables(): void {
     const has = this.db.prepare("SELECT name FROM sqlite_master WHERE name='meta'").get();
+    // counted on from the old index: whoever compared its files with that one must see that it is gone
+    let generation = 0;
     if (has !== undefined) {
+      generation = Number((this.db.prepare("SELECT v FROM meta WHERE k='generation'").get() as { v: string } | undefined)?.v ?? 0) + 1;
       this.db.exec("DROP TABLE IF EXISTS fts_v; DROP TABLE IF EXISTS fts; DROP TABLE IF EXISTS symbols; DROP TABLE IF EXISTS words; DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS meta; DROP TABLE IF EXISTS packs; DROP TABLE IF EXISTS evidence;");
     }
     this.db.exec(`
@@ -186,7 +189,7 @@ export class HfyIndex {
       CREATE TABLE evidence(pack_id INTEGER, eid TEXT, path TEXT, start INTEGER, "end" INTEGER, file_sha TEXT, range_sha TEXT, line_hashes TEXT, copies INTEGER, ordinal INTEGER, twins TEXT, PRIMARY KEY(pack_id, eid));
       CREATE INDEX evidence_eid ON evidence(eid);
       INSERT INTO meta VALUES('schema','${SCHEMA_VERSION}');
-      INSERT INTO meta VALUES('generation','0');
+      INSERT INTO meta VALUES('generation','${Number.isSafeInteger(generation) ? generation : 0}');
     `);
   }
 
@@ -213,9 +216,15 @@ export class HfyIndex {
    * as a rename (its rows are still rewritten under the new path, because the path is part of the indexed text). `listing`: what git listed a moment ago.
    */
   update(listing?: Listing): UpdateStats {
+    let again = 3;
     for (let now = listing; ; now = undefined) {
-      const r = this.tryUpdate(now);
-      if (r !== null) return r;
+      try {
+        const r = this.tryUpdate(now);
+        if (r !== null) return r;
+      } catch (e) {
+        if (again-- === 0 || this.schemaOk()) throw e;
+      }
+      this.migrate(); // a hfy of another version may have built its own form of the index meanwhile
     }
   }
 
@@ -303,7 +312,7 @@ export class HfyIndex {
     let raced = false;
     if (wipe || words.length > 0) db.exec("PRAGMA secure_delete=ON");
     if (touch.length + words.length + todo.length > 0) this.write(() => {
-      if (this.generation() !== generation) {
+      if (!this.schemaOk() || this.generation() !== generation) {
         raced = true;
         return;
       }

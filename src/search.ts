@@ -330,7 +330,8 @@ function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult 
   const defined: Definitions[] = [];
   if (opts.plain !== true) {
     const asked = new Map<string, Name>();
-    for (const t of targets) {
+    for (const { text, coded } of targets) {
+      const t = { text: text.split(/::|#|->/).pop() as string, coded }; // "Tag#allowed" and "Tag::allowed": the method, as "tag.allowed" is looked up
       const n = nameOf(t.text);
       if (n !== null && (t.coded || n.defs.length > 0)) asked.set(n.key, { ...n, text: t.text });
     }
@@ -370,9 +371,27 @@ function search(ix: HfyIndex, query: string, opts: SearchOptions): SearchResult 
   };
 }
 
+/** Most definitions a name may have to answer a question that asks for more than what the name is. */
+const FEW = 3;
+/**
+ * A question that holds names of this code but asks for more than what they are: the definitions of these names, and not the places that only share words with the
+ * question. Null if none of the names has one to three definitions.
+ */
+export function onlyNamed(ix: HfyIndex, s: SearchResult, names: readonly string[]): SearchResult | null {
+  const hits: Hit[] = [];
+  const definitions: Definitions[] = [];
+  for (const text of names) {
+    const d = definitionHits(ix, { text, key: nameKey(text).replaceAll("$", ""), idf: 1, defs: [], parts: [] }, isTestFile, true);
+    if (d.hits.length === 0 || d.count.found > FEW) continue;
+    definitions.push(d.count);
+    hits.push(...d.hits);
+  }
+  return hits.length === 0 ? null : { ...s, intent: "name", hits, definitions, direct: hits.length };
+}
+
 /** The definitions of a name, whole, with the functions directly inside each. Tests only if there is nothing else. */
-function definitionHits(ix: HfyIndex, n: Name, skipTest: (path: string) => boolean): { hits: Hit[]; count: Definitions } {
-  const rows = ix.db.prepare('SELECT s.chunk_id AS chunkId, s.file_id AS fileId, f.path AS path, s.start AS start, s."end" AS "end", s.name AS symbol, s.unsure AS unsure FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.lname = ? ORDER BY f.path, s.start').all(n.key) as { chunkId: number; fileId: number; path: string; start: number; end: number; symbol: string; unsure: number }[];
+function definitionHits(ix: HfyIndex, n: Name, skipTest: (path: string) => boolean, asWritten = false): { hits: Hit[]; count: Definitions } {
+  const rows = (ix.db.prepare('SELECT s.chunk_id AS chunkId, s.file_id AS fileId, f.path AS path, s.start AS start, s."end" AS "end", s.name AS symbol, s.unsure AS unsure FROM symbols s JOIN files f ON f.id = s.file_id WHERE s.lname = ? ORDER BY f.path, s.start').all(n.key) as { chunkId: number; fileId: number; path: string; start: number; end: number; symbol: string; unsure: number }[]).filter((r) => !asWritten || r.symbol === n.text);
   const code = rows.filter((r) => isCodeFile(r.path));
   const real = code.filter((r) => !skipTest(r.path));
   const all = real.length > 0 ? real : code.length > 0 ? code : rows;

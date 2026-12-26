@@ -31,7 +31,7 @@ export interface Piece { readonly path: string; readonly start: number; readonly
 /** A file as it was read once. */
 export interface Seen { readonly lines: readonly string[]; readonly sha: string }
 export const MOST_PIECES = 100;
-const PIECE_CHARS = 70_000; // about 17,500 tokens
+const PIECE_BYTES = 70_000; // about 17,500 tokens; bytes, because a sign of another script costs as much as several letters
 const PIECE_HEAD = 40;
 
 /**
@@ -40,14 +40,14 @@ const PIECE_HEAD = 40;
  */
 export function pieces(ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[] = []): Piece[] {
   const out: Piece[] = [];
-  let room = PIECE_CHARS;
+  let room = PIECE_BYTES;
   const { hits, files } = ordered(ix, question, names, guesses);
   for (const h of hits) {
     if (out.length === MOST_PIECES) break;
     const file = files.get(h.path);
     if (file === null || out.some((p) => p.path === h.path && p.start <= h.start && h.end <= p.end)) continue;
     const end = Math.min(h.end, file.lines.length);
-    const cost = file.lines.slice(h.start - 1, end).reduce((n, l) => n + l.length + 8, h.path.length + PIECE_HEAD);
+    const cost = file.lines.slice(h.start - 1, end).reduce((n, l) => n + Buffer.byteLength(l) + 8, h.path.length + PIECE_HEAD);
     if (end < h.start || cost > room) continue;
     room -= cost;
     out.push({ path: h.path, start: h.start, end, file });

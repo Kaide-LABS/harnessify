@@ -24,10 +24,10 @@ const compound = (s: string): boolean => /[^_]_+[^_]|^__?\w|[a-z][A-Z]|[A-Z]{2}[
 // The wording is matched strictly and from the start of a clause to its end. A question that only resembles one of these goes to the ordinary search, which
 // also favours the callers of a name; a caller list given for another question is simply wrong.
 const FILL = "(?:(?:the|our|this|that|a|an|any|its|your|my)\\s+)?(?:(?:private|public|static|internal|shared|exported|async|abstract)\\s+)?(?:(?:function|method|class|helper|hook|component|decorator|constant|type|struct|interface|macro|constructor|setting|variable)\\s+(?:called\\s+|named\\s+)?)?";
-const NAME = "(`?(?:[\\p{L}_$][\\p{L}\\p{N}_$]*(?:\\.|::|#|->))*[\\p{L}_$][\\p{L}\\p{N}_$]*(?:\\([^()]*\\))?`?)";
+const NAME = "(`?(?:[\\p{L}_$][\\p{L}\\p{N}_$]*(?:\\.|::|#|->))*[\\p{L}_$][\\p{L}\\p{N}_$]*(?:[?!](?=\\(|`|\\s+[a-z]))?(?:\\([^()]*\\))?`?)"; // "valid?" and "save!" are names in Ruby and Elixir, if the question goes on behind them
 const KIND = "(?:\\s+(?:function|method|class|helper|hook|component|decorator|constant|struct|interface|macro|constructor|setting))?";
 const PLACE = "(?:in|within|inside|across|throughout|from)\\s+(?:[\\w./-]+\\s*){1,6}";
-const TAIL = `${KIND}(?=\\s*(?:(?:directly|anywhere|at\\s+all|now|today|currently|itself|from)\\s*)*,?\\s*(?:$|[?.!;]|(?:outside|except|excluding|not|without|ignoring)\\b|${PLACE}(?:$|[?.!;,])|(?:and|or)\\s+\`?[\\w$.]+(?:\\(\\))?\`?\\s*(?:$|[?.!;])))`;
+const TAIL = `${KIND}(?=\\s*(?:(?:directly|anywhere|at\\s+all|now|today|currently|itself|from)\\s*)*,?\\s*(?:$|[?.!;]|(?:outside|except|excluding|not|without|ignoring)\\b|${PLACE}(?:$|[?.!;,])|(?:and|or)\\s+\`?[\\w$.]+(?:\\(\\))?\`?\\s*(?:$|[?.!;])|and\\s+(?:what|how|why|when|where)\\s+(?:do|does|is|are)\\s+(?:they|it|each|those|these|the\\s+callers?)\\b))`;
 const ASK = "(?:what|who|which|where)";
 const LIST = "(?:find|list|show|every(?:thing|one|body|where)?|all|any(?:thing|one|body)?|places?|code|callers?)";
 const STOP = "when|if|while|after|before|once|until|unless|happens?|because|does|did|do|is|are|was|were|be|been|has|have|how|why|to|then|and|or|but|not|should|can|could|would|will|must|makes?|lets?|stops?|prevents?|causes?|keeps?";
@@ -53,7 +53,7 @@ const KIND_AFTER = new RegExp(`^${KIND.replace(/\?$/, "")}\\b`, "iu");
 export function callerTargets(q: string): Target[] {
   const out: Target[] = [];
   const add = (raw: string, verb: string, at: number): boolean => {
-    const text = raw.replace(/^`|`$/g, "").replace(/\([^()]*\)$/, "");
+    const text = raw.replace(/^`|`$/g, "").replace(/\([^()]*\)$/, "").replace(/[?!]$/, "");
     if (!raw.includes("(") && fileNameIn(text)?.certain === true) return false;
     const coded = /[(`]/.test(raw) || compound(text);
     if (!coded && !/^(?:call|invo)/i.test(verb)) return false; // "who uses storage": a plain word after a vague verb is not a clear case

@@ -97,7 +97,7 @@ test("the handshake with every version, ping, the list and a call; no file befor
   const more = { annotations: { readOnlyHint: true }, _meta: { "anthropic/alwaysLoad": true } };
   assert.deepEqual(listed.result, {
     tools: [
-      { name: "find", description: "Find code in this project: ask in plain words, by name or \"what calls X\", get the exact current lines. Use it first, before Grep, Glob or Read. Not for a file whose path you know.", inputSchema: schema({ question: { type: "string" } }, ["question"]), ...more },
+      { name: "find", description: "Find code in this project: ask in plain words, by name or \"what calls X\", get the exact current lines. Use it first, before Grep, Glob or Read. Not for a file whose path you know. Its last line says what was searched and which words of the question found no place: if the lines answer you, search no further; if a part is missing, ask once more with other words or search for that part yourself. It can miss places.", inputSchema: schema({ question: { type: "string" }, words: { type: "array", items: { type: "string" }, description: "up to 10 words or names that this code may use, if you know some" } }, ["question"]), ...more },
       { name: "get", description: "Lines again, by a key from find or path:10-40.", inputSchema: schema({ ref: { type: "string" }, around: { type: "integer", minimum: 0, maximum: 200, description: "more lines on both sides" } }, ["ref"]), ...more },
     ],
   });
@@ -408,6 +408,25 @@ test("the server asks git once where the project lies, and sees that a repositor
   await s.close();
 });
 
+test("find takes words of the asker as an optional field; what is wrong in them is left out, and no answer is refused for it", TIME, async () => {
+  const h = setUp();
+  put(h.project, { "lease.js": "export function prolongLease(ticket) {\n  ticket.deadline += 5;\n  return ticket;\n}\n" });
+  const s = start(h);
+  const question = "how is a session renewed before it runs out";
+  const plain = await tool(s, "find", { question });
+  assert.doesNotMatch(plain.text, /prolongLease/);
+  const { text, isError } = await tool(s, "find", { question, words: ["deadline", "prolongLease", 7, null, "x".repeat(400), "blorp"] });
+  assert.equal(isError, false);
+  assert.match(text, /lease\.js:1-4 [^]*\nmore lines: get with a key\nsearched \d+ files for: session, renewed, runs, out; given: deadline, prolongLease\. [^\n]*\n$/);
+  for (const words of [7, {}, null, [], [[]], ["blorp"], "blorp"]) {
+    const r = await tool(s, "find", { question, words });
+    assert.equal(r.isError, false);
+    assert.equal(r.text.trimEnd().split("\n").at(-1), plain.text.trimEnd().split("\n").at(-1), JSON.stringify(words));
+  }
+  assert.ok((await tool(s, "get", { ref: "lease.js:1-2", words: ["a"] })).isError);
+  await s.close();
+});
+
 test("the server keeps one program open for a question, says where the time went, and leaves nothing running", TIME, async () => {
   const h = wide("");
   const { calls } = h;
@@ -421,7 +440,7 @@ process.stdin.on("data", (b) => { all += b; let i; while ((i = all.indexOf("\\n"
   await off.close();
   assert.equal(launch(h, "hfy", "scout", "on", "--yes").status, 0);
   const s = start(h);
-  for (const q of [WIDE, `${WIDE} later`]) assert.match((await tool(s, "find", { question: q })).text, /path=5 .*scout=used\n[^]*\ntime: [\d.]+ s in all; plain code [\d.]+ s; scout [\d.]+ s, calls: 2: [^\n]*, 0 of them thinking\)\n$/);
+  for (const q of [WIDE, `${WIDE} later`]) assert.match((await tool(s, "find", { question: q })).text, /path=5 .*scout=used\n[^]*\ntime: [\d.]+ s in all; plain code [\d.]+ s; scout [\d.]+ s, calls: 2: [^\n]*, 0 of them thinking\)\nsearched [^\n]*\n$/);
   await s.close();
   const pids = readFileSync(calls, "utf8").trim().split("\n").map(Number);
   assert.equal(pids.length, 2, "one start for a question, not two");

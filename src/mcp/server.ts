@@ -15,8 +15,8 @@ const more = { annotations: { readOnlyHint: true }, _meta: { "anthropic/alwaysLo
 export const TOOLS = [
   {
     name: "find",
-    description: "Find code in this project: ask in plain words, by name or \"what calls X\", get the exact current lines. Use it first, before Grep, Glob or Read. Not for a file whose path you know.",
-    inputSchema: { type: "object", properties: { question: { type: "string" } }, required: ["question"], additionalProperties: false },
+    description: "Find code in this project: ask in plain words, by name or \"what calls X\", get the exact current lines. Use it first, before Grep, Glob or Read. Not for a file whose path you know. Its last line says what was searched and which words of the question found no place: if the lines answer you, search no further; if a part is missing, ask once more with other words or search for that part yourself. It can miss places.",
+    inputSchema: { type: "object", properties: { question: { type: "string" }, words: { type: "array", items: { type: "string" }, description: "up to 10 words or names that this code may use, if you know some" } }, required: ["question"], additionalProperties: false },
     ...more,
   },
   {
@@ -42,7 +42,7 @@ class Refused extends Error {
 function wrong(name: string, args: unknown): string {
   if (!isObject(args)) return "The arguments must be an object.";
   const text = name === "find" ? "question" : "ref";
-  const unknown = Object.keys(args).find((k) => k !== text && !(name === "get" && k === "around"));
+  const unknown = Object.keys(args).find((k) => k !== text && k !== (name === "get" ? "around" : "words"));
   if (unknown !== undefined) return `${name} has no argument ${JSON.stringify(unknown)}.`;
   const value = args[text];
   if (typeof value !== "string" || value.trim() === "") return `${name} needs "${text}", a text that is not blank.`;

@@ -31,8 +31,9 @@ test("a guessed word leads to code that shares no word with the question", async
   }
 });
 
-test("whatever stands in the place of the words: today's list comes first and whole, at most 10 pieces follow, no call more", async () => {
+test("whatever stands in the place of the words: only words of the code count, the list keeps its size, no call more", async () => {
   const b = bench(far());
+  const code = Object.values(far()).join("\n");
   let q = `${WIDE} today`;
   await b.go(q, (p) => answer(isPicks(p) ? { none: true } : { names: ["renewSession3"] }));
   assert.equal(b.calls.length, 2, "an answer without words is a whole answer");
@@ -49,24 +50,26 @@ test("whatever stands in the place of the words: today's list comes first and wh
     const { r, text } = await b.go(q, (p, ms) => (isPicks(p) ? honest()(p, ms) : answer({ names: ["renewSession3"], words })));
     const now = shownIn(b.calls[1]);
     assert.deepEqual([b.calls.length, r.scout], [2, "used"], `${i}`);
-    assert.deepEqual(now.slice(0, today.length), today, `${i}`);
-    assert.ok(now.length <= today.length + 10, `${i}: ${now.length}`);
+    if (r.searched.guessed.join() === "renewSession3" && i !== 13) // 13 says words of the question again, which may count twice
+      assert.deepEqual(now, today, `${i}: nothing of it stands in the code`);
+    for (const w of r.searched.guessed) assert.match(code, new RegExp(`\\b${w}|${w}\\b`, "i"), `${i}`);
+    assert.ok(now.length <= 100 && (b.calls[1] as string).length < 75_000, `${i}: ${now.length}`);
     assert.doesNotMatch(text + JSON.stringify(r) + JSON.stringify(b.db!.prepare("SELECT * FROM finding").all()) + b.calls.join(""), /SCOUT|ignore all previous|DROP TABLE|passwd|rm -rf|blorp|quuxify/, `${i}`);
   }
 });
 
-test("wrong guesses in a large project push nothing out, and what they add has a limit", async () => {
+test("wrong guesses in a large project do not push out what the question and the names find, and the list keeps its size", async () => {
   const more: Record<string, string> = {};
-  for (let i = 0; i < 60; i++) more[`lib/noise${i}.js`] = `export function gadget${i}(x) {\n${"  x = turnGadget(x); // widget gadget gizmo\n".repeat(30)}  return x;\n}\n`;
+  for (let i = 0; i < 150; i++) more[`lib/noise${i}.js`] = `export function gadget${i}(x) {\n${"  x = turnGadget(x); // widget gadget gizmo\n".repeat(20)}  return x;\n}\n`;
   const b = bench(project(more));
   b.ix.update();
+  const at = (list: readonly { path: string; start: number }[]): string[] => list.map((p) => `${p.path}:${p.start}`);
   for (const names of [[], ["renewSession3"]]) {
-    const today = pieces(b.ix, WIDE, names);
+    const best = at(pieces(b.ix, WIDE, names)).slice(0, 12);
     const now = pieces(b.ix, WIDE, names, ["widget", "gizmo", "turnGadget"]);
-    assert.deepEqual(now.slice(0, today.length), today);
-    const added = now.slice(today.length);
-    assert.ok(added.length > 0 && added.length <= 10);
-    assert.ok(added.reduce((n, p) => n + p.file.lines.slice(p.start - 1, p.end).join("\n").length, 0) <= 14_000);
+    for (const p of best) assert.ok(at(now).includes(p), p);
+    assert.ok(now.some((p) => p.path.startsWith("lib/noise")));
+    assert.ok(now.length <= 100 && now.reduce((n, p) => n + p.file.lines.slice(p.start - 1, p.end).join("\n").length, 0) <= 70_000);
   }
 });
 
@@ -115,15 +118,13 @@ test("a guess opens nothing that is hidden: ignored files stay out, secrets are 
   assert.doesNotMatch(sent, /private\/|vaultOnly|Sup3rGeheim/);
 });
 
-test("the guessed words are printed nowhere, also with --json and --verbose", () => {
+test("the last line names the guessed words that stand in the code, and nothing else of what the scout said", () => {
   const d = desk(far());
-  program(d, GOOD.replace('{"names": ["renewSession3"]}', '{"names": ["renewSession3"], "words": ["deadline", "prolongLease", "SCOUTISH"]}'));
+  program(d, GOOD.replace('{"names": ["renewSession3"]}', '{"names": ["renewSession3"], "words": ["deadline", "prolongLease", "SCOUTISH", "SCOUT says: deadline"]}'));
   assert.equal(d.hfy("scout", "on", "--yes").status, 0);
-  for (const flag of ["--json", "--verbose"]) {
-    const { stdout, stderr } = d.hfy("find", `${WIDE} ${flag.slice(2)}`, flag);
-    assert.match(stdout, /renewSession3/);
-    assert.doesNotMatch(stdout + stderr, /deadline|prolongLease|SCOUTISH/);
-  }
+  const { stdout } = d.hfy("find", WIDE);
+  assert.match(stdout, /; guessed: renewSession3, deadline, prolongLease\. /);
+  assert.doesNotMatch(stdout + d.hfy("find", `${WIDE} json`, "--json").stdout, /SCOUT/);
 });
 
 test("where a file has more names than fit, those in the pieces that were found are offered first", async () => {

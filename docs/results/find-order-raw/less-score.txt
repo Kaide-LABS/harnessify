@@ -1,0 +1,2 @@
+as it is                        | fast 11/33 p27.3 t747 left out 0 | think 32/90 p55.4 t463 left out 0 | set 1 38/55 p79.5 t791 left out 0
+5,70                            | fast 11/33 p30.7 t664 left out 6 | think 32/90 p55.4 t463 left out 0 | set 1 33/55 p77.3 t704 left out 6
