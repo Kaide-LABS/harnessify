@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "set": "find-new-2",
+  "repos": {
+    "fineract": {
+      "remote": "apache/fineract",
+      "commit": "c643dab306fe29798951591ce825fd5e5272923e"
+    },
+    "medplum": {
+      "remote": "medplum/medplum",
+      "commit": "87a80a0c8fdbbb35d6d8c080f522f382e610203a"
+    },
+    "atuin": {
+      "remote": "atuinsh/atuin",
+      "commit": "d57805f70157da858c3d7fb6644315cc7720f1dc"
+    },
+    "ntfy": {
+      "remote": "binwiederhier/ntfy",
+      "commit": "052c966959cb0706943aed8359a0e627c2535d3e"
+    },
+    "kanboard": {
+      "remote": "kanboard/kanboard",
+      "commit": "07779a0cd9b6e087839e807f960b8a5a0b3a1866"
+    },
+    "livebook": {
+      "remote": "livebook-dev/livebook",
+      "commit": "4fc9b7417c2f82a169ab431e877dbb434bf9e181"
+    }
+  },
+  "queries": [
+    {
+      "id": "ntfy-n01",
+      "repo": "ntfy",
+      "kind": "cross-file",
+      "query": "If a program keeps signing its ordinary requests with a wrong password, why is it soon turned away before the password is even looked at?"
+    },
+    {
+      "id": "ntfy-n02",
+      "repo": "ntfy",
+      "kind": "how-it-works",
+      "query": "What becomes of a really long text that I post to a topic instead of a short note?"
+    },
+    {
+      "id": "ntfy-n03",
+      "repo": "ntfy",
+      "kind": "config-default",
+      "query": "How far ahead can I schedule a message to go out, and what happens if I ask for longer?"
+    },
+    {
+      "id": "ntfy-n04",
+      "repo": "ntfy",
+      "kind": "cross-file",
+      "query": "A browser that switched notifications on but has not been back for months: does the server ever forget it, and is it warned first?"
+    },
+    {
+      "id": "ntfy-n05",
+      "repo": "ntfy",
+      "kind": "how-it-works",
+      "query": "When I ask a topic for its earlier messages, in which ways can I say how far back to go?"
+    },
+    {
+      "id": "ntfy-d01",
+      "repo": "ntfy",
+      "kind": "exact-name",
+      "query": "Which browser push services does webPushEndpointAllowed accept?"
+    },
+    {
+      "id": "ntfy-d02",
+      "repo": "ntfy",
+      "kind": "callers",
+      "query": "Which places in the server call dispatch?"
+    },
+    {
+      "id": "kanboard-n01",
+      "repo": "kanboard",
+      "kind": "cross-file",
+      "query": "How many wrong passwords does it take before someone's account is shut, and for how long?"
+    },
+    {
+      "id": "kanboard-n02",
+      "repo": "kanboard",
+      "kind": "how-it-works",
+      "query": "When a repeating card produces its next copy, how is the new due date worked out?"
+    },
+    {
+      "id": "kanboard-n03",
+      "repo": "kanboard",
+      "kind": "cross-file",
+      "query": "Can the board close cards by itself when nobody has touched them for a long while, and what must be running on the server for that?"
+    },
+    {
+      "id": "kanboard-n04",
+      "repo": "kanboard",
+      "kind": "how-it-works",
+      "query": "How are people reminded about late cards, and can one person get everything in a single message instead of one per project?"
+    },
+    {
+      "id": "kanboard-n05",
+      "repo": "kanboard",
+      "kind": "cross-file",
+      "query": "If I forget my password, how long does the link in the email keep working, and can it be used a second time?"
+    },
+    {
+      "id": "kanboard-d01",
+      "repo": "kanboard",
+      "kind": "callers",
+      "query": "Where is duplicateRecurringTask called from?"
+    },
+    {
+      "id": "atuin-n01",
+      "repo": "atuin",
+      "kind": "cross-file",
+      "query": "Which rules can make a command that I ran never show up in my history?"
+    },
+    {
+      "id": "atuin-n02",
+      "repo": "atuin",
+      "kind": "call-path",
+      "query": "With the standard settings and no background service, does each finished command get sent to my other computers at once, or only every so often?"
+    },
+    {
+      "id": "atuin-n03",
+      "repo": "atuin",
+      "kind": "how-it-works",
+      "query": "How does syncing notice that this computer holds a different secret key from the one used for what is already on the server?"
+    },
+    {
+      "id": "atuin-n04",
+      "repo": "atuin",
+      "kind": "cross-file",
+      "query": "If I never made a secret key myself, where does it come from, and what stops two programs starting at once from each making their own?"
+    },
+    {
+      "id": "atuin-n05",
+      "repo": "atuin",
+      "kind": "cross-file",
+      "query": "On a server I host myself, can anyone create an account straight away, or do I have to switch something on?"
+    },
+    {
+      "id": "atuin-d01",
+      "repo": "atuin",
+      "kind": "callers",
+      "query": "Which code outside the History type itself calls prepare_for_storage or prepare_for_storage_with?"
+    },
+    {
+      "id": "atuin-d02",
+      "repo": "atuin",
+      "kind": "exact-name",
+      "query": "How does default_filter_mode decide which filter the search starts with?"
+    },
+    {
+      "id": "livebook-n01",
+      "repo": "livebook",
+      "kind": "cross-file",
+      "query": "I never gave my notebook a file name. Is my work saved anywhere, and where would I find it?"
+    },
+    {
+      "id": "livebook-n02",
+      "repo": "livebook",
+      "kind": "cross-file",
+      "query": "How often is my notebook written to disk while I work, and is it rewritten even when nothing has changed?"
+    },
+    {
+      "id": "livebook-n03",
+      "repo": "livebook",
+      "kind": "cross-file",
+      "query": "Why might one of my own notebooks, not a team one, lose access to its secrets after I edit the file by hand in another editor?"
+    },
+    {
+      "id": "livebook-n04",
+      "repo": "livebook",
+      "kind": "cross-file",
+      "query": "Where does the secret in the sign-in web address come from, and what happens when I open that address?"
+    },
+    {
+      "id": "livebook-n05",
+      "repo": "livebook",
+      "kind": "cross-file",
+      "query": "Once the last visitor leaves a published app, does its running copy shut down on its own, and how soon?"
+    },
+    {
+      "id": "livebook-d01",
+      "repo": "livebook",
+      "kind": "callers",
+      "query": "What calls maybe_save_notebook_sync?"
+    },
+    {
+      "id": "medplum-n01",
+      "repo": "medplum",
+      "kind": "how-it-works",
+      "query": "My webhook receiver is down. How many more times does the server try, and how long does it wait between tries?"
+    },
+    {
+      "id": "medplum-n02",
+      "repo": "medplum",
+      "kind": "cross-file",
+      "query": "Can a subscription that keeps failing be switched off automatically, and under what conditions?"
+    },
+    {
+      "id": "medplum-n03",
+      "repo": "medplum",
+      "kind": "cross-file",
+      "query": "With two-step sign-in, how many wrong codes can somebody try before further tries are refused?"
+    },
+    {
+      "id": "medplum-n04",
+      "repo": "medplum",
+      "kind": "cross-file",
+      "query": "How long does a link for choosing a new password stay usable, and does asking for another one cancel the earlier one?"
+    },
+    {
+      "id": "medplum-n05",
+      "repo": "medplum",
+      "kind": "cross-file",
+      "query": "For ordinary data requests, how many a minute may one address make, and can a single project be given a different figure?"
+    },
+    {
+      "id": "medplum-d01",
+      "repo": "medplum",
+      "kind": "callers",
+      "query": "Which code calls supersedePriorSecurityRequests?"
+    },
+    {
+      "id": "medplum-d02",
+      "repo": "medplum",
+      "kind": "exact-name",
+      "query": "How does verifyTotpToken stop the same code being accepted twice?"
+    },
+    {
+      "id": "fineract-n01",
+      "repo": "fineract",
+      "kind": "cross-file",
+      "query": "After several wrong passwords, is a staff member's login locked, and does a good sign-in wipe the count?"
+    },
+    {
+      "id": "fineract-n02",
+      "repo": "fineract",
+      "kind": "cross-file",
+      "query": "A savings account that nobody has used for a long time: what happens to it as the months go by?"
+    },
+    {
+      "id": "fineract-n03",
+      "repo": "fineract",
+      "kind": "cross-file",
+      "query": "My app sends the same request twice because the connection dropped. How does the server avoid carrying it out twice?"
+    },
+    {
+      "id": "fineract-n04",
+      "repo": "fineract",
+      "kind": "how-it-works",
+      "query": "An automatic regular transfer fails because there is not enough money. What gets written down, and do the other transfers still happen?"
+    },
+    {
+      "id": "fineract-n05",
+      "repo": "fineract",
+      "kind": "cross-file",
+      "query": "Where an action needs a second person to sign it off, can the person who asked for it approve it themselves?"
+    },
+    {
+      "id": "fineract-d01",
+      "repo": "fineract",
+      "kind": "callers",
+      "query": "Which classes call applyOverdueChargesForLoan?"
+    },
+    {
+      "id": "fineract-d02",
+      "repo": "fineract",
+      "kind": "exact-name",
+      "query": "What makes isCheckerOnly treat a user as only able to approve?"
+    }
+  ]
+}

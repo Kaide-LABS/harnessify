@@ -1,0 +1,1010 @@
+{
+  "schema_version": 1,
+  "set": "find-new-2",
+  "repos": {
+    "fineract": {
+      "remote": "apache/fineract",
+      "commit": "c643dab306fe29798951591ce825fd5e5272923e"
+    },
+    "medplum": {
+      "remote": "medplum/medplum",
+      "commit": "87a80a0c8fdbbb35d6d8c080f522f382e610203a"
+    },
+    "atuin": {
+      "remote": "atuinsh/atuin",
+      "commit": "d57805f70157da858c3d7fb6644315cc7720f1dc"
+    },
+    "ntfy": {
+      "remote": "binwiederhier/ntfy",
+      "commit": "052c966959cb0706943aed8359a0e627c2535d3e"
+    },
+    "kanboard": {
+      "remote": "kanboard/kanboard",
+      "commit": "07779a0cd9b6e087839e807f960b8a5a0b3a1866"
+    },
+    "livebook": {
+      "remote": "livebook-dev/livebook",
+      "commit": "4fc9b7417c2f82a169ab431e877dbb434bf9e181"
+    }
+  },
+  "queries": [
+    {
+      "id": "ntfy-n01",
+      "repo": "ntfy",
+      "kind": "cross-file",
+      "query": "If a program keeps signing its ordinary requests with a wrong password, why is it soon turned away before the password is even looked at?",
+      "expect": [
+        {
+          "path": "server/server_auth.go",
+          "startLine": 40,
+          "endLine": 48,
+          "why": "the allowance of failures is checked before authenticating and each failure is counted"
+        },
+        {
+          "path": "server/config.go",
+          "startLine": 115,
+          "endLine": 116,
+          "why": "size of the allowance and how fast it refills"
+        }
+      ],
+      "answer": "Each visitor has an allowance of failed sign-ins (30, one comes back every minute). It is checked first; when used up the request gets 'too many auth failures' without the password being checked."
+    },
+    {
+      "id": "ntfy-n02",
+      "repo": "ntfy",
+      "kind": "how-it-works",
+      "query": "What becomes of a really long text that I post to a topic instead of a short note?",
+      "expect": [
+        {
+          "path": "server/server.go",
+          "startLine": 1141,
+          "endLine": 1141,
+          "why": "only the first part of the body, up to the message size limit, is looked at"
+        },
+        {
+          "path": "server/server.go",
+          "startLine": 1582,
+          "endLine": 1597,
+          "why": "a body that reached the limit falls through to the attachment case"
+        },
+        {
+          "path": "server/server.go",
+          "startLine": 1628,
+          "endLine": 1676,
+          "why": "how it is stored as a file, or refused"
+        }
+      ],
+      "answer": "If it is longer than the message limit it is turned into a file attachment (with its limits and expiry), or refused if attachments are not set up."
+    },
+    {
+      "id": "ntfy-n03",
+      "repo": "ntfy",
+      "kind": "config-default",
+      "query": "How far ahead can I schedule a message to go out, and what happens if I ask for longer?",
+      "expect": [
+        {
+          "path": "server/server.go",
+          "startLine": 1533,
+          "endLine": 1536,
+          "why": "too near or too far times are refused"
+        },
+        {
+          "path": "server/config.go",
+          "startLine": 30,
+          "endLine": 31,
+          "why": "the default shortest and longest delay"
+        }
+      ],
+      "answer": "By default between 10 seconds and 3 days; outside that the publish is rejected with an error."
+    },
+    {
+      "id": "ntfy-n04",
+      "repo": "ntfy",
+      "kind": "cross-file",
+      "query": "A browser that switched notifications on but has not been back for months: does the server ever forget it, and is it warned first?",
+      "expect": [
+        {
+          "path": "server/server_webpush.go",
+          "startLine": 207,
+          "endLine": 236,
+          "why": "old subscriptions are removed and soon-to-expire ones get a warning"
+        },
+        {
+          "path": "server/config.go",
+          "startLine": 50,
+          "endLine": 51,
+          "why": "after how many days each happens"
+        }
+      ],
+      "answer": "Yes. After 55 days without an update it is sent an expiry warning, and after 60 days it is removed."
+    },
+    {
+      "id": "ntfy-n05",
+      "repo": "ntfy",
+      "kind": "how-it-works",
+      "query": "When I ask a topic for its earlier messages, in which ways can I say how far back to go?",
+      "expect": [
+        {
+          "path": "server/server.go",
+          "startLine": 2116,
+          "endLine": 2142,
+          "why": "every accepted form of the value"
+        }
+      ],
+      "answer": "all, latest, none, a message ID, a Unix time or a duration such as 12h; with nothing given, a poll returns everything and a live subscription nothing old."
+    },
+    {
+      "id": "ntfy-d01",
+      "repo": "ntfy",
+      "kind": "exact-name",
+      "query": "Which browser push services does webPushEndpointAllowed accept?",
+      "expect": [
+        {
+          "path": "server/server_webpush.go",
+          "startLine": 60,
+          "endLine": 92,
+          "why": "the list of hosts and suffixes and the check itself"
+        }
+      ],
+      "answer": "Only https addresses whose host is one of the listed Google, Mozilla and Apple hosts, or ends in .mozaws.net or .notify.windows.com."
+    },
+    {
+      "id": "ntfy-d02",
+      "repo": "ntfy",
+      "kind": "callers",
+      "query": "Which places in the server call dispatch?",
+      "expect": [
+        {
+          "path": "server/server.go",
+          "startLine": 1218,
+          "endLine": 1224,
+          "why": "an ordinary publish that is not delayed"
+        },
+        {
+          "path": "server/server.go",
+          "startLine": 1326,
+          "endLine": 1326,
+          "why": "clear and delete events"
+        },
+        {
+          "path": "server/server.go",
+          "startLine": 2358,
+          "endLine": 2363,
+          "why": "sending a delayed message when it is due"
+        },
+        {
+          "path": "server/server_account.go",
+          "startLine": 1029,
+          "endLine": 1029,
+          "why": "the account sync event"
+        }
+      ],
+      "answer": "Publishing, the clear/delete action, the delayed sender and the account sync event."
+    },
+    {
+      "id": "kanboard-n01",
+      "repo": "kanboard",
+      "kind": "cross-file",
+      "query": "How many wrong passwords does it take before someone's account is shut, and for how long?",
+      "expect": [
+        {
+          "path": "app/Subscriber/AuthSubscriber.php",
+          "startLine": 107,
+          "endLine": 114,
+          "why": "failures are counted and the account locked past the threshold"
+        },
+        {
+          "path": "app/constants.php",
+          "startLine": 144,
+          "endLine": 145,
+          "why": "the default threshold and duration"
+        },
+        {
+          "path": "app/Validator/AuthValidator.php",
+          "startLine": 62,
+          "endLine": 66,
+          "why": "a locked account is refused at login"
+        }
+      ],
+      "answer": "The account is locked for 15 minutes once the failures exceed 6 (both can be changed by environment variables)."
+    },
+    {
+      "id": "kanboard-n02",
+      "repo": "kanboard",
+      "kind": "how-it-works",
+      "query": "When a repeating card produces its next copy, how is the new due date worked out?",
+      "expect": [
+        {
+          "path": "app/Model/TaskRecurrenceModel.php",
+          "startLine": 130,
+          "endLine": 157,
+          "why": "base date, direction and unit"
+        },
+        {
+          "path": "app/Model/TaskRecurrenceModel.php",
+          "startLine": 165,
+          "endLine": 171,
+          "why": "how months are added without running into the following month"
+        }
+      ],
+      "answer": "Only if the card has a due date and a non-zero factor: from the old due date or from now, plus or minus days, months or years; month shifts keep the day inside the target month."
+    },
+    {
+      "id": "kanboard-n03",
+      "repo": "kanboard",
+      "kind": "cross-file",
+      "query": "Can the board close cards by itself when nobody has touched them for a long while, and what must be running on the server for that?",
+      "expect": [
+        {
+          "path": "app/Action/TaskCloseNoActivity.php",
+          "startLine": 68,
+          "endLine": 82,
+          "why": "closes cards unchanged for more than the set number of days"
+        },
+        {
+          "path": "app/Action/TaskCloseNoActivityColumn.php",
+          "startLine": 69,
+          "endLine": 83,
+          "why": "the same action limited to one column"
+        },
+        {
+          "path": "app/Console/TaskTriggerCommand.php",
+          "startLine": 19,
+          "endLine": 51,
+          "why": "the command that fires the daily event for projects that use it"
+        },
+        {
+          "path": "app/Console/CronjobCommand.php",
+          "startLine": 12,
+          "endLine": 16,
+          "why": "the daily cron job includes that command"
+        }
+      ],
+      "answer": "Yes, with the automatic action for inactive cards (for the whole board or for one column); the daily cron job has to run, which fires the daily task event."
+    },
+    {
+      "id": "kanboard-n04",
+      "repo": "kanboard",
+      "kind": "how-it-works",
+      "query": "How are people reminded about late cards, and can one person get everything in a single message instead of one per project?",
+      "expect": [
+        {
+          "path": "app/Console/TaskOverdueNotificationCommand.php",
+          "startLine": 27,
+          "endLine": 52,
+          "why": "the reminder command and its grouping choices"
+        },
+        {
+          "path": "app/Console/TaskOverdueNotificationCommand.php",
+          "startLine": 82,
+          "endLine": 93,
+          "why": "grouping by the assignee across projects"
+        }
+      ],
+      "answer": "A console command sends overdue notices, per project by default; the group option gathers them by assignee, the manager option sends them to project managers."
+    },
+    {
+      "id": "kanboard-n05",
+      "repo": "kanboard",
+      "kind": "cross-file",
+      "query": "If I forget my password, how long does the link in the email keep working, and can it be used a second time?",
+      "expect": [
+        {
+          "path": "app/Model/PasswordResetModel.php",
+          "startLine": 27,
+          "endLine": 27,
+          "why": "the lifetime"
+        },
+        {
+          "path": "app/Model/PasswordResetModel.php",
+          "startLine": 79,
+          "endLine": 82,
+          "why": "only active, unexpired tokens are accepted"
+        },
+        {
+          "path": "app/Controller/PasswordResetController.php",
+          "startLine": 84,
+          "endLine": 90,
+          "why": "the tokens are disabled after the password is changed"
+        }
+      ],
+      "answer": "30 minutes, and no: once a new password is set all of that user's tokens are disabled."
+    },
+    {
+      "id": "kanboard-d01",
+      "repo": "kanboard",
+      "kind": "callers",
+      "query": "Where is duplicateRecurringTask called from?",
+      "expect": [
+        {
+          "path": "app/Subscriber/RecurringTaskSubscriber.php",
+          "startLine": 24,
+          "endLine": 30,
+          "why": "when a card is moved out of the first or into the last column"
+        },
+        {
+          "path": "app/Subscriber/RecurringTaskSubscriber.php",
+          "startLine": 38,
+          "endLine": 40,
+          "why": "when a card is closed"
+        }
+      ],
+      "answer": "From the recurring task subscriber, on column moves and on closing."
+    },
+    {
+      "id": "atuin-n01",
+      "repo": "atuin",
+      "kind": "cross-file",
+      "query": "Which rules can make a command that I ran never show up in my history?",
+      "expect": [
+        {
+          "path": "crates/atuin-client/src/history.rs",
+          "startLine": 840,
+          "endLine": 846,
+          "why": "leading space, empty, ignore patterns for command and folder, secrets"
+        },
+        {
+          "path": "crates/atuin-client/src/history.rs",
+          "startLine": 881,
+          "endLine": 884,
+          "why": "commands containing a NUL byte are dropped"
+        },
+        {
+          "path": "crates/atuin/src/command/client/history.rs",
+          "startLine": 497,
+          "endLine": 504,
+          "why": "failed commands are removed when that is switched off"
+        },
+        {
+          "path": "crates/atuin/src/command/client/history.rs",
+          "startLine": 552,
+          "endLine": 554,
+          "why": "the same when the background service is used"
+        }
+      ],
+      "answer": "A leading space, an empty command, a match of the history or folder filters, a recognised secret, a NUL byte, or a non-zero exit when storing failed commands is turned off."
+    },
+    {
+      "id": "atuin-n02",
+      "repo": "atuin",
+      "kind": "call-path",
+      "query": "With the standard settings and no background service, does each finished command get sent to my other computers at once, or only every so often?",
+      "expect": [
+        {
+          "path": "crates/atuin/src/command/client/history.rs",
+          "startLine": 516,
+          "endLine": 533,
+          "why": "after a command ends a sync runs only if one is due"
+        },
+        {
+          "path": "crates/atuin-client/src/settings.rs",
+          "startLine": 1443,
+          "endLine": 1453,
+          "why": "due means automatic sync on, signed in and enough time passed"
+        },
+        {
+          "path": "crates/atuin-client/src/settings.rs",
+          "startLine": 1786,
+          "endLine": 1786,
+          "why": "the default interval"
+        }
+      ],
+      "answer": "Only every so often: a sync runs after a command if at least 5 minutes have passed since the last one (and the user is signed in)."
+    },
+    {
+      "id": "atuin-n03",
+      "repo": "atuin",
+      "kind": "how-it-works",
+      "query": "How does syncing notice that this computer holds a different secret key from the one used for what is already on the server?",
+      "expect": [
+        {
+          "path": "crates/atuin-client/src/record/sync/mod.rs",
+          "startLine": 216,
+          "endLine": 244,
+          "why": "one encrypted record is downloaded and decrypted with the local key"
+        },
+        {
+          "path": "crates/atuin-client/src/record/sync/mod.rs",
+          "startLine": 748,
+          "endLine": 752,
+          "why": "the sync stops before anything is moved"
+        }
+      ],
+      "answer": "It fetches one encrypted record from the server and tries to decrypt it; if that fails it stops with a wrong-key error before uploading or downloading."
+    },
+    {
+      "id": "atuin-n04",
+      "repo": "atuin",
+      "kind": "cross-file",
+      "query": "If I never made a secret key myself, where does it come from, and what stops two programs starting at once from each making their own?",
+      "expect": [
+        {
+          "path": "crates/atuin-common/src/encryption/paseto_v4.rs",
+          "startLine": 361,
+          "endLine": 372,
+          "why": "load it, else generate, and adopt the other one if beaten to it"
+        },
+        {
+          "path": "crates/atuin-common/src/encryption/paseto_v4.rs",
+          "startLine": 296,
+          "endLine": 321,
+          "why": "written to a temporary file and moved into place without overwriting"
+        },
+        {
+          "path": "crates/atuin-client/src/settings.rs",
+          "startLine": 1711,
+          "endLine": 1711,
+          "why": "where the key file lives by default"
+        }
+      ],
+      "answer": "It is generated on first need and saved as the file 'key' in the data folder; it is moved into place without replacing an existing file, and the loser reads the winner's key."
+    },
+    {
+      "id": "atuin-n05",
+      "repo": "atuin",
+      "kind": "cross-file",
+      "query": "On a server I host myself, can anyone create an account straight away, or do I have to switch something on?",
+      "expect": [
+        {
+          "path": "crates/atuin-server/src/handlers/user.rs",
+          "startLine": 76,
+          "endLine": 79,
+          "why": "registration is refused unless allowed"
+        },
+        {
+          "path": "crates/atuin-server/src/settings.rs",
+          "startLine": 123,
+          "endLine": 123,
+          "why": "it is off by default"
+        }
+      ],
+      "answer": "It has to be switched on: open registration is off by default."
+    },
+    {
+      "id": "atuin-d01",
+      "repo": "atuin",
+      "kind": "callers",
+      "query": "Which code outside the History type itself calls prepare_for_storage or prepare_for_storage_with?",
+      "expect": [
+        {
+          "path": "crates/atuin/src/command/client/history.rs",
+          "startLine": 581,
+          "endLine": 583,
+          "why": "before a command is recorded from the shell"
+        },
+        {
+          "path": "crates/atuin/src/command/client/history.rs",
+          "startLine": 1301,
+          "endLine": 1302,
+          "why": "a helper that builds a prepared entry"
+        },
+        {
+          "path": "crates/atuin-daemon/src/grpc/history/mod.rs",
+          "startLine": 137,
+          "endLine": 143,
+          "why": "the background service when it receives a command"
+        }
+      ],
+      "answer": "The history start command, a second helper in the same file, and the daemon's start-history handler."
+    },
+    {
+      "id": "atuin-d02",
+      "repo": "atuin",
+      "kind": "exact-name",
+      "query": "How does default_filter_mode decide which filter the search starts with?",
+      "expect": [
+        {
+          "path": "crates/atuin-client/src/settings.rs",
+          "startLine": 1662,
+          "endLine": 1677,
+          "why": "the whole decision"
+        }
+      ],
+      "answer": "The configured mode if it is among the enabled filters; otherwise the first enabled one, skipping workspace unless inside a repository with workspaces on; otherwise global."
+    },
+    {
+      "id": "livebook-n01",
+      "repo": "livebook",
+      "kind": "cross-file",
+      "query": "I never gave my notebook a file name. Is my work saved anywhere, and where would I find it?",
+      "expect": [
+        {
+          "path": "lib/livebook/session.ex",
+          "startLine": 2917,
+          "endLine": 2940,
+          "why": "with no file, a path is built under the autosave folder"
+        },
+        {
+          "path": "lib/livebook/settings.ex",
+          "startLine": 14,
+          "endLine": 27,
+          "why": "which folder that is"
+        }
+      ],
+      "answer": "Yes: in the autosave folder (by default 'autosaved' inside the data folder), under a date and time folder with a few random characters, named after the title."
+    },
+    {
+      "id": "livebook-n02",
+      "repo": "livebook",
+      "kind": "cross-file",
+      "query": "How often is my notebook written to disk while I work, and is it rewritten even when nothing has changed?",
+      "expect": [
+        {
+          "path": "lib/livebook/session.ex",
+          "startLine": 1048,
+          "endLine": 1055,
+          "why": "a timer set from the notebook interval"
+        },
+        {
+          "path": "lib/livebook/session.ex",
+          "startLine": 1920,
+          "endLine": 1922,
+          "why": "what happens when it fires"
+        },
+        {
+          "path": "lib/livebook/session.ex",
+          "startLine": 2913,
+          "endLine": 2915,
+          "why": "saves only when there is something to save"
+        },
+        {
+          "path": "lib/livebook/notebook.ex",
+          "startLine": 189,
+          "endLine": 189,
+          "why": "the default interval"
+        }
+      ],
+      "answer": "Every 5 seconds by default, but only when there are unsaved changes (or warnings) and no save is already running."
+    },
+    {
+      "id": "livebook-n03",
+      "repo": "livebook",
+      "kind": "cross-file",
+      "query": "Why might one of my own notebooks, not a team one, lose access to its secrets after I edit the file by hand in another editor?",
+      "expect": [
+        {
+          "path": "lib/livebook/live_markdown/export.ex",
+          "startLine": 381,
+          "endLine": 390,
+          "why": "on saving, a signature over the content is appended"
+        },
+        {
+          "path": "lib/livebook/live_markdown/import.ex",
+          "startLine": 680,
+          "endLine": 697,
+          "why": "on opening it is checked and a warning given if it fails"
+        },
+        {
+          "path": "lib/livebook/hubs/personal.ex",
+          "startLine": 239,
+          "endLine": 256,
+          "why": "the signature is an encryption bound to the file content"
+        }
+      ],
+      "answer": "Saving stamps the file with a token tied to its content; after an outside edit the stamp no longer verifies, so the access recorded in it is not restored."
+    },
+    {
+      "id": "livebook-n04",
+      "repo": "livebook",
+      "kind": "cross-file",
+      "query": "Where does the secret in the sign-in web address come from, and what happens when I open that address?",
+      "expect": [
+        {
+          "path": "lib/livebook/config.ex",
+          "startLine": 82,
+          "endLine": 100,
+          "why": "the token is made at random once per run and kept in memory"
+        },
+        {
+          "path": "lib/livebook_web/plugs/auth_plug.ex",
+          "startLine": 88,
+          "endLine": 99,
+          "why": "a correct token is remembered in the session and removed from the address"
+        },
+        {
+          "path": "lib/livebook.ex",
+          "startLine": 139,
+          "endLine": 148,
+          "why": "a password or an environment switch can replace it"
+        }
+      ],
+      "answer": "A random token generated when first needed (unless a password is set or sign-in is off); opening the address with it stores it in the session and redirects to the address without it."
+    },
+    {
+      "id": "livebook-n05",
+      "repo": "livebook",
+      "kind": "cross-file",
+      "query": "Once the last visitor leaves a published app, does its running copy shut down on its own, and how soon?",
+      "expect": [
+        {
+          "path": "lib/livebook/session.ex",
+          "startLine": 1069,
+          "endLine": 1082,
+          "why": "a close timer starts when no clients remain"
+        },
+        {
+          "path": "lib/livebook/session.ex",
+          "startLine": 2092,
+          "endLine": 2095,
+          "why": "the timer stops the session"
+        },
+        {
+          "path": "lib/livebook/notebook/app_settings.ex",
+          "startLine": 141,
+          "endLine": 153,
+          "why": "by default only apps with one copy per visitor get a delay, of five seconds"
+        }
+      ],
+      "answer": "Apps with one session per user close 5 seconds after the last client leaves; a single shared session has no timer by default."
+    },
+    {
+      "id": "livebook-d01",
+      "repo": "livebook",
+      "kind": "callers",
+      "query": "What calls maybe_save_notebook_sync?",
+      "expect": [
+        {
+          "path": "lib/livebook/session.ex",
+          "startLine": 1157,
+          "endLine": 1159,
+          "why": "an explicit synchronous save request"
+        },
+        {
+          "path": "lib/livebook/session.ex",
+          "startLine": 3178,
+          "endLine": 3179,
+          "why": "just before the session closes"
+        }
+      ],
+      "answer": "The save_sync call handler and before_close."
+    },
+    {
+      "id": "medplum-n01",
+      "repo": "medplum",
+      "kind": "how-it-works",
+      "query": "My webhook receiver is down. How many more times does the server try, and how long does it wait between tries?",
+      "expect": [
+        {
+          "path": "packages/server/src/workers/subscription.ts",
+          "startLine": 99,
+          "endLine": 99,
+          "why": "the default number of retries"
+        },
+        {
+          "path": "packages/server/src/workers/subscription.ts",
+          "startLine": 122,
+          "endLine": 125,
+          "why": "base and longest wait"
+        },
+        {
+          "path": "packages/server/src/workers/subscription.ts",
+          "startLine": 199,
+          "endLine": 200,
+          "why": "the wait doubles each time with some randomness"
+        },
+        {
+          "path": "packages/server/src/workers/subscription.ts",
+          "startLine": 1103,
+          "endLine": 1108,
+          "why": "the subscription may set its own number"
+        }
+      ],
+      "answer": "4 retries by default (settable on the subscription), starting at 20 seconds and doubling up to 8 hours, plus or minus 10 percent."
+    },
+    {
+      "id": "medplum-n02",
+      "repo": "medplum",
+      "kind": "cross-file",
+      "query": "Can a subscription that keeps failing be switched off automatically, and under what conditions?",
+      "expect": [
+        {
+          "path": "packages/server/src/workers/subscription.ts",
+          "startLine": 1108,
+          "endLine": 1115,
+          "why": "only a delivery that has used all retries is counted"
+        },
+        {
+          "path": "packages/server/src/workers/subscription-failure-tracker.ts",
+          "startLine": 58,
+          "endLine": 78,
+          "why": "the rules come from the project or else the server configuration"
+        },
+        {
+          "path": "packages/server/src/workers/subscription-failure-tracker.ts",
+          "startLine": 92,
+          "endLine": 125,
+          "why": "failures within a time window are counted against each rule"
+        },
+        {
+          "path": "packages/server/src/workers/subscription.ts",
+          "startLine": 1143,
+          "endLine": 1147,
+          "why": "the subscription is set to off with an error text"
+        }
+      ],
+      "answer": "Yes, when rules are configured: if the number of finally failed deliveries in a rule's time window reaches its limit, the status becomes off."
+    },
+    {
+      "id": "medplum-n03",
+      "repo": "medplum",
+      "kind": "cross-file",
+      "query": "With two-step sign-in, how many wrong codes can somebody try before further tries are refused?",
+      "expect": [
+        {
+          "path": "packages/server/src/constants.ts",
+          "startLine": 52,
+          "endLine": 53,
+          "why": "the limit for one sign-in and for one user"
+        },
+        {
+          "path": "packages/server/src/constants.ts",
+          "startLine": 43,
+          "endLine": 43,
+          "why": "the length of the time window"
+        },
+        {
+          "path": "packages/server/src/auth/mfalimit.ts",
+          "startLine": 22,
+          "endLine": 31,
+          "why": "both counters are checked and raised together and expire"
+        }
+      ],
+      "answer": "5 for one sign-in and 20 for one user within 10 minutes. (A separate per-address request limit also applies to these addresses.)"
+    },
+    {
+      "id": "medplum-n04",
+      "repo": "medplum",
+      "kind": "cross-file",
+      "query": "How long does a link for choosing a new password stay usable, and does asking for another one cancel the earlier one?",
+      "expect": [
+        {
+          "path": "packages/server/src/constants.ts",
+          "startLine": 62,
+          "endLine": 66,
+          "why": "the lifetimes by kind of link"
+        },
+        {
+          "path": "packages/server/src/auth/resetpassword.ts",
+          "startLine": 113,
+          "endLine": 123,
+          "why": "earlier requests are cancelled and the new one gets an expiry"
+        },
+        {
+          "path": "packages/server/src/auth/securityrequest.ts",
+          "startLine": 92,
+          "endLine": 92,
+          "why": "which earlier ones are cancelled"
+        }
+      ],
+      "answer": "A reset link lasts 1 hour (an invitation 7 days); asking again marks the earlier requests of the same kind as used."
+    },
+    {
+      "id": "medplum-n05",
+      "repo": "medplum",
+      "kind": "cross-file",
+      "query": "For ordinary data requests, how many a minute may one address make, and can a single project be given a different figure?",
+      "expect": [
+        {
+          "path": "packages/server/src/ratelimit.ts",
+          "startLine": 63,
+          "endLine": 68,
+          "why": "the general group and its built-in figure"
+        },
+        {
+          "path": "packages/server/src/config/utils.ts",
+          "startLine": 59,
+          "endLine": 59,
+          "why": "the server default"
+        },
+        {
+          "path": "packages/server/src/ratelimit.ts",
+          "startLine": 156,
+          "endLine": 163,
+          "why": "a project setting overrides it for signed-in requests"
+        },
+        {
+          "path": "packages/server/src/ratelimit.ts",
+          "startLine": 132,
+          "endLine": 136,
+          "why": "counted per address"
+        }
+      ],
+      "answer": "60,000 a minute by default per address; the server configuration can change it and a project system setting overrides it."
+    },
+    {
+      "id": "medplum-d01",
+      "repo": "medplum",
+      "kind": "callers",
+      "query": "Which code calls supersedePriorSecurityRequests?",
+      "expect": [
+        {
+          "path": "packages/server/src/auth/resetpassword.ts",
+          "startLine": 114,
+          "endLine": 114,
+          "why": "when a password reset or invitation is created"
+        },
+        {
+          "path": "packages/server/src/auth/verifyemail.ts",
+          "startLine": 88,
+          "endLine": 88,
+          "why": "when an email verification is created"
+        }
+      ],
+      "answer": "resetPassword and the email verification request."
+    },
+    {
+      "id": "medplum-d02",
+      "repo": "medplum",
+      "kind": "exact-name",
+      "query": "How does verifyTotpToken stop the same code being accepted twice?",
+      "expect": [
+        {
+          "path": "packages/server/src/auth/mfalimit.ts",
+          "startLine": 102,
+          "endLine": 119,
+          "why": "a valid code is claimed once in Redis with an expiry"
+        }
+      ],
+      "answer": "After checking the code it records it with a set-if-absent key that lives a little longer than the accepted window; a second claim fails."
+    },
+    {
+      "id": "fineract-n01",
+      "repo": "fineract",
+      "kind": "cross-file",
+      "query": "After several wrong passwords, is a staff member's login locked, and does a good sign-in wipe the count?",
+      "expect": [
+        {
+          "path": "fineract-provider/src/main/java/org/apache/fineract/infrastructure/security/service/LoginAttemptEventListener.java",
+          "startLine": 50,
+          "endLine": 94,
+          "why": "counts failures when the limit is switched on, clears them on success"
+        },
+        {
+          "path": "fineract-core/src/main/java/org/apache/fineract/useradministration/domain/AppUser.java",
+          "startLine": 485,
+          "endLine": 497,
+          "why": "the account locks at the limit, and the reset"
+        }
+      ],
+      "answer": "If the retry limit is enabled (globally and for that user), the account is locked when failures reach it; a successful sign-in sets the count back to zero."
+    },
+    {
+      "id": "fineract-n02",
+      "repo": "fineract",
+      "kind": "cross-file",
+      "query": "A savings account that nobody has used for a long time: what happens to it as the months go by?",
+      "expect": [
+        {
+          "path": "fineract-provider/src/main/java/org/apache/fineract/portfolio/savings/jobs/updatesavingsdormantaccounts/UpdateSavingsDormantAccountsTasklet.java",
+          "startLine": 46,
+          "endLine": 65,
+          "why": "the job moves accounts through three stages"
+        },
+        {
+          "path": "fineract-provider/src/main/java/org/apache/fineract/portfolio/savings/service/SavingsAccountReadPlatformServiceImpl.java",
+          "startLine": 1289,
+          "endLine": 1357,
+          "why": "which accounts are due for each stage, by the days set on the product"
+        },
+        {
+          "path": "fineract-savings/src/main/java/org/apache/fineract/portfolio/savings/domain/SavingsAccount.java",
+          "startLine": 3366,
+          "endLine": 3400,
+          "why": "what each stage does to the account"
+        }
+      ],
+      "answer": "With dormancy tracking on the product it becomes inactive (charging any no-activity fee), then dormant, then is escheated: the balance is taken out and the account closed."
+    },
+    {
+      "id": "fineract-n03",
+      "repo": "fineract",
+      "kind": "cross-file",
+      "query": "My app sends the same request twice because the connection dropped. How does the server avoid carrying it out twice?",
+      "expect": [
+        {
+          "path": "fineract-core/src/main/java/org/apache/fineract/infrastructure/core/filters/IdempotencyStoreFilter.java",
+          "startLine": 56,
+          "endLine": 58,
+          "why": "the key is read from a request header"
+        },
+        {
+          "path": "fineract-core/src/main/java/org/apache/fineract/commands/service/IdempotencyKeyResolver.java",
+          "startLine": 35,
+          "endLine": 37,
+          "why": "which key is used"
+        },
+        {
+          "path": "fineract-core/src/main/java/org/apache/fineract/commands/service/SynchronousCommandProcessingService.java",
+          "startLine": 241,
+          "endLine": 263,
+          "why": "a repeat of a known key is rejected according to its state"
+        },
+        {
+          "path": "fineract-core/src/main/java/org/apache/fineract/commands/service/CommandSourceService.java",
+          "startLine": 68,
+          "endLine": 75,
+          "why": "two at the same moment collide on a unique constraint"
+        }
+      ],
+      "answer": "The client sends an idempotency key; a command already recorded under that key, action and entity is not run again, and a unique constraint covers simultaneous arrivals."
+    },
+    {
+      "id": "fineract-n04",
+      "repo": "fineract",
+      "kind": "how-it-works",
+      "query": "An automatic regular transfer fails because there is not enough money. What gets written down, and do the other transfers still happen?",
+      "expect": [
+        {
+          "path": "fineract-provider/src/main/java/org/apache/fineract/portfolio/account/jobs/executestandinginstructions/ExecuteStandingInstructionsTasklet.java",
+          "startLine": 114,
+          "endLine": 126,
+          "why": "the last run date is set only on success and errors are raised after all are tried"
+        },
+        {
+          "path": "fineract-provider/src/main/java/org/apache/fineract/portfolio/account/jobs/executestandinginstructions/ExecuteStandingInstructionsTasklet.java",
+          "startLine": 135,
+          "endLine": 166,
+          "why": "the failure is caught and written to the history table"
+        }
+      ],
+      "answer": "A history row marked failed with the error is stored, the last-run date is not updated, the other instructions are still processed, and the job reports the errors at the end."
+    },
+    {
+      "id": "fineract-n05",
+      "repo": "fineract",
+      "kind": "cross-file",
+      "query": "Where an action needs a second person to sign it off, can the person who asked for it approve it themselves?",
+      "expect": [
+        {
+          "path": "fineract-core/src/main/java/org/apache/fineract/commands/service/PortfolioCommandSourceWritePlatformServiceImpl.java",
+          "startLine": 141,
+          "endLine": 150,
+          "why": "the maker is refused as checker unless allowed"
+        },
+        {
+          "path": "fineract-provider/src/main/java/org/apache/fineract/infrastructure/configuration/domain/ConfigurationDomainServiceJpa.java",
+          "startLine": 77,
+          "endLine": 79,
+          "why": "the global setting that allows it"
+        }
+      ],
+      "answer": "Not unless the setting for same maker and checker is enabled or they are a checker super user."
+    },
+    {
+      "id": "fineract-d01",
+      "repo": "fineract",
+      "kind": "callers",
+      "query": "Which classes call applyOverdueChargesForLoan?",
+      "expect": [
+        {
+          "path": "fineract-provider/src/main/java/org/apache/fineract/cob/loan/ApplyChargeToOverdueLoansBusinessStep.java",
+          "startLine": 41,
+          "endLine": 41,
+          "why": "the close-of-business step"
+        },
+        {
+          "path": "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/jobs/applychargetooverdueloaninstallment/ApplyChargeToOverdueLoanInstallmentTasklet.java",
+          "startLine": 72,
+          "endLine": 72,
+          "why": "the scheduled job"
+        }
+      ],
+      "answer": "The close-of-business step and the scheduled overdue-charge job."
+    },
+    {
+      "id": "fineract-d02",
+      "repo": "fineract",
+      "kind": "exact-name",
+      "query": "What makes isCheckerOnly treat a user as only able to approve?",
+      "expect": [
+        {
+          "path": "fineract-core/src/main/java/org/apache/fineract/commands/service/PortfolioCommandSourceWritePlatformServiceImpl.java",
+          "startLine": 158,
+          "endLine": 164,
+          "why": "the two conditions"
+        }
+      ],
+      "answer": "The user lacks the permission for the task itself but holds the checker permission for it, or is a checker super user."
+    }
+  ]
+}
