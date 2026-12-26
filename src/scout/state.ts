@@ -13,8 +13,6 @@ export interface Project {
   readonly root: string;
   /** The state folder of the repository. */
   readonly dir: string;
-  /** The record of what `scout on` changed in this work folder. */
-  readonly record: string;
   /** git's own list of files to leave out, or null without git. */
   readonly exclude: string | null;
 }
@@ -35,7 +33,7 @@ export function project(folder: string): Project {
   const common = top === null ? null : git("--git-common-dir");
   const exclude = top === null ? null : git("--git-path", "info/exclude");
   const dir = join(stateHome(), sha256(common === null ? root : realpathSync.native(resolve(here, common))).slice(0, 16));
-  return { root, dir, record: join(dir, `on-${sha256(root).slice(0, 16)}.json`), exclude: exclude === null ? null : resolve(here, exclude) };
+  return { root, dir, exclude: exclude === null ? null : resolve(here, exclude) };
 }
 
 const TABLES = `

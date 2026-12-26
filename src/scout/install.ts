@@ -2,14 +2,15 @@
 // block in git's private ignore list. What was there before is kept in a record outside the project, so that `off` puts it back byte for byte. A file of the
 // person is never overwritten and never deleted.
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { askGit, within } from "../git.ts";
 import { sha256 } from "../hash.ts";
 import { layer, stateHome } from "./state.ts";
 import type { Project } from "./state.ts";
-import { CLI, HOOK, MARK, NODE, checker, reader } from "./texts.ts";
+import { CLI, HOOK, NODE, checker, reader } from "./texts.ts";
 
 export interface Settings { model: string; minFiles: number; minTokens: number }
 export const DEFAULTS: Settings = { model: "haiku", minFiles: 3, minTokens: 6000 };
@@ -21,68 +22,83 @@ export function helperOf(name: unknown): "reader" | "checker" | null {
 const TAG = "hfy-scout";
 
 interface Change { path: string; kind: "own" | "settings" | "exclude"; before: string | null; written: string }
-export interface Record_ { v: 1; settings: Settings; changes: Change[]; folders: string[] }
-
-export function record(p: Project): Record_ | null {
-  try {
-    return JSON.parse(readFileSync(p.record, "utf8")) as Record_;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new Error(`the record ${p.record} can not be read: ${(e as Error).message}`);
-  }
-}
+interface Record_ { v: 1; settings: Settings; changes: Change[]; folders: string[] }
 
 export interface Found {
   readonly record: Record_;
-  /** Where the record lies; after a move it is not where this folder would put a new one. */
+  readonly id: string;
   readonly file: string;
-  /** "moved": the folder it was made for is gone. "copy": it is still there, so its record stays. */
-  readonly how: "here" | "moved" | "copy";
+  /** "moved": the folder it was made for is not this one, and does not use it. "copy": it does, so the record stays. "lost": the record is gone or damaged. */
+  readonly how: "here" | "moved" | "copy" | "lost";
 }
 
 const settingsOf = (root: string): string => join(root, ".claude", "settings.local.json");
-const isRecord = (file: unknown): file is string => typeof file === "string" && within(stateHome(), file) && /^on-[0-9a-f]{16}\.json$/.test(basename(file)) && existsSync(file);
+const helpersOf = (root: string, model: string, id: string): [string, Buffer][] => [
+  [join(root, ".claude", "agents", "reader.md"), Buffer.from(reader(model, id))],
+  [join(root, ".claude", "agents", "checker.md"), Buffer.from(checker(model, id))],
+];
 /** The folder a record was made for: the first thing `on` writes is <folder>/.claude/agents/reader.md. */
 const madeFor = (r: Record_): string => dirname(dirname(dirname((r.changes[0] as Change).path)));
+const textOf = (path: string): string => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return ""; // not there, or nothing to read
+  }
+};
+const idsIn = (text: string): string[] => [...new Set([...text.matchAll(/(?:\bon-|^# hfy-scout )([0-9a-f]{16})\b/gm)].map((m) => m[1] as string))];
+const idsOf = (root: string): string[] => idsIn([settingsOf(root), ...helpersOf(root, "", "").map(([f]) => f)].map(textOf).join("\n"));
+
+/** A record by its id, from the person's own state folder and nowhere else. Null if it is gone or damaged. */
+function load(p: Project, id: string): Found | null {
+  const states = existsSync(stateHome()) ? readdirSync(stateHome()) : [];
+  const file = states.map((repository) => join(stateHome(), repository, `on-${id}.json`)).find((f) => existsSync(f));
+  if (file === undefined) return null;
+  let record: Record_;
+  try {
+    record = JSON.parse(readFileSync(file, "utf8")) as Record_;
+  } catch (e) {
+    if (e instanceof SyntaxError) return null;
+    throw e;
+  }
+  const first = madeFor(record);
+  const how = existsSync(first) && realpathSync.native(first) === p.root ? "here" : idsOf(first).includes(id) ? "copy" : "moved";
+  return { record, id, file, how };
+}
+
+/** Without its record, what is ours is known by its content. The settings file then comes back without our hooks, not byte for byte. */
+function rebuilt(p: Project, id: string): Found | null {
+  const settings = settingsOf(p.root);
+  const model = helpersOf(p.root, "", id).map(([f]) => /^model: (.+)$/m.exec(textOf(f))?.[1]).find((m) => m !== undefined) ?? DEFAULTS.model;
+  const own = helpersOf(p.root, model, id);
+  if (!idsIn(textOf(settings)).includes(id) && !own.some(([f, data]) => bytes(f)?.equals(data) === true)) return null; // only a file that the person made theirs
+  const changes: Change[] = own.map(([path, data]) => ({ path, kind: "own", before: null, written: sha256(data) }));
+  changes.push({ path: settings, kind: "settings", before: null, written: "" });
+  if (p.exclude !== null) changes.push({ path: p.exclude, kind: "exclude", before: null, written: "" });
+  return { record: { v: 1, settings: { ...DEFAULTS, model }, changes, folders: [join(p.root, ".claude"), join(p.root, ".claude", "agents")] }, id, file: join(p.dir, `on-${id}.json`), how: "lost" };
+}
 
 /**
- * The record of this work folder. After a move or a rename it is found through what `on` left in the folder: our hooks name the record, and the block in git's
- * ignore list names its id. Only a record in the person's own state folder is ever read.
+ * Whether the scout is on here, and the way back. It is told only by what `on` left in this folder, never by the folder's place: a folder can be moved, copied, or
+ * stand where another one stood. Git's ignore list counts only where it lies inside the folder; work folders of one repository share it.
  */
 export function find(p: Project): Found | null {
-  const own = record(p);
-  if (own !== null) return { record: own, file: p.record, how: "here" };
-  const load = (file: string): Found | null => {
-    try {
-      const r = record({ ...p, record: file });
-      return r === null || r.changes.length === 0 ? null : { record: r, file, how: existsSync(madeFor(r)) ? "copy" : "moved" };
-    } catch {
-      return null; // the record of another folder that can not be read is none of ours
-    }
-  };
-  try {
-    const all = parse(readFileSync(settingsOf(p.root)), settingsOf(p.root));
-    for (const g of Object.values((all.hooks ?? {}) as Record<string, unknown[]>).flat()) {
-      for (const h of table(g) && Array.isArray(g.hooks) ? g.hooks : []) if (isOurs(h) && isRecord((h as { args: unknown[] }).args[3])) return load((h as { args: string[] }).args[3] as string);
-    }
-  } catch {
-    // no settings file, or one that can not be read: the ignore list may still say
+  const ids = idsOf(p.root);
+  for (const id of ids) {
+    const found = load(p, id) ?? rebuilt(p, id);
+    if (found !== null) return found;
   }
-  if (p.exclude === null || !existsSync(p.exclude) || !existsSync(stateHome())) return null;
-  for (const [, id] of readFileSync(p.exclude, "latin1").matchAll(new RegExp(`^# ${TAG} ([0-9a-f]{16}) begin`, "gm"))) {
-    for (const repository of readdirSync(stateHome())) {
-      const file = join(stateHome(), repository, `on-${id}.json`);
-      const found = isRecord(file) ? load(file) : null;
-      // the list is shared by the work folders of a repository: the block is ours only if a file of this record lies here
-      if (found?.how === "moved" && found.record.changes.some((c) => c.kind === "own" && bytes(here(p, found, c) ?? "") !== null)) return found;
-    }
+  if (p.exclude === null || !within(p.root, p.exclude)) return null;
+  for (const id of idsIn(textOf(p.exclude))) {
+    const found = load(p, id);
+    if (found !== null && found.record.changes.some((c) => c.kind === "exclude" && within(madeFor(found.record), c.path))) return found;
   }
   return null;
 }
 
 /** Where a change of the record lies now, or null for one that is not this folder's to undo. */
 function here(p: Project, f: Found, c: Change): string | null {
-  if (f.how === "here") return c.path;
+  if (f.how === "here" || f.how === "lost") return c.path;
   const from = madeFor(f.record);
   if (within(from, c.path)) return join(p.root, relative(from, c.path));
   // git's ignore list outside the folder (a linked work folder): after a copy the first folder still needs its block
@@ -141,8 +157,7 @@ function sameNames(folder: string): string[] {
     });
 }
 
-// the record is named to the hooks and to `off`, so that both find it when the folder has another name
-const hookOf = (p: Project): object => ({ type: "command", command: NODE, args: ["--no-warnings", HOOK, TAG, p.record], timeout: 30 });
+const hookOf = (id: string): object => ({ type: "command", command: NODE, args: ["--no-warnings", HOOK, TAG, `on-${id}`], timeout: 30 });
 const HOOKS: Record<string, { matcher?: string }> = { SessionStart: {}, PreToolUse: { matcher: "Agent|Task|Bash" }, PostToolUse: { matcher: "Agent|Task|Bash" }, PostToolUseFailure: { matcher: "Bash" } };
 const table = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -165,10 +180,10 @@ function shaped(all: object, like: Buffer | null): Buffer {
   return Buffer.from((old.startsWith("\uFEFF") ? "\uFEFF" : "") + (old.includes("\r\n") ? text.replaceAll("\n", "\r\n") : text));
 }
 
-function withHooks(p: Project, before: Buffer | null, path: string): Buffer {
+function withHooks(id: string, before: Buffer | null, path: string): Buffer {
   const all = before === null ? {} : parse(before, path);
   const hooks = { ...((all.hooks ?? {}) as Record<string, unknown[]>) };
-  for (const [event, more] of Object.entries(HOOKS)) hooks[event] = [...(hooks[event] ?? []), { ...more, hooks: [hookOf(p)] }];
+  for (const [event, more] of Object.entries(HOOKS)) hooks[event] = [...(hooks[event] ?? []), { ...more, hooks: [hookOf(id)] }];
   return shaped({ ...all, hooks }, before);
 }
 const isOurs = (h: unknown): boolean => table(h) && Array.isArray(h.args) && h.args.includes(TAG);
@@ -188,16 +203,16 @@ function withoutHooks(now: Buffer, before: Buffer | null, path: string): Buffer 
   return JSON.stringify(rest) === JSON.stringify(had) && before !== null ? before : shaped(rest, now);
 }
 
-const fence = (file: string): [string, string] => [`# ${TAG} ${file.slice(-21, -5)} begin`, `# ${TAG} ${file.slice(-21, -5)} end`];
-function withBlock(p: Project, before: Buffer | null, names: readonly string[]): Buffer {
+const fence = (id: string): [string, string] => [`# ${TAG} ${id} begin`, `# ${TAG} ${id} end`];
+function withBlock(id: string, before: Buffer | null, names: readonly string[]): Buffer {
   const old = before ?? Buffer.alloc(0);
   const eol = old.includes("\r\n") ? "\r\n" : "\n";
-  const [begin, end] = fence(p.record);
+  const [begin, end] = fence(id);
   const gap = old.length === 0 || old.at(-1) === 10 ? "" : eol;
   return Buffer.concat([old, Buffer.from(`${gap}${[begin, ...names, end].join(eol)}${eol}`)]);
 }
-function withoutBlock(file: string, now: Buffer, before: Buffer | null): Buffer | null {
-  const [begin, end] = fence(file);
+function withoutBlock(id: string, now: Buffer, before: Buffer | null): Buffer | null {
+  const [begin, end] = fence(id);
   const text = now.toString("latin1"); // byte for byte
   const lines = text.split(/(?<=\n)/);
   const from = lines.findIndex((l) => l.trimEnd() === begin);
@@ -208,10 +223,10 @@ function withoutBlock(file: string, now: Buffer, before: Buffer | null): Buffer 
   return before === null && left === "" ? null : Buffer.from(left, "latin1");
 }
 
-/** Puts back what the record says was there. Says what it had to leave. */
+/** Puts back what the record says was there. Says what it had to leave. The helper files go last: stopped halfway, they still name the record. */
 function restore(p: Project, f: Found): string[] {
   const left: string[] = [];
-  for (const change of f.record.changes) {
+  for (const change of [...f.record.changes].reverse()) {
     const path = here(p, f, change);
     if (path === null) continue;
     const c = { ...change, path };
@@ -231,7 +246,7 @@ function restore(p: Project, f: Found): string[] {
         continue;
       }
       try {
-        back = c.kind === "settings" ? withoutHooks(now, before, c.path) : withoutBlock(f.file, now, before);
+        back = c.kind === "settings" ? withoutHooks(now, before, c.path) : withoutBlock(f.id, now, before);
       } catch (e) {
         left.push(`${c.path} was left as it is: ${(e as Error).message}. Remove the hooks that name "${TAG}" yourself.`);
         continue;
@@ -240,7 +255,7 @@ function restore(p: Project, f: Found): string[] {
     if (back === null) rmSync(c.path, { force: true });
     else if (!back.equals(now)) replace(c.path, back);
   }
-  const made = f.record.folders.flatMap((folder) => (f.how === "here" ? [folder] : within(madeFor(f.record), folder) ? [join(p.root, relative(madeFor(f.record), folder))] : []));
+  const made = f.record.folders.flatMap((folder) => (f.how === "here" || f.how === "lost" ? [folder] : within(madeFor(f.record), folder) ? [join(p.root, relative(madeFor(f.record), folder))] : []));
   for (const folder of made.reverse()) if (lstatSync(folder, { throwIfNoEntry: false })?.isDirectory() === true && readdirSync(folder).length === 0) rmdirSync(folder);
   if (f.how !== "copy") rmSync(f.file, { force: true });
   return left;
@@ -276,14 +291,15 @@ export function on(p: Project, wanted: Partial<Settings> = {}): string {
     const settings: Settings = { ...DEFAULTS, ...had?.record.settings, ...wanted };
     checkSettings(settings);
     const agents = join(p.root, ".claude", "agents");
-    const local = join(p.root, ".claude", "settings.local.json");
-    const own: [string, Buffer][] = [[join(agents, "reader.md"), Buffer.from(reader(settings.model))], [join(agents, "checker.md"), Buffer.from(checker(settings.model))]];
+    const local = settingsOf(p.root);
     if (had !== null) {
-      const same = had.how === "here" && had.record.changes.every((c) => bytes(c.path) !== null && sha256(bytes(c.path) as Buffer) === c.written) && own.every(([f, data]) => bytes(f)?.equals(data) === true);
+      const same = had.how === "here" && had.record.changes.every((c) => bytes(c.path) !== null && sha256(bytes(c.path) as Buffer) === c.written) && helpersOf(p.root, settings.model, had.id).every(([f, data]) => bytes(f)?.equals(data) === true);
       if (same && JSON.stringify(settings) === JSON.stringify(had.record.settings)) return `hfy scout is already on in ${p.root}.`;
       const left = restore(p, had);
       if (left.length > 0) throw new Error(`${left.join("\n")}\nhfy scout is now off; switch it on again when that is settled.`);
     }
+    const id = randomBytes(8).toString("hex");
+    const own = helpersOf(p.root, settings.model, id);
     for (const path of [agents, local, ...own.map(([f]) => f)]) {
       const link = linkIn(p.root, path);
       if (link !== null) throw new Error(`${link} is a link; nothing is written through a link, and nothing was changed`);
@@ -298,22 +314,23 @@ export function on(p: Project, wanted: Partial<Settings> = {}): string {
       plan.push([{ path, kind, before: before?.toString("base64") ?? null, written: sha256(data) }, data]);
     };
     for (const [path, data] of own) add(path, "own", () => data);
-    add(local, "settings", (before) => withHooks(p, before, local));
+    add(local, "settings", (before) => withHooks(id, before, local));
     const notes: string[] = [];
     if (p.exclude !== null) {
       const link = linkIn(dirname(dirname(p.exclude)), p.exclude);
       const names = ["/.claude/agents/reader.md", "/.claude/agents/checker.md", ...(existsSync(local) ? [] : ["/.claude/settings.local.json"])];
-      if (link === null) add(p.exclude, "exclude", (before) => withBlock(p, before, names));
+      if (link === null) add(p.exclude, "exclude", (before) => withBlock(id, before, names));
       else notes.push(`${link} is a link, so git was not told to leave the new files out. Do not commit them.`);
     }
     const made = [...new Set(plan.flatMap(([c]) => folders(c.path)))];
     const r: Record_ = { v: 1, settings, changes: plan.map(([c]) => c), folders: made };
-    writeFileSync(p.record, JSON.stringify(r), { mode: 0o600 }); // first: a kill from here on leaves a way back
+    const file = join(p.dir, `on-${id}.json`);
+    writeFileSync(file, JSON.stringify(r), { mode: 0o600 }); // first: a kill from here on leaves a way back
     try {
       for (const f of made) mkdirSync(f, { recursive: true });
       for (const [c, data] of plan) replace(c.path, data);
     } catch (e) {
-      restore(p, { record: r, file: p.record, how: "here" });
+      restore(p, { record: r, id, file, how: "here" });
       throw e;
     }
     if (p.exclude !== null && askGit(p.root, ["status", "--porcelain", "--", ".claude/settings.local.json"]).out.trim() !== "")
@@ -363,22 +380,14 @@ function lostHooks(path: string): string[] {
     .map(([event]) => `the ${event} hook of the scout is missing or was changed in ${path}.`);
 }
 
-/** Whether the helper file in the project is the one `on` wrote, changed or not. */
-export const marked = (root: string, name: string): boolean => {
-  try {
-    return readFileSync(join(root, ".claude", "agents", `${name}.md`), "utf8").includes(MARK);
-  } catch {
-    return false;
-  }
-};
-
 export function status(p: Project): string {
   const f = find(p);
   if (f === null) return `hfy scout is off in ${p.root}.`;
   const r = f.record;
   const out = [`hfy scout is on in ${p.root}.`, `helper model set: ${r.settings.model}. reader limits: ${r.settings.minFiles} files, ${r.settings.minTokens} tokens.`];
   const problems: string[] = [];
-  if (f.how !== "here") problems.push(`this folder was moved or renamed since \`on\`${f.how === "copy" ? ", or is a copy of one where it is on" : ""}: run \`hfy scout on\` again, or \`off\`.`);
+  if (f.how === "lost") problems.push("the record of what was here before `on` is lost: `off` takes out what is the scout's, but your settings file may come back in another layout.");
+  else if (f.how !== "here") problems.push(`this folder was moved or renamed since \`on\`${f.how === "copy" ? ", or is a copy of one where it is on" : ""}: run \`hfy scout on\` again, or \`off\`.`);
   for (const change of r.changes) {
     const path = here(p, f, change);
     if (path === null) continue;

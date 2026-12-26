@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { detectInjection } from "../untrusted.ts";
-import { find, helperOf, marked } from "./install.ts";
+import { find, helperOf } from "./install.ts";
 import { hfyCall } from "./command.ts";
 import { sha256 } from "../hash.ts";
 import { layer, project } from "./state.ts";
@@ -25,15 +25,12 @@ const reads = (a: readonly string[]): boolean => a[0] === "pack" || a[0] === "fe
 
 async function main(i: Input): Promise<void> {
   const p = project(process.env.CLAUDE_PROJECT_DIR || i.cwd || process.cwd());
-  const on = find(p) !== null;
+  if (find(p) === null) return;
   const event = i.hook_event_name ?? "";
   const tool = i.tool_name ?? "";
   const input = i.tool_input ?? {};
   const helper = helperOf(i.agent_type); // whose shell this is
   const called = helperOf(input.subagent_type); // whom an Agent call starts
-  // Held while it is on, and also when the record is lost but the helper file that `on` wrote is still there: a hook that runs was put here by `on`.
-  const named = helper ?? called;
-  if (!on && !(named !== null && marked(p.root, named))) return;
 
   if (event === "SessionStart") return say(event, { additionalContext: leader() });
 

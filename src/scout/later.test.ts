@@ -1,7 +1,7 @@
 // The smaller faults the review found, each on the case that showed it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { git, print, put } from "../limit/testkit.ts";
 import { keyOf } from "./layer.ts";
@@ -85,14 +85,72 @@ test("a copy of the project is cleaned by off and the first one stays on", () =>
   ok(d.hfy("scout", "off"));
 });
 
-test("the helpers are held also when the record is gone", () => {
+/** The files of a folder by their path in it, without git's own. */
+const inside = (dir: string) => Object.fromEntries(Object.entries(print(dir)).map(([f, text]) => [f.slice(dir.length), text]).filter(([f]) => !/^[\\/]\.git\b(?!.*exclude)/.test(f as string)));
+const MINE = '{"model":  "x",\n\n "env": {}}'; // a layout that no program would write
+
+test("a new folder at the place of one that was moved is a folder of its own, and each comes back byte for byte", () => {
+  for (const linked of [false, true]) {
+    const d = desk();
+    const first = linked ? join(d.base, "a tree") : d.dir;
+    const second = join(d.base, "moved away");
+    const make = () => (linked ? git(d.dir, "worktree", "add", "-q", "--force", "--detach", first) : (git(d.base, "init", "-q", first), put(first, { "b.js": "1\n" })));
+    if (linked) make();
+    put(first, { ".claude/settings.local.json": MINE });
+    const start = [inside(first), inside(d.dir)];
+    const was = at(d, first);
+    ok(was.hfy("scout", "on"));
+    if (linked) git(d.dir, "worktree", "move", first, second);
+    else renameSync(first, second);
+    make();
+    put(first, { ".claude/settings.local.json": `${MINE} ` });
+    const fresh = inside(first);
+    assert.match(ok(was.hfy("scout", "status")), /is off/);
+    ok(was.hfy("scout", "on"));
+    const old = at(d, second);
+    assert.match(ok(old.hfy("scout", "status")), /is on[^]*moved or renamed/);
+    ok(was.hfy("scout", "off"));
+    assert.deepEqual(inside(first), linked ? { ...fresh } : fresh);
+    assert.match(old.hook({ hook_event_name: "PreToolUse", tool_name: "Bash", agent_type: "reader", tool_input: { command: "ls" } }).stdout, /"deny"/);
+    ok(old.hfy("scout", "on"));
+    ok(old.hfy("scout", "off"));
+    assert.deepEqual(inside(second), start[0]);
+    if (linked) assert.deepEqual(inside(d.dir), start[1]);
+  }
+});
+
+test("when the record is lost or damaged, status says so, the helpers are held and off still takes everything out", () => {
+  for (const damage of [(f: string) => rmSync(f), (f: string) => writeFileSync(f, "")]) {
+    const d = desk();
+    const before = inside(d.dir);
+    ok(d.hfy("scout", "on", "--model", "claude-haiku-5-5"));
+    const state = join(d.home, "state/hfy", readdirSync(join(d.home, "state/hfy"))[0] as string);
+    for (const f of readdirSync(state).filter((f) => f.startsWith("on-"))) damage(join(state, f));
+    for (const who of ["reader", "checker"]) assert.equal(d.bash("echo > made", who).out.permissionDecision, "deny");
+    assert.match(ok(d.hfy("scout", "status")), /is on[^]*claude-haiku-5-5[^]*WARNING: the record[^]*is lost/);
+    ok(d.hfy("scout", "off"));
+    assert.deepEqual(inside(d.dir), before);
+    assert.ok(!existsSync(join(d.dir, ".claude")));
+  }
+});
+
+test("a helper file that the person changed is left by off, and does not count as the scout being on", () => {
   const d = desk();
   ok(d.hfy("scout", "on"));
-  const state = join(d.home, "state/hfy", readdirSync(join(d.home, "state/hfy"))[0] as string);
-  for (const f of readdirSync(state).filter((f) => f.startsWith("on-"))) writeFileSync(join(state, f), "");
-  renameSync(state, `${state}-gone`);
-  assert.equal(d.bash("echo > made", "reader").out.permissionDecision, "deny");
-  assert.equal(d.bash("echo > made", "checker").out.permissionDecision, "deny");
+  const file = join(d.dir, ".claude/agents/reader.md");
+  writeFileSync(file, `${readFileSync(file, "utf8")}and mine\n`);
+  assert.match(ok(d.hfy("scout", "off")), /reader\.md was changed since/);
+  assert.match(ok(d.hfy("scout", "status")), /is off/);
+  assert.match(readFileSync(file, "utf8"), /and mine/);
+});
+
+test("with the .claude folder deleted by hand, off still cleans git's ignore list", () => {
+  const d = desk();
+  const before = inside(d.dir);
+  ok(d.hfy("scout", "on"));
+  rmSync(join(d.dir, ".claude"), { recursive: true });
+  ok(d.hfy("scout", "off"));
+  assert.deepEqual(inside(d.dir), before);
 });
 
 test("status warns when a hook of the scout was removed or changed by hand", () => {
