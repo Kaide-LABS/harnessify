@@ -281,7 +281,7 @@ export function off(p: Project): string {
     const f = find(p);
     if (f === null) return `hfy scout is not on in ${p.root}; nothing was changed.`;
     const left = restore(p, f);
-    return [`hfy scout is off in ${p.root}. Sessions that are still open keep the helpers until you start them anew.`, ...(left.length === 0 ? ["What was there before `on` is back."] : left)].join("\n");
+    return [`hfy scout is off in ${p.root}. Sessions that are still open keep the helpers until you start them anew.`, ...(left.length > 0 ? left : [f.how === "lost" ? "Its record was lost: what is the scout's is out, and your settings file may have another layout than before `on`." : "What was there before `on` is back."])].join("\n");
   });
 }
 

@@ -128,7 +128,7 @@ test("when the record is lost or damaged, status says so, the helpers are held a
     for (const f of readdirSync(state).filter((f) => f.startsWith("on-"))) damage(join(state, f));
     for (const who of ["reader", "checker"]) assert.equal(d.bash("echo > made", who).out.permissionDecision, "deny");
     assert.match(ok(d.hfy("scout", "status")), /is on[^]*claude-haiku-5-5[^]*WARNING: the record[^]*is lost/);
-    ok(d.hfy("scout", "off"));
+    assert.match(ok(d.hfy("scout", "off")), /is off[^]*record was lost/);
     assert.deepEqual(inside(d.dir), before);
     assert.ok(!existsSync(join(d.dir, ".claude")));
   }
