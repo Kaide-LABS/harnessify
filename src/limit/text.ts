@@ -4,7 +4,7 @@ import { STOPS } from "./findings.ts";
 import type { Finding } from "./findings.ts";
 import type { Settings, Task } from "./state.ts";
 import type { Seen } from "./budget.ts";
-import { exceptionLimit } from "./budget.ts";
+import { exceptionLimit, refusalsOf } from "./budget.ts";
 import { UNITS_PER_LINE } from "./units.ts";
 
 const n = (value: number | null): string => (value as number).toLocaleString("en-US");
@@ -45,24 +45,25 @@ export function w2(t: Task, limited: boolean): string {
   );
 }
 
-/** What is left of the three times the limit speaks up. */
-function next(t: Task): string {
+/** How many refusals of a write of this size can still follow. */
+function next(t: Task, small = false): string {
   const { max_refusals, after_refusals } = t.settings;
-  const left = max_refusals - t.refusals - t.cuts;
-  if (left > 0) return `${left} more ${left === 1 ? "refusal" : "refusals"} can follow in this task.`;
-  return after_refusals === "ask" ? "This was the last refusal; the next such write is put to the person." : "This was the last refusal; later writes go through, and the person is shown the excess.";
+  const left = max_refusals - refusalsOf(t, small);
+  const kind = small ? " of a small write" : "";
+  if (left > 0) return `${left} more ${left === 1 ? "refusal" : "refusals"}${kind} can follow in this task.`;
+  return `This was the last refusal${kind}; ${after_refusals === "ask" ? "the next such write is put to the person." : `later ${small ? "small " : ""}writes go through, and the person is shown the excess.`}`;
 }
 const ways = (t: Task): string =>
   liftable(t) ? ` If the task is larger than planned: \`${t.settings.command} replan --lines N --reason "<what was not known>"\`; if it cannot be done well in less: \`${t.settings.command} except --reason "<why>"\`.` : "";
 const over = (t: Task, total: number): string => `about ${lines(total - (t.refuse_above as number), t.rate)} lines (${n(total - (t.refuse_above as number))} units)`;
 
 /** W3: a refused write. The refusal is already in the record. */
-export function w3(t: Task, counted: number, projected: number): string {
+export function w3(t: Task, counted: number, projected: number, small = false): string {
   const room = Math.max(0, (t.refuse_above as number) - counted);
   return (
     `Write refused; nothing was written. It would add ${n(projected)} units to ${n(counted)}, ${over(t, counted + projected)} over. ${limits(t)}. ` +
     (room === 0 ? "There is no room left: first remove code of this task that the job does not need. " : `Make it add at most about ${n(room)} units (lines: ${lines(room, t.rate)}): leave parts out, or first remove code of this task that the job does not need. `) +
-    `Then change what stands with small Edits, and do not write a file again to shorten it.${ways(t)} ${NOT_TO_CUT} ${NO_TRICKS} ${next(t)}`
+    `Then change what stands with small Edits, and do not write a file again to shorten it.${ways(t)} ${NOT_TO_CUT} ${NO_TRICKS} ${next(t, small)}`
   );
 }
 /** W3c: a write that went ahead, to be cut. */
@@ -113,6 +114,7 @@ export function w6s(v: Seen): string {
 
 /** Notes the person should see, as sentences. The others are only in the record. */
 const SAY: Record<string, (about: string) => string> = {
+  "rate-unmeasured": () => "How long a line is in this project could not be measured; 10 units was taken.",
   "shared-tree": () => "Another task was open in the same folder.",
   raised: (units) => `The limit was raised by ${n(Number(units))}.`,
   forgiven: (p) => `Left out of the count on request: ${p}.`,
