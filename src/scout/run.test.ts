@@ -119,7 +119,7 @@ require("fs").writeSync(1, "y".repeat(3000000) + "\\n# pass 1\\n# fail 0\\n")`))
   assert.match(readFileSync(join(runs, readdirSync(runs)[0] as string), "utf8"), /lines left out here/);
 });
 
-test("the time limit ends the whole process group and is not a pass", { skip: process.platform === "win32" }, () => {
+test("the time limit ends the whole process group and is not a pass", () => {
   const d = desk(script(`console.log("# pass 1\\n# fail 0"); require("child_process").spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { stdio: "inherit" }); setTimeout(()=>{},60000)`));
   const began = Date.now();
   const r = d.hfy("scout", "check", "node fake.cjs", "--timeout", "1");

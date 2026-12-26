@@ -11,6 +11,20 @@ jobs:
         with:
           node-version: 22
       - run: node --no-warnings --test "src/*.test.ts"
+  # the scout on the systems people use; the tests that need the Claude Code program skip themselves here and run in limit-claude-code
+  scout:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings --test --test-reporter=spec "src/scout/*.test.ts"
   test:
     runs-on: ubuntu-latest
     steps:
@@ -127,6 +141,5 @@ jobs:
           node-version: 22
       - run: npm install --prefix ../claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
       - run: node --no-warnings --test src/limit/claude.test.ts
-      # the scout in the same Claude Code; its hooks and shell rules are tried on Linux only so far
-      - if: matrix.os == 'ubuntu-latest'
-        run: node --no-warnings --test src/scout/claude.test.ts
+      # the scout in the same Claude Code: its hooks and the shell rules of its helpers
+      - run: node --no-warnings --test --test-reporter=spec src/scout/claude.test.ts
