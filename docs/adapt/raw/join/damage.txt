@@ -1,0 +1,14 @@
+noticed      the hook works 80 ms more: tests 1, pass 0, fail 1
+noticed      a label does not take its whole word: tests 8, pass 2, fail 6
+noticed      accents end a word again: tests 8, pass 7, fail 1
+noticed      listed names only as whole words: tests 8, pass 6, fail 2
+noticed      short listed names anywhere: tests 8, pass 7, fail 1
+noticed      one round only: tests 14, pass 13, fail 1
+noticed      the brackets of a label may stay alone: tests 8, pass 7, fail 1
+noticed      a second folder of records is begun: tests 10, pass 7, fail 2
+noticed      damaged labels count as none: tests 10, pass 8, fail 1
+noticed      lost records keep events past their date: tests 10, pass 8, fail 1
+noticed      show does not name the source: tests 10, pass 8, fail 1
+noticed      a ledger that can not be read is taken for empty: tests 10, pass 8, fail 1
+noticed      unknown blocks are sent: tests 10, pass 8, fail 1
+noticed      forget misses the folder above a hidden repository: tests 10, pass 8, fail 1
