@@ -18,7 +18,10 @@ const PROJECT = { kanban: "vikunja", logfile: "beets", skipverify: "woodpecker",
 const PYTHON = { logfile: "/opt/wj/venv-beets", trial: "/opt/wj/venv-beets", calendar: "/opt/wj/venv-mealie" };
 const JOBS = ["kanban", "calendar", "lease", "skipverify", "logfile", "brackets"];
 // both runs of a pair run side by side; which side starts first changes from pair to pair, and is the other way round in the second round
-const PAIRS = [1, 2].flatMap((round) => JOBS.map((job, i) => ({ job, round, first: (i + round) % 2 === 0 ? "with" : "without" })));
+const FIRST = { kanban: "without", calendar: "without", lease: "with", brackets: "with", logfile: "with", skipverify: "without" }; // in round 1
+const other = { with: "without", without: "with" };
+// changed after the first pair, as 24 runs do not fit: one job of each kind twice, then the second fault, then the second feature, each only whole
+const PAIRS = [["kanban", "calendar", "lease", "brackets"], ["logfile"], ["skipverify"]].flatMap((jobs) => [1, 2].flatMap((round) => jobs.map((job) => ({ job, round, first: round === 1 ? FIRST[job] : other[FIRST[job]] }))));
 
 const OUT = DRY ? join(WORK, "dry") : HERE;
 mkdirSync(join(OUT, "runs"), { recursive: true });
@@ -56,6 +59,8 @@ function transcript(events) {
   return `${kept.map((k) => JSON.stringify(k, (_, v) => (typeof v === "string" ? scrub(v) : v))).join("\n")}\n`;
 }
 
+const PRIVATE = /EMAIL|UUID|OWNER|SESSION_(?!INGRESS)|MESSAGING|WORKER|CONTAINER|CHILD|BRIDGE|DIAGNOSTICS|DEBUG|SYNC|ADDITIONAL_DIRECTORIES|EFFORT|AUTOCOMPACT|AUTO_BACKGROUND|REQUIRED_PLUGINS|ARTIFACT|SUBAGENT|UPLOADS|CCR_|POLICY|PROMPT_SUGGESTION|TEE_|ELEGANT|CHROME|DOCUMENTS|PLAYWRIGHT|^CLAUDECODE$|AI_AGENT|PROJECT_DIR|^HFY|npm_config|^npm_|^PIP|^UV|JAVA|CARGO|^PWD$|OLDPWD|^HOSTNAME$|CODE_REMOTE_|POST_FOR|INGRESS_URL|HOSTED|ENTRYPOINT|_PID$|EXECPATH|KEEPALIVES|LAST_COMPACT|BG_TASKS|PARKED|STARTER|RUNNER/i;
+const INHERITED = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(?:CLAUDE|ANTHROPIC|SESSION_INGRESS)/.test(k) && !PRIVATE.test(k)));
 const TOOLS = "Bash,Read,Edit,Write,Glob,Grep,mcp__plugin_hfy-search_hfy__find,mcp__plugin_hfy-search_hfy__get";
 const TRIAL = "Where does beets decide that an album is already in the library, and what does it compare? Answer in three sentences, change nothing.";
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -67,13 +72,15 @@ async function one(part, job, round, side, wait) {
   spawnSync("cp", ["-a", join(WORK, "base", PROJECT[job]), join(box, "project")]);
   const request = job === "trial" ? TRIAL : readFileSync(join(HERE, "jobs", job, "request.txt"), "utf8").trim();
   const way = DRY ? await (await import("./stand-in.mjs")).standIn(side) : await door();
-  // A clean set of variables: nothing of the session that runs this test. The same for both sides; without the search the folder of hfy is empty.
+  // The sign-in comes with the variables of the session that runs this test, as in the earlier paid jobs. What names a person or a session, or changes how Claude Code behaves, is taken out.
+  // The same for both sides; without the search the folder of hfy is empty.
   const env = {
+    ...(DRY ? {} : INHERITED),
     PATH: `${PYTHON[job] ? `${PYTHON[job]}/bin:` : ""}/opt/wj/hfy/bin:/usr/local/go/bin:/opt/node22/bin:/usr/local/bin:/usr/bin:/bin`, HOME: "/work/home", LANG: "C.UTF-8", TERM: "dumb", USER: "dev", SHELL: "/bin/bash",
     GOMODCACHE: "/opt/wj/gomod", GOCACHE: "/opt/wj/gocache", GOPROXY: "off", GOTOOLCHAIN: "local", ...(PYTHON[job] ? { VIRTUAL_ENV: PYTHON[job] } : {}),
     GIT_AUTHOR_NAME: "dev", GIT_AUTHOR_EMAIL: "dev@example.invalid", GIT_COMMITTER_NAME: "dev", GIT_COMMITTER_EMAIL: "dev@example.invalid",
     NODE_EXTRA_CA_CERTS: "/opt/wj/ca.crt", SSL_CERT_FILE: "/opt/wj/ca.crt", DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", FORCE_PROMPT_CACHING_5M: "1",
-    ...(DRY ? { ANTHROPIC_BASE_URL: way.url, ANTHROPIC_API_KEY: "none" } : { HTTPS_PROXY: way.url }),
+    ...(DRY ? { ANTHROPIC_BASE_URL: way.url, ANTHROPIC_API_KEY: "none" } : { HTTPS_PROXY: way.url, https_proxy: way.url, NO_PROXY: "127.0.0.1,localhost" }),
   };
   const args = ["claude", "-p", "--model", MODEL, "--effort", EFFORT, "--output-format", "stream-json", "--verbose", "--max-budget-usd", String(EACH), "--permission-mode", "acceptEdits", "--allowedTools", TOOLS, "--disallowedTools", "WebFetch,WebSearch"];
   await sleep(wait);

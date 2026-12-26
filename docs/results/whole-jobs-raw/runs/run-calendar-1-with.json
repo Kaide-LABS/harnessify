@@ -1,0 +1,206 @@
+{
+ "id": "run-calendar-1-with",
+ "part": "run",
+ "job": "calendar",
+ "round": 1,
+ "side": "with",
+ "version": "2.1.358",
+ "end": "success",
+ "failedCall": false,
+ "right": true,
+ "failed": [],
+ "seconds": 61.3,
+ "usd": 0.41297320000000004,
+ "claude": 0.40259120000000004,
+ "models": {
+  "claude-opus-5-6": 0.40259120000000004
+ },
+ "cold": 0.41297320000000004,
+ "warm": 0,
+ "listed": 0.40259120000000004,
+ "hour": 0.14925000000000002,
+ "scout": {
+  "usd": 0.010381999999999999,
+  "questions": [
+   {
+    "path": 5,
+    "ms": 3690,
+    "tokens": 1340,
+    "usd": 0.003816
+   },
+   {
+    "path": 5,
+    "ms": 1677,
+    "tokens": 826,
+    "usd": 0.003247
+   },
+   {
+    "path": 5,
+    "ms": 3292,
+    "tokens": 1543,
+    "usd": 0.003319
+   }
+  ]
+ },
+ "tokens": {
+  "claude-opus-5-6": {
+   "input": 12,
+   "written": 49750,
+   "read": 189466,
+   "output": 5795,
+   "thinking": 681
+  }
+ },
+ "requests": 6,
+ "helpers": 0,
+ "finds": 3,
+ "gets": 1,
+ "questions": [
+  {
+   "question": "meal plan calendar subscription feed (ics) with secret token: route, service, event duration, meal names",
+   "words": [
+    "ical",
+    "ics",
+    "calendar",
+    "VEVENT",
+    "DTEND",
+    "token",
+    "timedelta"
+   ]
+  },
+  {
+   "question": "how locale is resolved and translator created: local_provider, get_locale_provider, Accept-Language, fallback en-US",
+   "words": [
+    "local_provider",
+    "Translator",
+    "get_locale_config",
+    "i18n",
+    "json_provider"
+   ]
+  },
+  {
+   "question": "documentation and tests for meal plan calendar subscription feed",
+   "words": [
+    "calendar",
+    "ics",
+    "subscribe",
+    "mealplan",
+    "docs"
+   ]
+  }
+ ],
+ "calls": {
+  "mcp__plugin_hfy-search_hfy__find": 3,
+  "Read": 1,
+  "mcp__plugin_hfy-search_hfy__get": 1,
+  "Bash": 5
+ },
+ "searchesBefore": 0,
+ "searchesAfter": 3,
+ "readsAfter": 4,
+ "filesAfter": 5,
+ "money": {
+  "store start": 0.123588,
+  "write thinking": 0.01362,
+  "write find": 0.009884848484848484,
+  "carry start": 0.024716615018497298,
+  "store own": 0.026113650025476533,
+  "store find": 0.04231332611389676,
+  "write read": 0.0014561363636363637,
+  "write search": 0.014557003627156848,
+  "carry own": 0.0015021329833663094,
+  "carry find": 0.006325982150844642,
+  "store read": 0.0172497763237184,
+  "store search": 0.036496010404596914,
+  "carry read": 0.0020695541167530212,
+  "carry search": 0.003238339257907608,
+  "write edit": 0.06488201152435831,
+  "store edit": 0.003037237132311385,
+  "carry edit": 0.00004057647263112805,
+  "write text": 0.0115
+ },
+ "steps": [
+  "1 find",
+  "1 find",
+  "1 find",
+  "2 read",
+  "2 find",
+  "2 search",
+  "3 search",
+  "4 search",
+  "4 edit",
+  "5 edit"
+ ],
+ "perRequest": [
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 24716,
+   "w1": 0,
+   "read": 0,
+   "out": 422,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 6671,
+   "w1": 0,
+   "read": 24716,
+   "out": 622,
+   "thinking": 175
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 10172,
+   "w1": 0,
+   "read": 31387,
+   "out": 689,
+   "thinking": 455
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1807,
+   "w1": 0,
+   "read": 41559,
+   "out": 2579,
+   "thinking": 35
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 5072,
+   "w1": 0,
+   "read": 43366,
+   "out": 908,
+   "thinking": 16
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1312,
+   "w1": 0,
+   "read": 48438,
+   "out": 575,
+   "thinking": 0
+  }
+ ],
+ "denied": [],
+ "refused": [],
+ "index": {
+  "seconds": 1.927376239,
+  "status": 0
+ },
+ "servers": [
+  "plugin:hfy-search:hfy: connected"
+ ],
+ "errors": ""
+}

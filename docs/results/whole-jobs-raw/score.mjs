@@ -3,8 +3,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 const DIR = process.env.RUNS ?? join(import.meta.dirname, "runs");
 const all = readdirSync(DIR).filter((f) => /^run-.*\.json$/.test(f)).map((f) => JSON.parse(readFileSync(join(DIR, f), "utf8")));
-// only whole pairs count
-const rows = all.filter((r) => ["with", "without"].every((s) => all.some((x) => x.job === r.job && x.round === r.round && x.side === s)));
+// only jobs that both sides did twice count; EARLY=1 shows all
+const rows = all.filter((r) => ["with", "without"].every((s) => all.filter((x) => x.job === r.job && x.side === s).length === 2) || process.env.EARLY === "1");
 const jobs = [...new Set(rows.map((r) => r.job))], SIDES = ["without", "with"];
 const sum = (l, f) => l.reduce((n, x) => n + f(x), 0), mean = (l, f) => (l.length ? sum(l, f) / l.length : NaN);
 const of = (side, job) => rows.filter((r) => r.side === side && (job === undefined || r.job === job));

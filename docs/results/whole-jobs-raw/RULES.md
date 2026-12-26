@@ -41,3 +41,8 @@ Each token of a conversation is charged to what brought it: the start (prompt, t
 - If the money ends early, only whole pairs count. If it is clear after the first pairs that 24 do not fit, whole jobs are left out, for both sides, and it is said.
 - A run is repeated only if the service itself failed (not because of a result), and then both sides; the money of both counts.
 - After the first counted run nothing here changes. If the runner is broken, it is repaired and named.
+
+## Added after the first pair (kanban, round 1: $0.26 and $0.54), before the second
+
+- **24 runs do not fit** (about $10 at the price of this pair). So whole jobs are left out, not runs of one side. Order now: kanban, calendar, lease, brackets (one of each kind) in round 1, the same four in round 2; then `logfile` twice, then `skipverify` twice, as far as the money goes. A job that could not be done twice by both sides is not counted. This was chosen by kind, not by result.
+- **Runner repaired before any counted run:** the sign-in did not work with my first set of variables; now those of the session go along as in the earlier paid jobs, without names of persons and sessions. The first trial pair got no answer from a model ($0), the second one worked.

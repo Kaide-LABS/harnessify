@@ -1,0 +1,192 @@
+{
+ "id": "run-kanban-1-without",
+ "part": "run",
+ "job": "kanban",
+ "round": 1,
+ "side": "without",
+ "version": "2.1.358",
+ "end": "success",
+ "failedCall": false,
+ "right": true,
+ "failed": [],
+ "seconds": 366.8,
+ "usd": 0.5424996,
+ "claude": 0.5424996,
+ "models": {
+  "claude-opus-5-6": 0.5424996
+ },
+ "cold": 0.6183491999999999,
+ "warm": 0.07584959999999999,
+ "listed": 0.5424996,
+ "hour": 0.180939,
+ "scout": {
+  "usd": 0,
+  "questions": []
+ },
+ "tokens": {
+  "claude-opus-5-6": {
+   "input": 20,
+   "written": 60313,
+   "read": 530673,
+   "output": 6736,
+   "thinking": 1605
+  }
+ },
+ "requests": 10,
+ "helpers": 0,
+ "finds": 0,
+ "gets": 0,
+ "questions": [],
+ "calls": {
+  "Bash": 13
+ },
+ "searchesBefore": 7,
+ "searchesAfter": 0,
+ "readsAfter": 0,
+ "filesAfter": 0,
+ "money": {
+  "store start": 0.10644299999999998,
+  "write thinking": 0.0321,
+  "write search": 0.025414198473282443,
+  "carry start": 0.038318608404151924,
+  "store own": 0.03132870657700573,
+  "store search": 0.17895653996088018,
+  "write read": 0.0016458015267175573,
+  "carry own": 0.004549465705858456,
+  "carry search": 0.04649041518998888,
+  "store read": 0.03701797574139476,
+  "carry read": 0.010364001606852236,
+  "write edit": 0.04425768421052631,
+  "store edit": 0.018559935031292434,
+  "write run": 0.01974,
+  "carry edit": 0.002144540507101222,
+  "store run": 0.008348842689426868,
+  "carry run": 0.001107168586047288,
+  "write text": 0.011562315789473684
+ },
+ "steps": [
+  "1 search",
+  "1 search",
+  "2 read",
+  "2 search",
+  "2 search",
+  "3 search",
+  "3 search",
+  "4 edit",
+  "5 run",
+  "6 edit",
+  "7 edit",
+  "8 search",
+  "9 run"
+ ],
+ "perRequest": [
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 5485,
+   "w1": 0,
+   "read": 15802,
+   "out": 299,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 8953,
+   "w1": 0,
+   "read": 21287,
+   "out": 394,
+   "thinking": 86
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 23188,
+   "w1": 0,
+   "read": 30240,
+   "out": 695,
+   "thinking": 302
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 9445,
+   "w1": 0,
+   "read": 53428,
+   "out": 1595,
+   "thinking": 313
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1646,
+   "w1": 0,
+   "read": 62873,
+   "out": 240,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1624,
+   "w1": 0,
+   "read": 64519,
+   "out": 779,
+   "thinking": 219
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 3929,
+   "w1": 0,
+   "read": 66143,
+   "out": 735,
+   "thinking": 261
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1244,
+   "w1": 0,
+   "read": 70072,
+   "out": 686,
+   "thinking": 333
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 3677,
+   "w1": 0,
+   "read": 71316,
+   "out": 838,
+   "thinking": 91
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1122,
+   "w1": 0,
+   "read": 74993,
+   "out": 475,
+   "thinking": 0
+  }
+ ],
+ "denied": [],
+ "refused": [
+  "CONNECT test-bucket.s3.amazonaws.com:443",
+  "CONNECT test-bucket.s3.amazonaws.com:443",
+  "CONNECT test-bucket.s3.amazonaws.com:443"
+ ],
+ "servers": [],
+ "errors": ""
+}

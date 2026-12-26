@@ -1,0 +1,77 @@
+{
+ "cap": 8,
+ "spent": 1.941315,
+ "runs": [
+  {
+   "id": "trial-trial-1-with",
+   "usd": 0,
+   "claude": 0,
+   "scout": 0,
+   "note": "no sign-in: no model answered"
+  },
+  {
+   "id": "trial-trial-1-without",
+   "usd": 0,
+   "claude": 0,
+   "scout": 0,
+   "note": "no sign-in: no model answered"
+  },
+  {
+   "id": "sign-in-check",
+   "usd": 0.0016,
+   "claude": 0.0016,
+   "scout": 0,
+   "note": "one-word calls of Haiku to see whether the sign-in works with an empty home; rounded up"
+  },
+  {
+   "id": "trial-trial-1-with",
+   "usd": 0,
+   "claude": 0,
+   "scout": 0,
+   "note": "no sign-in: no model answered"
+  },
+  {
+   "id": "trial-trial-1-without",
+   "usd": 0,
+   "claude": 0,
+   "scout": 0,
+   "note": "no sign-in: no model answered"
+  },
+  {
+   "id": "trial-trial-1-with",
+   "usd": 0.1398956,
+   "claude": 0.13641160000000002,
+   "scout": 0.003484
+  },
+  {
+   "id": "trial-trial-1-without",
+   "usd": 0.15982919999999998,
+   "claude": 0.15982919999999998,
+   "scout": 0
+  },
+  {
+   "id": "run-kanban-1-with",
+   "usd": 0.2631634,
+   "claude": 0.2512114,
+   "scout": 0.011952
+  },
+  {
+   "id": "run-kanban-1-without",
+   "usd": 0.5424996,
+   "claude": 0.5424996,
+   "scout": 0
+  },
+  {
+   "id": "run-calendar-1-without",
+   "usd": 0.42135400000000006,
+   "claude": 0.42135400000000006,
+   "scout": 0
+  },
+  {
+   "id": "run-calendar-1-with",
+   "usd": 0.41297320000000004,
+   "claude": 0.40259120000000004,
+   "scout": 0.010381999999999999
+  }
+ ]
+}

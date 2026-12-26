@@ -1,0 +1,103 @@
+{
+ "id": "trial-trial-1-without",
+ "part": "trial",
+ "job": "trial",
+ "round": 1,
+ "side": "without",
+ "version": "2.1.358",
+ "end": "success",
+ "failedCall": false,
+ "right": null,
+ "failed": [],
+ "seconds": 7,
+ "usd": 0.15982919999999998,
+ "claude": 0.15982919999999998,
+ "models": {
+  "claude-opus-5-6": 0.15982919999999998
+ },
+ "cold": 0.15982919999999998,
+ "warm": 0,
+ "listed": 0.1598292,
+ "hour": 0.08117100000000001,
+ "scout": {
+  "usd": 0,
+  "questions": []
+ },
+ "tokens": {
+  "claude-opus-5-6": {
+   "input": 6,
+   "written": 27057,
+   "read": 45101,
+   "output": 775,
+   "thinking": 22
+  }
+ },
+ "requests": 3,
+ "helpers": 0,
+ "finds": 0,
+ "gets": 0,
+ "questions": [],
+ "calls": {
+  "Grep": 2,
+  "Read": 2
+ },
+ "searchesBefore": 2,
+ "searchesAfter": 0,
+ "readsAfter": 0,
+ "filesAfter": 0,
+ "money": {
+  "store start": 0.097468,
+  "write thinking": 0.00044,
+  "write search": 0.00604,
+  "carry start": 0.007796895537073914,
+  "store own": 0.0026716767328078526,
+  "store search": 0.029082605035147948,
+  "write read": 0.0042,
+  "carry own": 0.00006039528327671704,
+  "carry search": 0.0011629091796493695,
+  "store read": 0.006086718232044198,
+  "write text": 0.00482
+ },
+ "steps": [
+  "1 search",
+  "1 search",
+  "2 read",
+  "2 read"
+ ],
+ "perRequest": [
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 19492,
+   "w1": 0,
+   "read": 0,
+   "out": 302,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 6117,
+   "w1": 0,
+   "read": 19492,
+   "out": 232,
+   "thinking": 22
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1448,
+   "w1": 0,
+   "read": 25609,
+   "out": 241,
+   "thinking": 0
+  }
+ ],
+ "denied": [],
+ "refused": [],
+ "servers": [],
+ "errors": ""
+}

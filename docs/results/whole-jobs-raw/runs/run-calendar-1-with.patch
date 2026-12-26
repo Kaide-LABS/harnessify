@@ -1,0 +1,158 @@
+diff --git a/docs/docs/documentation/getting-started/features.md b/docs/docs/documentation/getting-started/features.md
+index 3af6869..9ada047 100644
+--- a/docs/docs/documentation/getting-started/features.md
++++ b/docs/docs/documentation/getting-started/features.md
+@@ -89,6 +89,23 @@ Each recipe on your meal plan has its own serving size, which you can adjust rig
+ 
+ [Meal Planner Demo](https://demo.mealie.io/household/mealplan/planner/view){ .md-button .md-button--primary }
+ 
++### Calendar Subscription
++
++You can subscribe to your household's meal plan from any calendar app that supports iCal links. Turn on the link with "Subscribe to Calendar" in the meal planner. Anyone with the link can see your meal plan.
++
++You can add these optional parameters to the end of the link by hand. The first parameter follows a `?`, all others follow a `&`:
++
++| Parameter  | Description                                                                                                                                                                                          |
++| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
++| `duration` | Length of meals with a set time, in whole minutes from `1` to `1440` (one day). Defaults to `60`. Meals without a time are still shown as all-day events.                                            |
++| `lang`     | Language of the meal types (Breakfast, Lunch, ...), e.g. `de-DE`. Must be written exactly like the language codes Mealie uses; an unknown language gives English. Recipe names are not translated. |
++
++For example, this link shows dinner from 18:30 to 20:00, with German meal types:
++
++```
++https://mealie.example.com/api/households/mealplans/ical/<token>?tz=Europe/Berlin&dinner=18:30&duration=90&lang=de-DE
++```
++
+ ### Planner Rules
+ 
+ The meal planner has the concept of plan rules. These offer a flexible way to use your organizers to customize how a random recipe is inserted into your meal plan. You can set rules to restrict the pool of recipes based on the Tags and/or Categories of a recipe, or on its ingredients. Ingredients can be matched by their Food Label as well, so a "fish day" only takes one rule instead of a list of every fish you cook with. Additionally, since meal plans have a Breakfast, Lunch, Dinner, and Snack labels, you can specifically set a rule to be active for a **specific meal type** or even a **specific day of the week.**
+diff --git a/mealie/routes/households/controller_mealplan_ical.py b/mealie/routes/households/controller_mealplan_ical.py
+index 345b5a7..5782ca7 100644
+--- a/mealie/routes/households/controller_mealplan_ical.py
++++ b/mealie/routes/households/controller_mealplan_ical.py
+@@ -59,6 +59,10 @@ def get_mealplan_ical_feed(
+     Public iCal feed of the household's meal plan. No authentication is required;
+     access is controlled by the secret token in the URL.
+     """
++    # calendar apps usually don't send an Accept-Language header, so the URL can set the language instead
++    if query.lang:
++        translator = get_locale_provider(query.lang)
++
+     feed = MealPlanICalService(session, translator).get_feed(token, query)
+     if feed is None:
+         raise not_found("Calendar not found")
+diff --git a/mealie/services/household_services/mealplan_ical_service.py b/mealie/services/household_services/mealplan_ical_service.py
+index 02090b2..f7e4599 100644
+--- a/mealie/services/household_services/mealplan_ical_service.py
++++ b/mealie/services/household_services/mealplan_ical_service.py
+@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
+ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+ 
+ from dateutil.tz import tzlocal
+-from pydantic import field_validator
++from pydantic import Field, field_validator
+ from sqlalchemy.orm import Session
+ 
+ from mealie.lang.providers import Translator
+@@ -15,7 +15,8 @@ from mealie.schema.response.pagination import OrderDirection, PaginationQuery
+ from mealie.services._base_service import BaseService
+ from mealie.services.urls.url_constructors import recipe_url
+ 
+-EVENT_DURATION = timedelta(hours=1)
++DEFAULT_EVENT_MINUTES = 60
++MAX_EVENT_MINUTES = 24 * 60
+ FEED_HISTORY_DAYS = 90
+ """How many days of past entries the feed includes; future entries are always included"""
+ 
+@@ -29,6 +30,10 @@ class MealPlanICalQuery(MealieModel):
+     """Include entries that have no recipe attached"""
+     tz: str | None = None
+     """IANA timezone used for timed events, e.g. `Europe/Berlin`; defaults to the server timezone"""
++    duration: int = Field(DEFAULT_EVENT_MINUTES, gt=0, le=MAX_EVENT_MINUTES)
++    """Length of timed events in minutes"""
++    lang: str | None = None
++    """Language of the meal types, e.g. `de-DE`; unknown languages fall back to English"""
+ 
+     # Event start time per meal type; types without a time are published as all-day events
+     breakfast: time | None = None
+@@ -180,9 +185,10 @@ class MealPlanICalService(BaseService):
+         # date range entries (e.g. a week) aren't on a specific day, so they're always all-day events spanning the range
+         start_time = None if entry.end_date else query.time_for(entry.entry_type)
+         if start_time:
+-            start = datetime.combine(entry.date, start_time, tzinfo=tz)
++            # add the duration in UTC, otherwise events spanning a DST change get the wrong length
++            start = datetime.combine(entry.date, start_time, tzinfo=tz).astimezone(UTC)
+             lines.append(f"DTSTART:{_format_utc(start)}")
+-            lines.append(f"DTEND:{_format_utc(start + EVENT_DURATION)}")
++            lines.append(f"DTEND:{_format_utc(start + timedelta(minutes=query.duration))}")
+         else:
+             # DTEND is exclusive, so it's the day after the last day
+             last_day = entry.end_date or entry.date
+diff --git a/tests/integration_tests/user_household_tests/test_group_mealplan_ical.py b/tests/integration_tests/user_household_tests/test_group_mealplan_ical.py
+index b6be78c..debf8ef 100644
+--- a/tests/integration_tests/user_household_tests/test_group_mealplan_ical.py
++++ b/tests/integration_tests/user_household_tests/test_group_mealplan_ical.py
+@@ -106,6 +106,63 @@ def test_ical_feed_filters_and_times(api_client: TestClient, unique_user_fn_scop
+     assert get_feed(api_client, token, {"types": ["brunch"]}).status_code == 422
+ 
+ 
++def test_ical_feed_duration(api_client: TestClient, unique_user_fn_scoped: TestUser):
++    user = unique_user_fn_scoped
++    create_entry(api_client, user, date=JULY_1, entry_type="dinner", title=random_string())
++    token = enable_feed(api_client, user)
++    params = {"tz": "Europe/Berlin", "dinner": "18:30"}
++
++    feed = unfold(get_feed(api_client, token, params | {"duration": 90}).text)
++    assert f"DTSTART:{JULY_1:%Y%m%d}T163000Z\r\nDTEND:{JULY_1:%Y%m%d}T180000Z\r\n" in feed
++
++    feed = unfold(get_feed(api_client, token, params | {"duration": 1440}).text)
++    assert f"DTSTART:{JULY_1:%Y%m%d}T163000Z\r\nDTEND:{JULY_2:%Y%m%d}T163000Z\r\n" in feed
++
++    # meals without a time stay all-day events
++    feed = unfold(get_feed(api_client, token, {"duration": 90}).text)
++    assert f"DTSTART;VALUE=DATE:{JULY_1:%Y%m%d}\r\nDTEND;VALUE=DATE:{JULY_2:%Y%m%d}\r\n" in feed
++
++    for invalid in (0, -30, 1441, "long"):
++        assert get_feed(api_client, token, params | {"duration": invalid}).status_code == 422
++
++
++def test_ical_feed_duration_across_dst_change(api_client: TestClient, unique_user_fn_scoped: TestUser):
++    user = unique_user_fn_scoped
++    # Berlin switches from UTC+1 to UTC+2 on the last Sunday of March, at 01:00 UTC
++    march_31 = date(JULY_1.year, 3, 31)
++    switch = march_31 - timedelta(days=(march_31.weekday() + 1) % 7)
++    create_entry(api_client, user, date=switch, entry_type="snack", title=random_string())
++    token = enable_feed(api_client, user)
++
++    params = {"tz": "Europe/Berlin", "snack": "01:30", "duration": 90}
++    feed = unfold(get_feed(api_client, token, params).text)
++    assert f"DTSTART:{switch:%Y%m%d}T003000Z\r\nDTEND:{switch:%Y%m%d}T020000Z\r\n" in feed
++
++
++def test_ical_feed_language(api_client: TestClient, unique_user_fn_scoped: TestUser):
++    user = unique_user_fn_scoped
++    entry = create_entry(api_client, user, date=JULY_1, entry_type="breakfast", title=random_string())
++    token = enable_feed(api_client, user)
++
++    for params, expected in (
++        ({}, "Breakfast"),
++        ({"lang": "de-DE"}, "Frühstück"),
++        ({"lang": "xx-XX"}, "Breakfast"),
++        ({"lang": "../de-DE"}, "Breakfast"),
++        ({"lang": ""}, "Breakfast"),
++    ):
++        response = get_feed(api_client, token, params)
++        assert response.status_code == 200
++        assert f"SUMMARY:{expected}: {entry['title']}\r\n" in unfold(response.text)
++
++    # the address wins over the language sent by the client
++    url = api_routes.households_mealplans_ical_token(token)
++    for lang, expected in (("de-DE", "Frühstück"), ("xx-XX", "Breakfast")):
++        accept = "en-US" if lang == "de-DE" else "de-DE"
++        response = api_client.get(url, params={"lang": lang}, headers={"Accept-Language": accept})
++        assert f"SUMMARY:{expected}: {entry['title']}\r\n" in unfold(response.text)
++
++
+ def test_ical_feed_date_range_entry(api_client: TestClient, unique_user_fn_scoped: TestUser):
+     user = unique_user_fn_scoped
+     end_date = JULY_1 + timedelta(days=6)

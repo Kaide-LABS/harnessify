@@ -1,0 +1,150 @@
+{
+ "id": "run-calendar-1-without",
+ "part": "run",
+ "job": "calendar",
+ "round": 1,
+ "side": "without",
+ "version": "2.1.358",
+ "end": "success",
+ "failedCall": false,
+ "right": true,
+ "failed": [],
+ "seconds": 62.9,
+ "usd": 0.42135400000000006,
+ "claude": 0.42135400000000006,
+ "models": {
+  "claude-opus-5-6": 0.42135400000000006
+ },
+ "cold": 0.4972036000000001,
+ "warm": 0.07584959999999999,
+ "listed": 0.42135400000000006,
+ "hour": 0.14466900000000002,
+ "scout": {
+  "usd": 0,
+  "questions": []
+ },
+ "tokens": {
+  "claude-opus-5-6": {
+   "input": 14,
+   "written": 48223,
+   "read": 272715,
+   "output": 6282,
+   "thinking": 795
+  }
+ },
+ "requests": 7,
+ "helpers": 0,
+ "finds": 0,
+ "gets": 0,
+ "questions": [],
+ "calls": {
+  "Bash": 8
+ },
+ "searchesBefore": 4,
+ "searchesAfter": 0,
+ "readsAfter": 0,
+ "filesAfter": 0,
+ "money": {
+  "store start": 0.11890799999999999,
+  "write thinking": 0.0159,
+  "write search": 0.018592526998015148,
+  "carry start": 0.028536865186098197,
+  "store own": 0.02849046945306349,
+  "store search": 0.046916896719375364,
+  "write read": 0.00586747300198485,
+  "carry own": 0.0017467376357503542,
+  "carry search": 0.005512565905900603,
+  "store read": 0.11011280062160698,
+  "carry read": 0.015070847643103367,
+  "write edit": 0.07333795828759604,
+  "store edit": 0.015752833205954164,
+  "write text": 0.011942041712403952,
+  "carry edit": 0.0005155836291474837
+ },
+ "steps": [
+  "1 search",
+  "2 read",
+  "2 search",
+  "3 read",
+  "3 search",
+  "4 search",
+  "5 edit",
+  "6 edit"
+ ],
+ "perRequest": [
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 7978,
+   "w1": 0,
+   "read": 15802,
+   "out": 163,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 2017,
+   "w1": 0,
+   "read": 23780,
+   "out": 438,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 10556,
+   "w1": 0,
+   "read": 25797,
+   "out": 347,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 14670,
+   "w1": 0,
+   "read": 36353,
+   "out": 844,
+   "thinking": 569
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 5949,
+   "w1": 0,
+   "read": 51023,
+   "out": 3438,
+   "thinking": 166
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 6016,
+   "w1": 0,
+   "read": 56972,
+   "out": 466,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1037,
+   "w1": 0,
+   "read": 62988,
+   "out": 586,
+   "thinking": 60
+  }
+ ],
+ "denied": [],
+ "refused": [],
+ "servers": [],
+ "errors": ""
+}
