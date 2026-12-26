@@ -248,10 +248,10 @@ test("three refusals, then the write passes and is recorded, or the person is as
   for (const after_refusals of ["accept", "ask"] as const) {
     const t = task(4000, "feature", { after_refusals });
     t.counted = 1600;
-    const said = [1, 2, 3].map((i) => admit(t, 1450, `${i}.ts`));
+    const said = [1, 2, 3].map(() => admit(t, 1450));
     assert.ok(said.every((d) => d.decision === "refuse"));
     assert.deepEqual(said.map((d) => /2 more refusals|1 more refusal|the last refusal/.exec(d.text)?.[0]), ["2 more refusals", "1 more refusal", "the last refusal"]);
-    const fourth = admit(t, 1450, "4.ts");
+    const fourth = admit(t, 1450);
     assert.deepEqual([fourth.decision, t.refusals, t.refused_units, t.units_after_cap], after_refusals === "accept" ? ["allow", 3, 4350, 1450] : ["ask", 3, 4350, 0]);
     if (after_refusals === "ask") assert.equal(fourth.text, "hfy-limit: this write takes the task to 3,050 units of code (budget 2,000, estimate 4,000). Allow it?");
     else assert.match(judge(t, count(files({ "a.ts": units(3050) })), true).summary, /over the line by 450, 1,450 units after the last refusal\. Refusals 3\./);
@@ -278,7 +278,7 @@ test("R-H1: every message is word for word that of the spec", () => {
   assert.equal(w2(task(4000, "feature", { refuse_at: "estimate" })), `Budget: 2,000 units of non-test code, about 200 lines (estimate 4,000).${line("4,000")}`);
 
   const w3 = (limits: string, ways: string, end: string, over = "about 45 lines (450 units)", room = "1,000 units (lines: 100)"): string =>
-    `Write refused; nothing was written. It would add 1,450 units to ${limits.replace(". ", `, ${over} over. `)}. Make it add at most about ${room}: leave parts out, or first remove code of this task that the job does not need. Then change what stands with small Edits, and do not write a file again to shorten it.${ways} ${keep} Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. ${end}`;
+    `Write refused; nothing was written. It would add 1,450 units to ${limits.replace(". ", `, ${over} over. `)}. Make it add at most about ${room}: leave parts out, or first remove code of this task that the job does not need. If you are moving or splitting code, cut it from the original first, then write the new file. Then change what stands with small Edits, and do not write a file again to shorten it.${ways} ${keep} Shorter names, joined lines, and code moved into strings, data files or tests do not lower the count. ${end}`;
   const ways = ' If the task is larger than planned: `hfy-limit replan --lines N --reason "<what was not known>"`; if it cannot be done well in less: `hfy-limit except --reason "<why>"`.';
   t.refusals = 1;
   assert.equal(text.w3(t, 1600, 1450), w3("1,600. Budget 2,000; refused above 2,600", ways, "2 more refusals can follow in this task."));
@@ -342,7 +342,7 @@ test("the line for the person is true where nothing was limited, where there was
   assert.equal(line(7000, (t) => (admit(t, 9000), shared(t))), "hfy-limit: 7,000 units of code. Refusals 0; then nothing was limited any more. Asked once for a plan. Another task was open in the same folder. Findings: none.");
   // Between the old line of 683 and what needs no plan.
   for (const n of [700, 1000, 1500]) assert.equal(line(n, () => undefined), `hfy-limit: ${n.toLocaleString("en-US")} units of code (no plan needed up to 1,500). Refusals 0. Findings: none.`);
-  assert.equal(line(1505, (t) => (admit(t, 1505, "a.ts"), admit(t, 1510, "a.ts"))), "hfy-limit: 1,505 units of code (budget 1,125, refused above 1,500, assumed 1,500): over the line by 5. Refusals 1. Asked once for a plan. No plan was given; 1,500 was assumed. Findings: none.");
+  assert.equal(line(1505, (t) => (admit(t, 1505), admit(t, 1510))), "hfy-limit: 1,505 units of code (budget 1,125, refused above 1,500, assumed 1,500): over the line by 5. Refusals 1. Asked once for a plan. No plan was given; 1,500 was assumed. Findings: none.");
 });
 
 test("R-H3: without the sentence no text asks for the least code", () => {
