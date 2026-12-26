@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { askGit } from "../git.ts";
 import { records, start } from "./claude.ts";
-import { count, lineOf, requestOf, resultOf, withText } from "./core.ts";
+import { commandIn, count, lineOf, requestOf, resultOf, withText } from "./core.ts";
 import { keep } from "./history.ts";
 
 const USAGE = "usage: hfy job run REQUEST_FILE [-- options for claude]\n       hfy job text REQUEST_FILE";
@@ -21,6 +21,8 @@ export async function main(argv: readonly string[]): Promise<number> {
   }
   if (request === null) return stop(`hfy-job: ${file} is not plain text in UTF-8 or UTF-16. Save it as UTF-8; nothing was started.`);
   if (request.trim() === "") return stop(`hfy-job: ${file} is empty`);
+  const other = commandIn(request);
+  if (other !== null) return stop(`hfy-job: ${file} begins with ${JSON.stringify(other.slice(0, 60))}, which Claude Code can run as a command of its own in place of your request. Nothing was started. Put a word in front of it to send it as text.`);
   if (command === "text") {
     console.log(withText(request));
     return 0;

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S node --no-warnings
 // adapt check-skills: shows what Claude Code loads, which pieces run a command by themselves, what changed, and what was found. Read-only.
 import { defaultPlaces, givenPiece } from "./inventory.ts";
-import { basename, relative } from "node:path";
+import { basename, dirname, relative } from "node:path";
 import { takeLook } from "./look.ts";
 import { setup, renderDetails, renderShort } from "./output.ts";
 import { recordPath } from "./record.ts";
@@ -37,11 +37,12 @@ ${PACK_USAGE}`;
 function howStarted(command = "check-skills"): string {
   const file = process.argv[1] ?? "";
   const name = basename(file);
-  // Installed on Windows, npm's own `adapt.cmd` starts the launcher by its path below node_modules.
-  if (/^adapt(?:\.cmd)?$/.test(name) || (name === "adapt.mjs" && file.split(/[\\/]/).includes("node_modules"))) return `adapt ${command}`;
+  const second = /^hfy(?:\.|$)/.test(name) || (name === "cli.ts" && basename(dirname(file)) === "src"); // `hfy adapt ...`
+  // Installed on Windows, npm's own `adapt.cmd` or `hfy.cmd` starts the launcher by its path below node_modules.
+  if (/^(?:adapt|hfy)(?:\.cmd)?$/.test(name) || (/^(?:adapt|hfy)\.mjs$/.test(name) && file.split(/[\\/]/).includes("node_modules"))) return `${second ? "hfy " : ""}adapt ${command}`;
   const near = relative(process.cwd(), file);
   const at = near.startsWith("..") ? file : near;
-  return `node --no-warnings ${/\s/.test(at) ? `"${show(at, 500)}"` : show(at, 500)} ${command}`;
+  return `node --no-warnings ${/\s/.test(at) ? `"${show(at, 500)}"` : show(at, 500)} ${second ? "adapt " : ""}${command}`;
 }
 
 function usage(problem: string): never {
@@ -122,7 +123,7 @@ async function main(argv: readonly string[]): Promise<number> {
 process.on("SIGINT", () => process.exit(130));
 process.on("SIGTERM", () => process.exit(143));
 process.stdout.on("error", () => process.exit(0)); // the reader of a pipe went away
-main(process.argv.slice(2)).then(
+await main(process.argv.slice(2)).then(
   (code) => (process.exitCode = code),
   (e: unknown) => {
     // the words of an unexpected error could quote a file, so only its kind is shown

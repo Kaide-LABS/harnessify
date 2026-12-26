@@ -18,6 +18,13 @@ const MOST_TERMS = 64;
 
 interface Piece { readonly path: string; readonly start: number; readonly end: number; readonly symbol: string | null; readonly id: number; readonly weight: number; readonly counts: ReadonlyMap<string, number>; readonly norm: number }
 
+const terms = (all: readonly string[]): string[] => [...new Set(all.flatMap((w) => tokenize(w)))].slice(0, MOST_TERMS);
+/** The parts of a question's words that the order goes by. */
+export function askedTerms(question: string): string[] {
+  const qt = queryTerms(question);
+  return terms([...qt.words, qt.identifiers.join(" ")]);
+}
+
 /** The pieces for a question, the best first. `names`: what the scout chose; `guesses`: words that are not in the question. */
 export function ordered(ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[], files = new LiveFiles(ix)): { hits: Hit[]; files: LiveFiles } {
   return ix.read(() => views(ix, question, names, guesses, files));
@@ -25,9 +32,7 @@ export function ordered(ix: HfyIndex, question: string, names: readonly string[]
 
 function views(ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[], files: LiveFiles): { hits: Hit[]; files: LiveFiles } {
   const { k1, b, sym, path: inPath, around, test, prose, imports } = DEFAULT_WEIGHTS;
-  const qt = queryTerms(question);
-  const terms = (all: readonly string[]): string[] => [...new Set(all.flatMap((w) => tokenize(w)))].slice(0, MOST_TERMS);
-  const asked = terms([...qt.words, qt.identifiers.join(" ")]);
+  const asked = askedTerms(question);
   const guessed = terms(guesses);
   const named = terms(names);
   const said = [...new Set([...asked, ...guessed])];

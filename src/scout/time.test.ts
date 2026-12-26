@@ -1,12 +1,14 @@
 // Where the time of a question goes, and that hfy does not wait longer for the scout's program than it must.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { back, config } from "./back.ts";
 import { timeLine } from "./find.ts";
 import { GOOD, WIDE, program, project } from "./findkit.ts";
+import { HfyIndex, SCHEMA_VERSION } from "../index.ts";
 import { desk } from "./testkit.ts";
 
 const wrap = (body: string): string => `const say = console.log; console.log = (t) => say(JSON.stringify({ result: t, total_cost_usd: 0, duration_api_ms: 40, usage: { output_tokens: 90, output_tokens_details: { thinking_tokens: 60 } } }));${body}`;
@@ -32,6 +34,66 @@ test("--verbose has one line about the time before the last, --json holds it, an
   assert.equal(time.scout, time.calls[0].ms + time.calls[1].ms);
   assert.ok(time.plain > 0 && time.scout > 0);
   assert.match(d.hfy("find", WIDE, "--verbose").stdout, /^time: .*; scout 0\.0 s, calls: 0\nsearched [^\n]*\n$/m, "a known answer asks nobody");
+});
+
+test("a version that does not say how much was thinking: the line says nothing of it, one start or two", () => {
+  const silent = open(wrap(GOOD).replace(/, output_tokens_details: \{[^}]*\}/, ""));
+  const r = silent.hfy("find", WIDE, "--verbose").stdout;
+  assert.match(r, /90 tokens written\); /);
+  assert.doesNotMatch(r, /thinking/);
+  assert.equal(JSON.parse(silent.hfy("find", `${WIDE} again`, "--json").stdout).time.calls[0].model.thinking, null);
+  const model = { ms: 40, out: 90 };
+  assert.match(timeLine({ all: 50, plain: 0, scout: 50, calls: [{ ms: 50, model: { ...model, thinking: 0 } }] }), /90 tokens written, 0 of them thinking\)/, "a version that says 0 is passed on");
+});
+
+/** Every second counts as a thousand, so that any update takes long. */
+const LONG = "--import data:text/javascript,const%20now=performance.now.bind(performance);performance.now=()=>now()*1000";
+test("an index that takes longer than a second to build or renew says so once and why, on stderr alone", async () => {
+  const d = desk(project());
+  const plain = d.hfy("find", WIDE, "--json");
+  assert.equal(plain.stderr, "", "a quick one says nothing");
+  const slow = { ...d.env, NODE_OPTIONS: LONG };
+  const go = (...args: string[]): Promise<{ stdout: string; stderr: string }> =>
+    new Promise((done) => {
+      const p = spawn(process.execPath, ["--no-warnings", join(import.meta.dirname, "../cli.ts"), ...args], { cwd: d.dir, env: slow });
+      const out = { stdout: "", stderr: "" };
+      for (const k of ["stdout", "stderr"] as const) p[k].on("data", (b) => (out[k] += b));
+      p.on("close", () => done(out));
+    });
+  const answered = (text: string): object => ({ ...JSON.parse(text), time: null });
+  const index = join(d.dir, ".hfy");
+  const of: [() => void, RegExp][] = [
+    [() => rmSync(index, { recursive: true }), /^hfy: building the index of this project, which has none yet\. [^\n]*\n$/],
+    [() => d.put({ "src/lone/lone0.js": "export const other = 1;\n" }), /^hfy: (?:renewing the index: files of this project are new or have changed|looking through \d+ files for changes)[^\n]*\n$/],
+    [() => {
+      const ix = new HfyIndex(d.dir);
+      ix.db.exec(`UPDATE meta SET v = '${Number(SCHEMA_VERSION) - 1}' WHERE k = 'schema'`);
+      ix.close();
+    }, /^hfy: building the index of this project anew: the one that is there was made by another version of hfy\. [^\n]*\n$/],
+  ];
+  for (const [make, said] of of) {
+    make();
+    const r = await go("find", WIDE, "--json");
+    assert.match(r.stderr, said);
+    assert.deepEqual(answered(r.stdout), answered(d.hfy("find", WIDE, "--json").stdout), "the answer is the same");
+  }
+  assert.equal((await go("find", WIDE, "--no-update")).stderr, "");
+});
+
+test("while another hfy holds the index, find says that it waits", async () => {
+  const d = desk(project());
+  const ix = new HfyIndex(d.dir);
+  try {
+    ix.db.exec("BEGIN IMMEDIATE");
+    const p = d.later("find", WIDE);
+    await new Promise((ok) => setTimeout(ok, 5000));
+    ix.db.exec("COMMIT");
+    const r = await p;
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, "hfy: waiting: another hfy is building or renewing the index of this project now.\n");
+  } finally {
+    ix.close();
+  }
 });
 
 test("a call that fails is counted, and one that tells nothing of its model has no such part", () => {

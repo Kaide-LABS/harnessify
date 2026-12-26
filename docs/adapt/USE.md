@@ -4,7 +4,7 @@ New here, or on Windows? Begin with [START.md](START.md).
 
 It records how you work with Claude Code, **on this computer only**, and counts how often you correct Claude. It suggests nothing and changes nothing about how Claude Code behaves. Only `adapt read` sends what you typed or asks an AI model, and only after your own yes (below); `adapt check-skills` may look up names of packages on the internet, if you installed its second checker.
 
-`adapt` below stands for `node --no-warnings src/adapt/main.ts` in the folder of this repository. It works on the project you are in, or on the one named with `--project DIR`.
+`adapt` below stands for `node --no-warnings src/adapt/main.ts` in the folder of this repository. If Harnessify is installed, `adapt ...` and `hfy adapt ...` are the same command. It works on the project you are in, or on the one named with `--project DIR`.
 
 ## Switch it on
 

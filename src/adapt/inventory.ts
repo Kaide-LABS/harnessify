@@ -29,6 +29,8 @@ export interface Inventory {
   readonly passedOver: readonly string[];
   /** Folders all of this comes from: no program from any of them may be started. */
   readonly roots: readonly string[];
+  /** The main checkout, if the project lies in a second worktree of it; else null. */
+  readonly main: string | null;
 }
 
 export const managedFolder = (platform: NodeJS.Platform = process.platform): string => (platform === "darwin" ? "/Library/Application Support/ClaudeCode" : platform === "win32" ? "C:\\Program Files\\ClaudeCode" : "/etc/claude-code");
@@ -638,7 +640,7 @@ export function takeInventory(places: Places, publicNames: ReadonlySet<string> =
     notices.add(`This project is a second worktree of the repository in ${JSON.stringify(dirname(all))}. Its settings.local.json counts here too, and so do its skills, commands or sub-agents where this one has none. A session in the desktop app takes all settings, hooks and connectors from there: to see them, look at that folder with --project.`);
     return dirname(all);
   }
-  return { pieces: [...pieces.values()], notices: [...notices], passedOver, roots: [...ours, ...configs, ...pluginRoots, ...seeds, ...extra, ...stores.flatMap(({ sources }) => Object.values(sources).flatMap((m) => (typeof obj(m).installLocation === "string" ? [String(obj(m).installLocation)] : []))), ...[...localLists.values()].flatMap((s) => [...s])] };
+  return { main, pieces: [...pieces.values()], notices: [...notices], passedOver, roots: [...ours, ...configs, ...pluginRoots, ...seeds, ...extra, ...stores.flatMap(({ sources }) => Object.values(sources).flatMap((m) => (typeof obj(m).installLocation === "string" ? [String(obj(m).installLocation)] : []))), ...[...localLists.values()].flatMap((s) => [...s])] };
 }
 
 /** One part of a path, and no way out of its folder. */
