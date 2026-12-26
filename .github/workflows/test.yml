@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [record, store, count, git, switch, filter, repair] # side by side: process starts are slow here
+        part: [record, store, count, git, switch, filter, repair, repair2] # side by side: process starts are slow here
     runs-on: windows-latest
     timeout-minutes: 10
     permissions: { contents: read }

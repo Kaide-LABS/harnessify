@@ -86,10 +86,10 @@ export class Desk {
     return join(this.store, this.id);
   }
   /** What is recorded, without the small facts that come with every turn. */
-  events(): Envelope[] {
-    return this.all().filter((r) => r.kind !== "action.turn" && r.kind !== "session.setup");
+  events(more: { cut?: boolean } = {}): Envelope[] {
+    return this.all(more).filter((r) => r.kind !== "action.turn" && r.kind !== "session.setup");
   }
-  all(): Envelope[] {
+  all(_: { cut?: boolean } = {}): Envelope[] {
     const f = join(this.folder, "events.jsonl");
     return existsSync(f) ? readFileSync(f, "utf8").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l)) : [];
   }
