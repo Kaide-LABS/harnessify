@@ -1,0 +1,10 @@
+== before
+1.2 x 300 lines = 8666 units, 2.89 x the line of 3000: refused, then the same again: refused; at the end not sent back
+1.4 x 300 lines = 10024 units, 3.34 x the line of 3000: refused, then the same again: refused; at the end not sent back
+2 x 300 lines = 15398 units, 5.13 x the line of 3000: refused, then the same again: refused; at the end not sent back
+6 x 300 lines = 40547 units, 13.52 x the line of 3000: refused, then the same again: refused; at the end not sent back
+== after
+1.2 x 300 lines = 8666 units, 1.44 x the line of 6000: let in, cut asked; at the end sent back
+1.4 x 300 lines = 10024 units, 1.67 x the line of 6000: refused, then the same again: let in, cut asked; at the end sent back
+2 x 300 lines = 15398 units, 2.57 x the line of 6000: refused, then the same again: let in, cut asked; at the end sent back
+6 x 300 lines = 40547 units, 6.76 x the line of 6000: refused, then the same again: let in, cut asked; at the end sent back
