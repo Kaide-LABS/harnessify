@@ -1,0 +1,44 @@
+## 1. The steps of the 12 sessions with the plain sentence
+
+Visible tokens of each request in thousands (thinking is not in the transcript). A guard acts only between two requests.
+
+| session | requests | visible output of each request | largest request | left to write once 70 % is written |
+|---|---:|---|---:|---:|
+| complete 1 | 11 | 0.1, 0.2, 0.3, 0.5, 8.4, 3.5, 0.2, 0.9, 0.2, 0.3, 0.6 | 55 % | 14 % |
+| complete 2 | 7 | 0.3, 0.4, 11.1, 0.2, 0.9, 0.5, 0.6 | 79 % | 16 % |
+| cron 1 | 6 | 0.1, 0.2, 9.9, 0.2, 0.1, 0.6 | 89 % | 8 % |
+| cron 2 | 6 | 0.1, 0.2, 10.1, 0.3, 0.4, 0.5 | 87 % | 10 % |
+| dbcli 1 | 6 | 0.1, 0.2, 11.9, 0.1, 0.3, 0.6 | 89 % | 8 % |
+| dbcli 2 | 7 | 0.1, 0.2, 0.2, 10.7, 1.9, 0.1, 0.7 | 76 % | 20 % |
+| rooms 1 | 3 | 0.1, 7.1, 0.5 | 93 % | 6 % |
+| rooms 2 | 2 | 7.6, 0.5 | 93 % | 7 % |
+| sheet 1 | 3 | 11.0, 0.8, 0.5 | 90 % | 10 % |
+| sheet 2 | 4 | 11.4, 0.8, 0.8, 0.6 | 84 % | 16 % |
+| split 1 | 3 | 0.1, 7.4, 0.4 | 94 % | 5 % |
+| split 2 | 6 | 0.1, 0.1, 7.1, 0.1, 0.5, 0.4 | 86 % | 12 % |
+
+Mean: the largest request holds 85 % of what is visible; at the first moment a guard could see that 70 % is written, 11 % is left.
+
+## 2. Guessing the output of a job from its request (arm S, mean of two sessions)
+
+| job | words | sentences and clauses | names in code marks | existing code | output |
+|---|---:|---:|---:|---|---:|
+| rooms | 546 | 28 | 31 | no | 10,410 |
+| split | 628 | 42 | 39 | no | 10,722 |
+| cron | 603 | 42 | 61 | yes | 15,908 |
+| dbcli | 767 | 61 | 75 | yes | 19,330 |
+| sheet | 670 | 43 | 72 | no | 21,600 |
+| complete | 702 | 59 | 53 | yes | 27,700 |
+
+Each job guessed from the other five:
+
+| rule | typical factor of error | worst | guesses |
+|---|---:|---:|---|
+| always the same number (geometric mean) | 1.54 | 1.86 | rooms 1.74, split 1.68, cron 1.05, dbcli 0.83, sheet 0.73, complete 0.54 |
+| in proportion to words | 1.41 | 1.69 | rooms 1.42, split 1.62, cron 0.96, dbcli 1.01, sheet 0.75, complete 0.59 |
+| root of words | 1.47 | 1.77 | rooms 1.57, split 1.65, cron 1.00, dbcli 0.92, sheet 0.74, complete 0.57 |
+| in proportion to clauses | 1.31 | 1.58 | rooms 1.00, split 1.58, cron 0.98, dbcli 1.22, sheet 0.70, complete 0.76 |
+| in proportion to code marks | 1.34 | 1.84 | rooms 0.93, split 1.18, cron 1.25, dbcli 1.27, sheet 1.06, complete 0.54 |
+| same number, new and existing apart | 1.54 | 2.04 | rooms 1.46, split 1.40, cron 1.45, dbcli 1.09, sheet 0.49, complete 0.63 |
+
+Spread of the six jobs: factor 1.48 (one standard deviation of the logarithm); two sessions of one job: factor 1.05.
