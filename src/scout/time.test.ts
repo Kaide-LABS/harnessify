@@ -42,9 +42,9 @@ test("a call that fails is counted, and one that tells nothing of its model has 
 test("a whole answer does not wait for what the program left behind with its output open", async () => {
   const d = desk();
   const file = join(d.base, "leaves.cjs");
-  // the helper holds the same output for 6 s
+  // the helper holds the same output for 6 s; it stands outside the folder of this test, which Windows could not take away otherwise
   writeFileSync(file, `const { spawn } = require("child_process"); process.stdin.resume().on("end", () => {
-  spawn(process.execPath, ["-e", "setTimeout(() => {}, 6000)"], { stdio: ["ignore", "inherit", "ignore"], detached: true, cwd: ${JSON.stringify(d.base)} }).unref();
+  spawn(process.execPath, ["-e", "setTimeout(() => {}, 6000)"], { stdio: ["ignore", "inherit", "ignore"], detached: true, cwd: require("os").tmpdir() }).unref();
   process.stdout.write(JSON.stringify({ result: "x".repeat(200000), total_cost_usd: 0 }), () => process.exit(0));
 });`);
   const t = performance.now();
