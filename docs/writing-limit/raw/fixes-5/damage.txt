@@ -1,0 +1,6 @@
+noticed | tree | the repair never runs | D1: own code is not free in a file to which both sides had added the same before a merge
+noticed | tree | a clash is an error | D1: the same where the merge clashes and the branch's copy is indented; nothing stays in t
+noticed | tree | in such a file nothing counts as brought in | D1: own code is not free in a file to which both sides had added the same before a merge
+noticed | tree | a copy with another indentation is not known | D1: the same where the merge clashes and the branch's copy is indented; nothing stays in t
+noticed | tree | the versions are in the wrong order | D1: own code is not free in a file to which both sides had added the same before a merge
+noticed | tree | the temporary folder stays | D1: the same where the merge clashes and the branch's copy is indented; nothing stays in t

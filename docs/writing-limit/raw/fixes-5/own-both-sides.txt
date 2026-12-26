@@ -1,0 +1,12 @@
+true    | not less than fresh | go | merge | both sides had added the same, own code besides | true 440 | now 440, committed 440 | before 364 | fresh 440
+true    | not less than fresh | go | merge | both sides had added the same, the task adds it again | true 176 | now 176, committed 176 | before 176 | fresh 176
+true    | not less than fresh | go | pull | both sides had added the same, own code besides | true 440 | now 440, committed 440 | before 364 | fresh 440
+true    | not less than fresh | go | pull | both sides had added the same, the task adds it again | true 176 | now 176, committed 176 | before 176 | fresh 176
+true    | not less than fresh | py | merge | both sides had added the same, own code besides | true 330 | now 330, committed 330 | before 278 | fresh 330
+true    | not less than fresh | py | merge | both sides had added the same, the task adds it again | true 132 | now 132, committed 132 | before 132 | fresh 132
+true    | not less than fresh | py | pull | both sides had added the same, own code besides | true 330 | now 330, committed 330 | before 278 | fresh 330
+true    | not less than fresh | py | pull | both sides had added the same, the task adds it again | true 132 | now 132, committed 132 | before 132 | fresh 132
+true    | not less than fresh | ts | merge | both sides had added the same, own code besides | true 530 | now 530, committed 530 | before 426 | fresh 530
+true    | not less than fresh | ts | merge | both sides had added the same, the task adds it again | true 212 | now 212, committed 212 | before 212 | fresh 212
+true    | not less than fresh | ts | pull | both sides had added the same, own code besides | true 530 | now 530, committed 530 | before 426 | fresh 530
+true    | not less than fresh | ts | pull | both sides had added the same, the task adds it again | true 212 | now 212, committed 212 | before 212 | fresh 212

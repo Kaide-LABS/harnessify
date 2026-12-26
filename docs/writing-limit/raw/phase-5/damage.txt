@@ -1,0 +1,37 @@
+36 of 36 noticed. In the first run 27; tests were added for the other nine, and these nine were run again.
+noticed | budget | a plan is asked for from 300 units on | up to plan_above nothing is asked, refused or sent back; without a plan no less than that is assumed
+noticed | budget | the estimate does not move the line | refused only above the estimate: the same budget is told, and only the lines move
+noticed | hook | $& in new text is read as a pattern | R-E3, R-B4 with hooks: a write that only takes away passes far above the line, and a small plan does not open a large budget
+noticed | hook | a failure ends with an error | a failure lets every write through, is said once, and the limit rests for the session
+noticed | hook | a failure is told each time | a git that hangs costs its wait once
+noticed | hook | a git that hangs is waited for | a git that hangs costs its wait once
+noticed | hook | a plan is lost when a question is asked | R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with finished work or the session
+noticed | hook | a refusal is not passed on | writes are added up without a count until they reach the line; then the files decide, also for code the shell wrote
+noticed | hook | a running dev server keeps the task open | R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with finished work or the session
+noticed | hook | chained commands are let through | only our own commands, alone in the line, need no question to the person
+noticed | hook | commands of the host are let through | only our own commands, alone in the line, need no question to the person
+noticed | hook | each prompt is a new task | R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with finished work or the session
+noticed | hook | limit asked for in folders that are off | R-S1, R-H5: where the limit is off, and for input that is none, nothing is said and nothing written
+noticed | hook | line ends of Windows hide an edit | R-E3, R-B4 with hooks: a write that only takes away passes far above the line, and a small plan does not open a large budget
+noticed | hook | never sent back | too large at the end: sent back once, then accepted as it stands
+noticed | hook | nothing told after compaction where a plan is open | after compaction the texts come again, with the budget if there is one, and never where nothing is limited
+noticed | hook | the end is judged while agents work | R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with finished work or the session
+noticed | hook | the first text at every prompt | R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with finished work or the session
+noticed | hook | the session's end closes nothing | R-S11: the life of a task: goes on after an interruption, a question or a wait for agents; ends with finished work or the session
+noticed | switch | a folder of someone else is taken over | a folder of that name that holds something else is left alone
+noticed | switch | a full disk leaves half a plugin | a full disk: on leaves nothing half done, and off works all the same
+noticed | switch | files are written in place | killed at any step: the files of the person are whole, and what is there of the plugin is all of it or does not load
+noticed | switch | off is open to the agent | off is for the person, closes what is open, and works with a mistake in the settings
+noticed | switch | off keeps what is open | off is for the person, closes what is open, and works with a mistake in the settings
+noticed | switch | off takes the hooks away from all folders | on for two folders: off for one leaves the other on; other settings of a folder stay
+noticed | switch | the hook program is found by its name | nothing in a project takes the place of the hook program or of git
+noticed | task | a folder below is a folder of its own without git | without git: an agent in a folder below means the same task, and files outside are free
+noticed | task | a refused write stays in the sum | writes are added up without a count until they reach the line; then the files decide, also for code the shell wrote
+noticed | task | a repository inside is limited | writes are added up without a count until they reach the line; then the files decide, also for code the shell wrote
+noticed | task | an agent closes its task | the task of a session: another cannot plan for it or close it, and neither can its agent close it
+noticed | task | an agent means any open task | the task of a session: another cannot plan for it or close it, and neither can its agent close it
+noticed | task | an agent opens a second task | the task of a session: another cannot plan for it or close it, and neither can its agent close it
+noticed | task | files outside are limited | without git: an agent in a folder below means the same task, and files outside are free
+noticed | task | ignored files are limited | writes are added up without a count until they reach the line; then the files decide, also for code the shell wrote
+noticed | task | the sum alone refuses | writes are added up without a count until they reach the line; then the files decide, also for code the shell wrote
+noticed | task | the sum is not kept | writes are added up without a count until they reach the line; then the files decide, also for code the shell wrote

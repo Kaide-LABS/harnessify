@@ -1,0 +1,39 @@
+Real merges played as tasks that write nothing (replay.mjs, 25 a project at most; 4 ways each). Wanted: 0 everywhere. Before is da418b5, after is e2fde66.
+
+Taken evenly from the whole history
+project | merges | results | not 0 before | list unreadable before | not 0 after | list unreadable after
+bat | 7 | 28 | 0 | 0 | 0 | 0
+caddy | 11 | 44 | 1 | 0 | 0 | 0
+clap | 10 | 40 | 0 | 0 | 0 | 0
+click | 11 | 44 | 0 | 0 | 0 | 0
+express | 14 | 56 | 0 | 0 | 0 | 0
+fd | 19 | 76 | 13 | 0 | 0 | 0
+gin | 23 | 92 | 0 | 0 | 0 | 0
+gson | 15 | 60 | 0 | 0 | 0 | 0
+http | 13 | 52 | 0 | 0 | 0 | 0
+httpx | 21 | 84 | 0 | 0 | 0 | 0
+pinia | 25 | 100 | 0 | 0 | 0 | 0
+prometheus | 22 | 88 | 13 | 0 | 0 | 0
+pytest | 21 | 84 | 0 | 0 | 0 | 0
+ripgrep | 23 | 92 | 0 | 0 | 0 | 0
+sinatra | 24 | 96 | 0 | 0 | 0 | 0
+webpack | 25 | 100 | 0 | 8 | 0 | 0
+sum | 284 | 1136 | 27 | 8 | 0 | 0
+not 0 before, by way: merge 5, back 12, rebase 5, pull 5 ; largest 2000 ; findings that stop, after: 0
+
+Only merges in which both sides changed a list of packages
+project | merges | results | not 0 before | list unreadable before | not 0 after | list unreadable after
+bat | 15 | 60 | 24 | 0 | 0 | 0
+caddy | 1 | 4 | 1 | 0 | 0 | 0
+clap | 25 | 100 | 14 | 4 | 0 | 0
+click | 2 | 8 | 0 | 0 | 0 | 0
+express | 6 | 24 | 0 | 20 | 0 | 0
+fd | 25 | 100 | 54 | 0 | 0 | 0
+pinia | 2 | 8 | 0 | 8 | 0 | 0
+prometheus | 25 | 100 | 61 | 12 | 0 | 0
+pytest | 25 | 100 | 0 | 1 | 0 | 0
+webpack | 25 | 100 | 0 | 41 | 0 | 0
+sum | 151 | 604 | 154 | 86 | 0 | 0
+not 0 before, by way: merge 35, back 49, rebase 35, pull 35 ; largest 25000 ; findings that stop, after: 0
+
+different merges in both together: 432
