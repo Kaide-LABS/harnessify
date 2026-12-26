@@ -376,6 +376,27 @@ function walk(root: string, most: number, notes: string[]): string[] {
   return files;
 }
 
+/** The files the project has now, those git ignores left out, and a way to read one. Null where there are too many to name. */
+export function projectFiles({ root, git: repository }: Place): { paths: string[]; read: (path: string) => string | null } | null {
+  const raw = new Map<string, string>();
+  try {
+    const names = repository === null ? walk(root, MOST_NAMED, []) : records(git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]));
+    for (const name of names) raw.set(shown(name), name);
+  } catch (e) {
+    if (causeOf(e) === "stopped") throw e;
+    return null;
+  }
+  const open = opener(root, []);
+  return {
+    paths: [...raw.keys()],
+    read: (path) => {
+      const found = open(raw.get(path) as string);
+      return found === null || typeof found === "number" ? null : found.toString("utf8");
+    },
+  };
+}
+const MOST_NAMED = 100_000;
+
 /** What differs from a tree, or every file of a plain folder, and a hash of the rules by which git ignores files. `own` is the folder this feature keeps its records in: should it lie inside, it is no part of the task. */
 function current({ root, git: repository }: Place, tree: string | null, own: string, most: number, notes: string[]): { entries: Map<string, Entry>; ignore: string | null } {
   let entries: Map<string, Entry>;

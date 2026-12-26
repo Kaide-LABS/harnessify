@@ -24,15 +24,15 @@ It works in every Claude Code session you start there **from then on**. Sessions
 
 ## What you will see
 
-- **Only the line at the end, most of the time.** Small jobs, up to about 150 lines of code, are never refused, whatever Claude estimated. Reading, questions and tests are never limited.
+- **Only the line at the end, most of the time.** Small jobs, up to about 150 lines of code, are never refused, whatever Claude estimated. A line means a line as your project writes them. Reading, questions and tests are never limited.
 - **For a larger job,** Claude first runs `hfy-limit plan` with its own estimate and is told a budget. This needs no question to you, unless there is something unusual in the line, such as a `?` or `*` in a reason. If you have a rule of your own that denies `hfy-limit` or asks about it, your rule counts.
-- **Now and then "Write refused".** Claude wanted to write more than its own estimate; no other limit refuses. (A large estimate gets a smaller budget by the kind of job, but the budget refuses nothing.) It is asked to write less. This happens at most three times for one job (and once more if it gave no estimate); then Claude may go on and you are told.
+- **Above its own estimate, what happens depends on how far.** Up to a quarter above, the write goes ahead and Claude is told. Up to half above, it goes ahead and Claude is asked to cut what stands, with small edits. Further above, you see "Write refused" and Claude is asked to write less; a file that comes again no larger is then let in and cut. Refusals and requests to cut happen at most three times together for one job (and one refusal more if it gave no estimate); then Claude may go on and you are told.
 - **Now and then Claude goes on when it seemed done.** Its work was too large, or it left something unfinished. It is asked once to look again.
 - **One line at the end:**
 
   `hfy-limit: 1,000 units of code (budget 1,125, refused above 2,000, estimate 2,000): within the budget. Refusals 0. Sent back once. Findings: none.`
 
-  A unit is a word, a number or a symbol. Ten units are about one line.
+  A unit is a word, a number or a symbol. How many make a line is taken from your own project: when a job starts, the tool reads some of its product files (not tests, not vendored or generated ones) of the language it has most of. That number holds for the whole job, so what Claude writes cannot move it. Where there is too little code (under 500 lines or 5 files), a usual value for the language is used; no project gets less than that, or more than three times it. `status --json` shows it as `units_per_line`. Numbers in the settings whose name ends in `_units` (and `ceilings`, `plan_above`, `default_estimate`, `dependency_charge`) are read at 10 units a line and follow your project's number. Two settings move the steps above: `margin` (0.25) and `cut_up_to` (0.5).
 
   Where nothing was limited, the line says that instead.
 
@@ -53,10 +53,10 @@ Your work goes on in every case, without a limit. What you see depends on what f
 In a terminal of your own, in the same folder, while Claude is at work:
 
 ```
-node /path/to/harnessify/src/limit/cli.ts raise --units 1000 --reason "more was asked for"
+node /path/to/harnessify/src/limit/cli.ts raise --lines 100 --reason "more was asked for"
 ```
 
-It is raised by units: 1,000 are about 100 lines.
+`--units` works too.
 
 ## Switch off
 

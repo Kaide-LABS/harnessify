@@ -4,7 +4,7 @@ import { STOPS } from "./findings.ts";
 import type { Evidence } from "./findings.ts";
 import type { Measure } from "./measure.ts";
 import type { Kind, Settings, Task } from "./state.ts";
-import { w2, w3, w3a, w4, w6, w6s } from "./text.ts";
+import { w2, w3, w3a, w3c, w3m, w4, w6, w6s } from "./text.ts";
 
 export const capOf = (units: number, kind: Kind, s: Settings): number => Math.min(Math.max(Math.round(units * s.factor), s.min_units), s.ceilings[kind]);
 /** The rule of 4.2. Budget and refuse line never fall when the cap rises. With `refuse_at` "estimate" the ceilings by kind shape the budget and not the line. What needs no plan is never refused with one. */
@@ -113,24 +113,45 @@ export function raise(t: Task, units: number, reason: string): void {
   draw(t);
 }
 
-/** May a write that adds `projected` units go ahead (steps 4 and 5 of 9.5)? What it decides goes into the record. */
-export function admit(t: Task, projected: number): { decision: "allow" | "refuse" | "ask"; text: string } {
+/** Where the margin ends: up to here a write passes, and nothing is sent back at the end. */
+export const marginOf = (t: Task, line: number): number => line + Math.round(line * t.settings.margin);
+
+/**
+ * May a write that adds `projected` units to the file at `path` go ahead (steps 4 and 5 of 9.5)? What it decides goes into the record. `text` with "allow" is for
+ * the agent to read after the write. A little over the line passes. More over, but not by much, passes with the request to cut what now stands: that costs less
+ * than the same file written twice. Only far over is a write refused, and the same file is not thrown away twice.
+ */
+export function admit(t: Task, projected: number, path = ""): { decision: "allow" | "refuse" | "ask"; text: string } {
   const allow = { decision: "allow", text: "" } as const;
   const { settings: s } = t;
   const counted = t.counted ?? 0;
   // A write that removes code or adds none is never refused.
   if (projected <= 0 || !isLimited(t)) return allow;
-  if (t.plan === null && counted + projected > s.plan_above) {
+  const total = counted + projected;
+  if (t.plan === null && total > marginOf(t, s.plan_above)) {
     if (!t.plan_refused) {
       t.plan_refused = true;
-      return { decision: "refuse", text: w4(s) };
+      t.refused.push({ path, total });
+      return { decision: "refuse", text: w4(s, t.rate) };
     }
     assume(t);
   }
-  if (t.refuse_above === null || counted + projected <= t.refuse_above) return allow;
-  if (t.refusals < s.max_refusals) {
+  if (t.refuse_above === null || total <= t.refuse_above) return allow;
+  if (total <= marginOf(t, t.refuse_above)) {
+    const said = t.remarked;
+    t.remarked = true;
+    return said ? allow : { decision: "allow", text: w3m(t, total) };
+  }
+  if (t.refusals + t.cuts < s.max_refusals) {
+    // A file that was refused, and comes again no larger, has been paid for twice: now it stays and is cut.
+    const again = t.refused.some((r) => r.path === path && total <= r.total);
+    if (again || total <= t.refuse_above * (1 + s.cut_up_to)) {
+      t.cuts++;
+      return { decision: "allow", text: w3c(t, total) };
+    }
     t.refusals++;
     t.refused_units += projected;
+    t.refused.push({ path, total });
     return { decision: "refuse", text: w3(t, counted, projected) };
   }
   if (s.after_refusals === "ask") return { decision: "ask", text: w3a(t, counted + projected) };
@@ -155,11 +176,11 @@ function gather(t: Task, c: Count, verdict: "pass" | "accept" | "send_back", rea
   const { counted, code_nc, comments, size, charges, files, findings, new_dependencies } = c.measure;
   return {
     v: 1, task: t.task, enabled: true, mode: t.settings.mode, verdict, reasons,
-    kind: t.plan?.kind ?? null, estimate: t.plan?.units ?? null, estimate_source: t.plan?.source ?? null, factor: t.settings.factor, ceiling: t.plan === null ? null : t.settings.ceilings[t.plan.kind],
+    kind: t.plan?.kind ?? null, units_per_line: t.rate, estimate: t.plan?.units ?? null, estimate_source: t.plan?.source ?? null, factor: t.settings.factor, ceiling: t.plan === null ? null : t.settings.ceilings[t.plan.kind],
     ...linesOf(t),
     counted, code_nc, comments, fetched: c.fetched, over_by: counted === null ? null : Math.max(0, counted - c.fetched - (t.budget ?? Infinity)),
     size, charges, files, findings, new_dependencies,
-    plan_refused: t.plan_refused, refusals: t.refusals, refused_units: t.refused_units, units_after_cap: t.units_after_cap, send_backs_used: t.send_backs_used, replan: t.replan, exception: t.exception,
+    plan_refused: t.plan_refused, refusals: t.refusals, cuts: t.cuts, refused_units: t.refused_units, units_after_cap: t.units_after_cap, send_backs_used: t.send_backs_used, replan: t.replan, exception: t.exception,
     notes: [...new Set([...t.notes, ...c.notes, ...notes])],
   };
 }
@@ -177,9 +198,11 @@ export function judge(t: Task, c: Count, final: boolean): Verdict {
   if (t.plan === null && own > t.settings.plan_above) assume(t);
   const above = (line: number | null): boolean => line !== null && own > line;
   const blocking = findings.filter((f) => f.blocking).map((f) => f.id);
+  // What passed within the margin is not asked for again at the end.
+  const most = (line: number | null): number | null => (line === null || t.refuse_above === null ? line : Math.max(line, marginOf(t, t.refuse_above)));
   const over = above(t.refuse_above);
-  if (!over && blocking.length === 0) return report(t, c, "pass", [], above(t.budget) ? ["within-slack"] : []);
-  const reasons = [...(above(t.send_back_above) ? ["size"] : []), ...blocking];
+  if (!above(most(t.refuse_above)) && blocking.length === 0) return report(t, c, "pass", [], above(t.budget) ? [over ? "within-margin" : "within-slack"] : []);
+  const reasons = [...(above(most(t.send_back_above)) ? ["size"] : []), ...blocking];
   if (reasons.length > 0 && !final && t.send_backs_used < t.settings.max_send_backs) {
     t.send_backs_used++;
     return report(t, c, "send_back", reasons, []);
