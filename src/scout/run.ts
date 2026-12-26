@@ -139,6 +139,8 @@ export function judge(isFile: (name: string) => boolean = () => false) {
     else if ((m = /^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed/.exec(l)) !== null) {
       ran += Number(m[2]);
       summed += Number(m[3]) + (m[1] === "FAILED" && m[3] === "0" ? 1 : 0);
+    } else if (/^test .* - compile \.\.\. ok$/.test(l)) {
+      ran--; // a doc test marked no_run is compiled and not run, and is counted as passed all the same
     } else if ((m = /^Ran (\d+) tests? in /.exec(l)) !== null) {
       unittest = Number(m[1]);
       empty ||= m[1] === "0";
@@ -178,7 +180,7 @@ export function judge(isFile: (name: string) => boolean = () => false) {
       const inner = /(?<![.\w])(?:(?:ba|z|da)?sh(?:\.exe)?(?:\s+-{1,2}[\w-]+)*?\s+-[a-z]*c\b|cmd(?:\.exe)?(?:\s+\/[a-z]+)*?\s+\/[ck]\b|(?:powershell|pwsh)(?:\.exe)?\b(?![^|;&]*\s-f(?:ile)?\s))/gi;
       // single quotes hold nothing together for the shell of Windows itself
       const bare = command.replace(inner, ";").replace(bash ? /'[^']*'|"(?:[^"\\]|\\.)*"/g : /"(?:[^"\\]|\\.)*"/g, "''").replace(/\d?>&\d|&>/g, "").replaceAll("&&", " ");
-      const say = (verdict: Verdict, why: string) => ({ verdict, why, ran: seen, failed, failures });
+      const say = (verdict: Verdict, why: string) => ({ verdict, why, ran: Math.max(0, seen), failed, failures });
       if (timedOut) return say("CUT", "stopped at the time limit");
       if (signal !== null) return say("CRASHED", `ended by ${signal}`);
       if (exit === null) return say("CRASHED", "no exit code");
@@ -189,8 +191,9 @@ export function judge(isFile: (name: string) => boolean = () => false) {
       if (plan > top) return say("CUT", `the output plans ${plan} tests and reports ${top}`);
       if (/[|;&\n]/.test(bare)) return say("UNSURE", "the command pipes or chains, so the exit code may not be the test's own");
       if (files > 0 && seen > 0) return say("UNSURE", "a test file is counted as passed without a test of its own: it has none, none matched, or it left early");
-      if (seen === 0 && goPackage) return say("NO_TEST_SEEN", "exit code 0, but go test shows which tests passed only with -v: run it with -v");
-      if (seen === 0) return say("NO_TEST_SEEN", empty || files > 0 ? "exit code 0, and the output says that no test ran" : "exit code 0, but no test was seen to pass");
+      if (/\s--dry-run\b/.test(command)) return say("NO_TEST_SEEN", "with --dry-run a runner names tests and runs none");
+      if (seen <= 0 && goPackage) return say("NO_TEST_SEEN", "exit code 0, but go test shows which tests passed only with -v: run it with -v");
+      if (seen <= 0) return say("NO_TEST_SEEN", empty || files > 0 ? "exit code 0, and the output says that no test ran" : "exit code 0, but no test was seen to pass");
       return say("PASS", "");
     },
   };

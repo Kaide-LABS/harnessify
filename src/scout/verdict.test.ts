@@ -43,6 +43,7 @@ const NO_PASS: Record<string, string> = {
   "go without -v, cached": "ok  \tex/skip\t(cached)",
   "go -v, every test skipped": "=== RUN   TestA\n    a_test.go:3: no db\n--- SKIP: TestA (0.00s)\nPASS\nok  \tex/skip\t0.002s",
   "hand-made go -v: a test that holds only skipped tests": "--- PASS: TestP (0.00s)\n    --- SKIP: TestP/a (0.00s)\n    --- PASS: TestP/b (0.00s)\n        --- SKIP: TestP/b/c (0.00s)\nPASS\nok  \tex/parent\t0.002s",
+  "cargo: a doc test that is only compiled": "running 1 test\ntest src/lib.rs - a (line 1) - compile ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
   "cargo: all ignored": "running 2 tests\ntest t::a ... ignored\ntest t::b ... ignored, no db\n\ntest result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s",
 };
 
@@ -91,4 +92,9 @@ test("Node's own runner: skipped, todo and printed results are no pass, with eit
   const commands = ["node --test skip.test.cjs", "node --test todo.test.cjs", "node --test shell.test.cjs", "node --test --test-reporter=spec skip.test.cjs", "node --test --test-reporter=spec todo.test.cjs", "node --test --test-reporter=spec shell.test.cjs", "node other.cjs"];
   const verdict = (c: string) => /verdict=(\w+)/.exec(d.hfy("scout", "check", c).stdout)?.[1];
   assert.deepEqual(commands.map((c) => [c, verdict(c)]), commands.map((c) => [c, "NO_TEST_SEEN"]));
+});
+
+test("a runner that is told to only plan has run nothing", () => {
+  const out = "  \u2714 real\n\n  1 passing (6ms)\n  2 pending"; // recorded: mocha --dry-run
+  assert.equal(of(out, 0, "npx mocha --dry-run t/m/mix.js").verdict, "NO_TEST_SEEN");
 });
