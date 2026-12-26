@@ -100,3 +100,35 @@ test("a layer made before the second look is taken over, and what it holds stays
   layer({ root: b.d.dir, dir: join(b.d.home, "state/hfy/test"), exclude: null } as never).close();
   assert.equal((await b.go(WIDE, honest())).r.path, 1);
 });
+
+test("what the second look adds never takes the room of a first pick, not in the stored answer either", async () => {
+  // a first pick that nearly fills the budget, and the function right behind it
+  const wide = (n: number): string => `export function step${n}(x) {\n${Array.from({ length: 16 }, (_, i) => `  x.pear${n}_${i} = "${"p".repeat(40)}";\n`).join("")}  return x;\n}\n`;
+  const big = `export function renewNow(session) {\n  // a session is renewed before it runs out\n${Array.from({ length: 105 }, (_, i) => `  session.plum${i} = "${"q".repeat(50)}";\n`).join("")}  return session;\n}\n`;
+  const b = bench(project({ "src/long.js": `${LONG.slice(0, LONG.indexOf("export function renewNow"))}${wide(1)}${big}${wide(2)}${Array.from({ length: 30 }, (_, i) => other(i + 40)).join("")}` }));
+  let from = 0;
+  let to = 0;
+  let asked = 0;
+  const ask: Ask = (p, ms) => {
+    if (isAgain(p)) {
+      const more = seen(p);
+      const add = [...more].filter((x) => x.lines.some((l) => /pear[12]_/.test(l)));
+      asked = add.length;
+      return answer({ add: add.map((x) => pick(x)) });
+    }
+    if (!isPicks(p)) return honest()(p, ms);
+    const s = seen(p).filter((x) => x.path === "src/long.js" && x.lines.some((l) => /renewNow|plum/.test(l)));
+    from = Math.min(...s.map((x) => x.from + Math.max(0, x.lines.findIndex((l) => /renewNow|plum/.test(l)))));
+    to = Math.max(...s.map((x) => x.from + x.lines.findLastIndex((l) => /plum/.test(l))));
+    return answer({ picks: [{ piece: s[0]!.n, from, to, anchor: "renewNow" }] });
+  };
+  for (const path of [5, 1]) {
+    const { r, text } = await b.go(WIDE, ask);
+    assert.equal(r.path, path);
+    assert.ok(asked > 0 && to - from > 90, `${asked} added, ${from}-${to}`);
+    const shown = new Set(r.ranges.flatMap((x) => Array.from({ length: x.to - x.from + 1 }, (_, i) => x.from + i)));
+    for (let l = from; l <= to; l++) assert.ok(shown.has(l), `line ${l} of the first pick ${from}-${to} is gone; shown: ${r.ranges.map((x) => `${x.from}-${x.to}`).join()}`);
+    assert.equal(shown.size, r.ranges.reduce((n, x) => n + x.to - x.from + 1, 0), "no line twice");
+    assert.ok(live(b.d.dir, text) > 0);
+  }
+});

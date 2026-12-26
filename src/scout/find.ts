@@ -252,9 +252,9 @@ const SHORT_PICK = 20;
 const MORE_LINES = 3;
 
 interface Row { readonly piece: Piece; readonly from: number; readonly to: number }
-/** SPEC 5.4: a pick is taken only if every part of it is true of the file whose piece it names. A short one gets the lines around it; overlapping ones become one; the order of the scout is kept. `had`: rows that stand already. */
-export function checked(picks: readonly unknown[], list: readonly Piece[], had: readonly Row[] = []): Row[] {
-  const out = [...had];
+/** SPEC 5.4: a pick is taken only if every part of it is true of the file whose piece it names. A short one gets the lines around it; overlapping ones become one; the order of the scout is kept. */
+export function checked(picks: readonly unknown[], list: readonly Piece[]): Row[] {
+  const out: Row[] = [];
   for (const { piece: n, from, to: last, anchor } of picks as { piece: unknown; from: unknown; to: unknown; anchor: unknown }[]) {
     const named = Number.isInteger(n) ? list[(n as number) - 1] : undefined;
     if (named === undefined || !Number.isInteger(from) || !Number.isInteger(last)) continue;
@@ -283,6 +283,12 @@ export function checked(picks: readonly unknown[], list: readonly Piece[], had: 
   return out;
 }
 
+/** What the second look added, without the lines that stand in the first picks. Each stays by itself behind them: joined to one, it could make it too long for the budget, and then the first pick would be gone. */
+function beyond(added: readonly Row[], first: readonly Row[]): Row[] {
+  const left = (r: Row, h: Row): Row[] => (h.piece.path !== r.piece.path || h.to < r.from || r.to < h.from ? [r] : [{ ...r, to: h.from - 1 }, { ...r, from: h.to + 1 }].filter((x) => x.from <= x.to));
+  return added.flatMap((r) => first.reduce((parts, h) => parts.flatMap((p) => left(p, h)), [r])).filter((r) => r.piece.file.lines.slice(r.from - 1, r.to).some((l) => /[\p{L}\p{N}]/u.test(l)));
+}
+
 /**
  * The second look: the scout gets its picks once more with further pieces of the same files, and may add lines. Null if there was none: nothing was picked, nothing of these files
  * is new to it, or the call failed or came late; then the first picks stand. It may not drop a pick: when it could, it dropped more that was needed than that was not (docs/results/SECOND_LOOK.md).
@@ -292,7 +298,7 @@ async function again(t: Tools, question: string, first: readonly Row[], more: re
   if (t.ask === null || first.length === 0 || first.length >= MOST_RANGES || more.length === 0 || ms < 500) return null;
   try {
     const { add } = parsed((await t.ask(againPrompt(question, first.map((c) => ({ ...c.piece, start: c.from, end: c.to })), more), ms)).text) ?? {};
-    return objects(add) ? checked(add.slice(0, MOST_RANGES - first.length), more, first) : null;
+    return objects(add) ? [...first, ...beyond(checked(add.slice(0, MOST_RANGES - first.length), more), first)].slice(0, MOST_RANGES) : null;
   } catch {
     return null;
   }
