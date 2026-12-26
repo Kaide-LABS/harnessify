@@ -143,3 +143,4 @@ jobs:
       - run: node --no-warnings --test src/limit/claude.test.ts
       # the scout in the same Claude Code: its hooks and the shell rules of its helpers
       - run: node --no-warnings --test --test-reporter=spec src/scout/claude.test.ts
+      - run: node --no-warnings --test --test-reporter=spec --test-name-pattern="Claude Code itself as the scout" src/scout/back.test.ts
