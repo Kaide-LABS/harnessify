@@ -20,13 +20,13 @@ const OURS = [
   "state/hfy-limit/errors.log", "state/hfy-limit/hfy-limit-told-a1-b2",
   ...["ledger.jsonl", "ledger.last", "errors.log", "lock", "lock.break", `ledger.last.${UUID}.tmp`, "tasks/s.1.json", "tasks/s.2.json.bad", `tasks/s.3.json.${UUID}.tmp`, `base/s.1/${HEX.repeat(4)}`].map((f) => `state/hfy-limit/${HEX}/${f}`),
   ...["", "-wal", "-shm", "-journal"].map((end) => `state/harnessify/index/${HEX}.db${end}`),
-  "state/harnessify/log/2026-12-26.jsonl", "state/harnessify/log/off",
+  "state/hfy-job/history.jsonl", "state/harnessify/log/2026-12-26.jsonl", "state/harnessify/log/off",
   ...["layer.db", "layer.db-wal", "layer.db-shm", "layer.db.bad-1766750000000", "index.db", `on-${HEX}.json`, "runs/R0123456789ab.log", "runs/R0123456789ab.left/7.ended"].map((f) => `state/hfy/${HEX}/${f}`),
   ...["check-skills.json", "check-skills.json.damaged", "check-skills.json.77.tmp"].map((f) => `home/.adapt/${f}`),
 ];
 const FOREIGN = [
   "config/hfy-limit/notes", "config/hfy-limit/config.json.mine", "state/hfy-limit/mine", `state/hfy-limit/${HEX}/mine`, `state/hfy-limit/${HEX}/tasks/mine`, `state/hfy-limit/${HEX}/base/s.9/mine`,
-  "state/harnessify/mine", "state/harnessify/index/mine.db", "state/harnessify/log/mine", "state/hfy/mine", `state/hfy/${HEX}/mine`, `state/hfy/${HEX}/runs/mine`, "home/.adapt/mine",
+  "state/hfy-job/mine", "state/harnessify/mine", "state/harnessify/index/mine.db", "state/harnessify/log/mine", "state/hfy/mine", `state/hfy/${HEX}/mine`, `state/hfy/${HEX}/runs/mine`, "home/.adapt/mine",
 ];
 const all = (paths: readonly string[]): Record<string, string> => Object.fromEntries(paths.map((p) => [p, "x"]));
 
