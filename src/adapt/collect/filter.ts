@@ -44,6 +44,8 @@ const strong = (v: string): boolean => {
 };
 const digits = (v: string): number => (LABEL.test(v) ? 0 : v.replace(/\D/g, "").length);
 
+/** A name and its password as one value, also in quotes with a blank inside. */
+const pair = (sign: string): string => String.raw`("[^"\n${sign}]*${sign}[^"\n]+"|'[^'\n${sign}]*${sign}[^'\n]+'|[^\s${sign}"']{1,64}${sign}[^\s"'\x60]+)`;
 interface Word { readonly v: string; readonly from: number; readonly to: number }
 /** The words from `at` to the end of the sentence, the line or the command. */
 function clause(text: string, at: number): Word[] {
@@ -126,16 +128,16 @@ export const RULES: Rule[] = [
   ["KEY", /(?<=\b(?:bearer|basic) )[A-Za-z0-9._~+/=-]{8,}/gi, (m) => !/^(?:auth\w*|functions?|functionality|settings|elements?|structure|javascript|typescript|security|validation|operations?)[.]?$/i.test(m)],
   // on a command line
   ["PASSWORD", /\b(?:mysql\w*|mariadb\w*|sshpass|docker login|podman login)\b[^\n]*?\s-p\s?("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/gi],
-  ["PASSWORD", /\b(?:curl|wget|http)\b[^\n]*?\s(?:-u|--user)[ =][^\s:]{1,64}:([^\s"'`]+)/gi],
+  ["PASSWORD", new RegExp(String.raw`\b(?:curl|wget|http)\b[^\n]*?\s(?:-u|--user)[ =]${pair(":")}`, "gi")],
   ["PASSWORD", /\b(?:zip|unzip|sqlcmd|bcp|mosquitto\w*)\b[^\n|;&]*?\s-P\s?("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g, (_, v) => !/^(?:is|option|flag)$/.test(v as string)],
   ["PASSWORD", /\b7za?\b[^\n|;&]*?\s-p("[^"\n]+"|'[^'\n]+'|[^\s"'`]+)/g],
   ["PASSWORD", /\bredis-cli\b[^\n|;&]*?\s(?:-a|--pass)\s+("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g],
   ["PASSWORD", /\bldap[a-z]+\b[^\n|;&]*?\s-w\s*("[^"\n]+"|'[^'\n]+'|[^\s"'`-][^\s"'`]*)/g],
-  ["PASSWORD", /\b(?:smbclient|smbget|smbmount|rpcclient|net rpc)\b[^\n|;&]*?\s(?:-U|--user)[ =]?[^\s%"']{1,64}%([^\s"'`]+)/g],
+  ["PASSWORD", new RegExp(String.raw`\b(?:smbclient|smbget|smbmount|rpcclient|net rpc)\b[^\n|;&]*?\s(?:-U|--user)[ =]?${pair("%")}`, "g")],
   ["PASSWORD", /\becho\s+(?:-n\s+)?("[^"\n]+"|'[^'\n]+'|[^\s"'`|$-][^\s"'`|]*)(?=\s*\|[^\n|]{0,80}?(?:\bsudo\s+(?:-\w+\s+)*-S\b|--password-stdin\b|\bpasswd\s+--stdin\b))/g],
   ["PASSWORD", /\s-pass(?:in|out)?\s+pass:([^\s"'`]+)/g],
   ["PASSWORD", /\bnet\s+use\s+(?:[A-Za-z*]:\s+)?\\\\[^\s"']+\s+("[^"\n]+"|[^\s"'`/*][^\s"'`]*)/gi],
-  ["PASSWORD", /\bhttps?\b[^\n|;&]*?\s(?:-a|--auth)[ =][^\s:]{1,64}:([^\s"'`]+)/g],
+  ["PASSWORD", new RegExp(String.raw`\bhttps?\b[^\n|;&]*?\s(?:-a|--auth)[ =]${pair(":")}`, "g")],
   // in a tag, a table, behind an arrow
   ["PASSWORD", new RegExp(String.raw`<[\w.:-]{0,40}(?:password|passwd|passwort|pwd|secret|token|api_?-?key)[\w.:-]{0,20}(?:\s[^<>]{0,120})?(?<!\/)>([^<\n]{1,200})(?=<\/)`, "gi"), value],
   ["PASSWORD", new RegExp(String.raw`\|[ \t*\x60]*${WORD}s?[ \t*\x60]*\|[ \t*\x60]*([^\s|*\x60]+)(?=[ \t*\x60]*\|)`, "giu"), (_, v) => odd(v as string) || digits(v as string) >= 3],

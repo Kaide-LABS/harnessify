@@ -43,6 +43,10 @@ test("a long token before a password: both are hidden and the rest is kept", () 
   for (const said of [`curl ${far} -u ci:sunflower now`, `mysql ${far} -psunflower now`, `sshpass ${far} -p sunflower now`, `redis-cli ${far} -a sunflower now`, `http ${far} -a ci:sunflower now`, `ldapsearch ${far} -w sunflower now`]) assert.ok(!filter(said).text.includes("sunflower") && filter(said).text.includes("harmless"), filter(said).text);
 });
 
+test("a name and its password in one pair of quotes go together", () => {
+  for (const said of ["curl -u 'ci:tu lip9' x", 'curl --user "ci:tu lip9" x', "http -a 'ci:tu lip9' x", 'smbclient -U "ci%tu lip9" x']) assert.match(filter(said).text, /^[\w -]+?[ =]\[\[PASSWORD_1\]\] x$/, filter(said).text);
+});
+
 test("a listed word that is also the name of a label does no harm", () => {
   for (const word of ["email", "listed", "key", "password"]) is("to jane@example.org now", "to [[EMAIL_1]] now", [word]);
   is("the listed email of jane@example.org", "the [[LISTED_1]] [[LISTED_2]] of [[EMAIL_1]]", ["email", "listed"]);
