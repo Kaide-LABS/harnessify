@@ -9,12 +9,30 @@
   "files": 9,
   "tests": 221,
   "good": 221,
-  "seconds": 29
+  "seconds": 30
  },
  "h2": {
   "files": 7,
   "tests": 154,
-  "good": 153,
+  "good": 154,
   "seconds": 16
+ },
+ "h3": {
+  "files": 44,
+  "tests": 637,
+  "good": 635,
+  "seconds": 189
+ },
+ "h4": {
+  "files": 10,
+  "tests": 239,
+  "good": 239,
+  "seconds": 33
+ },
+ "h5": {
+  "files": 9,
+  "tests": 91,
+  "good": 89,
+  "seconds": 18
  }
 }
