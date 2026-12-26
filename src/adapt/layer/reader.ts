@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join as path } from "node:path";
 import { fileURLToPath } from "node:url";
 import { onlyMine } from "../collect/access.ts";
-import { replaceFile } from "../collect/store.ts";
+import { replaceFile, trim } from "../collect/store.ts";
 import { call } from "./hosts/claude.ts";
 import type { Host } from "./hosts/claude.ts";
 import type { Turn } from "./turns.ts";
@@ -17,7 +17,8 @@ export const CAP = 0.5;
 export const TOTAL = 1;
 export const PER_CALL = 40;
 const PER_VERIFY = 10;
-const KEEP_DAYS = 30;
+/** Quoted turns of one candidate in the second pass, the newest. With turns of at most 400 characters no request comes near the 100,000 tokens of SPEC 4.3. */
+const QUOTES = 10;
 
 const asset = (name: string): string => readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
 export interface Price { readonly model: string; readonly input: number; readonly cacheRead: number; readonly output: number; readonly date: string }
@@ -48,19 +49,16 @@ export function spent(home: string): number {
 export interface Sent { readonly at: string; readonly model: string; readonly pass: 1 | 2; readonly turns: number; readonly system: string; readonly text: string }
 /** The log of what was sent; lines older than 30 days go. */
 export function sends(home: string, now = Date.now()): Sent[] {
+  trim(home, now);
   const file = path(home, "sends.jsonl");
   if (!existsSync(file)) return [];
-  const lines = readFileSync(file, "utf8").split("\n").filter((l) => l !== "");
-  const kept = lines.flatMap((l) => {
+  return readFileSync(file, "utf8").split("\n").flatMap((l) => {
     try {
-      const s = JSON.parse(l) as Sent;
-      return Date.parse(s.at) >= now - KEEP_DAYS * 86_400_000 ? [{ l, s }] : [];
+      return [JSON.parse(l) as Sent];
     } catch {
       return [];
     }
   });
-  if (kept.length < lines.length) replaceFile(file, kept.map((k) => `${k.l}\n`).join(""));
-  return kept.map((k) => k.s);
 }
 
 /** One turn in a line, so that what the person looks at is what is sent. */
@@ -89,6 +87,8 @@ export interface Outcome {
   readonly dropped: Record<string, number>;
   readonly proposed: number;
   readonly calls: number;
+  /** Turns that a call really carried. */
+  readonly sent: number;
   readonly usd: number;
   /** Why it stopped before the end, in our own words. */
   readonly stopped: string | null;
@@ -112,7 +112,7 @@ export function send(o: Send): Outcome {
   const dropped: Record<string, number> = {};
   const drop = (why: string): void => void (dropped[why] = (dropped[why] ?? 0) + 1);
   const pool: Candidate[] = [];
-  let [usd, calls, proposed] = [0, 0, 0];
+  let [usd, calls, proposed, sent] = [0, 0, 0, 0];
   let stopped: string | null = price === null ? "there is no price for the model, so it is not called" : null;
   onlyMine(o.home);
   const spend = (amount: number): void => replaceFile(path(o.home, "spent.json"), JSON.stringify({ usd: Math.max(0, spent(o.home) + amount) }));
@@ -132,10 +132,11 @@ export function send(o: Send): Outcome {
       // counted as the worst before the call, so that a program that is killed in the middle has not spent for nothing
       spend(most);
       const r = call(o.host, { model, system, input: text, rest }, o.env);
-      const cost = r.started ? (r.usd ?? most) : 0;
+      // a program that says nothing about the cost, or zero, is counted as the worst: the caps have to hold
+      const cost = !r.started ? 0 : r.usd !== null && r.usd > 0 ? r.usd : most;
       spend(cost - most);
       usd += cost;
-      calls++;
+      if (r.started) calls++;
       if (r.ok) return r.text;
       why = r.why;
       if (!r.started) break;
@@ -152,7 +153,9 @@ export function send(o: Send): Outcome {
     if (stopped !== null) break;
     o.progress?.(`reading ${i + 1} of ${groups.length}`);
     const text = firstPass(batch, o.collects ?? {}, pool.map((p) => p.do).slice(-40));
+    const before = calls;
     const reply = ask(1, text, batch.length, spare());
+    if (calls > before) sent += batch.length;
     if (reply === null) break;
     const found = parsed(reply, "candidates");
     if (found === null) drop("a reply that could not be read");
@@ -160,9 +163,9 @@ export function send(o: Send): Outcome {
     for (const raw of found ?? []) {
       proposed++;
       const c = shaped(raw);
-      const why = c === null ? "not in the shape asked for" : vet(c, here);
-      if (why !== null) drop(why);
-      else join(pool, c as Candidate);
+      const found = c === null ? "not in the shape asked for" : vet(c, here);
+      if (typeof found === "string") drop(found);
+      else for (const one of found) join(pool, one);
     }
   }
   const lasting = pool.filter((c) => {
@@ -178,19 +181,20 @@ export function send(o: Send): Outcome {
   for (const [i, group] of asked.entries()) {
     if (stopped !== null) break;
     o.progress?.(`checking ${i + 1} of ${asked.length}`);
-    const ids = new Set(group.flatMap((c) => c.quotes.map((q) => q.n)));
-    const text = `{"candidates":${lines(group.map((c, k) => ({ id: k + 1, do: c.do, where: c.where, turns: c.quotes.map((q) => ({ n: q.n, text: all.get(q.n)?.text })) })))}}`;
+    const ids = new Set(group.flatMap((c) => c.quotes.slice(-QUOTES).map((q) => q.n)));
+    const text = `{"candidates":${lines(group.map((c, k) => ({ id: k + 1, do: c.do, where: c.where, turns: c.quotes.slice(-QUOTES).map((q) => ({ n: q.n, text: all.get(q.n)?.text })) })))}}`;
     const reply = ask(2, text, ids.size, 0);
     if (reply === null) break;
     const verdicts = parsed(reply, "verdicts") as { id?: unknown; answer?: unknown; path?: unknown }[] | null;
     group.forEach((c, k) => {
       const v = verdicts?.find((v) => v?.id === k + 1);
       if (v?.answer === "keep") offers.push(c);
-      else if (v?.answer === "narrow" && typeof v.path === "string" && /^[\w.*?/{},-]{1,80}$/.test(v.path)) offers.push({ ...c, where: `path:${v.path}` });
+      // a whole sentence of the person is not narrowed: that would say less than they did
+      else if (v?.answer === "narrow" && typeof v.path === "string" && /^[\w.*?/{},-]{1,80}$/.test(v.path)) offers.push(c.whole === true ? c : { ...c, where: `path:${v.path}` });
       else drop("not kept by the second pass");
     });
   }
   const unchecked = lasting.length - offers.length - (dropped["not kept by the second pass"] ?? 0);
   if (unchecked > 0) dropped["not checked, because the send stopped"] = unchecked;
-  return { offers, dropped, proposed, calls, usd, stopped: stopped ?? halted };
+  return { offers, dropped, proposed, calls, sent, usd, stopped: stopped ?? halted };
 }

@@ -13,10 +13,12 @@ import type { Case, Said, Sign, Turn } from "./count.ts";
 import { limit } from "./gitrun.ts";
 import { mayPlug, outdated, plug, plugged, pluginFolder, unplug } from "./plugin.ts";
 import { idOf } from "./seal.ts";
-import { full, homeOf, LARGEST, newId, replaceFile, same, Store, WHERE } from "./store.ts";
+import { full, homeOf, LARGEST, newId, replaceFile, same, Store, trim, WHERE } from "./store.ts";
 import type { Config, Project } from "./store.ts";
 import type { Envelope, Source } from "./types.ts";
-import { forgetLayer, readerStatus, run as layer } from "../layer/screens.ts";
+import { markForgotten } from "../layer/forgotten.ts";
+import { fromHost } from "../layer/hosts/claude.ts";
+import { forgetLayer, layerHome, readerStatus, run as layer } from "../layer/screens.ts";
 
 
 const USAGE = `adapt records how you work with Claude Code, on this computer only, and counts how often you correct it.
@@ -572,6 +574,7 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
     if (ids.length === 0) throw new Problem(`Nothing was found that is recorded for ${path}. \`adapt forget everything\` removes all there is.`);
   }
   await sure(`All records of ${path} will be removed, and its sources switched off.`);
+  markForgotten(layerHome(process.env), path); // so that `read` does not take it from Claude Code's files again
   if (c === null || Object.keys(c.projects[ids[0] as string]?.on ?? {}).length > 0) switchOff(undefined);
   // the records first: if somebody holds them, the next try has to find the project again
   for (const id of ids) if (existsSync(store.dir(id)) && store.alone(id, 5000, () => (rmSync(store.dir(id), { recursive: true, force: true }), true)) === null) throw new Problem(BUSY);
@@ -585,6 +588,7 @@ async function forgetProject(c: Config | null, why: string): Promise<void> {
 }
 async function forgetEverything(): Promise<void> {
   await sure("All records, for all projects, your list of words, and all switches will be removed.");
+  markForgotten(layerHome(process.env), null);
   const left = connections().flatMap((claude) => orNull(() => unplug(claude)) ?? [pluginFolder(claude)]);
   forgetLayer(process.env, true);
   const ids = store.projects();
@@ -605,7 +609,7 @@ async function forgetEverything(): Promise<void> {
   if (process.env.ADAPT_HOME === undefined) orNull(() => rmdirSync(dirname(store.home))); // only if it is empty
   const others = isThere(store.home) ? readdirSync(store.home).map((f) => join(store.home, f)) : [];
   if (busy || store.ours().length > 0) throw new Problem(`Not everything is gone: ${others.length === 0 ? "a session was writing" : others.join(", ")}. Run the command again in ten seconds.`);
-  say(`Everything is gone from our files, and nothing is switched on.${leftAlone([...left, ...others])} Backups and the disk itself may still hold older copies; this program can not reach those.`);
+  say(`Everything is gone from our files, and nothing is switched on.${leftAlone([...left, ...others])} Backups and the disk itself may still hold older copies; this program can not reach those. In ${layerHome(process.env)} stay two notes without words: the time of this, so that \`adapt read\` sends nothing typed before it, and what sends have cost.`);
 }
 
 function list(): void {
@@ -621,6 +625,11 @@ function list(): void {
 async function main(): Promise<void> {
   const [command, word, ...more] = words;
   if (command === undefined || flags.has("--help") || flags.has("-h")) return say(USAGE);
+  try {
+    trim(layerHome(process.env)); // old copies of typed words go, whatever is asked for
+  } catch {
+    // not ours to fail a command for
+  }
   if (flags.has("unknown")) throw new Problem(`Unknown option ${flags.get("unknown")?.slice(0, 40)}. adapt --help shows what there is.`);
   if (more.length > 0) throw new Problem(command === "on" ? "One source at a time." : "Too many words. adapt --help shows what there is.");
   if (command === "on") return word === undefined ? list() : switchOn(word);
@@ -631,7 +640,7 @@ async function main(): Promise<void> {
   if (command === "ask") return ask();
   // after it, so that a "no" removes nothing: the log of what was sent holds typed words of every project
   if (command === "forget") return forget(word).then(() => forgetLayer(process.env, false));
-  if (command === "read" || command === "sends") return layer(command, word, flags, { say, question, env: process.env, keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined });
+  if (command === "read" || command === "sends") return layer(command, word, flags, { say, question, env: process.env, keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && !fromHost() });
   throw new Problem(`Unknown command "${command.slice(0, 40)}". adapt --help shows what there is.`);
 }
 

@@ -42,13 +42,15 @@ function inEmptyFolder<T>(work: (folder: string) => T): T {
 
 export type Route = { readonly known: true; readonly account: string } | { readonly known: false; readonly why: string };
 /** Where a call would go now. Only the name of the organisation is kept of the answer, for the screen; the address and the rest are dropped. */
-export function route(host: Host, claudeHome: string, env: NodeJS.ProcessEnv): Route {
+export function route(host: Host, claudeHomes: readonly string[], env: NodeJS.ProcessEnv): Route {
   const no = (why: string): Route => ({ known: false, why });
   let settings = "";
-  try {
-    settings = JSON.stringify((JSON.parse(readFileSync(join(claudeHome, "settings.json"), "utf8")) as { env?: unknown }).env ?? {});
-  } catch {
-    if (existsSync(join(claudeHome, "settings.json"))) return no("your settings of Claude Code can not be read");
+  for (const file of new Set(claudeHomes.map((h) => join(h, "settings.json")))) {
+    try {
+      settings += JSON.stringify((JSON.parse(readFileSync(file, "utf8")) as { env?: unknown }).env ?? {});
+    } catch {
+      if (existsSync(file)) return no("your settings of Claude Code can not be read");
+    }
   }
   if (env.ANTHROPIC_BASE_URL !== undefined || settings.includes('"ANTHROPIC_BASE_URL"')) return no("ANTHROPIC_BASE_URL is set, so calls may go elsewhere");
   return inEmptyFolder((cwd) => {
@@ -86,4 +88,32 @@ export function call(host: Host, o: { model: string; system: string; input: stri
       return { started, ok, text: ok ? (out.result as string) : "", usd, why };
     }),
   );
+}
+
+type Look = (pid: number) => { readonly parent: number; readonly args: readonly string[] } | null;
+const processOf: Look = (pid) => {
+  try {
+    if (process.platform === "linux") {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      return { parent: Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]), args: readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0") };
+    }
+    const [parent, ...args] = spawnSync("/bin/ps", ["-o", "ppid=,command=", "-p", String(pid)], { encoding: "utf8", timeout: 5000 }).stdout.trim().split(/\s+/);
+    return { parent: Number(parent), args };
+  } catch {
+    return null;
+  }
+};
+/** Is one of the programs above this one Claude Code (SPEC 5.3)? On Linux and macOS. It stops accidents and simple tricks, not a program that cuts itself loose from its parents. */
+export function fromHost(pid = process.ppid, look: Look = processOf): boolean {
+  if (process.platform === "win32") return false;
+  for (let i = 0; i < 40 && pid > 1; i++) {
+    const p = look(pid);
+    if (p === null) return false;
+    // the program itself, or the script that node runs
+    const [program = "", script = ""] = p.args;
+    const is = (a: string): boolean => /(?:^|\/)claude$|\/@anthropic-ai\/claude-code\/|\/claude\/versions\//.test(a);
+    if (is(program) || (/(?:^|\/)(?:node|bun)$/.test(program) && is(script))) return true;
+    pid = p.parent;
+  }
+  return false;
 }

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLI, Desk, git, put, tmp } from "../collect/testkit.ts";
 import type { Session } from "../collect/testkit.ts";
+import { fromHost } from "./hosts/claude.ts";
 import { sends } from "./reader.ts";
 import { run } from "./screens.ts";
 import { fake } from "./testkit.ts";
@@ -23,7 +24,13 @@ async function read(f: Fake, answers: string[], keyboard = true, command = run):
     env: f.env,
     keyboard,
     say: (t = "") => void out.push(t),
-    question: async (t) => (asked.push(t), out.push(t), rest.shift() ?? null),
+    // "yes" stands for typing what the question asks for
+    question: async (t) => {
+      asked.push(t);
+      out.push(t);
+      const a = rest.shift() ?? null;
+      return a === "yes" ? (/"(yes \d+)"/.exec(t)?.[1] ?? a) : a;
+    },
   });
   return { out: out.join("\n"), asked };
 }
@@ -191,7 +198,8 @@ test("in a real terminal the command asks, and inside Claude Code it refuses", {
   const { d, f } = world();
   wish(d.session(), "always end with a summary");
   const at = (env: NodeJS.ProcessEnv) => spawnSync("script", ["-qec", `'${process.execPath}' --no-warnings '${CLI}' read --once`, "/dev/null"], { env, input: "\n", encoding: "utf8", cwd: d.home, timeout: 30_000 }).stdout;
-  assert.match(at(f.env), /Which take part\?[\s\S]*No project chosen/);
+  // these tests can themselves run below Claude Code, and then it has to refuse
+  assert.match(at(f.env), fromHost(process.pid) ? /only after your own yes/ : /Which take part\?[\s\S]*No project chosen/);
   assert.match(at({ ...f.env, CLAUDECODE: "1" }), /only after your own yes/);
 });
 

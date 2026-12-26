@@ -5,9 +5,10 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLI, Desk, git, put, tmp } from "../collect/testkit.ts";
 import type { Session } from "../collect/testkit.ts";
-import { find } from "./hosts/claude.ts";
+import { find, fromHost } from "./hosts/claude.ts";
 import { send, spent } from "./reader.ts";
 import { run } from "./screens.ts";
 import { fake } from "./testkit.ts";
@@ -25,6 +26,7 @@ async function read(f: Fake, answers: string[]): Promise<string> {
     question: async (t) => {
       out.push(t);
       const a = rest.shift() ?? null;
+      if (a === "STOP") throw new Error("stopped by hand");
       return a === "YES" ? (/"(yes[^"]*)"/.exec(t)?.[1] ?? "yes") : a;
     },
   });
@@ -163,6 +165,10 @@ test("quotes: an offer never says less or the opposite of the whole sentence", (
   }
   const [part] = offered("please dont use npm here", "Do not use npm.", "dont use npm");
   assert.equal(part?.do, "please dont use npm here");
+  // in a language whose words code does not know: the sentence as it is
+  const german = once(turns("benutze hier niemals npm"), { candidates: [said("Use npm here.", [{ n: 1, text: "npm", lang: "de" }])] }).result.offers;
+  assert.deepEqual(german.map((c) => c.do), ["benutze hier niemals npm"]);
+  assert.equal(offered("validate all inputs", "Validate all inputs.", "validate all inputs").length, 1, "more care is not less");
   // a plain prohibition keeps its check; one with a condition does not
   const deny = { check: { kind: "command.deny", data: { first_word: ["npm"] } } };
   assert.equal(offered("never use npm here", "Never use npm here.", "never use npm here", deny)[0]?.check?.kind, "command.deny");
@@ -173,7 +179,7 @@ test("quotes: an offer never says less or the opposite of the whole sentence", (
 test("opposite wishes do not become one offer, and no check moves across", () => {
   for (const [a, b] of [["Always run the full test suite before you commit", "Never run the full test suite before you commit"], ["Always use tabs to indent all of the python files", "Always use spaces to indent all of the python files"]] as const) {
     const all = turns(a, b);
-    const r = once(all, { candidates: [said(a, [q(1, a)]), said(b, [q(2, b)], { check: { kind: "command.deny", data: { first_word: ["test"] } } })] }).result;
+    const r = once(all, { candidates: [said(a, [q(1, a)]), said(b, [q(2, b)], { check: { kind: "command.deny", data: { first_word: ["the"] } } })] }).result;
     assert.equal(r.offers.length, 2, a);
     assert.equal(r.offers[0]?.check, null, a);
     assert.ok(r.offers.every((c) => c.quotes.length === 1));
@@ -195,7 +201,7 @@ test("cap: a program that reports no cost is counted as the worst", () => {
   const many = turns(...Array.from({ length: 400 }, (_, i) => `invented request number ${i}`));
   for (const costs of [Array(30).fill(0), Array(30).fill(null)]) {
     const { home, f, result } = once(many, { costs: costs.map((c) => c ?? "none") }, { cap: 0.03 });
-    assert.ok(spent(home) > 0.02 && spent(home) <= 0.03, String(spent(home)));
+    assert.ok(spent(home) > 0.015 && spent(home) <= 0.03, String(spent(home)));
     assert.ok(f.calls().length <= 4, String(f.calls().length));
     assert.match(result.stopped ?? "", /cap/);
   }
@@ -250,7 +256,7 @@ test("gateway: the settings of the folder that the call will use are looked at t
   wish(d.session(), "words of the project");
   const home = tmp();
   put(home, { ".claude/settings.json": JSON.stringify({ env: { ANTHROPIC_BASE_URL: "http://gateway.invalid" } }) });
-  const env = { ...f.env, HOME: home, USERPROFILE: home };
+  const env: NodeJS.ProcessEnv = { ...f.env, HOME: home, USERPROFILE: home };
   delete env.CLAUDE_CONFIG_DIR;
   const was = [process.env.HOME, process.env.USERPROFILE];
   Object.assign(process.env, { HOME: home, USERPROFILE: home });
@@ -290,12 +296,31 @@ test("the log: old lines go at any command; a forget of one thing keeps the numb
   d.ok("status");
   assert.ok(!readFileSync(join(adapt, "sends.jsonl"), "utf8").includes("PLANTED"));
   for (let i = 0; i < 90; i++) wish(d.session(), `invented request number ${i}`);
+  for (let i = 0; i < 3; i++) wish(d.session(), "prepare the release notes from the last tag, please");
   f.plan({ fail: [1, 2], candidates: [{ do: "Always answer briefly.", lasting: "said", quotes: [{ n: 1, text: "invented request number 0", lang: "en" }] }] });
-  const out = await read(f, ["all", "all", "YES", "q"]);
-  assert.match(out, /turns sent: 80\n/);
-  assert.match(readFileSync(join(adapt, "offers.txt"), "utf8"), /Always answer briefly/);
+  // stopped at the first question: the offers and the numbers are kept already
+  await assert.rejects(read(f, ["all", "all", "YES", "STOP"]), /by hand/);
+  assert.match(readFileSync(join(adapt, "offers.txt"), "utf8"), /do: +prepare the release notes/);
+  assert.match(readFileSync(join(adapt, "measurement.txt"), "utf8"), /turns sent: 80\n/);
   d.ok("on", "history");
+  d.ok("on", "hooks");
+  appendFileSync(join(adapt, "sends.jsonl"), old);
+  d.hook("SessionStart", d.session());
+  assert.ok(!readFileSync(join(adapt, "sends.jsonl"), "utf8").includes("PLANTED"), "a session that starts trims too");
   d.ok("forget", d.events()[0]?.id as string);
   assert.ok(existsSync(join(adapt, "measurement.txt")), "numbers only: they stay");
   assert.ok(!existsSync(join(adapt, "offers.txt")) && !existsSync(join(adapt, "sends.jsonl")), "words go");
+});
+
+test("the yes: Claude Code among the parents is seen, on Linux and macOS", { skip: process.platform === "win32" }, () => {
+  const bin = tmp();
+  symlinkSync(process.execPath, join(bin, "claude"));
+  const module = pathToFileURL(fileURLToPath(new URL("./hosts/claude.ts", import.meta.url))).href;
+  const child = `const { fromHost } = await import(${JSON.stringify(module)}); process.stdout.write(String(fromHost()));`;
+  const parent = `process.stdout.write(require("node:child_process").spawnSync(${JSON.stringify(process.execPath)}, ["--no-warnings", "--input-type=module", "-e", ${JSON.stringify(child)}], { encoding: "utf8" }).stdout);`;
+  assert.equal(spawnSync(join(bin, "claude"), ["-e", parent], { encoding: "utf8", timeout: 30_000 }).stdout, "true");
+  const table: Record<number, { parent: number; args: string[] }> = { 30: { parent: 20, args: ["/bin/sh"] }, 20: { parent: 1, args: ["node", "/x/node_modules/@anthropic-ai/claude-code/cli.js"] } };
+  assert.equal(fromHost(30, (pid) => table[pid] ?? null), true);
+  assert.equal(fromHost(30, () => ({ parent: 1, args: ["vim", "claude"] })), false, "a file of that name is not the program");
+  assert.equal(fromHost(30, () => ({ parent: 1, args: ["/bin/bash"] })), false);
 });

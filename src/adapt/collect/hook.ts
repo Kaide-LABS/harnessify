@@ -1,9 +1,10 @@
 // What Claude Code starts. It works in the background, says nothing, and ends with 0 whatever happens: a failure of ours is ours alone. Arguments: the folder of the records.
 
 import { existsSync, statSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { loadSources, Off, room, take } from "./core.ts";
 import { limit } from "./gitrun.ts";
-import { Store, replaceFile } from "./store.ts";
+import { Store, replaceFile, trim } from "./store.ts";
 import type { HookEvent } from "./types.ts";
 
 /** For everything together, below the five seconds after which Claude Code stops us. */
@@ -22,6 +23,7 @@ async function work(): Promise<void> {
   if (typeof e.session_id !== "string" || typeof e.cwd !== "string" || typeof e.hook_event_name !== "string") return;
   const c = store.config();
   if (c === null) return;
+  if (e.hook_event_name === "SessionStart") trim(dirname(store.home));
   // a session can have moved: the place where it began can still have something to read, but gets nothing of what was typed since
   const ids = new Set([e.cwd, process.env.CLAUDE_PROJECT_DIR ?? ""].map((f) => store.at(c, f)).filter((id) => id !== null));
   if (ids.size === 0) return;

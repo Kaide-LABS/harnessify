@@ -6,7 +6,7 @@ It records how you work with Claude Code, **on this computer only**, and counts 
 
 ## Switch it on
 
-Everything is off at first. You switch on one source at a time, for one project at a time. A project is the whole git repository you are in; if your home folder as a whole is in git, it is only the folder you are in. **Only what is typed in a folder of a project that is on is kept.** If a session moves elsewhere, for example with `/cd`, nothing of that is kept, unless that project is on too. Another repository or a submodule inside the project is a project of its own; a git worktree inside it belongs to it. `adapt on` alone shows what each one collects.
+Everything is off at first. You switch on one source at a time, for one project at a time. A project is the whole git repository you are in; if your home folder as a whole is in git, it is only the folder you are in. **Only what is typed in a folder of a project that is on is kept.** If a session moves elsewhere, for example with `/cd`, nothing of that is kept, unless that project is on too. Another repository or a submodule inside the project is a project of its own. **What can not be tied to a project for certain is left out:** a folder that is gone or was moved, a link, and a git worktree. `adapt on` alone shows what each one collects.
 
 | Command | What it does |
 |---|---|
@@ -30,7 +30,7 @@ Everything is off at first. You switch on one source at a time, for one project 
 
 ## Ask what you keep saying
 
-`adapt read --once` needs nothing switched on. It reads the prompts that Claude Code kept of the last 30 days, in the projects you pick by number. It shows how many turns it would send, what it leaves out and why, the estimate, the destination and the account; `p` shows the text. Only your typed `yes` sends it, to Claude Haiku through your own Claude Code. Run it in a terminal of its own (on Windows: PowerShell or Windows Terminal), not inside Claude Code. It prints what you said more than once or for good, asks of the first ten "is this real?", and ends with a measurement in numbers only. **It places no rule.** All sends together cost at most 1.00 dollar. `adapt sends` shows what was sent; that log is kept 30 days in `.adapt/sends.jsonl`, and any `adapt forget` removes it.
+`adapt read --once` needs nothing switched on. It reads the prompts that Claude Code kept of the last 30 days, in the projects you pick by number. It shows how many turns it would send, what it leaves out and why, the estimate, the destination and the account; `p` shows the text. Only `yes` with the number that the question shows sends it (`yes 4821`), to Claude Haiku through your own Claude Code. Run it in a terminal of its own (on Windows: PowerShell or Windows Terminal), not inside Claude Code. It prints what you said more than once or for good, asks of the first ten "is this real?", and ends with a measurement in numbers only. **It places no rule.** All sends together cost at most 1.00 dollar. `adapt sends` shows what was sent; that log is kept 30 days in `.adapt/sends.jsonl`, the offers in `.adapt/offers.txt`, and any `adapt forget` removes both.
 
 ## Switch it off, and forget
 
@@ -38,6 +38,7 @@ Everything is off at first. You switch on one source at a time, for one project 
 - `adapt forget EVENT` removes one event. It does not come back when the session files are read again.
 - `adapt forget project` removes all records of this project and switches its sources off. `adapt forget everything` removes all we have, and looks into the folder afterwards.
 - These three and `adapt status` also work if a source is broken or our settings can not be read. **For a project that was renamed or deleted, give the old path:** `adapt off --project OLD`, `adapt forget project --project OLD`.
+- What you forgot is not sent by `adapt read` either, although Claude Code's files still hold it. After `forget everything` two notes without words stay for that: when you did it, and what sends have cost.
 - These remove only our own files. What Claude Code itself keeps stays as it is, and backups may hold older copies.
 
 ## Where it lies
