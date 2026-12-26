@@ -37,7 +37,7 @@ So about 18 lines more to read for a question, nearly all not needed, for an ans
 ## Tests
 
 - **Here:** full suite in three parts side by side: 1,549 tests, 1,494 passed, 55 skipped, 0 failed. Types clean (limit, scout, mcp, collect).
-- **Online on `64ef03a`:** "unit tests" ([51996991956](https://github.com/Kaide-LABS/harnessify/actions/runs/51996991956)): 33 of 37 jobs green, Linux and Windows all, none red. The four on macOS (`scout`, `layer`, `check-skills`, `setup-and-mcp`): **got no machine** in 30 minutes. So the repairs were not tried on macOS, except by "mirror", which is green, as is "time of the plain search".
+- **Online on `64ef03a`:** "unit tests" ([51996991956](https://github.com/Kaide-LABS/harnessify/actions/runs/51996991956)): 34 of 37 jobs green, Linux and Windows all, and `scout` on macOS, which holds the test of repair 2; none red. Three on macOS (`layer`, `check-skills`, `setup-and-mcp`): **got no machine** and were cancelled, so repair 1 was not tried there. "mirror" and "time of the plain search" are green.
 
 ## Fix later
 
