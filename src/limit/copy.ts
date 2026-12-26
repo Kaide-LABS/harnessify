@@ -9,6 +9,21 @@ import { hash } from "./state.ts";
 
 /** Every file we make says so. `on` and `off` touch no other. */
 export const MARK = "Made by `hfy-limit on`, removed by `hfy-limit off`.";
+const printed = (text: string): string => hash(text).slice(0, 16);
+/** Puts a fingerprint of the text behind the first `mark` in it: `<mark> [<16 hex>]`. */
+export function sign(text: string, mark: string): string {
+  const at = text.indexOf(mark);
+  return at < 0 ? text : `${text.slice(0, at + mark.length)} [${printed(text)}]${text.slice(at + mark.length)}`;
+}
+/** Holds the mark, and the fingerprint fits the text without it. A marked text without a fingerprint is from an older version and counts as intact. */
+export function intact(text: string, mark: string): boolean {
+  const at = text.indexOf(mark);
+  if (at < 0) return false;
+  const rest = text.slice(at + mark.length);
+  const found = /^ \[([0-9a-f]{16})\]/.exec(rest);
+  return found === null || printed(text.slice(0, at + mark.length) + rest.slice(found[0].length)) === found[1];
+}
+
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const ORIGIN = "origin.json";
 

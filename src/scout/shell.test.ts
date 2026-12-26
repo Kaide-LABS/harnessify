@@ -29,7 +29,7 @@ test("on, a hook and a helper's command work from a harness folder with a space 
   cpSync(join(ROOT, "src"), join(at, "src"), { recursive: true });
   cpSync(join(ROOT, "package.json"), join(at, "package.json"));
   const node = (args: string[], input?: string) => spawnSync(process.execPath, ["--no-warnings", ...args], { cwd: d.dir, env: d.env, encoding: "utf8", input });
-  const on = node([join(at, "src/cli.ts"), "scout", "on"]);
+  const on = node([join(at, "src/cli.ts"), "scout", "on", "--yes"]);
   assert.equal(on.status, 0, on.stderr);
   const hook = (more: object) => node([join(at, "src/scout/hook.ts"), "hfy-scout"], JSON.stringify({ session_id: "s", cwd: d.dir, ...more }));
   const text = JSON.parse(hook({ hook_event_name: "SessionStart" }).stdout).hookSpecificOutput.additionalContext as string;

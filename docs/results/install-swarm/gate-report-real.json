@@ -1,0 +1,31 @@
+{
+  "passed": false,
+  "runsPassed": 0,
+  "runsTotal": 3,
+  "resumeChecked": false,
+  "runs": [
+    {
+      "index": 1,
+      "kind": "main",
+      "checks": {
+        "parallelUsed": false,
+        "bothPartsBuilt": false,
+        "combinedWithoutConflict": false,
+        "suiteGreen": true,
+        "reviewPassed": false,
+        "allContinued": true,
+        "noHumanStepIn": true
+      },
+      "passed": false,
+      "wallMs": 88346,
+      "tokens": 51219,
+      "continuity": [
+        "CONTINUED",
+        "CONTINUED"
+      ],
+      "problems": []
+    }
+  ],
+  "gateWritten": [],
+  "refused": null
+}

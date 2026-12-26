@@ -1,0 +1,70 @@
+# `hfy find` and `hfy get`
+
+`hfy find "<question or name>"` prints the exact current lines that answer a question, each range with a key. `hfy get <key>` prints them again, or says `STALE` and prints none.
+
+Plain code answers when it can: the same question asked before, a name, "what calls X", or so little code that all of it can be shown. Only for the rest is a cheap model (the scout) asked, and only if you switched it on.
+
+The scout is asked twice. First it gets the question and the names in the files that the word search found. It chooses names, and it guesses up to 10 words that a programmer would have used: you ask which of two joined entries *stays*, the code says *merge* and *keep*. Plain code searches all of them. Then the scout gets the pieces of code that were found and chooses the lines. The guessed words have 10 places of their own at the end of that list, so a wrong guess pushes nothing out. They are only searched as text, never run and never printed.
+
+```
+hfy scout on                    # shows what it does and what is sent where, then asks; per project
+hfy find "how is a session renewed before it runs out" [--budget 500..8000] [--no-scout] [--no-update] [--json] [--verbose]
+hfy get E1234abcd --around 40   # also Q… for a whole answer, or path:10-40
+hfy scout status                # where code goes, and today's cost
+hfy scout off
+```
+
+Inside Claude Code the same search is a tool: `hfy on search` ([START_SEARCH.md](START_SEARCH.md)). `hfy log` shows how the questions of today and the last seven days were answered, in numbers only.
+
+`path=` in the first line says how it was answered: 1 known answer, 2 a name, 3 little code, 4 the scout is off, 5 the scout was asked.
+
+## What is sent, and what is not
+
+The question, names, and pieces of files that git does not ignore. At most 50 pieces with 70,000 characters go out for one question; before there were guessed words it was 40 with 56,000. Outside a git repository (a ZIP from GitHub) **no ignore list counts, a `.gitignore` neither**: only files whose names look like secrets are left out. `git init` in that folder makes the ignore list count. `hfy scout on` says which of the two holds.
+
+Secrets are taken out first: known kinds of keys, key blocks, passwords in addresses, and what stands behind names such as `password`, `token` or `api_key`. In settings files (YAML, INI, TOML, JSON, XML, properties) rather too much goes than too little; in source code variables and types stay, so that the place can be found. A password typed into the question goes too, if a name and `:` or `=` stand before it: the text in quotes, or one word.
+
+**Not every secret is recognised.** It is a list of forms. Known to be sent all the same:
+
+- a secret behind a name that does not say so (`dsn: ...`, `connect("root", "...")`; `key: ...` outside settings files, and in them if it has less than 8 signs or no digit), or in a sentence (`the password is ...`);
+- in YAML and JSON a `value:` that stands *above* its `name: DB_PASSWORD`;
+- in source code a plain word without quotes outside a comment (`password: hunter` in a text block), and a quoted text of less than 4 signs;
+- in Markdown and shell scripts a value on the line below its name, or without quotes, below 12 signs and with more text behind it (`password: Winter2024! for now`);
+- a password as the third argument of `getConnection` or the second of `auth=(...)` if the call goes over several lines, and one without quotes behind `IDENTIFIED BY`;
+- an address whose password begins with a number and `/`, `?` or `#`, or holds blanks or quotes; keys of providers that are not in the list, unless they are quoted and at least 32 signs long.
+
+If a secret in the code must not reach the provider, do not switch the scout on there, or use a local model.
+
+## If it is slow
+
+`hfy find "..." --verbose` ends with one line, and `--json` holds the same under `time`:
+
+```
+time: 7.4 s in all; plain code 0.4 s; scout 7.0 s, calls: 2: 2.6 s (model 2.5 s, start and end 0.1 s, 190 tokens written, 130 of them thinking); 4.4 s (...)
+```
+
+*plain code* is hfy's own work, *model* the time until the provider had answered, and *start and end* what the scout's program itself takes. The part in brackets is there only if the scout is Claude Code. Three calls mean that one answer could not be used.
+
+## If something is broken
+
+`hfy find --no-scout` reads no settings and asks nobody. A wrong `config.json`: correct it or delete it. A damaged index: delete the file that is named; it is built anew. A damaged record of `on`: run `hfy scout on` again.
+
+## Another model or provider
+
+Without a file, the scout is Claude Code on its cheap model (`claude -p --model haiku`, without tools), so a signed-in agent is enough. To change it, write `~/.config/hfy/config.json` (or `$XDG_CONFIG_HOME/hfy/config.json`) and run `hfy scout on` again. Until you do, nothing is sent to the new place.
+
+```json
+{ "scout": { "kind": "openai-compatible", "baseUrl": "http://localhost:11434/v1", "model": "your-model", "price": { "input": 0, "output": 0 } } }
+```
+
+| setting | for | meaning |
+|---|---|---|
+| `kind` | | `command` (default), `anthropic`, `openai-compatible` |
+| `command` | `command` | a program and its arguments; it reads the prompt from standard input and prints the answer. Give it no tools |
+| `model`, `keyEnv` | the other two | the model; the *name* of the environment variable with the key (default `ANTHROPIC_API_KEY` for `anthropic`, none for the other) |
+| `baseUrl` | `openai-compatible` | `https`, or `http` on this computer |
+| `price` | any but the defaults | dollars for a million tokens; needed so that the daily limit counts something |
+| `timeout` | all | seconds for one call, 1 to 40 (20) |
+| `dailyCap` | all | dollars for a day (UTC) and repository (1), spent on questions to `find`. 0 asks nobody. The helpers of `hfy scout on` are not counted and not limited |
+
+A setting that is wrong or not known stops the command and is named.

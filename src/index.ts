@@ -8,11 +8,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { chunkFile } from "./chunker.ts";
+import { bare, chunkFile, keyOf } from "./chunker.ts";
 import { MAX_FILE_BYTES, isIndexable, listFiles, looksSecret } from "./files.ts";
+import { secretPath } from "./fetch.ts";
 import { sha256 } from "./hash.ts";
 import { RepoReader, checkedIndexPath, decode } from "./safe-read.ts";
-import { nameKey, references, tokenize } from "./tokenize.ts";
+import { references, tokenize } from "./tokenize.ts";
 import { outdated } from "./words.ts";
 
 export const SCHEMA_VERSION = "13";
@@ -68,15 +69,18 @@ export class HfyIndex {
   readonly dbPath: string;
   readonly db: DatabaseSync;
   readonly reader: RepoReader;
+  /** Files with secret-looking names are neither indexed nor served, also if git tracks them. Only the MCP server sets it. */
+  readonly strict: boolean;
   private chunkCount = -1;
   private chunkCountAt = -1;
   private reading = false;
-  private _warning: string | null = null;
+  private _listing: { readonly warning: string; readonly unheeded: string } | null = null;
   /** What the last update of this process found in the folder, whether or not it is indexed. Null before that. */
   listed: readonly string[] | null = null;
 
-  constructor(repoDir: string, dbPath: string = defaultDbPath(repoDir)) {
+  constructor(repoDir: string, dbPath: string = defaultDbPath(repoDir), options: { readonly strict?: boolean } = {}) {
     this.repoDir = repoDir;
+    this.strict = options.strict ?? false;
     dbPath = checkedIndexPath(repoDir, dbPath); // before anything is made or opened
     this.dbPath = dbPath;
     this.reader = new RepoReader(repoDir);
@@ -139,7 +143,13 @@ export class HfyIndex {
 
   /** Why nothing says which files are private, or "". Asked once for each update. */
   get warning(): string {
-    return (this._warning ??= listFiles(this.repoDir).warning);
+    return (this._listing ??= listFiles(this.repoDir)).warning;
+  }
+
+  /** What `find` and `get` say about private files: the warning, also where only a .gitignore that does not count calls for it. */
+  get privacy(): string {
+    const { warning, unheeded } = (this._listing ??= listFiles(this.repoDir));
+    return warning || unheeded;
   }
 
   private createTables(): void {
@@ -208,9 +218,9 @@ export class HfyIndex {
     for (const r of this.db.prepare("SELECT id, path, size, mtime, ctime, sha FROM files").all() as Known[]) known.set(r.path, r);
 
     this.reader.reset();
-    const { files, warning } = listFiles(this.repoDir);
-    this._warning = warning;
-    const listed = files.filter(isIndexable);
+    const { files, warning, unheeded } = listFiles(this.repoDir);
+    this._listing = { warning, unheeded };
+    const listed = files.filter((p) => isIndexable(p) && !(this.strict && secretPath(this.repoDir, p)));
     type Todo = { path: string; size: number; mtime: number; ctime: number; sha: string; text: string; prevId: number | null };
     const todo: Todo[] = [];
     const seen = new Set<string>();
@@ -232,12 +242,13 @@ export class HfyIndex {
         unchanged++;
         continue;
       }
-      let buf;
+      let buf: Buffer | null;
       try {
-        buf = readFileSync(`${this.repoDir}/${path}`);
+        buf = this.strict ? this.reader.read(path) : readFileSync(`${this.repoDir}/${path}`);
       } catch {
-        continue; // unreadable: treated like a missing file, the rest of the update goes on
+        buf = null;
       }
+      if (buf === null) continue; // unreadable: treated like a missing file, the rest of the update goes on
       bytesRead += buf.length;
       if (buf.includes(0)) continue; // binary; not marked as seen, so rows from when it was text are removed
       seen.add(path);
@@ -309,9 +320,9 @@ export class HfyIndex {
         const pathToks = toks(t.path);
         for (const c of chunks) {
           const id = Number(insChunk.run(fileId, c.startLine, c.endLine, c.symbol, c.kind).lastInsertRowid);
-          insFts.run(id, toks(c.text), toks(`${c.parent ?? ""} ${c.symbol ?? ""}`), pathToks, [...new Set(references(c.text, c.symbol))].join(" "));
-          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, nameKey(c.symbol), fileId, id, c.startLine, c.symbolEnd ?? c.endLine, c.unsure === true ? 1 : 0);
-          for (const n of c.inner ?? []) insSym.run(n.symbol, nameKey(n.symbol), fileId, id, n.line, n.end, n.unsure === true ? 1 : 0);
+          insFts.run(id, toks(c.text), toks(`${c.parent ?? ""} ${c.symbol ?? ""}`), pathToks, [...new Set(references(c.text, c.symbol === null ? null : bare(t.path, c.symbol)))].join(" "));
+          if (c.symbol !== null && c.kind !== "window") insSym.run(c.symbol, keyOf(t.path, c.symbol), fileId, id, c.startLine, c.symbolEnd ?? c.endLine, c.unsure === true ? 1 : 0);
+          for (const n of c.inner ?? []) insSym.run(n.symbol, keyOf(t.path, n.symbol), fileId, id, n.line, n.end, n.unsure === true ? 1 : 0);
         }
       }
     });

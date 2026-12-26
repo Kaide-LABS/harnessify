@@ -3,6 +3,7 @@
 import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
+import { patient } from "../limit/state.ts";
 import { showDeep } from "./text.ts";
 import type { FileHash, State } from "./types.ts";
 
@@ -84,7 +85,7 @@ export function writeRecord(path: string, record: LookRecord, keepOld: boolean):
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     if (keepOld && lstatSync(path, { throwIfNoEntry: false })?.isFile() === true) copyFileSync(path, `${path}.damaged`);
     writeFileSync(temp, `${JSON.stringify(record, null, 1)}\n`, { mode: 0o600, flag: "wx" });
-    renameSync(temp, path);
+    patient(() => renameSync(temp, path));
     return true;
   } catch {
     rmSync(temp, { force: true });
