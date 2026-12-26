@@ -1,11 +1,14 @@
-// What the list of changes by `adapt start` still holds about a folder. Every command that would otherwise say that nothing is there asks here first. What is said goes to the person's
-// screen only: it names folders.
+// What is still held, and where: for the whole computer, or for one folder. Every sentence that says something is empty, gone, not recorded or not switched on takes its answer from
+// `held` here, and says which of the two it speaks about. What is said goes to the person's screen only: it names folders.
 
-import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { accessSync, constants, lstatSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { full, same } from "../collect/store.ts";
-import { listOfChanges } from "./ledger.ts";
+import { full, same, Store, WHERE } from "../collect/store.ts";
+import type { Config } from "../collect/store.ts";
+import { listOfChanges, moved } from "./ledger.ts";
+import type { Listed } from "./ledger.ts";
+import { readSmall } from "./read.ts";
 
 /** One folder under two names: a link, or letters that the disk does not tell apart. */
 function one(a: string, b: string): boolean {
@@ -36,7 +39,7 @@ function repository(path: string): string | null {
       const st = lstatSync(dot, { throwIfNoEntry: false });
       if (st?.isDirectory() === true) return full(dot);
       if (st?.isFile() === true && st.size < 5000) {
-        const to = resolve(at, /^gitdir: (.+?)\r?$/m.exec(readFileSync(dot, "utf8"))?.[1] ?? ".git");
+        const to = resolve(at, /^gitdir: (.+?)\r?$/m.exec(readSmall(dot) || "")?.[1] ?? ".git");
         return full(basename(dirname(to)) === "worktrees" ? dirname(dirname(to)) : to);
       }
       if (dirname(at) === at) break;
@@ -50,7 +53,11 @@ function repository(path: string): string | null {
 function treeOf(repo: string, path: string): boolean {
   if (basename(repo) === ".git" && one(dirname(repo), path)) return true;
   try {
-    return readdirSync(join(repo, "worktrees")).some((name) => under(path, dirname(readFileSync(join(repo, "worktrees", name, "gitdir"), "utf8").trim())));
+    // a pipe or an endless file in the place of `gitdir` is not opened
+    return readdirSync(join(repo, "worktrees")).some((name) => {
+      const to = readSmall(join(repo, "worktrees", name, "gitdir"));
+      return typeof to === "string" && under(path, dirname(to.trim()));
+    });
   } catch {
     return false;
   }
@@ -62,19 +69,109 @@ export function related(a: string, b: string): boolean {
   return (x !== null && ((y !== null && same(x) === same(y)) || treeOf(x, b))) || (y !== null && treeOf(y, a));
 }
 
-const isThere = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
-/**
- * The sentences about the list, each beginning with a space; empty only if the list was read in full and holds nothing that can be this folder's. `folder` null: all of it.
- * A change of a folder that is not there any more can be this one's under an old name, and nothing tells: so it is named too.
- */
-export function holds(home: string, folder: string | null): string {
-  const { changes, unsure } = listOfChanges(home);
-  const named = (all: typeof changes): string => [...new Set(all.map((c) => c.project))].map((p) => `\n  ${p} (${all.filter((c) => c.project === p).map((c) => c.id).join(", ")})`).join("");
-  const here = changes.filter((c) => folder === null || related(c.project, folder));
-  const lost = changes.filter((c) => !here.includes(c) && (!isThere(c.project) || (folder !== null && !isThere(folder))));
+/** `blind`: something is there, or may be, and it can not be looked at (no permission, a loop of links). */
+export function look(path: string): "there" | "gone" | "blind" {
+  try {
+    if (!statSync(path).isDirectory()) return "gone";
+    accessSync(path, constants.R_OK | constants.X_OK);
+    return "there";
+  } catch (e) {
+    return ["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException).code ?? "") ? "gone" : "blind";
+  }
+}
+
+export interface Held {
+  /** null: the whole computer. */
+  readonly folder: string | null;
+  /** False: our settings are there and can not be read. */
+  readonly settings: boolean;
+  /** False: our own folder can not be looked into, so nothing is known about what the sources recorded or what is on. */
+  readonly open: boolean;
+  /** Folders of this scope for which a source is switched on. */
+  readonly on: readonly string[];
+  /** Folders of this scope that have records; then those that are not there any more, and can be this one under its old name. */
+  readonly records: readonly string[];
+  readonly gone: readonly string[];
+  /** Folders of records of which nobody knows the project: in every scope. */
+  readonly unmatched: readonly string[];
+  /** Changes by `adapt start` of this scope; then those of folders that are elsewhere now, or can not be looked at. */
+  readonly changes: Listed["changes"];
+  readonly lost: Listed["changes"];
+  readonly ledger: Listed;
+  readonly blind: readonly string[];
+}
+
+/** `home`: the .adapt folder. It reads and never writes, and nothing that can not be looked at stops the rest. */
+export function held(home: string, folder: string | null): Held {
+  const store = new Store(join(home, "collect"));
+  let c: Config | null = null;
+  let settings = true;
+  try {
+    c = store.config();
+  } catch {
+    settings = false;
+  }
+  const blind = new Set<string>();
+  let ids: string[] = [];
+  let open = look(store.home) !== "blind";
+  try {
+    if (open) ids = store.projects();
+  } catch {
+    open = false;
+  }
+  if (!open) blind.add(store.home);
+  const state = (path: string): ReturnType<typeof look> => {
+    const s = look(path);
+    if (s === "blind") blind.add(path);
+    return s;
+  };
+  if (folder !== null) state(folder);
+  const inScope = (path: string): boolean => folder === null || related(path, folder);
+
+  const records = new Set<string>();
+  const gone = new Set<string>();
+  const unmatched: string[] = [];
+  for (const id of ids) {
+    if (state(store.dir(id)) === "gone") continue;
+    const path = c?.projects[id]?.path ?? (readSmall(join(store.dir(id), WHERE)) || null);
+    if (path === null) unmatched.push(store.dir(id));
+    else {
+      const is = state(path);
+      if (inScope(path)) records.add(path);
+      else if (is === "gone") gone.add(path);
+    }
+  }
+  const on = Object.values(c?.projects ?? {}).filter((p) => Object.keys(p.on).length > 0 && inScope(p.path)).map((p) => p.path);
+
+  const ledger = listOfChanges(home);
+  const changes: Listed["changes"] = [];
+  const lost: Listed["changes"] = [];
+  for (const change of ledger.changes) {
+    const is = state(change.project);
+    if (inScope(change.project)) changes.push(change);
+    else if (is !== "there" || moved(change) || (folder !== null && look(folder) !== "there")) lost.push(change);
+  }
+  return { folder, settings, open, on, records: [...records], gone: [...gone], unmatched, changes, lost, ledger, blind: [...blind] };
+}
+
+/** Nothing of ours is held in this scope, and all of it could be looked at. Only then may a command say that nothing is there. */
+export const clear = (h: Held): boolean => [h.on, h.records, h.gone, h.unmatched, h.changes, h.lost, h.blind].every((a) => a.length === 0) && !h.ledger.unsure;
+
+/** The sentence that nothing is on, or that this can not be seen. `where`: "on this computer" or "for <folder>". */
+export const off = (h: Held, where: string): string => (h.settings && h.open ? `No source is switched on ${where}.` : `Whether a source is switched on ${where} can not be seen.`);
+
+const lines = (all: readonly string[]): string => all.map((p) => `\n  ${p}`).join("");
+/** What is held, as sentences that each begin with a new line; "" if there is nothing to add. `records` false: they are spoken of already. */
+export function told(h: Held, records = true): string {
   let said = "";
-  if (here.length > 0) said += `\nledger.jsonl in your .adapt folder holds what \`adapt start\` changed, with copies of the settings file from before and after:${named(here)}\nIt stays so that \`adapt undo\` can put these back; \`adapt forget everything\` removes it.`;
-  if (lost.length > 0) said += `\nledger.jsonl in your .adapt folder also holds copies of settings files for these folders:${named(lost)}\nIf one of them is this project under an old name or place, its copy is still there; \`adapt forget everything\` removes it.`;
-  if (unsure) said += "\nledger.jsonl in your .adapt folder can not be read in full, so it may name this project and hold a copy of its settings. `adapt forget everything` removes it.";
+  if (records && h.folder === null && h.records.length > 0) said += `\nThere are records of ${h.records.length} ${h.records.length === 1 ? "project" : "projects"} on this computer (\`adapt forget project\` works for one, \`adapt forget everything\` for all):${lines(h.records)}`;
+  if (records && h.folder !== null && h.records.length > 0) said += `\nThere are records for folders that belong together with this one; --project with one of them reaches them:${lines(h.records)}`;
+  if (records && h.gone.length > 0) said += `\nThese folders are not there any more, but have records. If one of them was renamed to this, give its old path with --project:${lines(h.gone)}`;
+  if (h.unmatched.length > 0) said += "\nThere are records that can not be matched to a folder: `adapt forget everything` removes them.";
+  const named = (all: Listed["changes"]): string => lines([...new Set(all.map((c) => c.project))].map((p) => `${p} (${all.filter((c) => c.project === p).map((c) => c.id).join(", ")})`));
+  if (h.changes.length > 0) said += `\nledger.jsonl in your .adapt folder holds what \`adapt start\` changed, with copies of the settings file from before and after:${named(h.changes)}\nIt stays so that \`adapt undo\` can put these back; \`adapt forget everything\` removes it.`;
+  if (h.lost.length > 0) said += `\nledger.jsonl in your .adapt folder also holds copies of settings files for these folders:${named(h.lost)}\nIf one of them is this project under an old name or place, its copy is still there; \`adapt forget everything\` removes it.`;
+  if (h.ledger.unsure) said += "\nledger.jsonl in your .adapt folder can not be read in full, so it may name any project and hold a copy of its settings. `adapt forget everything` removes it.";
+  if (h.blind.length > 0) said += `\nThese can not be looked at, so it is not known what they hold:${lines(h.blind)}`;
   return said;
 }

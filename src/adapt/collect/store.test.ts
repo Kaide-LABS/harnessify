@@ -171,7 +171,7 @@ test("forget one event: gone from every file, and it does not come back", () => 
   rmSync(join(d.folder, "history-read.json"));
   d.ok("count");
   assert.deepEqual(d.events().map((r) => r.text).filter((t) => t !== null), ["gardener", "short answers"]);
-  assert.match(d.ok("forget", "sig_00000000000000000000"), /no such event here\. Nothing was removed/);
+  assert.match(d.ok("forget", "sig_00000000000000000000"), /no such event in any record on this computer\. Nothing was removed/);
   assert.equal(d.adapt(["forget", "sig_"]).status, 1);
 });
 

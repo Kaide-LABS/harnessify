@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { full, same } from "../collect/store.ts";
 import { claudeHome, managedFile } from "./hosts/claude-start.ts";
 import type { Places } from "./hosts/claude-start.ts";
+import { held } from "./holds.ts";
 import { adaptHome, apply, ledger, plan, Refused, undo } from "./ledger.ts";
 import { deadLines, freed, look, most } from "./mirror.ts";
 import type { Item, Mirror } from "./mirror.ts";
@@ -139,16 +140,18 @@ async function start(p: Places, io: Io): Promise<void> {
 
 async function back(id: string | undefined, given: string | undefined, io: Io): Promise<void> {
   const home = adaptHome(io.env);
-  const { changes, damaged } = ledger(home);
+  // a ledger that can not be opened at all is a fault, said as one
+  const { damaged } = ledger(home);
+  const { changes } = held(home, null);
   if (id === undefined) {
     if (damaged > 0) io.say(`${some(damaged, "damaged line")} in the ledger, not read.`);
-    if (changes.length === 0) return io.say(damaged > 0 ? "No change can be listed." : "No change by `adapt start` is on record. (What it set before `adapt forget everything` removed the record stays in the settings files.)");
+    if (changes.length === 0) return io.say(damaged > 0 ? "No change can be listed." : "No change by `adapt start` is on record on this computer. (What it set before `adapt forget everything` removed the record stays in the settings files.)");
     for (const c of changes) io.say(clean(`${c.id}  ${c.accepted_at.slice(0, 10)}  ${some(c.skills.length, "skill")} to name-only, about ${n(c.saves)} tokens  ${c.ended === null ? "" : `(${c.ended}) `}${c.project}`));
     return io.say("To put one back: adapt undo CHANGE");
   }
   if (!io.keyboard) throw new Refused(NOT_HERE);
   const c = changes.find((c) => c.id === id);
-  if (c === undefined) throw new Refused(`There is no such change on record${damaged > 0 ? " that can be read" : ""}. \`adapt undo\` lists them.`);
+  if (c === undefined) throw new Refused(`There is no such change on record on this computer${damaged > 0 ? " that can be read" : ""}. \`adapt undo\` lists them.`);
   if (c.ended === null) {
     let here = "";
     try {

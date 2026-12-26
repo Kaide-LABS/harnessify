@@ -38,12 +38,30 @@ export interface Change {
   readonly undone_at: string | null;
   readonly by: "person";
   readonly adds_chars: 0;
+  /** The disk's own number of the project folder: a folder of the same name that stands there later is another one. */
+  readonly folder?: string | null;
+}
+/** null: there is no folder to ask, or the disk gives no numbers. */
+function numberOf(folder: string): string | null {
+  try {
+    const { ino } = statSync(folder, { bigint: true });
+    return ino === 0n ? null : String(ino);
+  } catch {
+    return null;
+  }
+}
+/** Is the folder that stands there now another one than the one that was changed? False when that can not be told. */
+export function moved(c: Change): boolean {
+  const now = typeof c.folder === "string" ? numberOf(c.project) : null;
+  return now !== null && now !== c.folder;
 }
 export type Line = Change | { readonly id: string; readonly event: "undone" | "not-written"; readonly at: string };
 
 export function ledger(home: string): { changes: (Change & { ended: "undone" | "not-written" | null })[]; damaged: number } {
   let text = "";
   try {
+    // a pipe would never end
+    if (statSync(ledgerFile(home), { throwIfNoEntry: false })?.isFile() === false) throw Object.assign(new Error("not a file"), { code: "EISDIR" });
     text = readFileSync(ledgerFile(home), "utf8");
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
@@ -185,7 +203,7 @@ export function apply(home: string, p: Plan, skills: Change["skills"], saves: nu
     const change: Change = {
       id: `chg_${String(last + 1).padStart(4, "0")}`, form: 6, host: "claude-code", project: p.project, what: "skills to name-only", skills, saves,
       before: p.before === null ? null : p.before.toString("utf8"), wrote: p.after, made_folder: lstatSync(join(p.project, ".claude"), { throwIfNoEntry: false }) === undefined, accepted_at: new Date().toISOString(),
-      rule: null, where: SHOWN, wrote_hash: hash(Buffer.from(p.after)) as string, why: skills.map((s) => `${s.name}: ${s.why}`).join("; "), in_effect_from: "the next session", undone_at: null, by: "person", adds_chars: 0,
+      rule: null, where: SHOWN, wrote_hash: hash(Buffer.from(p.after)) as string, why: skills.map((s) => `${s.name}: ${s.why}`).join("; "), in_effect_from: "the next session", undone_at: null, by: "person", adds_chars: 0, folder: numberOf(p.project),
     };
     note(home, change);
     try {
@@ -210,10 +228,18 @@ export function undo(home: string, id: string): Undone {
     if (c === undefined) throw new Refused("There is no such change. `adapt undo` lists them.");
     if (c.ended !== null) throw new Refused(c.ended === "undone" ? "That change was undone already." : "That change was never written.");
     // a folder that was moved keeps what was set in it: nothing may then count as put back
-    if (statSync(c.project, { throwIfNoEntry: false })?.isDirectory() !== true) throw new Refused('The folder of that change is not there any more, so nothing was changed. If it was moved, remove the "name-only" lines from "skillOverrides" in its settings file by hand.');
+    let there = false;
+    try {
+      there = statSync(c.project, { throwIfNoEntry: false })?.isDirectory() === true;
+    } catch {
+      throw new Refused("The folder of that change can not be looked at, so nothing was changed. The change stays on record.");
+    }
+    if (!there) throw new Refused('The folder of that change is not there any more, so nothing was changed. If it was moved, remove the "name-only" lines from "skillOverrides" in its settings file by hand.');
     leftovers(c.project);
     const now = read(c.project);
     const before = c.before === null ? null : Buffer.from(c.before);
+    // another folder under the old name, without what Adapt wrote: the one that was changed is somewhere else and keeps it
+    if (hash(now) !== hash(Buffer.from(c.wrote)) && moved(c)) throw new Refused('Another folder stands where that change was made, so nothing was changed. If the changed one was moved, remove the "name-only" lines from "skillOverrides" in its settings file by hand.');
     if (hash(now) === hash(Buffer.from(c.wrote))) {
       if (before !== null) put(c.project, before);
       else {

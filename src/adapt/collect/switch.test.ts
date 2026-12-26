@@ -28,7 +28,7 @@ test("on, off, on: nothing of Claude Code's own is changed, and nothing of ours 
   assert.ok(existsSync(join(d.claude, FOLDER)), "git still needs it");
   d.ok("off", "git");
   assert.deepEqual(print(d.claude), before);
-  assert.match(d.ok("off"), /Nothing was on here/);
+  assert.match(d.ok("off"), /Nothing was on for /);
   assert.equal(existsSync(join(d.claude, FOLDER)), false);
 });
 
