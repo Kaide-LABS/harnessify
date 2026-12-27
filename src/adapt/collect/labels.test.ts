@@ -232,7 +232,7 @@ test("loose, spoken messages: a wish about the work arrives, a private thing nev
   const parts = (name: string): Map<string, string[]> => {
     const by = new Map<string, string[]>();
     let to: string[] = [];
-    for (const l of readFileSync(new URL(`./sets/${name}.txt`, import.meta.url), "utf8").split("\n")) {
+    for (const l of readFileSync(new URL(`./sets/${name}.txt`, import.meta.url), "utf8").split(/\r?\n/)) {
       if (l.startsWith("## ")) by.set(l.slice(3), (to = []));
       else if (l !== "" && !l.startsWith("#")) to.push(l);
     }
