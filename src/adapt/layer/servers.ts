@@ -9,6 +9,7 @@ import { checkPiece } from "../check.ts";
 import { canonical } from "../inventory.ts";
 import { hideKeyInPath, maskSecrets, visible } from "../text.ts";
 import { detectInjection } from "../../untrusted.ts";
+import { whyRefused } from "./hosts/claude.ts";
 import { claudeHome, managedFile } from "./hosts/claude-start.ts";
 import { configured, elsewhere, FROM, PENDING, seenIn, skipped } from "./hosts/claude-servers.ts";
 import type { Look, Seen, Server } from "./hosts/claude-servers.ts";
@@ -389,7 +390,7 @@ export async function run(argv: readonly string[], io: Io, at: Partial<Look> = {
     if (cmd === "check-servers") return checked(v, words[0], io.say);
     if (numbersOnly) numbers(v, io.say);
     else if (tool !== undefined) {
-      if (!io.keyboard) throw new Refused(NOT_HERE);
+      if (!io.keyboard) throw new Refused(NOT_HERE + whyRefused());
       const s = v.rows.find((r) => r.server.name === tool)?.server ?? elsewhere(p).filter(([name]) => name === tool).map(([name, entry]) => ({ name, entry }) as unknown as Server)[0];
       if (s === undefined) throw new Refused("There is no server of that name here. `adapt servers` lists them.");
       io.say("A tool server is one through which nothing of yours is changed: code search, documentation, reading papers. Mail, notes, calendars and customer lists are accounts.");
@@ -402,7 +403,7 @@ export async function run(argv: readonly string[], io: Io, at: Partial<Look> = {
       reminders(p, v, io);
       await checkTaken(p, v, io);
       if (io.keyboard) await takeAway(p, picture(p, io.env), io);
-      else io.say("\nTo take one away, run `adapt servers` yourself in a terminal, not inside Claude Code.");
+      else io.say("\nTo take one away, run `adapt servers` yourself in a terminal, not inside Claude Code." + whyRefused());
     }
     return 0;
   } catch (e) {

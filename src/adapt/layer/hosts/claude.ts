@@ -3,7 +3,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, isAbsolute, join } from "node:path";
+import { basename, delimiter, isAbsolute, join } from "node:path";
+import { byAgent } from "../../../agent.ts";
+import { show } from "../../text.ts";
 
 export interface Host { readonly file: string; readonly pre: readonly string[] }
 
@@ -106,16 +108,27 @@ const processOf: Look = (pid) => {
 /** Other AI tools that run commands, by the name of their program, or of the script that node runs. */
 const OTHERS = /(?:^|\/)(?:codex|gemini|opencode|cursor-agent|copilot)(?:\.[cm]?js)?$/;
 /** Is one of the programs above this one Claude Code (SPEC 5.3), or another AI tool? On Linux and macOS. It stops accidents and simple tricks, not a program that cuts itself loose from its parents. */
-export function fromHost(pid = process.ppid, look: Look = processOf): boolean {
-  if (process.platform === "win32") return false;
+export const fromHost = (pid = process.ppid, look: Look = processOf): boolean => hostAbove(pid, look) !== null;
+/** Its name; null: none is there, or that can not be told. */
+function hostAbove(pid: number, look: Look): string | null {
+  if (process.platform === "win32") return null;
   for (let i = 0; i < 40 && pid > 1; i++) {
     const p = look(pid);
-    if (p === null) return false;
+    if (p === null) return null;
     // the program itself, or the script that node runs
     const [program = "", script = ""] = p.args;
     const is = (a: string): boolean => /(?:^|\/)claude$|\/@anthropic-ai\/claude-code\/|\/claude\/versions\//.test(a) || OTHERS.test(a);
-    if (is(program) || (/(?:^|\/)(?:node|bun)$/.test(program) && is(script))) return true;
+    if (is(program)) return basename(program);
+    if (/(?:^|\/)(?:node|bun)$/.test(program) && is(script)) return basename(script);
     pid = p.parent;
   }
-  return false;
+  return null;
+}
+/** For a person who is refused in a terminal: what makes it look like one of an AI tool, and what to do. A variable can be left over, in tmux for instance or an editor that an AI tool started. "": it is no terminal, or nothing does. */
+export function whyRefused(env: NodeJS.ProcessEnv = process.env, terminal = process.stdin.isTTY === true && process.stdout.isTTY === true, above = (): string | null => hostAbove(process.ppid, processOf)): string {
+  if (!terminal) return "";
+  const by = byAgent(env);
+  const program = by === undefined ? above() : null;
+  if (by === undefined && program === null) return "";
+  return ` This terminal looks like one of an AI tool: ${by === undefined ? `the program ${show(program as string, 60)} started it` : `the variable ${by} is set`}. If you are typing here yourself, open a new terminal window, not in tmux or an editor that the tool started, and run the command there.`;
 }

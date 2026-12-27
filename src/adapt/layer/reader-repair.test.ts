@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CLI, Desk, git, put, tmp } from "../collect/testkit.ts";
 import type { Session } from "../collect/testkit.ts";
-import { find, fromHost } from "./hosts/claude.ts";
+import { find, fromHost, whyRefused } from "./hosts/claude.ts";
 import { send, spent } from "./reader.ts";
 import { run } from "./screens.ts";
 import { fake } from "./reader-testkit.ts";
@@ -283,4 +283,14 @@ test("the yes: Claude Code among the parents is seen, on Linux and macOS", { ski
   // other AI tools that run commands
   for (const args of [["/usr/local/bin/codex"], ["node", "/x/bin/gemini"], ["opencode"], ["node", "/x/@github/copilot/copilot.js"]]) assert.equal(fromHost(30, () => ({ parent: 1, args })), true, args.join(" "));
   assert.equal(fromHost(30, () => ({ parent: 1, args: ["vim", "/x/codex"] })), false);
+  // a person's own: tmux with a session of that name, an editor's terminal, a program with a name that only begins like it, a folder of that name
+  for (const args of [["tmux", "new", "-s", "codex"], ["tmux: server"], ["/usr/share/code/code", "--type=utility"], ["/usr/bin/cursor", "/x/claude"], ["/x/codex-cli-docs"], ["/x/geminid"], ["claude-monitor"], ["/home/claude/bin/fish"], ["node", "/home/codex/server.js"], ["su", "claude"], ["-zsh"]])
+    assert.equal(fromHost(30, () => ({ parent: 1, args })), false, args.join(" "));
+});
+
+test("a person who is refused in a terminal of their own learns what makes it look like one of an AI tool, and what to do", () => {
+  assert.match(whyRefused({ CODEX_CI: "1" }, true), /the variable CODEX_CI is set\. If you are typing here yourself, open a new terminal window/);
+  assert.match(whyRefused({}, true, () => "gemini"), /the program gemini started it/);
+  assert.equal(whyRefused({}, true, () => null), "");
+  assert.equal(whyRefused({ CODEX_CI: "1" }, false), "", "through a pipe the sentence before it says enough");
 });

@@ -26,7 +26,7 @@ import type { Envelope, Source } from "./types.ts";
 import { foldersOf } from "../layer/forget.ts";
 import { damaged, markForgotten } from "../layer/forgotten.ts";
 import { byAgent } from "../../agent.ts";
-import { fromHost } from "../layer/hosts/claude.ts";
+import { fromHost, whyRefused } from "../layer/hosts/claude.ts";
 import { forgetLayer, forgetLooks, layerHome, readerStatus, run as layer } from "../layer/screens.ts";
 import { sizes } from "../layer/size.ts";
 
@@ -845,7 +845,7 @@ async function main(): Promise<void> {
   const desk = () => ({ say, question, env: process.env, keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && byAgent() === undefined && !fromHost() });
   if (command === "read" || command === "sends") return layer(command, word, flags, desk());
   if (command === "rebuild") {
-    if (!desk().keyboard) throw new Problem("`adapt rebuild` removes words from Adapt's files, and only after your own yes. Run it yourself in a terminal (on Windows: PowerShell or Windows Terminal), not through a pipe and not inside Claude Code.");
+    if (!desk().keyboard) throw new Problem("`adapt rebuild` removes words from Adapt's files, and only after your own yes. Run it yourself in a terminal (on Windows: PowerShell or Windows Terminal), not through a pipe and not inside Claude Code." + whyRefused());
     if (!(await rebuild(store, { say, question, keyboard: true }))) process.exitCode = 1;
     const c = anySettings().c;
     if (c !== null && wanted(c).length > 0 && orNull(() => outdated(c.claude, store.home, wanted(c))) !== false) say("Claude Code still has the earlier copy of this program: `adapt on hooks` renews it.");

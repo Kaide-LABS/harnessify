@@ -320,7 +320,7 @@ test("in a terminal, yes, all and yes change the file; inside Claude Code they d
     await new Promise((ok) => p.on("exit", ok));
     return out;
   };
-  for (const by of ["CLAUDECODE", "GEMINI_CLI", "CODEX_CI"]) assert.match(await inTerminal({ [by]: "1" }), /not inside Claude Code/);
+  for (const by of ["CLAUDECODE", "GEMINI_CLI", "CODEX_CI"]) assert.match(await inTerminal({ [by]: "1" }), new RegExp(`not inside Claude Code\\.[^]*the variable ${by} is set[^]*open a new terminal window`));
   assert.equal(h.read(), null);
   // these tests can themselves run below Claude Code, and then it has to refuse
   if (fromHost(process.pid)) return void assert.match(await inTerminal({}), /not inside Claude Code/);

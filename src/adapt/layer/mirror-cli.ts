@@ -1,7 +1,7 @@
 // `adapt start` (minute 0 and minute 2), `adapt start --numbers`, and `adapt undo`. Messages about faults never hold a path, a name or a word of the person.
 
 import { byAgent } from "../../agent.ts";
-import { fromHost } from "./hosts/claude.ts";
+import { fromHost, whyRefused } from "./hosts/claude.ts";
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
@@ -117,7 +117,7 @@ const YES = /^y(es)?$/i;
 const NOT_HERE = "Nothing was changed: that needs you at the keyboard, in a terminal of your own and not inside Claude Code.";
 async function start(p: Places, io: Io): Promise<void> {
   if (existsSync(managedFile())) throw new Refused("Your organisation manages this agent. Adapt does not start.");
-  if (!io.keyboard) throw new Refused(`${NOT_HERE} To only look at the figures: adapt start --numbers`);
+  if (!io.keyboard) throw new Refused(`${NOT_HERE}${whyRefused()} To only look at the figures: adapt start --numbers`);
   io.say("adapt start looks at what each request here costs before your first word, and what could go.");
   io.say("  Read: the session files that Claude Code keeps for this project (for the sizes, and which skills were called), your rule files, the names and descriptions of your skills, and what your settings files say about skills.");
   io.say("  Not kept: anything you typed, any answer, any code. Nothing is sent anywhere and no model is asked. Nothing changes without your yes.");
@@ -153,7 +153,7 @@ async function back(id: string | undefined, given: string | undefined, io: Io): 
     for (const c of changes) io.say(clean(`${c.id}  ${c.accepted_at.slice(0, 10)}  ${what(c)}, about ${n(c.saves)} tokens  ${c.ended === null ? "" : `(${c.ended}) `}${c.project}`));
     return io.say("To put one back: adapt undo CHANGE");
   }
-  if (!io.keyboard) throw new Refused(NOT_HERE);
+  if (!io.keyboard) throw new Refused(NOT_HERE + whyRefused());
   const c = changes.find((c) => c.id === id);
   if (c === undefined) throw new Refused(`There is no such change on record on this computer${unsure ? " that can be read" : ""}. \`adapt undo\` lists them.`);
   if (c.ended === null) {

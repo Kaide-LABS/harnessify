@@ -8,7 +8,7 @@ import { onlyMine } from "../collect/access.ts";
 import { KEPT } from "../collect/old.ts";
 import { full, homeOf, replaceFile, same, Store } from "../collect/store.ts";
 import { forgotten, stamp } from "./forgotten.ts";
-import { find, route } from "./hosts/claude.ts";
+import { find, route, whyRefused } from "./hosts/claude.ts";
 import { Refused } from "./ledger.ts";
 import { readRecord } from "../record.ts";
 import { show } from "../text.ts";
@@ -147,7 +147,7 @@ function measurement(all: number, left: Readonly<Record<string, number>>, untied
 
 export async function read(d: Desk): Promise<void> {
   const { say, env } = d;
-  if (!d.keyboard) throw new Refused("`adapt read` sends words that you typed, and only after your own yes. Run it yourself in a terminal (on Windows: PowerShell or Windows Terminal), not through a pipe and not inside Claude Code.");
+  if (!d.keyboard) throw new Refused("`adapt read` sends words that you typed, and only after your own yes. Run it yourself in a terminal (on Windows: PowerShell or Windows Terminal), not through a pipe and not inside Claude Code." + whyRefused());
   const home = layerHome(env);
   const store = new Store(homeOf(env));
   store.names(); // a list that can not be used stops it here, before anything is asked
