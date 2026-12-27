@@ -168,6 +168,8 @@ export const folderOf = (root: string): string => join(stateHome(), hash(root).s
 export const stateHome = (): string => home("XDG_STATE_HOME", ".local/state");
 
 const WAIT_MS = 5000;
+/** The longest wait in a queue that moves. */
+const QUEUE_MS = 60_000;
 const STALE_MS = 30_000;
 const MONTH_MS = 30 * 86_400_000;
 const sleep = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -212,6 +214,14 @@ const isStale = (file: string): boolean => {
     return false;
   }
 };
+/** When this lock was made; 0: there is none now. */
+const born = (file: string): number => {
+  try {
+    return lstatSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
 /** Takes away the lock of a command that was killed. Only the one process that holds the second claim may, and it looks again first: the lock may be a new one by now. */
 function breakLock(lock: string, token: string): void {
   if (!isStale(lock)) return;
@@ -248,8 +258,14 @@ export function alone<T>(dir: string, work: (box: Box) => T): T {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const lock = join(dir, "lock");
   const token = randomUUID();
-  for (const until = Date.now() + Math.min(WAIT_MS, Math.max(1000, DEADLINE.at - Date.now())); !claim(lock, token); sleep(50)) {
+  const first = Date.now();
+  // the hooks have an end of their own; a command that somebody typed waits longer as long as the others get on: each of them makes the lock anew
+  const most = first + Math.min(QUEUE_MS, Math.max(1000, DEADLINE.at - first));
+  let until = Math.min(first + WAIT_MS, most);
+  for (let held = born(lock); !claim(lock, token); sleep(50)) {
     breakLock(lock, token);
+    const now = born(lock);
+    if (now !== 0 && now !== held) [held, until] = [now, Math.min(Date.now() + WAIT_MS, most)];
     if (Date.now() > until) throw new Error("another hfy-limit command is at work or was stopped; try again in half a minute");
   }
   // A command that was held up for longer than a lock lasts must not write over the work of the next one.

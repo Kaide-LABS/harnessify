@@ -553,6 +553,16 @@ test("the count: the range and the unclear ones come first; what the person deci
   assert.match(d.ok("count", "--compare"), /Nothing is labelled yet/);
 });
 
+test("the count: when the rules could judge less than half, that comes first, with how many messages got no label", () => {
+  const d = new Desk();
+  d.session(new Date(Date.now() - 9e6)).prompt("write the parser").answer().prompt("zorblax quintle").answer().prompt("bitte ohne kommentare").answer().prompt("no, that is wrong").answer().prompt("grumblewick again").answer();
+  d.ok("on", "history");
+  const out = d.ok("count");
+  assert.match(out, /^THIS COUNT SAYS LITTLE YET: the rules could judge only 2 of 5 answers\. For 3 of the others your next message got no label: it may be private, or the rules did not understand it\. First decide them yourself: `adapt count --settle`\.\nCorrections per 100 answers: at least 20\.0$/m, out);
+  assert.doesNotMatch(d.adapt(["count", "--settle"], "n\nn\nn\n").out.split("Corrections per 100").at(-1) as string, /SAYS LITTLE/);
+  assert.doesNotMatch(d.ok("count"), /SAYS LITTLE/);
+});
+
 test("the count: a person who says it was none is believed, and none unclear gives no unclear line", () => {
   const d = new Desk();
   d.session(new Date(Date.now() - 9e6)).prompt("write the parser").answer().prompt("no, that is wrong").answer().prompt("thanks").answer();

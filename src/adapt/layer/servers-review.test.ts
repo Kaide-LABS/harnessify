@@ -359,8 +359,8 @@ test("blocker: a server approved or switched on for a subfolder or in the main c
 
 test("blocker: a settings file with a value of a wrong kind is left out whole by Claude Code, so what it denies is on; nothing is written into such a file", async () => {
   const of = async (own: Entry): Promise<Record<string, string[]>> => groups(await new Desk().kept({}, { deniedMcpServers: [{ serverName: "fern" }], ...own }, { fern: stdio() }).go(["servers"], [], false));
-  for (const wrong of [{ model: 5 }, { cleanupPeriodDays: "x" }, { permissions: 5 }, { permissions: { allow: "x" } }, { env: null }, { enabledPlugins: "x" }, { enableAllProjectMcpServers: "true" }, { disabledMcpjsonServers: ["a", 5] }, { disableClaudeAiConnectors: "true" }]) assert.deepEqual(await of(wrong), { CONNECTED: [MAIL, "fern"] }, JSON.stringify(wrong));
-  for (const fine of [{}, { unknown: 5 }, { allowedMcpServers: "x" }, { enabledMcpjsonServers: "x" }, { hooks: "x" }, { permissions: { allow: ["Bash(", 5] } }]) assert.deepEqual(await of(fine), { CONNECTED: [MAIL], OFF: ["fern"] }, JSON.stringify(fine));
+  for (const wrong of [{ model: 5 }, { cleanupPeriodDays: "x" }, { permissions: 5 }, { permissions: { allow: "x" } }, { env: null }, { enabledPlugins: "x" }, { enableAllProjectMcpServers: "true" }, { disabledMcpjsonServers: ["a", 5] }, { disableClaudeAiConnectors: "true" }, { permissions: { defaultMode: "yolo" } }, { theme: "x", verbose: "yes" }, { statusLine: { type: "command" } }, { sandbox: { network: { allowedDomains: "x" } } }, { skillOverrides: { a: "gone" } }]) assert.deepEqual(await of(wrong), { CONNECTED: [MAIL, "fern"] }, JSON.stringify(wrong));
+  for (const fine of [{}, { unknown: 5 }, { allowedMcpServers: "x" }, { enabledMcpjsonServers: "x" }, { hooks: "x" }, { permissions: { allow: ["Bash(", 5] } }, { enableAllProjectMcpServers: null }, { permissions: { defaultMode: "plan" } }, { attribution: false }, { effortLevel: 5 }, { sandbox: { enabled: true, bwrapPath: 5 } }]) assert.deepEqual(await of(fine), { CONNECTED: [MAIL], OFF: ["fern"] }, JSON.stringify(fine));
   // an entry that says two things is dropped, and one name may stand without a list
   assert.deepEqual(await of({ deniedMcpServers: [{ serverName: "fern", serverUrl: "https://x.invalid" }] }), { CONNECTED: [MAIL, "fern"] });
   assert.deepEqual((await of({ deniedMcpServers: [], allowedMcpServers: [{ serverName: "fern" }, { serverCommand: [] }] })).CONNECTED, ["fern"]);
@@ -395,4 +395,66 @@ test("blocker: an address that an allowed pattern takes in Claude Code is not ca
   assert.deepEqual(await of("https://FERN.invalid/mcp"), { CONNECTED: all.slice(1), "NOT KNOWN": ["odd"], OFF: ["bare"] });
   assert.deepEqual(await of("https://fern.invalid:443/mcp"), { "NOT KNOWN": [...all.slice(1, 4), "odd", "port", "user"], OFF: ["bare"] });
   assert.deepEqual((await of("https://other.invalid/*")).OFF, [...all.slice(0, 4), "odd", ...all.slice(4)]);
+});
+
+test("servers denied by address or by command are off, as in Claude Code; a connector's address is not known here", async () => {
+  const at = (url: string): Entry => ({ type: "http", url });
+  const mine = { cap: at("http://LocalHost:9/Mcp?x=1"), far: at("http://127.0.0.1:9/mcp"), late: at("http://${PLACE}/mcp"), plain: stdio("a"), user: at("http://jo:pw@127.0.0.1:9/mcp"), wide: at("http://127.0.0.1:9") };
+  const of = async (...deniedMcpServers: Entry[]): Promise<Record<string, string[]>> => groups(await new Desk().kept({}, { deniedMcpServers }, mine).go(["servers"], [], false));
+  assert.deepEqual(await of({ serverUrl: "http://127.0.0.1:9/mcp" }), { CONNECTED: ["cap", "plain", "wide"], "NOT KNOWN": [MAIL, "late"], OFF: ["far", "user"] });
+  assert.deepEqual((await of({ serverUrl: "http://127.0.0.1:9" })).OFF, ["far", "user", "wide"]);
+  assert.deepEqual((await of({ serverUrl: "http://LOCALHOST:9/Mcp*" })).OFF, ["cap"]);
+  assert.deepEqual((await of({ serverUrl: "http://127.0.0.1/mcp" })).OFF, undefined);
+  assert.deepEqual(await of({ serverCommand: ["node", "fern.js", "a"] }), { CONNECTED: ["cap", MAIL, "far", "late", "user", "wide"].sort((a, b) => a.localeCompare(b)), OFF: ["plain"] });
+  assert.deepEqual((await of({ serverCommand: ["node", "fern.js"] }, { serverCommand: ["node", "*", "a"] })).OFF, undefined);
+});
+
+test("with a managed-mcp.json, whatever it holds, only the servers of the organisation start", async () => {
+  for (const text of ['{"mcpServers": {"org": {"command": "node"}}}', "{ broken", ""]) {
+    const h = new Desk().state({}, { one: stdio() }).kept({ enabledMcpjsonServers: ["one"] }, {}, { fern: stdio() });
+    put(h.root, { "managed/managed-mcp.json": text });
+    const out = await h.go(["servers"], [], false);
+    const all = groups(out);
+    assert.deepEqual(all.OFF, ["fern", "one"], out);
+    assert.ok(all["NOT KNOWN"]!.includes(MAIL), out);
+    assert.match(block(out, "fern"), /OFF here: your organisation decides alone which servers start \(managed-mcp\.json\)/);
+    if (text.includes("org")) assert.deepEqual(all.CONNECTED, ["org"]);
+  }
+});
+
+test("`my_server` in disabledMcpjsonServers keeps out `my.server` of .mcp.json, as in Claude Code; the other lists go by the letter", async () => {
+  const h = new Desk().state({}, { "my.server": stdio(), "a..b": stdio() }).kept({}, { enableAllProjectMcpServers: true }, { "x.y": stdio() });
+  h.write('{"disabledMcpjsonServers": ["my_server", "a_b"], "deniedMcpServers": [{"serverName": "x_y"}]}');
+  assert.deepEqual(groups(await h.go(["servers"], [], false)), { CONNECTED: ["a..b", MAIL, "x.y"], OFF: ["my.server"] });
+});
+
+test("a server of a .mcp.json in the subfolder that the person stands in is listed, as one that only a session begun there has", async () => {
+  const h = new Desk().state({}, { one: stdio("top"), two: stdio() }).kept({}, { enableAllProjectMcpServers: true });
+  const sub = join(h.project, "sub");
+  put(sub, { ".mcp.json": JSON.stringify({ mcpServers: { below: stdio(), one: { command: "python", args: ["low.py"] } } }) });
+  put(sub, { "deeper/x.txt": "" });
+  assert.deepEqual(await from(h, h.project), { CONNECTED: [MAIL, "one", "two"] });
+  assert.deepEqual(await from(h, sub), { CONNECTED: [MAIL, "two"], "NOT KNOWN": ["below", "one"] });
+  assert.deepEqual(await from(h, join(sub, "deeper")), { CONNECTED: [MAIL, "two"], "NOT KNOWN": ["below", "one"] });
+  h.write('{"disabledMcpjsonServers": ["below"]}');
+  assert.deepEqual((await from(h, sub)).OFF, ["below"]);
+});
+
+test("a server called like a part of the language is measured like any other", async () => {
+  const h = new Desk().state({ mcpServers: { constructor: stdio(), fern: stdio() } });
+  h.session();
+  const out = await h.go(["servers"], [], false);
+  assert.doesNotMatch(out, /NaN/);
+  assert.match(block(out, "constructor"), /in every session: not measured/);
+});
+
+test("on Windows, taking away says that a session begun in a subfolder may still start the server", async () => {
+  for (const platform of ["win32", "linux"] as const) {
+    const h = new Desk().state({ mcpServers: { fern: stdio() } });
+    let out = "";
+    const answers = ["1", "no"];
+    await run(["servers", "--project", h.project], { env: h.env, keyboard: true, say: (t = "") => void (out += `${t}\n`), ask: async () => answers.shift() ?? null }, { home: h.root, managed: join(h.root, "managed"), platform });
+    assert.equal(/On Windows a session that you begin in a subfolder may not read this file/.test(out), platform === "win32", out);
+    assert.equal(h.read(), null);
+  }
 });

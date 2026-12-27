@@ -4,7 +4,7 @@
 import { NAMES } from "./form.ts";
 import type { REACTIONS, REASONS, SIZES, STAGES, TASKS, Value } from "./form.ts";
 import { judge } from "./judge.ts";
-import { mayBePrivate } from "./topics.ts";
+import { inPlainWords, mayBePrivate } from "./topics.ts";
 
 type Task = (typeof TASKS)[number];
 type Stage = (typeof STAGES)[number];
@@ -73,12 +73,14 @@ export interface Said { readonly text: string | null; readonly chars: number; re
 export function labels(m: Said): Record<string, Value> {
   const all = m.text ?? "";
   if (all !== "" && (m.hidden(all) || mayBePrivate(all))) return { ...UNLABELLED };
-  const j = judge(m.text, m.command, m.before);
-  const english = ENGLISH.test(all) || j.why !== "not recognised as English";
-  const { task, stage } = english && m.text !== null ? taskOf(all) : { task: null, stage: null };
+  // slang and slips in ordinary words, which is what the rules know
+  const said = m.text === null ? null : inPlainWords(m.text);
+  const j = judge(said, m.command, m.before === null ? null : inPlainWords(m.before));
+  const english = ENGLISH.test(said ?? "") || j.why !== "not recognised as English";
+  const { task, stage } = english && said !== null ? taskOf(said) : { task: null, stage: null };
   const names = m.text === null ? [] : namesIn(all);
   // one look for everything that says little: a private message must not be the only one that is empty
   if (j.verdict === "unclear" && task === null && names.length === 0) return { ...UNLABELLED };
-  const reaction: (typeof REACTIONS)[number] = j.verdict === "yes" ? "corrected" : j.verdict === "unclear" ? "unclear" : AGREES.test(all.trim()) ? "agreed" : "none";
+  const reaction: (typeof REACTIONS)[number] = j.verdict === "yes" ? "corrected" : j.verdict === "unclear" ? "unclear" : AGREES.test((said ?? "").trim()) ? "agreed" : "none";
   return { labelled: true, reaction, why: j.why as (typeof REASONS)[number], task, stage, names: names.length === 0 ? null : names, size: sizeOf(m.chars), pasted: m.pasted > 0, quoted: m.quoted > 0, command: m.command };
 }

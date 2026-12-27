@@ -1,5 +1,7 @@
 // Phase 0, "Mirror": R1 (foreign settings are safe), R2 (undo restores) and R3 (savings are not claimed twice). Every text, name and session here is made up; the session files
 // have the shape that Claude Code 2.1.356 gives them. No program of an AI is started.
+import { AGENTS } from "../../agent.ts";
+import { fromHost } from "./hosts/claude.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -304,7 +306,7 @@ test("in a terminal, yes, all and yes change the file; inside Claude Code they d
   const { spawn } = await import("node:child_process");
   const h = new Home().used();
   const inTerminal = async (more: NodeJS.ProcessEnv): Promise<string> => {
-    const env: NodeJS.ProcessEnv = { ...process.env, ...h.env, CLAUDECODE: undefined, ...more };
+    const env: NodeJS.ProcessEnv = { ...process.env, ...h.env, ...Object.fromEntries(AGENTS.map((n) => [n, undefined])), ...more };
     const p = spawn("script", ["-qfec", `'${process.execPath}' --no-warnings '${CLI}' start --project '${h.project}'`, "/dev/null"], { env, stdio: ["pipe", "pipe", "ignore"] });
     let out = "";
     const answers = [["Type yes: ", "yes"], ["for none: ", "all"], ["Type yes: ", "yes"]];
@@ -318,8 +320,10 @@ test("in a terminal, yes, all and yes change the file; inside Claude Code they d
     await new Promise((ok) => p.on("exit", ok));
     return out;
   };
-  assert.match(await inTerminal({ CLAUDECODE: "1" }), /not inside Claude Code/);
+  for (const by of ["CLAUDECODE", "GEMINI_CLI", "CODEX_CI"]) assert.match(await inTerminal({ [by]: "1" }), new RegExp(`not inside Claude Code\\.[^]*the variable ${by} is set[^]*open a new terminal window`));
   assert.equal(h.read(), null);
+  // these tests can themselves run below Claude Code, and then it has to refuse
+  if (fromHost(process.pid)) return void assert.match(await inTerminal({}), /not inside Claude Code/);
   assert.match(await inTerminal({}), /written down as chg_0001/);
   assert.match(h.read() as string, /"waters": "name-only"/);
 });

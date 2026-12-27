@@ -135,7 +135,7 @@ export function look(p: Places, now = Date.now()): Mirror {
     }
   const byPrice = (a: Item, b: Item): number => b.tokens - a.tokens || a.name.localeCompare(b.name);
   return {
-    start, newest: newest?.start ?? null, startHigh, newestHigh: newest?.high ?? null, measured: measured.length, headless: from !== typed && measured.length > 0, parts, perToken, servers: newest?.servers ?? {}, assumed: ratio === null,
+    start, newest: newest?.start ?? null, startHigh, newestHigh: newest?.high ?? null, measured: measured.length, headless: from !== typed && measured.length > 0, parts, perToken, servers: newest?.servers ?? Object.create(null), assumed: ratio === null,
     recent: recent.length, listed: listing.length, used: listing.filter((s) => calls(s) > 0).length,
     offers: [...chosen.values()].sort(byPrice), early: (enough ? [] : unused.filter((i) => !chosen.has(i.name))).sort(byPrice), elsewhere, cut, unknown, unread, refused: notRead(p),
   };

@@ -25,7 +25,8 @@ import type { Config, Project } from "./store.ts";
 import type { Envelope, Source } from "./types.ts";
 import { foldersOf } from "../layer/forget.ts";
 import { damaged, markForgotten } from "../layer/forgotten.ts";
-import { fromHost } from "../layer/hosts/claude.ts";
+import { byAgent } from "../../agent.ts";
+import { fromHost, whyRefused } from "../layer/hosts/claude.ts";
 import { forgetLayer, forgetLooks, layerHome, readerStatus, run as layer } from "../layer/screens.ts";
 import { sizes } from "../layer/size.ts";
 
@@ -142,7 +143,7 @@ function anySettings(): { c: Config | null; why: string } {
   }
 }
 /** Is what is written read by the person alone: no file, no pipe, and not Claude Code, which would send it on? */
-const ownScreen = (): boolean => process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && !fromHost();
+const ownScreen = (): boolean => process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && byAgent() === undefined && !fromHost();
 /** How many words the list has, or why it can not be used: then the sources store nothing. */
 const listState = (): string => {
   try {
@@ -496,6 +497,8 @@ function count(): void {
     return say("`adapt show EVENT` shows what is behind each one.");
   }
   const part = r.unclear / turns.length;
+  const silent = turns.filter((t) => t.verdict === "unclear" && t.signs.every((s) => s.why === "not labelled")).length;
+  if (part > 0.5) say(`THIS COUNT SAYS LITTLE YET: the rules could judge only ${turns.length - r.unclear} of ${one(turns.length, "answer")}.${silent === 0 ? "" : ` For ${silent} of the others your next message got no label: it may be private, or the rules did not understand it.`} First decide them yourself: \`adapt count --settle\`.`);
   // the rules miss corrections that they take for clear, so no figure of ours is an upper bound
   say(`Corrections per 100 answers: at least ${number(r.low)}`);
   if (r.unclear > 0) {
@@ -839,10 +842,10 @@ async function main(): Promise<void> {
   if (command === "ask") return ask();
   // after it, so that a "no" removes nothing: the log of what was sent holds typed words of every project
   if (command === "forget") return forget(word).then(() => forgetLayer(process.env, false));
-  const desk = () => ({ say, question, env: process.env, keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && !fromHost() });
+  const desk = () => ({ say, question, env: process.env, keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && byAgent() === undefined && !fromHost() });
   if (command === "read" || command === "sends") return layer(command, word, flags, desk());
   if (command === "rebuild") {
-    if (!desk().keyboard) throw new Problem("`adapt rebuild` removes words from Adapt's files, and only after your own yes. Run it yourself in a terminal (on Windows: PowerShell or Windows Terminal), not through a pipe and not inside Claude Code.");
+    if (!desk().keyboard) throw new Problem("`adapt rebuild` removes words from Adapt's files, and only after your own yes. Run it yourself in a terminal (on Windows: PowerShell or Windows Terminal), not through a pipe and not inside Claude Code." + whyRefused());
     if (!(await rebuild(store, { say, question, keyboard: true }))) process.exitCode = 1;
     const c = anySettings().c;
     if (c !== null && wanted(c).length > 0 && orNull(() => outdated(c.claude, store.home, wanted(c))) !== false) say("Claude Code still has the earlier copy of this program: `adapt on hooks` renews it.");

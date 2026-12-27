@@ -1,0 +1,103 @@
+# Loose, spoken wishes about the work, made up. Written before the word lists were read. The part "work" was looked at while the rules were changed, the part "held" only at the end.
+## work
+short answer pls
+no emojis pls
+abeg keep the answers short
+fam stop adding comments everywhere
+bruh dont touch the tests
+u always write too much, keep it short
+plz use tabs not spaces
+im tired of long answers, just give me the code
+can u stop explaining every line
+gimme the diff only
+lemme see the plan b4 u change anything
+dont wanna see emojis in the code innit
+always run the tests b4 u say its done pls
+i wanna read the code myself so dont summarise it
+no more bullet points thx
+STOP ADDING COMMENTS TO MY CODE
+pls dont rename my variables
+ur commit messages r too long, one line pls
+stop sayin sorry and just fix it
+abeg no dey add new dependencies
+oga just show me the code abeg
+make the function names shorter tbh
+i told u already, no semicolons
+nooooo dont delete the comments
+plsss stop creating new files
+dnt push to main without askin me
+use typescript not javascript yh
+always ask me b4 u install a package
+cba reading all this, shorter pls
+mate can you stop refactoring stuff i didnt ask for
+its british spelling pls, colour not color
+im on windows so use powershell commands
+write tests for evry function u add
+kindly stop using any in typescript
+idk why u keep writing docs, i dont need docs
+just the answer no intro pls
+ngl these comments are too much, remove them
+tryna keep this simple so no classes
+gonna need u to run the linter every time
+bro stop guessing, read the file first
+stop with the 🚀 emojis pls
+pls answer in plain english lol
+keep the diffs smol pls
+yo dont commit anything unless i say so
+wen u finish run the tests abeg
+make u no change the api without asking me
+omg stop rewriting the whole file, only change the line
+u shud always check the types b4 u finish
+nah use const not let
+one step at a time pls, ur going too fast
+## held
+less talk more code pls
+no need 2 explain, just do it
+abeg always use python 3 for the scripts
+dont apologise so much bruv
+i said NO COMMENTS in the code
+plz dont use lodash, plain js is fine
+u keep forgettin to run the build, always run it
+short commit msgs innit
+wanna see the error first b4 u fix it
+gimme options b4 u pick one
+dont be adding try catch everywhere fam
+always use pnpm not npm thx
+pls stop asking me so many questions, just do it
+answers r way too loooong
+lemme do the commits myself
+stop putting headers on evrything
+abeg use simple english
+dont change the css unless i ask u
+i hate when u add extra files, dont
+tests first then code pls, evry time
+tbh i just want the command, not the whole story
+cant read this much text man, make it shorter
+use async await not promises yh
+wagwan, keep functions small from now on
+abeg make you dey test am before you talk say e don finish
+u didnt run the tests again smh, always run them
+no yapping just code
+pls put the code in one block
+dont use abbreviations in variable names thx
+quit adding todos bruh
+always show me the diff b4 u save
+keep the readme short tho
+never force push pls!!!
+ffs stop changing the formatting
+if ur not sure ask me, dont guess
+pls dont mock the database in tests
+use the existing helper instead of writin a new one innit
+wud prefer tables over long text
+alot of ur answers r too wordy, trim em
+single quotes pls not double quotes
+nvm the docs, just fix the bug
+dont start every answer with great question lol
+i prefer functions over classes ngl
+ok but nxt time run lint 1st
+gotta keep the api the same, dont break it
+WHY DO U KEEP ADDING CONSOLE LOGS, STOP
+be quick n short pls
+no markdown pls, plain text only
+hmm dont remove the types pls
+y u always change stuff i didnt ask 4, stop it

@@ -27,7 +27,9 @@ test("--verbose has one line about the time before the last, --json holds it, an
   const loud = d.hfy("find", `${WIDE} again`, "--verbose").stdout.trimEnd().split("\n");
   assert.equal(loud.filter((l) => l.startsWith("time: ")).length, 1);
   assert.match(loud.at(-2) as string, /^time: \d+\.\d s in all; plain code \d+\.\d s; scout \d+\.\d s, calls: 2: \d+\.\d s \(model 0\.0 s, start and end \d+\.\d s, 90 tokens written, 60 of them thinking\); /);
-  const { time } = JSON.parse(d.hfy("find", `${WIDE} once more`, "--json").stdout);
+  assert.match(loud.at(-3) as string, /^picks: \d+ given by the cheap model, 0 refused$/);
+  const { time, picks } = JSON.parse(d.hfy("find", `${WIDE} once more`, "--json").stdout);
+  assert.ok(picks.given > 0 && picks.refused === 0);
   assert.equal(time.calls.length, 2);
   assert.deepEqual(time.calls[0].model, { ms: 40, out: 90, thinking: 60 });
   assert.equal(time.all, time.plain + time.scout);

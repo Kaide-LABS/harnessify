@@ -1,5 +1,6 @@
 // The person's own list of words that must never be stored, made by a beginner on Windows: in every way that a file can come out there. All names here are invented.
 import assert from "node:assert/strict";
+import { AGENTS } from "../../agent.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -238,7 +239,7 @@ test("a list of 5,000 names stays quick", () => {
 
 /** A command as on the person's own screen: what it writes is taken for read by them. */
 function onScreen(d: Desk, args: string[], more: NodeJS.ProcessEnv = {}): string {
-  const r = spawnSync(process.execPath, ["--no-warnings", "--import", "data:text/javascript,process.stdout.isTTY=true", join(import.meta.dirname, "../main.ts"), ...args, "--project", d.project], { encoding: "utf8", cwd: d.home, env: { ...d.env, CLAUDECODE: undefined, ...more } });
+  const r = spawnSync(process.execPath, ["--no-warnings", "--import", "data:text/javascript,process.stdout.isTTY=true", join(import.meta.dirname, "../main.ts"), ...args, "--project", d.project], { encoding: "utf8", cwd: d.home, env: { ...d.env, ...Object.fromEntries(AGENTS.map((n) => [n, undefined])), ...more } });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout;
 }
@@ -250,7 +251,7 @@ test("`on`, `read` and `status` show how the names were understood, on the perso
   // not for Claude Code, which would send it on, and not into a file or a pipe
   const piped = d.ok("on", "history");
   assert.match(piped, /never-store\.txt: 7 \(.+\)\. Write one name per line\.\n {2}How they were understood is shown only/);
-  const unseen = [piped, d.ok("status"), onScreen(d, ["status"], { CLAUDECODE: "1" })];
+  const unseen = [piped, d.ok("status"), onScreen(d, ["status"], { CLAUDECODE: "1" }), onScreen(d, ["status"], { CURSOR_AGENT: "1" })];
   for (const out of unseen) assert.doesNotMatch(out, /Juniper|Larkspur/);
   // started from Claude Code, as these tests can be, the program knows it and shows no name
   const own = fromHost() ? /How they were understood is shown only/ : AS;

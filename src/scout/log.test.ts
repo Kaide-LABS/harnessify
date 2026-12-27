@@ -1,4 +1,5 @@
 // `hfy log`: numbers only, for a day and a week, off when the person says so, and gone with the rest of the saved data.
+import { AGENTS } from "../agent.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -58,7 +59,7 @@ test("off stops it, on starts it again, another word is refused; a log that can 
 
 test("an AI can not switch the scout on by the way: refused where an AI tool set its variable, and nothing is changed", () => {
   const d = desk(project());
-  for (const by of ["CLAUDECODE", "AI_AGENT", "OPENCODE", "CURSOR_AGENT"]) {
+  for (const by of AGENTS) {
     d.env[by] = "1";
     const r = d.hfy("scout", "on", "--yes");
     assert.equal(r.status, 2, by);

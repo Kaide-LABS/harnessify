@@ -128,6 +128,7 @@ export async function rebuild(store: Store, d: Person): Promise<boolean> {
     d.say(`  From before: ${n(p.events, "event")}${p.damaged === 0 ? "" : ` and ${n(p.damaged, "damaged line")}`}, ${n(p.typed, "message")} of yours among them.`);
     d.say(`  Claude Code still has ${p.found} of these messages: with what belongs to them they become ${n(p.records.length, "event")} in labels.`);
     if (p.events > p.records.length) d.say(`  LOST: ${n(p.events - p.records.length, "event")}, ${n(p.typed - p.found, "message")} of yours among them. The count no longer has them.`);
+    if (p.damaged > 0) d.say(`  LOST: ${n(p.damaged, "damaged line")}. ${p.damaged === 1 ? "It" : "They"} can not be read, so nothing can be made of ${p.damaged === 1 ? "it" : "them"}, and ${p.damaged === 1 ? "it goes" : "they go"} with the words.`);
     if (p.answers) d.say("  LOST: what you answered to `adapt ask` in your own words. `adapt ask` now lets you choose from lists.");
   }
   if (plans.length > 0) d.say("\nLOST everywhere: the words themselves, names of your own skills, commands and connected servers, versions, exact lengths and numbers of tokens. What you decided with --settle and --label stays for the messages that stay.");

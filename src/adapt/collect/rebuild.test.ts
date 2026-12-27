@@ -218,6 +218,17 @@ test("10,000 events, 8 MB: it reads, asks and rewrites in seconds", { timeout: 1
   assert.ok(!files(d).includes("short words"));
 });
 
+test("damaged lines are said to be lost, before the question", async () => {
+  const d = old();
+  assert.doesNotMatch((await run(d, "no")).out, /damaged/);
+  appendFileSync(join(d.folder, "events.jsonl"), `{ half a line of ${W}\n`);
+  assert.match((await run(d, "no")).out, /LOST: 1 damaged line\. It can not be read, so nothing can be made of it, and it goes with the words\./);
+  appendFileSync(join(d.folder, "events.jsonl"), "{}\n");
+  const r = await run(d, "yes");
+  assert.match(r.out, /LOST: 2 damaged lines\. They can not be read, so nothing can be made of them, and they go with the words\./);
+  assert.ok(r.done && !files(d).includes(W));
+});
+
 test("not through a pipe and not inside Claude Code", { timeout: 60_000 }, () => {
   const d = old();
   d.adapt(["status"]);

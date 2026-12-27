@@ -9,6 +9,7 @@ import { checkPiece } from "../check.ts";
 import { canonical } from "../inventory.ts";
 import { hideKeyInPath, maskSecrets, visible } from "../text.ts";
 import { detectInjection } from "../../untrusted.ts";
+import { whyRefused } from "./hosts/claude.ts";
 import { claudeHome, managedFile } from "./hosts/claude-start.ts";
 import { configured, elsewhere, FROM, PENDING, seenIn, skipped } from "./hosts/claude-servers.ts";
 import type { Look, Seen, Server } from "./hosts/claude-servers.ts";
@@ -259,6 +260,7 @@ async function takeAway(p: Look, v: Picture, io: Io): Promise<void> {
   io.say(`\nIn .claude/settings.local.json of this project, one entry each:`);
   for (const r of picked) io.say(`  ${named(r.server.name)}  under "${entry(r.server).list}"`);
   io.say("From the next session on it is not started here. Claude can not use it until you undo.");
+  if ((p.platform ?? process.platform) === "win32") io.say("On Windows a session that you begin in a subfolder may not read this file and start it all the same: begin at the top of the project, or type /mcp there and disable it.");
   if ([...picked].some((r) => r.server.source === "connector")) io.say("For a claude.ai connector that holds in the terminal and in VS Code, not in the desktop app, the chat or a cloud session.");
   io.say(WHY(sumOf([...picked])) + ([...picked].some((r) => r.tokens === null) ? " (Some are not measured and count as 0.)" : ""));
   if (!YES.test((await io.ask("Change the file? Type yes: ")) ?? "")) return io.say("Nothing was changed.");
@@ -388,7 +390,7 @@ export async function run(argv: readonly string[], io: Io, at: Partial<Look> = {
     if (cmd === "check-servers") return checked(v, words[0], io.say);
     if (numbersOnly) numbers(v, io.say);
     else if (tool !== undefined) {
-      if (!io.keyboard) throw new Refused(NOT_HERE);
+      if (!io.keyboard) throw new Refused(NOT_HERE + whyRefused());
       const s = v.rows.find((r) => r.server.name === tool)?.server ?? elsewhere(p).filter(([name]) => name === tool).map(([name, entry]) => ({ name, entry }) as unknown as Server)[0];
       if (s === undefined) throw new Refused("There is no server of that name here. `adapt servers` lists them.");
       io.say("A tool server is one through which nothing of yours is changed: code search, documentation, reading papers. Mail, notes, calendars and customer lists are accounts.");
@@ -401,7 +403,7 @@ export async function run(argv: readonly string[], io: Io, at: Partial<Look> = {
       reminders(p, v, io);
       await checkTaken(p, v, io);
       if (io.keyboard) await takeAway(p, picture(p, io.env), io);
-      else io.say("\nTo take one away, run `adapt servers` yourself in a terminal, not inside Claude Code.");
+      else io.say("\nTo take one away, run `adapt servers` yourself in a terminal, not inside Claude Code." + whyRefused());
     }
     return 0;
   } catch (e) {
