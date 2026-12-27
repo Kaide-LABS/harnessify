@@ -21,8 +21,8 @@ export function programOf(command: string, windows = WINDOWS): string | undefine
 export function strange(command: string, windows = WINDOWS, folder = process.cwd()): string | null {
   if (!windows) return null;
   if (folder.startsWith("\\\\")) return "cmd.exe can not work in a network folder and would run the check in the Windows folder. Give the network folder a drive letter (net use) and start there";
-  // `a; b` runs only `a`, with the rest as its words: it would pass without `b`
-  return /;\s+[^\s;]/.test(command.replace(/"[^"]*"/g, '""').replace(/\([^()]*\)/g, "()")) ? "cmd.exe does not know \";\" between two commands and would run only the first. Write && in its place" : null;
+  // `a ; b` runs only `a`, with the rest as its words: it can pass without `b`; with `a x; b` the word is `x;` and it can never pass
+  return /;\s+[^\s;]/.test(command.replace(/"[^"]*"/g, '""').replace(/\([^()]*\)/g, "()")) ? "cmd.exe does not know \";\" between two commands and would give the second to the first as words. Write && in its place" : null;
 }
 
 /** Is there a program for the first word of the command? Only a sure "no" is a no: a word that the shell would first change counts as found. */

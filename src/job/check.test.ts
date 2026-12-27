@@ -272,16 +272,24 @@ test("habits of other shells that cmd.exe does not know: such a check is refused
   assert.equal(programOf("./x a", false), "./x");
 });
 
-test("cmd.exe itself: what is refused would pass unseen or never run, and a network folder is refused", { skip: !WINDOWS }, async () => {
-  const files = { "ok.cmd": "@exit /b 0\r\n", "ok.js": "", "bad.js": "process.exit(1)" };
-  const semi = await job([{}], ["--check", "node ok.js; node bad.js"], { files });
-  assert.equal(spawnSync("node ok.js; node bad.js", { shell: true, cwd: semi.dir }).status, 0, "the second command is not run");
+const files = { "ok.cmd": "@exit /b 0\r\n", "ok.js": "", "bad.js": "process.exit(1)" };
+test("cmd.exe itself: with \";\" the second command is never run, and such a check is refused", { skip: !WINDOWS }, async () => {
+  const semi = await job([{}], ["--check", "node ok.js ; node bad.js"], { files });
+  assert.equal(spawnSync("node ok.js ; node bad.js", { shell: true, cwd: semi.dir }).status, 0, "it passes without the second");
+  assert.equal(spawnSync("node ok.js; node ok.js", { shell: true, cwd: semi.dir }).status, 1, "it can never pass");
   assert.deepEqual([semi.status, semi.calls.length], [2, 0]);
   assert.match(semi.stderr, /&&/);
+});
+
+test("cmd.exe itself: ./x is not found and refused, .\\x runs", { skip: !WINDOWS }, async () => {
   const slash = await job([{}], ["--check", "./ok.cmd"], { files });
   assert.deepEqual([slash.status, slash.calls.length], [2, 0], slash.stderr);
   const back = await job([{}], ["--check", ".\\ok.cmd"], { files });
   assert.deepEqual([back.status, back.calls.length], [0, 1], back.stderr);
+});
+
+test("a network folder is refused on Windows: cmd.exe would run the check in the Windows folder", { skip: !WINDOWS }, async () => {
+  const back = await job([{}], ["--check", "node ok.js"], { files });
   const far = back.dir.replace(/^([A-Za-z]):/, "\\\\localhost\\$1$$");
   assert.ok(existsSync(far), far);
   const p = spawnSync(process.execPath, ["--no-warnings", join(ROOT, "src/job/cli.ts"), "run", "request.md", "--check", "node ok.js"], { cwd: far, encoding: "utf8", env: { ...process.env, PATH: [BIN, process.env.PATH].join(delimiter), FAKE_BASE: back.base } });
