@@ -10,7 +10,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { delimiter, dirname, join } from "node:path";
 import { ROOT, git, put, tmp } from "../limit/testkit.ts";
-import { TEXT } from "./core.ts";
+import { TEXT, again } from "./core.ts";
+import { LEAN } from "./lean.ts";
 
 const CLAUDE = process.env.HFY_CLAUDE ?? "";
 const options = { skip: CLAUDE === "", timeout: 180_000 };
@@ -278,4 +279,41 @@ test("what is refused does run as a command in Claude Code, which calls it done 
   };
   assert.deepEqual(await as("/clear"), { ok: true, sent: null });
   for (const text of ["/etc/hosts is wrong", "/* a comment */", "Run /clear"]) assert.deepEqual(await as(text), { ok: true, sent: `${text}\n\nviolet teapot` });
+});
+
+const MODEL = ["--model", "claude-sonnet-5-6"];
+test("--check and --lean: the continuation is the same conversation at medium with the same start, the tools are gone, and each request is counted once", options, async () => {
+  const d = desk();
+  writeFileSync(join(d.dir, "check.cjs"), `process.exit(require("fs").existsSync("teapot.txt") ? 0 : 3)`);
+  const r = await run(d, [[say("done")], [use("Write", { file_path: join(d.dir, "teapot.txt"), content: "violet" })]], ["run", "request.md", "--check", "node check.cjs", "--lean", "--", ...MODEL, "--permission-mode", "acceptEdits", "--disallowedTools", "WebSearch"]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /warn|unknown|deny/i);
+  assert.equal(r.asked.length, 3);
+  const [first, second] = r.asked;
+  assert.equal(first.output_config.effort, "low");
+  assert.equal(second.output_config.effort, "medium");
+  // what the cache needs: tools and instructions are the same, letter by letter
+  assert.equal(JSON.stringify(second.tools), JSON.stringify(first.tools));
+  assert.equal(JSON.stringify(second.system), JSON.stringify(first.system));
+  assert.ok(JSON.stringify(second.messages).includes(JSON.stringify(again("node check.cjs", "exit code 3", "")).slice(1, -1)));
+  assert.deepEqual([r.history[0].check, r.history[0].output, r.history[0].requests], ["passed at medium", 150, 3]);
+  // one text may stand alone or in a list; the effort of each part goes with its message
+  const said = (messages: any[]): object[] => messages.map((m) => ({ role: m.role, effort: m.output_config?.effort, text: typeof m.content === "string" ? [m.content] : m.content.map((c: any) => c.text) }));
+  assert.deepEqual(said(second.messages).slice(0, first.messages.length), said(first.messages));
+  // neither among the tools nor among the names that Claude is told it can load
+  const names = [...first.tools.map((t: any) => t.name), ...JSON.stringify(first.messages).split("\\n")];
+  for (const tool of [...LEAN, "WebSearch"]) assert.ok(!names.includes(tool), tool);
+  for (const tool of ["ToolSearch", "WebFetch", "Bash", "Agent"]) assert.ok(names.includes(tool), tool);
+});
+
+// What Claude Code does here is not ours to change; if one of these fails, src/job/main.ts has to be looked at.
+test("Claude Code puts its own variable for the effort before the option, and counts a cap from its start and not over the conversation", options, async () => {
+  const d = desk();
+  const r = await run(d, [], [...JOB, "--verbose"], { env: { CLAUDE_CODE_EFFORT_LEVEL: "high" } });
+  assert.equal(r.asked[0].output_config.effort, "high");
+  const first = JSON.parse((await run(d, [], MODEL, { plain: REQUEST })).stdout);
+  const cap = String(first.total_cost_usd * 2.5);
+  const second = JSON.parse((await run(d, [[use("Bash", { command: "echo x", description: "x" })]], [...MODEL, "--max-budget-usd", cap, "--resume", first.session_id], { plain: "more" })).stdout);
+  assert.equal(second.subtype, "success");
+  assert.ok(second.total_cost_usd > first.total_cost_usd * 2);
 });
