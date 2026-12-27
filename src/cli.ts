@@ -14,7 +14,7 @@ const words: string[] = [];
 
 function usage(problem = ""): never {
   if (problem !== "") console.error(problem);
-  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | find "<question>" | get <key> | stats | cost --help (see docs/COST.md) | features | on <id> [--yes] | off <id> [--yes] | remove [--data] [--yes] | scout on|off|status | log [on|off] | job run|text REQUEST_FILE | adapt [--help] | mcp [--repo DIR]');
+  console.error('usage: hfy index|update [--repo DIR] | pack "<query>" [--budget 8000] [--no-update] [--json] | fetch <E1a2b3c4d|path:10-40|E3 --pack N> | find "<question>" | get <key> | stats | cost --help (see docs/COST.md) | features | on <id> [--yes] | off <id> [--yes] | remove [--data] [--yes] | scout on|off|status | lean status|allow TOOL | log [on|off] | job run|text REQUEST_FILE | adapt [--help] | mcp [--repo DIR]');
   process.exit(2);
 }
 
@@ -48,6 +48,11 @@ if (argv[0] === "cost") {
 if (argv[0] === "scout") {
   const { main } = await import("./scout/cli.ts");
   process.exit(await main(argv.slice(1)));
+}
+// What `hfy on lean` left out, and how to have a tool back.
+if (argv[0] === "lean") {
+  const { main } = await import("./lean/cli.ts");
+  process.exit(main(argv.slice(1)));
 }
 // `job` starts Claude Code for one request and counts it; it has options of its own and needs no index.
 if (argv[0] === "job") {

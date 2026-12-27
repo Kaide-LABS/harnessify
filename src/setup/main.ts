@@ -74,7 +74,8 @@ export async function main(argv: readonly string[], io: Io = terminal()): Promis
       return 2;
     }
     if (command === "on") io.out(`${feature.does}\n${feature.scope}`);
-    const plan = command === "on" ? feature.planOn(folder) : feature.planOff(folder);
+    const plan: ReturnType<typeof feature.planOn> = command === "on" ? feature.planOn(folder) : feature.planOff(folder);
+    for (const line of plan.notes ?? []) io.out(line);
     if (isEmpty(plan)) {
       io.out("There is nothing to do.");
       show(plan, io);

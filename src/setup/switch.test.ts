@@ -33,9 +33,10 @@ const node = (h: Home, loaded: string, ...args: string[]) =>
 test("features: one line each, all off; a third object shows without another change", async () => {
   const h = home();
   const lines = ok(h, "features").trimEnd().split("\n");
-  assert.equal(lines.length, 2);
+  assert.equal(lines.length, 3);
   assert.match(lines[0] as string, /^limit +off .*not been shown to save anything.*per folder/i);
   assert.match(lines[1] as string, /^search +off /);
+  assert.match(lines[2] as string, /^lean +off .*not measured yet.*per folder/i);
   assert.ok((lines[1] as string).includes("in our own tests the search did not meet its pass marks"));
   for (const f of FEATURES) assert.deepEqual(Object.keys(f).sort(), ["does", "id", "isOn", "off", "on", "planOff", "planOn", "scope"]);
   const made: Feature = { ...(FEATURES[1] as Feature), id: "made-up", isOn: () => true };
@@ -43,7 +44,7 @@ test("features: one line each, all off; a third object shows without another cha
   try {
     const out: string[] = [];
     await inside(h, () => main(["features"], { out: (t) => out.push(t), err: assert.fail, ask: null, npm: assert.fail }));
-    assert.match(out[2] as string, /^made-up +on /);
+    assert.match(out[3] as string, /^made-up +on /);
   } finally {
     (FEATURES as Feature[]).pop();
   }
@@ -110,7 +111,7 @@ test("on and off: the plan names what changes; only a yes goes on; the second ti
     const code = await inside(h, () => main(args, { out: (t) => out.push(t), err: (t) => out.push(t), ask, npm: assert.fail }));
     return { code, out, asked };
   };
-  for (const id of ["limit", "search"])
+  for (const id of ["limit", "search", "lean"])
     for (const word of ["on", "off"]) {
       const before = everything(h);
       for (const answer of ["", "n", "x"]) assert.equal((await run([word, id], answer)).code, 1);

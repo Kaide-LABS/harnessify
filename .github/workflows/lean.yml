@@ -1,0 +1,47 @@
+name: lean
+on:
+  push:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  # On Linux the unit tests run in the job `test` of test.yml too.
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --no-warnings --test --test-reporter=spec "src/lean/*.test.ts"
+  # Claude Code itself in an empty home, with a listener on the same machine in place of the model. No sign-in, no model call.
+  claude-code:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      HFY_CLAUDE: ${{ github.workspace }}/../claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix ../claude --no-audit --no-fund @anthropic-ai/claude-code@2.1.358
+      - run: node --no-warnings --test --test-reporter=spec src/lean/claude.test.ts
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Only here: the package itself has no dependencies.
+      - run: npm install --no-save --no-package-lock typescript@6.0.3 @types/node@22
+      - run: npx tsc -p src/lean

@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { settingsFile } from "../limit/state.ts";
+import * as lean from "../lean/switch.ts";
 import * as limit from "../limit/switch.ts";
 import type { Changes } from "../limit/switch.ts";
 import { keepCopy } from "./saved.ts";
@@ -12,7 +13,7 @@ export interface Feature {
   readonly does: string; // one sentence
   readonly scope: string; // what it applies to
   isOn(folder: string): boolean;
-  planOn(folder: string): Changes;
+  planOn(folder: string): Changes & { readonly notes?: readonly string[] }; // notes: what to tell before the question
   planOff(folder: string | null): Changes; // null: everywhere, for `hfy remove`
   on(folder: string): string; // what to tell the person
   off(folder: string | null): string;
@@ -63,5 +64,15 @@ export const FEATURES: readonly Feature[] = [
     planOff: search.planOff,
     on: search.on,
     off: search.off,
+  },
+  {
+    id: "lean",
+    does: "Leaves the descriptions of tools you do not use out of what Claude Code sends at every start; what it saves in whole jobs is not measured yet.",
+    scope: "Switched per folder.",
+    isOn: lean.isOn,
+    planOn: lean.planOn,
+    planOff: lean.planOff,
+    on: lean.on,
+    off: lean.off,
   },
 ];
