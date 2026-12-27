@@ -11,7 +11,7 @@ W=$HOME/p2-work; mkdir -p $W/repos $W/labels $W/raw
 git fetch origin +refs/heads/labels/find-new-4:refs/remotes/origin/labels/find-new-4 +refs/heads/review/second-look:refs/remotes/origin/review/second-look
 git show origin/labels/find-new-4:evals/find-new-4/questions.json > $W/labels/questions.json
 for r in main-1 choose-1 new-1 new-2; do git show origin/review/second-look:docs/results/second-look-raw/$r.jsonl > $W/raw/$r.jsonl; done
-node -e 'for (const [n, r] of Object.entries(JSON.parse(require("fs").readFileSync(process.argv[1])).repos)) console.log(n, r.remote, r.commit)' $W/labels/questions.json |
+node -e 'for (const [n, r] of Object.entries(JSON.parse(require("fs").readFileSync(process.argv[1])).repos)) console.log(n, "https://github.com/" + r.remote, r.commit)' $W/labels/questions.json |
 while read n url c; do git init -q $W/repos/$n && git -C $W/repos/$n fetch -q --depth 1 $url $c && git -C $W/repos/$n checkout -q FETCH_HEAD; done
 node --no-warnings bench/find-contents.mjs index $W    # some seconds
 node --no-warnings bench/find-contents.mjs view $W     # half a minute: the free check
@@ -19,7 +19,7 @@ node --no-warnings bench/find-contents.mjs run $W      # a stand-in instead of H
 node --no-warnings bench/find-contents.mjs score $W $W/stand-in
 ```
 
-The last line of `view` and the figures in `docs/results/CONTENTS_BUILD.md` must agree. The scores of the stand-in mean nothing; they show that the way is whole. Keep the keys and the stored answers out of this repository's other branches.
+The line of `view` that begins with `all:` and the figures in `docs/results/CONTENTS_BUILD.md` must agree. The scores of the stand-in mean nothing; they show that the way is whole. Keep the keys and the stored answers out of this repository's other branches.
 
 ## Run (PAID, at most $0.60)
 
