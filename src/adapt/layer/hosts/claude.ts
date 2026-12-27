@@ -103,7 +103,9 @@ const processOf: Look = (pid) => {
     return null;
   }
 };
-/** Is one of the programs above this one Claude Code (SPEC 5.3)? On Linux and macOS. It stops accidents and simple tricks, not a program that cuts itself loose from its parents. */
+/** Other AI tools that run commands, by the name of their program, or of the script that node runs. */
+const OTHERS = /(?:^|\/)(?:codex|gemini|opencode|cursor-agent|copilot)(?:\.[cm]?js)?$/;
+/** Is one of the programs above this one Claude Code (SPEC 5.3), or another AI tool? On Linux and macOS. It stops accidents and simple tricks, not a program that cuts itself loose from its parents. */
 export function fromHost(pid = process.ppid, look: Look = processOf): boolean {
   if (process.platform === "win32") return false;
   for (let i = 0; i < 40 && pid > 1; i++) {
@@ -111,7 +113,7 @@ export function fromHost(pid = process.ppid, look: Look = processOf): boolean {
     if (p === null) return false;
     // the program itself, or the script that node runs
     const [program = "", script = ""] = p.args;
-    const is = (a: string): boolean => /(?:^|\/)claude$|\/@anthropic-ai\/claude-code\/|\/claude\/versions\//.test(a);
+    const is = (a: string): boolean => /(?:^|\/)claude$|\/@anthropic-ai\/claude-code\/|\/claude\/versions\//.test(a) || OTHERS.test(a);
     if (is(program) || (/(?:^|\/)(?:node|bun)$/.test(program) && is(script))) return true;
     pid = p.parent;
   }

@@ -1,5 +1,7 @@
 // `adapt start` (minute 0 and minute 2), `adapt start --numbers`, and `adapt undo`. Messages about faults never hold a path, a name or a word of the person.
 
+import { byAgent } from "../../agent.ts";
+import { fromHost } from "./hosts/claude.ts";
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
@@ -216,7 +218,7 @@ export async function main(argv: readonly string[], command: (argv: readonly str
   process.stdout.on("error", () => process.exit(0)); // the reader of a pipe went away
   const code = await command(argv, {
     env: process.env,
-    keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined,
+    keyboard: process.stdin.isTTY === true && process.stdout.isTTY === true && process.env.CLAUDECODE === undefined && byAgent() === undefined && !fromHost(),
     say: (text = "") => void process.stdout.write(`${text}\n`),
     ask: async (question) => {
       process.stdout.write(question);

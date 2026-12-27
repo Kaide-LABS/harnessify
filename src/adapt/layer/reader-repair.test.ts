@@ -280,4 +280,7 @@ test("the yes: Claude Code among the parents is seen, on Linux and macOS", { ski
   assert.equal(fromHost(30, (pid) => table[pid] ?? null), true);
   assert.equal(fromHost(30, () => ({ parent: 1, args: ["vim", "claude"] })), false, "a file of that name is not the program");
   assert.equal(fromHost(30, () => ({ parent: 1, args: ["/bin/bash"] })), false);
+  // other AI tools that run commands
+  for (const args of [["/usr/local/bin/codex"], ["node", "/x/bin/gemini"], ["opencode"], ["node", "/x/@github/copilot/copilot.js"]]) assert.equal(fromHost(30, () => ({ parent: 1, args })), true, args.join(" "));
+  assert.equal(fromHost(30, () => ({ parent: 1, args: ["vim", "/x/codex"] })), false);
 });
