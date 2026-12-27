@@ -1,0 +1,83 @@
+diff --git a/pkg/models/kanban.go b/pkg/models/kanban.go
+index 454a4f5..2afc200 100644
+--- a/pkg/models/kanban.go
++++ b/pkg/models/kanban.go
+@@ -299,6 +299,18 @@ func GetTasksInBucketsForView(s *xorm.Session, view *ProjectView, projects []*Pr
+ 		return nil, err
+ 	}
+ 
++	// A task matching the filters of multiple buckets has one entry per bucket, but only the one in
++	// the map got its details. Copy them to the others, everything except the bucket is the same.
++	for _, t := range tasks {
++		detailed := taskMap[t.ID]
++		if t == detailed {
++			continue
++		}
++		bucketID := t.BucketID
++		*t = *detailed
++		t.BucketID = bucketID
++	}
++
+ 	// Put all tasks in their buckets.
+ 	// Tasks without a bucket association are not returned by the query above
+ 	// and therefore will not be part of any bucket in the result.
+diff --git a/pkg/models/kanban_test.go b/pkg/models/kanban_test.go
+index ae9b66a..5b08e53 100644
+--- a/pkg/models/kanban_test.go
++++ b/pkg/models/kanban_test.go
+@@ -193,6 +193,55 @@ func TestBucket_ReadAll(t *testing.T) {
+ 			require.ElementsMatch(t, []int64{3, 4}, taskIDs(buckets[1]))
+ 		}
+ 	})
++	t.Run("filter mode task in multiple buckets has all details in each", func(t *testing.T) {
++		db.LoadAndAssertFixtures(t)
++		s := db.NewSession()
++		defer s.Close()
++
++		testuser := &user.User{ID: 1}
++		view := &ProjectView{
++			ID:                      4,
++			ProjectID:               1,
++			Title:                   "Kanban",
++			ViewKind:                ProjectViewKindKanban,
++			BucketConfigurationMode: BucketConfigurationModeFilter,
++			BucketConfiguration: []*ProjectViewBucketConfiguration{
++				{Title: "First", Filter: &TaskCollection{Filter: "id = 1 || id = 2 || id = 30"}},
++				{Title: "Second", Filter: &TaskCollection{Filter: "id = 1 || id = 2 || id = 30"}},
++			},
++		}
++		require.NoError(t, view.Update(s, testuser))
++
++		b := &TaskCollection{
++			ProjectViewID: 4,
++			ProjectID:     1,
++			Expand:        []TaskCollectionExpandable{TaskCollectionExpandReactions, TaskCollectionExpandCommentCount},
++		}
++		result, _, _, err := b.ReadAll(s, testuser, "", -1, 0)
++		require.NoError(t, err)
++
++		buckets := result.([]*Bucket)
++		require.Len(t, buckets, 2)
++		for _, bucket := range buckets {
++			tasks := make(map[int64]*Task, len(bucket.Tasks))
++			for _, task := range bucket.Tasks {
++				assert.Equal(t, bucket.ID, task.BucketID)
++				assert.NotNil(t, task.CreatedBy)
++				assert.NotEmpty(t, task.Identifier)
++				assert.NotNil(t, task.CommentCount)
++				tasks[task.ID] = task
++			}
++			require.Len(t, bucket.Tasks, 3)
++			require.Len(t, tasks, 3)
++			assert.NotEmpty(t, tasks[1].Labels)
++			assert.NotEmpty(t, tasks[1].Attachments)
++			assert.NotEmpty(t, tasks[1].RelatedTasks)
++			assert.NotEmpty(t, tasks[1].Reactions)
++			assert.NotEmpty(t, tasks[2].Reminders)
++			// Exact length, so that details added once per bucket would be noticed
++			assert.Len(t, tasks[30].Assignees, 2)
++		}
++	})
+ 	t.Run("bucket list leaves count empty without expand", func(t *testing.T) {
+ 		db.LoadAndAssertFixtures(t)
+ 		s := db.NewSession()

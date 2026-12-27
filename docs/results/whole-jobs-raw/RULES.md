@@ -46,3 +46,7 @@ Each token of a conversation is charged to what brought it: the start (prompt, t
 
 - **24 runs do not fit** (about $10 at the price of this pair). So whole jobs are left out, not runs of one side. Order now: kanban, calendar, lease, brackets (one of each kind) in round 1, the same four in round 2; then `logfile` twice, then `skipverify` twice, as far as the money goes. A job that could not be done twice by both sides is not counted. This was chosen by kind, not by result.
 - **Runner repaired before any counted run:** the sign-in did not work with my first set of variables; now those of the session go along as in the earlier paid jobs, without names of persons and sessions. The first trial pair got no answer from a model ($0), the second one worked.
+
+## Added after round 1 (four pairs, $4.74 with the trial), before round 2
+
+- `brackets` is much dearer than the others: up to $1.14 a run, as one run passed its limit of $0.90 with its last request. Two such runs must now fit before a pair may start side by side. If they do not, the two runs of a pair are done one after the other, each start checked against the dearest run so far. Two runs of `brackets` more will most likely not fit. It is then not in the main figure, by the rule above; the figure with its one round counted is given beside it, whatever it says.

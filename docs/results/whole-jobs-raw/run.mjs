@@ -127,6 +127,15 @@ async function one(part, job, round, side, wait) {
   console.log(id, `$${row.usd.toFixed(4)}`, `cold $${row.cold.toFixed(4)}`, c.right === false ? `WRONG: ${c.failed.join("; ")}` : `right ${c.right}`, `${row.seconds}s`, `requests ${row.requests}`, `find ${row.finds}`, row.end, `| in all $${ledger.spent.toFixed(3)}`);
   };
 }
+/** The dearest run of this job so far. */
+const most = (job) => Math.max(...ledger.runs.filter((r) => r.id.startsWith(`run-${job}-`)).map((r) => r.usd), 0) || dearest();
+/** One after the other, when two of the dearest do not fit side by side: each start is checked again. */
+const inTurn = async (part, { job, round, first }) => {
+  for (const side of [first, other[first]]) {
+    if (!fits(1)) return stopped();
+    (await one(part, job, round, side, 0))();
+  }
+};
 const pair = async (part, { job, round, first }) => { for (const finish of await Promise.all(["with", "without"].map((side) => one(part, job, round, side, side === first ? 0 : 4000)))) finish(); };
 
 writeFileSync("/opt/wj/ca.crt", readFileSync(process.env.NODE_EXTRA_CA_CERTS));
@@ -137,8 +146,9 @@ else if (mode === "dry" || mode === "go") {
   for (const p of PAIRS) {
     if (left <= 0) break;
     if (["with", "without"].every((s) => existsSync(join(OUT, "runs", `run-${p.job}-${p.round}-${s}.json`)))) continue;
-    if (!fits(2)) { stopped(); break; }
-    await pair("run", p);
+    if (fits(2)) await pair("run", p);
+    else if (ledger.spent + most(p.job) + dearest() <= CAP) await inTurn("run", p);
+    else { stopped(); break; }
     left--;
   }
 }

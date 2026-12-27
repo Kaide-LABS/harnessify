@@ -1,0 +1,272 @@
+{
+ "id": "run-kanban-2-with",
+ "part": "run",
+ "job": "kanban",
+ "round": 2,
+ "side": "with",
+ "version": "2.1.358",
+ "end": "success",
+ "failedCall": false,
+ "right": true,
+ "failed": [],
+ "seconds": 300.9,
+ "usd": 0.256358885,
+ "claude": 0.247863885,
+ "models": {
+  "claude-opus-5-6": 0.24562940000000003,
+  "claude-haiku-5-5": 0.002234485
+ },
+ "cold": 0.33451286999999996,
+ "warm": 0.078153985,
+ "listed": 0.247863885,
+ "hour": 0.07500232499999998,
+ "scout": {
+  "usd": 0.008494999999999999,
+  "questions": [
+   {
+    "path": 5,
+    "ms": 1465,
+    "tokens": 1921,
+    "usd": 0.004257
+   },
+   {
+    "path": 5,
+    "ms": 4442,
+    "tokens": 1376,
+    "usd": 0.004238
+   }
+  ]
+ },
+ "tokens": {
+  "claude-opus-5-6": {
+   "input": 14,
+   "written": 24782,
+   "read": 212217,
+   "output": 3961,
+   "thinking": 546
+  },
+  "claude-haiku-5-5": {
+   "input": 12,
+   "written": 8751,
+   "read": 24441,
+   "output": 1790,
+   "thinking": 619
+  }
+ },
+ "requests": 13,
+ "helpers": 2,
+ "finds": 2,
+ "gets": 2,
+ "questions": [
+  {
+   "question": "How are tasks fetched for kanban buckets in filter bucket configuration mode and details (labels, assignees) added to them?",
+   "words": [
+    "GetTasksInBucketsForView",
+    "addMoreInfoToTasks",
+    "BucketConfigurationModeFilter",
+    "taskMap",
+    "BucketID"
+   ]
+  },
+  {
+   "question": "tests for buckets with filter bucket configuration mode",
+   "words": [
+    "TestBucket_ReadAll",
+    "BucketConfigurationModeFilter",
+    "bucket_configuration"
+   ]
+  }
+ ],
+ "calls": {
+  "mcp__plugin_hfy-search_hfy__find": 2,
+  "mcp__plugin_hfy-search_hfy__get": 2,
+  "Grep": 1,
+  "Bash": 8,
+  "Agent": 2
+ },
+ "searchesBefore": 0,
+ "searchesAfter": 2,
+ "readsAfter": 2,
+ "filesAfter": 3,
+ "money": {
+  "store start": 0.112373275,
+  "write thinking": 0.011229500000000002,
+  "write find": 0.008672843137254901,
+  "carry start": 0.026868043635433107,
+  "store own": 0.01805563591197039,
+  "store find": 0.04638092431989791,
+  "write search": 0.007207156862745098,
+  "carry own": 0.0019058125004713475,
+  "carry find": 0.008719904690376664,
+  "store search": 0.007023502360574351,
+  "write edit": 0.02396,
+  "carry search": 0.00112333269741985,
+  "store edit": 0.0010060100502512562,
+  "write other": 0.00602,
+  "carry edit": 0.00012059346467967415,
+  "store other": 0.007106600813480534,
+  "write run": 0.0150755,
+  "carry other": 0.0005679698089202194,
+  "store run": 0.014542501543825566,
+  "carry run": 0.0001087632026991427,
+  "write text": 0.00795
+ },
+ "steps": [
+  "1 find",
+  "1 find",
+  "2 find",
+  "2 find",
+  "2 search",
+  "2 search",
+  "3 edit",
+  "4 other",
+  "4 other",
+  "5 run",
+  "6 run"
+ ],
+ "perRequest": [
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 6019,
+   "w1": 0,
+   "read": 16204,
+   "out": 305,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 6812,
+   "w1": 0,
+   "read": 22223,
+   "out": 747,
+   "thinking": 258
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 4918,
+   "w1": 0,
+   "read": 29035,
+   "out": 1391,
+   "thinking": 193
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1592,
+   "w1": 0,
+   "read": 33953,
+   "out": 301,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1721,
+   "w1": 0,
+   "read": 35545,
+   "out": 199,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 725,
+   "w1": 0,
+   "read": 37266,
+   "out": 631,
+   "thinking": 95
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 2995,
+   "w1": 0,
+   "read": 37991,
+   "out": 387,
+   "thinking": 0
+  },
+  {
+   "chain": "helper",
+   "model": "claude-haiku-5-5",
+   "input": 2,
+   "w5": 5012,
+   "w1": 0,
+   "read": 0,
+   "out": 373,
+   "thinking": 173
+  },
+  {
+   "chain": "helper",
+   "model": "claude-haiku-5-5",
+   "input": 2,
+   "w5": 585,
+   "w1": 0,
+   "read": 5012,
+   "out": 200,
+   "thinking": 0
+  },
+  {
+   "chain": "helper",
+   "model": "claude-haiku-5-5",
+   "input": 2,
+   "w5": 1728,
+   "w1": 0,
+   "read": 3259,
+   "out": 211,
+   "thinking": 0
+  },
+  {
+   "chain": "helper",
+   "model": "claude-haiku-5-5",
+   "input": 2,
+   "w5": 332,
+   "w1": 0,
+   "read": 4987,
+   "out": 430,
+   "thinking": 254
+  },
+  {
+   "chain": "helper",
+   "model": "claude-haiku-5-5",
+   "input": 2,
+   "w5": 545,
+   "w1": 0,
+   "read": 5319,
+   "out": 356,
+   "thinking": 192
+  },
+  {
+   "chain": "helper",
+   "model": "claude-haiku-5-5",
+   "input": 2,
+   "w5": 549,
+   "w1": 0,
+   "read": 5864,
+   "out": 220,
+   "thinking": 0
+  }
+ ],
+ "denied": [
+  "Bash",
+  "Bash"
+ ],
+ "refused": [],
+ "index": {
+  "seconds": 2.533369595,
+  "status": 0
+ },
+ "servers": [
+  "plugin:hfy-search:hfy: connected"
+ ],
+ "errors": ""
+}
