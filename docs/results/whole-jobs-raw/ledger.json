@@ -101,13 +101,15 @@
    "id": "run-kanban-2-with",
    "usd": 0.256358885,
    "claude": 0.247863885,
-   "scout": 0.008494999999999999
+   "scout": 0.008494999999999999,
+   "note": "usage limit cut off the side without the search before its last answer; the pair does not count, the money does"
   },
   {
    "id": "run-kanban-2-without",
    "usd": 0.42025379999999996,
    "claude": 0.42025379999999996,
-   "scout": 0
+   "scout": 0,
+   "note": "usage limit cut off the side without the search before its last answer; the pair does not count, the money does"
   },
   {
    "id": "run-calendar-2-with",
