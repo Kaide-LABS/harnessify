@@ -32,7 +32,7 @@ It says what was done and no more. *In none of them* names the words of the ques
 
 ## What is sent, and what is not
 
-The question, names, and pieces of files that git does not ignore. At most 100 pieces with 70,000 bytes of code go out for one question. Until the order was changed it was 50 pieces with 70,000 characters: the same amount, in smaller pieces. Pieces that touch are joined before they go out, so the number in the last line can be smaller. Outside a git repository (a ZIP from GitHub) **no ignore list counts, a `.gitignore` neither**: only files whose names look like secrets are left out. `git init` in that folder makes the ignore list count. `hfy scout on` says which of the two holds.
+The question, names, and pieces of files that git does not ignore. At most 100 pieces with 70,000 bytes of code go out for one question (more with the settings on trial, below). Until the order was changed it was 50 pieces with 70,000 characters: the same amount, in smaller pieces. Pieces that touch are joined before they go out, so the number in the last line can be smaller. Outside a git repository (a ZIP from GitHub) **no ignore list counts, a `.gitignore` neither**: only files whose names look like secrets are left out. `git init` in that folder makes the ignore list count. `hfy scout on` says which of the two holds.
 
 Secrets are taken out first: known kinds of keys, key blocks, passwords in addresses, and what stands behind names such as `password`, `token` or `api_key`. In settings files (YAML, INI, TOML, JSON, XML, properties) rather too much goes than too little; in source code variables and types stay, so that the place can be found. A password typed into the question goes too, if a name and `:` or `=` stand before it: the text in quotes, or one word.
 
@@ -57,7 +57,7 @@ time: 3.4 s in all; plain code 0.4 s; scout 3.0 s, calls: 2: 1.6 s (model 1.1 s,
 
 Inside Claude Code the answer of the search tool has the same line whenever the cheap model was asked.
 
-*plain code* is hfy's own work, *model* the time until the provider had answered, and *start and end* what the scout's program itself takes, as far as hfy had to wait for it. The part in brackets is there only if the scout is Claude Code. Three calls mean that one answer could not be used. If your version of Claude Code does not say how much of the text was thinking, the line says nothing of it (`null` in `--json`). A 0 is what Claude Code itself says; it also says 0 if the service told it nothing.
+*plain code* is hfy's own work, *model* the time until the provider had answered, and *start and end* what the scout's program itself takes, as far as hfy had to wait for it. The part in brackets is there only if the scout is Claude Code. Three calls mean that one answer could not be used, or, with `contents` on, that places were opened. If your version of Claude Code does not say how much of the text was thinking, the line says nothing of it (`null` in `--json`). A 0 is what Claude Code itself says; it also says 0 if the service told it nothing.
 
 If building or renewing the index takes longer than about a second, `hfy find` says so in one line on stderr, with the reason: there is no index yet, another version of hfy made it, files have changed, or another hfy is writing it. The answer on stdout and `--json` stay as they are, and the search tool inside Claude Code says nothing of it.
 
@@ -81,6 +81,19 @@ Without a file, the scout is Claude Code on its cheap model (`claude -p --model 
 | `baseUrl` | `openai-compatible` | `https`, or `http` on this computer |
 | `price` | any but the defaults | dollars for a million tokens; needed so that the daily limit counts something |
 | `timeout` | all | seconds for one call, 1 to 40 (20) |
+| `contents` | all | `true` or `false` (`false`); on trial, see below |
+| `list` | all | 1 or 2 (1); on trial, see below |
 | `dailyCap` | all | dollars for a day (UTC) and repository (1), spent on questions to `find`. 0 asks nobody. The helpers of `hfy scout on` are not counted and not limited |
 
 A setting that is wrong or not known stops the command and is named.
+
+## Two settings on trial
+
+Both are off. Whether either is worth its price is not known yet; [bench/find-contents.md](../bench/find-contents.md) says how that is measured. They can not be used together.
+
+- **`"contents": true`**: the cheap model gets 50,000 bytes of code instead of 70,000, and beside it a table of contents: up to 250 further places in at most 20,000 bytes, one line each with file, lines, kind and name, never code. It may name up to 8 of them. Only then a third call shows it these places (at most 20,000 bytes) with its picks, and it makes its final choice. If it names none, there is no third call. If the third call fails, takes longer than 4 seconds (or than twice the second call, if that is more), or can not be used, the picks of the second call are the answer. `timeout`, `dailyCap` and the time for the whole question hold as before.
+- **`"list": 2`**: the usual list twice as long, up to 200 pieces with 140,000 bytes of code, and nothing else. A question then costs clearly more.
+
+**With `contents` on, more names of your project go out**: to the same provider, and only of files that may be sent anyway. Secrets are taken out of them by the same rules. With `list` 2, up to twice as much code goes out. `hfy scout on` need not be run again.
+
+An answer that is kept from before is asked again after you change one of these settings. `--json` has the price of each call beside its time (`usd` under `time.calls`; `null` if the provider does not say it).

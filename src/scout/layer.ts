@@ -11,6 +11,7 @@ import type { HfyIndex } from "../index.ts";
 import { evidenceId } from "../pack.ts";
 import type { SearchResult } from "../search.ts";
 import { decode } from "../safe-read.ts";
+import { look, viewOf } from "./contents.ts";
 import { ordered } from "./order.ts";
 import { redact } from "./redact.ts";
 
@@ -37,33 +38,40 @@ const PIECE_HEAD = 22; // and the path, once for each file
 const LONG = 0.15;
 const SMALLEST = 200;
 
-/**
- * The pieces for a question in the order of `ordered`, short ones a little earlier, as many as fit. The same list is shown to the scout and kept as a digest, so a finding is current exactly as long
- * as the scout would be shown the same code.
- */
-export function pieces(ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[] = []): Piece[] {
-  const out: Piece[] = [];
-  let room = PIECE_BYTES;
-  const known = new Set<string>();
+/** A place that the order found, with its file: what may be shown, the best first. `bytes`: what its lines take in the prompt. */
+export interface Place extends Piece { readonly id: number; readonly bytes: number }
+/** All places for a question in the order of `ordered`, short ones a little earlier. */
+export function ranked(ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[] = []): Place[] {
   const { hits, files } = ordered(ix, question, names, guesses);
-  const all = hits.flatMap((h) => {
+  return hits.flatMap((h) => {
     const file = files.get(h.path);
     if (file === null) return [];
     const end = Math.min(h.end, file.lines.length);
     const bytes = file.lines.slice(h.start - 1, end).reduce((n, l) => n + Buffer.byteLength(l) + 8, 0);
-    return [{ h, file, end, bytes, worth: h.score / Math.max(SMALLEST, bytes) ** LONG }];
-  }).sort((x, y) => y.worth - x.worth); // equals stay in their order
-  for (const { h, file, end, bytes } of all) {
-    if (out.length === MOST_PIECES) break;
-    if (out.some((p) => p.path === h.path && p.start <= h.start && h.end <= p.end)) continue;
-    const cost = bytes + PIECE_HEAD + (known.has(h.path) ? 0 : h.path.length);
-    if (end < h.start || cost > room) continue;
+    return [{ worth: h.score / Math.max(SMALLEST, bytes) ** LONG, place: { id: h.chunkId, path: h.path, start: h.start, end, file, bytes } }];
+  }).sort((x, y) => y.worth - x.worth).map((x) => x.place); // equals stay in their order
+}
+/** The first of these places, as many as fit. `times`: a list so many times as long as the usual one. */
+export function fitting(all: readonly Place[], room = PIECE_BYTES, times = 1): Piece[] {
+  const out: Piece[] = [];
+  room *= times;
+  const known = new Set<string>();
+  for (const { path, start, end, file, bytes } of all) {
+    if (out.length === MOST_PIECES * times) break;
+    if (out.some((p) => p.path === path && p.start <= start && end <= p.end)) continue;
+    const cost = bytes + PIECE_HEAD + (known.has(path) ? 0 : path.length);
+    if (end < start || cost > room) continue;
     room -= cost;
-    known.add(h.path);
-    out.push({ path: h.path, start: h.start, end, file });
+    known.add(path);
+    out.push({ path, start, end, file });
   }
   return out;
 }
+/**
+ * The pieces for a question, as many as fit. The same list is shown to the scout and kept as a digest, so a finding is current exactly as long
+ * as the scout would be shown the same code.
+ */
+export const pieces = (ix: HfyIndex, question: string, names: readonly string[], guesses: readonly string[] = []): Piece[] => fitting(ranked(ix, question, names, guesses));
 
 /** The same pieces as the scout reads them: those of one file together and by line, the file with the best piece first; what overlaps or touches is one piece. */
 export function grouped(list: readonly Piece[]): Piece[] {
@@ -198,7 +206,7 @@ export function served(ix: HfyIndex, db: DatabaseSync, id: string): Served | nul
     return { before, now: evidence(ix, db, eid) };
   });
   const gone = parts.filter((p) => p.now.status === "STALE").length;
-  const moved = digestOf(pieces(ix, f.question, f.names ?? [], f.guesses ?? [])) !== f.digest;
+  const moved = look(ix, viewOf(f.digest), f.question, f.names ?? [], f.guesses ?? []).digest !== f.digest;
   const out = [`finding ${id}, kept ${new Date(f.created).toISOString().slice(0, 16)}Z for: ${words(f.question)}`];
   if (gone > 0) out.push(`STALE: ${gone} of ${parts.length} ranges changed or are gone since the reader looked; ask again.`);
   if (moved) out.push("CHANGED SINCE: code that this question touches was changed or added; these lines may no longer be the whole answer.");

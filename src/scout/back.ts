@@ -23,6 +23,9 @@ export interface Config {
   readonly dailyCap: number;
   /** Dollars for a million tokens. */
   readonly price: { readonly input: number; readonly output: number };
+  /** On trial, both off: a table of contents beside less code, and a list twice as long (contents.ts). */
+  readonly contents: boolean;
+  readonly list: 1 | 2;
 }
 export interface Answer {
   readonly text: string;
@@ -65,7 +68,7 @@ export function config(file = configFile()): Config {
     for (const k of Object.keys(v)) if (!known.includes(k)) wrong(key === "the file" ? k : `${key}.${k}`, "is not a setting");
     return v as Record<string, unknown>;
   };
-  const s = table(table(data, "the file", ["scout"]).scout ?? {}, "scout", ["kind", "command", "model", "baseUrl", "keyEnv", "timeout", "dailyCap", "price"]);
+  const s = table(table(data, "the file", ["scout"]).scout ?? {}, "scout", ["kind", "command", "model", "baseUrl", "keyEnv", "timeout", "dailyCap", "price", "contents", "list"]);
   const text = (k: string, fallback: string): string => (s[k] === undefined ? fallback : typeof s[k] === "string" ? s[k] : wrong(`scout.${k}`, "must be a text"));
   const number = (v: unknown, k: string, fallback: number, most: number): number => (v === undefined ? fallback : typeof v === "number" && v >= 0 && v <= most ? v : wrong(`scout.${k}`, `must be a number from 0 to ${most}`));
 
@@ -93,8 +96,12 @@ export function config(file = configFile()): Config {
   for (const k of ["input", "output"]) if (price[k] === undefined) wrong(`scout.price.${k}`, "is missing");
   const timeout = number(s.timeout, "timeout", 20, 40);
   if (timeout < 1) wrong("scout.timeout", "must be a number from 1 to 40");
+  const { contents = false, list = 1 } = s;
+  if (typeof contents !== "boolean") return wrong("scout.contents", "must be true or false");
+  if (list !== 1 && list !== 2) return wrong("scout.list", "must be 1 or 2");
+  if (contents && list === 2) return wrong("scout.list", "can not be 2 together with `contents`: choose one of them");
   return {
-    kind, command, model, baseUrl, keyEnv, timeout,
+    kind, command, model, baseUrl, keyEnv, timeout, contents, list,
     dailyCap: number(s.dailyCap, "dailyCap", 1, 1000),
     price: { input: number(price.input, "price.input", 0, 10_000), output: number(price.output, "price.output", 0, 10_000) },
   };

@@ -21,8 +21,10 @@ import type { SearchResult } from "../search.ts";
 import { nameKey, tokenize } from "../tokenize.ts";
 import { destination, Failed, most, settings } from "./back.ts";
 import type { Answer, Ask, Config } from "./back.ts";
+import { OPEN_FORM, USUAL, askOpened, askingToOpen, contentsText, look, same as alike, viewOf, wanted } from "./contents.ts";
+import type { Entry, View } from "./contents.ts";
 import { DEFAULTS, find as whereOn } from "./install.ts";
-import { MOST_LINES, MOST_RANGES, digestOf, evidence, finding, grouped, keyOf, normal, pathsOf, pieces, pointer, size, store, touch } from "./layer.ts";
+import { MOST_LINES, MOST_RANGES, evidence, finding, grouped, keyOf, normal, pathsOf, pointer, size, store, touch } from "./layer.ts";
 import type { Finding, Piece, Pointer, Thresholds } from "./layer.ts";
 import { kindOf, outgoing, typed } from "./redact.ts";
 import { note } from "./log.ts";
@@ -38,6 +40,8 @@ const NAME_CHARS = 10_000; // about 2,500 tokens
 const MOST_WORDS = 10;
 const WORD_CHARS = 60;
 const WHOLE_MS = 45_000;
+/** The call after the opened places may take twice as long as the one before it, and this long in any case: there are picks already. */
+const OPENED_MS = 4000;
 const GET_BYTES = 2 << 20;
 const AROUND = 200;
 /** What the lines around the ranges may take of the budget. */
@@ -102,6 +106,8 @@ export interface Tools {
   readonly limits: Thresholds;
   /** Seconds for one call of the scout. */
   readonly timeout: number;
+  /** What the scout is shown, if not the usual list. */
+  readonly view?: View;
   /** When the scout has to be done, as `Date.now()` counts, if the one who asks waits less than the usual time. */
   readonly until?: number;
   /** What the scout has cost for this question so far. */
@@ -133,6 +139,9 @@ ${DATA}`;
 const SAME = "(same file)";
 const PICKS_SHAPE = '{"parts": [{"part": "...", "picks": [{"piece": 1, "from": 1, "to": 2, "anchor": "name"}]}], "none": false}';
 
+const ASK_PICKS_OR_OPEN = askingToOpen(ASK_PICKS, DATA);
+const ASK_OPENED = askOpened(MOST_LINES, DATA);
+
 const clean = (s: string): string => outgoing([plain(s)])[0] as string;
 
 /**
@@ -161,11 +170,17 @@ function namesPrompt(ix: HfyIndex, question: string, s: SearchResult): string {
   return `${ASK_NAMES}\n${DIVIDE}\nquestion: ${clean(question)}\n${out.join("\n")}\n`;
 }
 
-function picksPrompt(question: string, list: readonly Piece[]): string {
-  const shownAs = list.map((p, i) => `piece ${i + 1}: ${list[i - 1]?.path === p.path ? SAME : clean(p.path)}\n${guardLines(outgoing(p.file.lines, p.start, p.end, kindOf(p.path))).lines.map((l, j) => `${p.start + j}| ${l}`).join("\n")}`);
+/** Pieces as they are sent, each with its number and every line with its own. */
+const numbered = (what: string, list: readonly Piece[]): string[] =>
+  list.map((p, i) => `${what} ${i + 1}: ${list[i - 1]?.path === p.path ? SAME : clean(p.path)}\n${guardLines(outgoing(p.file.lines, p.start, p.end, kindOf(p.path))).lines.map((l, j) => `${p.start + j}| ${l}`).join("\n")}`);
+function picksPrompt(question: string, list: readonly Piece[], entries: readonly Entry[] = []): string {
+  const more = entries.length > 0;
+  const shownAs = [...(more ? [`Table of contents, without code:\n${contentsText(entries, clean)}`] : []), ...numbered("piece", list)];
   // once more at the end: after so much code the question is far away. No line of the code can look like the divider, each has its number in front
-  return `${ASK_PICKS}\n${DIVIDE}\nquestion: ${clean(question)}\n\n${shownAs.join("\n\n")}\n\n${DIVIDE}\nEnd of the data. Now answer this question with only the JSON described above, part by part: ${clean(question)}\n`;
+  return `${more ? ASK_PICKS_OR_OPEN : ASK_PICKS}\n${DIVIDE}\nquestion: ${clean(question)}\n\n${shownAs.join("\n\n")}\n\n${DIVIDE}\nEnd of the data. Now answer this question with only the JSON described above, part by part${more ? ', and name in "open" what you have to see for it' : ""}: ${clean(question)}\n`;
 }
+const openedPrompt = (question: string, picks: readonly Piece[], list: readonly Piece[]): string =>
+  `${ASK_OPENED}\n${DIVIDE}\nquestion: ${clean(question)}\n\n${[...numbered("pick", picks), ...numbered("piece", list)].join("\n\n")}\n\n${DIVIDE}\nEnd of the data. Now answer with only the JSON described above: which picks stay, and which lines of the pieces are added, for this question? ${clean(question)}\n`;
 
 /** The one JSON object in an answer; what stands around it is ignored. */
 function parsed(text: string): Record<string, unknown> | null {
@@ -195,11 +210,17 @@ function readPicks(v: Record<string, unknown>): unknown[] | null {
   return out.slice(0, MOST_RANGES);
 }
 
+/** The same answer with the entries to open. Who only wants to see more has not picked yet. */
+function readOpening(v: Record<string, unknown>): { picks: unknown[]; open: unknown } | null {
+  const picks = readPicks(v) ?? (v.parts === undefined && Array.isArray(v.open) && v.open.length > 0 ? [] : null);
+  return picks === null ? null : { picks, open: v.open };
+}
+
 /** The scout for one question: at most one repeated call in all, and an end to the time. Throws with a reason in hfy's own words. */
 function scout(ask: Ask, seconds: number, until = Infinity) {
   const end = Math.min(Date.now() + WHOLE_MS, until);
   let repairs = 1;
-  return async <T>(prompt: string, shape: string, read: (v: Record<string, unknown>) => T | null): Promise<T> => {
+  const call = async <T>(prompt: string, shape: string, read: (v: Record<string, unknown>) => T | null): Promise<T> => {
     for (let more = ""; ; more = `\nYour last answer could not be used: it was not JSON of the form ${shape}. Answer with only that JSON.\n`) {
       const ms = Math.min(seconds * 1000, end - Date.now());
       if (ms < 500) throw new Error("no time left");
@@ -209,6 +230,16 @@ function scout(ask: Ask, seconds: number, until = Infinity) {
       if (repairs-- === 0) throw new Error("no usable answer");
     }
   };
+  /** A call that may fail: null then, and nothing is asked again. */
+  const once = async <T>(prompt: string, most: number, read: (v: Record<string, unknown> | null) => T | null): Promise<T | null> => {
+    const ms = Math.min(most, seconds * 1000, end - Date.now());
+    try {
+      return ms < 500 ? null : read(parsed((await ask(prompt, ms)).text));
+    } catch {
+      return null;
+    }
+  };
+  return Object.assign(call, { once });
 }
 
 /** Whether a name occurs in the code, in any language's form ("a.b", "A::b", "a-b"): every part of it as something defined, mentioned or written. Case does not count. */
@@ -237,9 +268,10 @@ function inCode(ix: HfyIndex, said: readonly string[]): string[] {
 const SHORT_PICK = 20;
 const MORE_LINES = 3;
 
+interface Row { readonly piece: Piece; readonly from: number; readonly to: number }
 /** SPEC 5.4: a pick is taken only if every part of it is true of the file whose piece it names. A short one gets the lines around it; overlapping ones become one; the order of the scout is kept. */
-export function checked(picks: readonly unknown[], list: readonly Piece[]): { piece: Piece; from: number; to: number }[] {
-  const out: { piece: Piece; from: number; to: number }[] = [];
+export function checked(picks: readonly unknown[], list: readonly Piece[]): Row[] {
+  const out: Row[] = [];
   for (const { piece: n, from, to: last, anchor } of picks as { piece: unknown; from: unknown; to: unknown; anchor: unknown }[]) {
     const named = Number.isInteger(n) ? list[(n as number) - 1] : undefined;
     if (named === undefined || !Number.isInteger(from) || !Number.isInteger(last)) continue;
@@ -266,6 +298,21 @@ export function checked(picks: readonly unknown[], list: readonly Piece[]): { pi
     out.splice(at, 0, { piece: p, from: a, to: b });
   }
   return out;
+}
+
+/** Lines that were added, without those that stand in the picks. Each stays by itself behind them: joined to one, it could make it too long for the budget, and then the pick would be gone. */
+function beyond(added: readonly Row[], picks: readonly Row[]): Row[] {
+  const left = (r: Row, h: Row): Row[] => (h.piece.path !== r.piece.path || h.to < r.from || r.to < h.from ? [r] : [{ ...r, to: h.from - 1 }, { ...r, from: h.to + 1 }].filter((x) => x.from <= x.to));
+  return added.flatMap((r) => picks.reduce((parts, h) => parts.flatMap((p) => left(p, h)), [r])).filter((r) => r.piece.file.lines.slice(r.from - 1, r.to).some((l) => /[\p{L}\p{N}]/u.test(l)));
+}
+/** The final picks after the opened places; null if the answer can not be used in every part. */
+function finalPicks(v: Record<string, unknown> | null, first: readonly Row[], opened: readonly Piece[]): Row[] | null {
+  const { keep = first.map((_, i) => i + 1), add = [] } = v ?? {};
+  if (v === null || (v.keep === undefined && v.add === undefined) || !Array.isArray(keep) || !keep.every((n) => Number.isInteger(n) && n >= 1 && n <= first.length) || !objects(add)) return null;
+  const kept = first.filter((_, i) => keep.includes(i + 1));
+  const lines = checked(add.slice(0, MOST_RANGES), opened);
+  if ((add.length > 0 && lines.length === 0) || kept.length + lines.length === 0) return null;
+  return [...kept, ...beyond(lines, kept)].slice(0, MOST_RANGES);
 }
 
 // ---- find -----------------------------------------------------------------------------------------------------------------------------
@@ -383,8 +430,9 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
   let held: Finding | null = null;
   const same = (f: Finding): boolean => own.length === 0 || own.join() === f.guesses?.join(); // with other words it is another search
   if (db !== null && current && (held = finding(db, id)) !== null && same(held)) {
-    const list = pieces(ix, held.question, held.names ?? [], held.guesses ?? []);
-    if (digestOf(list) === held.digest) {
+    const { list, entries, digest } = look(ix, viewOf(held.digest), held.question, held.names ?? [], held.guesses ?? []);
+    // shown in another way the scout may choose better; if nobody can be asked, what is kept is good
+    if (digest === held.digest && (t.ask === null || held.names === null || alike(viewOf(digest), t.view ?? USUAL))) {
       const parts = allowing(ix, pathsOf(db, held.eids), () => (held as Finding).eids.map((eid) => ({ eid, now: evidence(ix, db, eid) })));
       if (parts.every((p) => p.now.lines !== null)) {
         try {
@@ -392,7 +440,7 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
         } catch {
           // another process is writing; reading does not wait for it
         }
-        return chosen(1, parts, searchIndex(ix, held.question), { ...readBy(list), guessed: [...(held.names ?? []), ...(held.guesses ?? [])], given: own.length > 0 });
+        return chosen(1, parts, searchIndex(ix, held.question), { ...readBy([...list, ...entries.filter((e) => parts.some((p) => p.now.path === e.path && p.now.start <= e.end && e.start <= p.now.end))]), guessed: [...(held.names ?? []), ...(held.guesses ?? [])], given: own.length > 0 });
       }
     }
   }
@@ -410,18 +458,24 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
     const named = had ?? (await call(namesPrompt(ix, question, s), '{"names": ["..."], "words": ["..."]}', readNames));
     const names = inCode(ix, named.names);
     const guesses = inCode(ix, named.said);
-    const list = pieces(ix, question, names, guesses);
+    const { list, entries, digest } = look(ix, t.view ?? USUAL, question, names, guesses);
     if (list.length === 0) throw new Error("the candidates are too long to send");
     const read = grouped(list);
-    const picks = await call(picksPrompt(question, read), PICKS_SHAPE, readPicks);
+    const from = Date.now();
+    const { picks, open } = entries.length === 0
+      ? { picks: await call(picksPrompt(question, read), PICKS_SHAPE, readPicks), open: [] }
+      : await call(picksPrompt(question, read, entries), PICKS_SHAPE.replace("false}", `false, ${OPEN_FORM}}`), readOpening);
+    const first = checked(picks, read);
+    const opened = wanted(open, entries);
+    const last = opened.length === 0 ? null : await call.once(openedPrompt(question, first.map((c) => ({ ...c.piece, start: c.from, end: c.to })), grouped(opened)), Math.max(OPENED_MS, 2 * (Date.now() - from)), (v) => finalPicks(v, first, grouped(opened)));
     t.talk?.last();
-    const rows = checked(picks, read).map((c): Pointer => pointer(ix, c.piece.path, c.piece.file, c.from, c.to));
+    const rows = (last ?? first).map((c): Pointer => pointer(ix, c.piece.path, c.piece.file, c.from, c.to));
     if (picks.length > 0 && rows.length === 0) throw new Error("no valid range");
     const parts = allowing(ix, rows.map((row) => row.path), () => rows.map((row) => ({ eid: row.eid, now: serveEvidence(ix, row.eid, row) })));
     if (rows.length > 0 && parts.every((p) => p.now.lines === null)) throw new Error("the files changed meanwhile");
-    let result = chosen(5, parts, s, { ...readBy(list), guessed: [...names, ...guesses], given: own.length > 0 });
+    let result = chosen(5, parts, s, { ...readBy([...list, ...opened]), guessed: [...names, ...guesses], given: own.length > 0 });
     try {
-      store(db, id, question, rows, names, guesses, digestOf(list)); // of what the scout was shown, not of what is there by now
+      store(db, id, question, rows, names, guesses, digest); // of what the scout was shown, not of what is there by now
     } catch {
       result = { ...result, key: "", notes: ["not kept: the layer could not be written, so the keys below are not known later."] };
     }
@@ -433,7 +487,7 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
 }
 
 /** Where the time went, for the person who wonders why a question takes long. Counted from the start of the program, or in a server from the question on. */
-export interface Time { readonly all: number; readonly plain: number; readonly scout: number; readonly calls: readonly { readonly ms: number; readonly model?: NonNullable<Answer["model"]> }[] }
+export interface Time { readonly all: number; readonly plain: number; readonly scout: number; readonly calls: readonly { readonly ms: number; /** What it cost in dollars, if the provider says so. */ readonly usd?: number | null; readonly model?: NonNullable<Answer["model"]> }[] }
 /** Notes how long each call takes, one that fails too. */
 export function timed(ask: Ask, start = 0): { ask: Ask; time(): Time } {
   const calls: Time["calls"][number][] = [];
@@ -441,10 +495,16 @@ export function timed(ask: Ask, start = 0): { ask: Ask; time(): Time } {
     ask: async (prompt, ms) => {
       const from = performance.now();
       let a: Answer | null = null;
+      let usd: number | null = null;
       try {
-        return (a = await ask(prompt, ms));
+        a = await ask(prompt, ms);
+        usd = a.usd;
+        return a;
+      } catch (e) {
+        if (e instanceof Failed) usd = e.usd;
+        throw e;
       } finally {
-        calls.push({ ms: Math.round(performance.now() - from), ...(a?.model === undefined ? {} : { model: a.model }) });
+        calls.push({ ms: Math.round(performance.now() - from), usd, ...(a?.model === undefined ? {} : { model: a.model }) });
       }
     },
     time() {
@@ -610,7 +670,7 @@ export function tools(p: Project, ix: HfyIndex, db: DatabaseSync | null, nobody 
   if (c.dailyCap === 0 || spent(db) + most(c, "") > c.dailyCap) return off(`the day's limit of $${c.dailyCap} is reached`);
   const paid = { usd: 0 };
   const open = talk(c, p.root, (ask, before) => capped(db, c, ask, paid, before));
-  return { ix, db, ask: open.ask, why: "", limits, timeout: c.timeout, paid, talk: open };
+  return { ix, db, ask: open.ask, why: "", limits, timeout: c.timeout, view: { contents: c.contents, list: c.list }, paid, talk: open };
 }
 
 /** Says on the command line why the answer takes long. Written at once: what follows holds the program for seconds, and an output that waits its turn would come after it. */
