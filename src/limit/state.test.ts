@@ -1,6 +1,8 @@
 // Baseline, records and ledger: R-M11, R-M12, R-S1 to R-S4 and R-S8 to R-S10 of docs/writing-limit/SPEC.md section 10, through the command itself.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readFileSync, readdirSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { alone } from "./state.ts";
@@ -25,6 +27,16 @@ test("in a hook the lock is not waited for longer than the hook has, and a secon
   } finally {
     DEADLINE.at = Infinity;
   }
+});
+
+test("a command that waits in a queue that moves gets its turn, though it takes longer than one stuck lock is waited for", async () => {
+  const dir = tmp();
+  // others take the lock one after the other for 6.5 seconds
+  const others = spawn(process.execPath, ["-e", `const fs = require("fs"); const lock = process.argv[1]; const from = Date.now();
+    const next = () => { fs.rmSync(lock, { force: true }); if (Date.now() - from > 6500) return; fs.writeFileSync(lock, "another", { flag: "wx" }); if (Date.now() - from < 100) console.log("on"); setTimeout(next, 400); }; next();`, join(dir, "lock")], { stdio: ["ignore", "pipe", "ignore"] });
+  await once(others.stdout, "data");
+  assert.equal(alone(dir, () => "mine"), "mine");
+  others.kill();
 });
 
 test("R-M11: a file not changed since the start adds 0, whether it was clean, dirty or untracked", () => {

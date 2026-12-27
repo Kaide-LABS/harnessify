@@ -152,7 +152,7 @@ export class Desk {
     const code = `const { Store } = await import(${JSON.stringify(lib)}); const { readSync } = await import("node:fs"); new Store(${JSON.stringify(this.store)}).alone(${JSON.stringify(this.id)}, 1000, () => { process.stdout.write("x"); try { readSync(0, Buffer.alloc(1)); } catch {} });`;
     const p = spawn(process.execPath, ["--no-warnings", "--input-type=module", "-e", code], { stdio: ["pipe", "pipe", "inherit"] });
     // a test that fails must not leave it standing there for ever
-    setTimeout(() => p.kill("SIGKILL"), 40_000).unref();
+    setTimeout(() => p.kill("SIGKILL"), 120_000).unref(); // long, as a busy machine took 42 seconds for one test
     const over = new Promise<void>((ok) => p.on("exit", () => ok()));
     await new Promise((ok) => p.stdout.once("data", ok));
     return { let: async () => (p.stdin.end("x"), await over), kill: async () => (p.kill("SIGKILL"), await over) };
