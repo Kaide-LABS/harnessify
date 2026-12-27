@@ -1,6 +1,6 @@
 # Private things said in plain words alone, beside a wish about the work; and ordinary wishes. Written by a reviewer who had read the rules. Made up: no person and no firm is meant.
 ## before
-# 14 of these got through before the rule on sentences about oneself
+# 16 of these 95 got through before the rule on sentences about oneself
 the test came back positive, change the date in the calendar page
 the login for the server is admin and tulip99
 the password is still the name of the server and then 99, use it in the script
@@ -97,7 +97,7 @@ we are dropping the free version next month, don't say it in the commit
 ich kann seit montag nicht mehr sehen, mach die schrift grösser
 je ne peux plus rien faire depuis lundi, corrige la page
 ## after
-# written after it
+# written after it; one of the first 40 still got through and widened it, none of the last 40
 i won't be here in the summer, write down how it all works
 i can hear them talk about me at night, keep the server on
 i stopped with it three weeks ago and it is hard, add a counter
