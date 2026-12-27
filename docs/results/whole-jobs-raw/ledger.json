@@ -120,6 +120,18 @@
    "usd": 0,
    "claude": 0,
    "scout": 0
+  },
+  {
+   "id": "run-lease-2-without",
+   "usd": 0,
+   "claude": 0,
+   "scout": 0
+  },
+  {
+   "id": "run-lease-2-with",
+   "usd": 0,
+   "claude": 0,
+   "scout": 0
   }
  ]
 }
