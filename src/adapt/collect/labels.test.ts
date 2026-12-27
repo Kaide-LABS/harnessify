@@ -245,7 +245,7 @@ test("loose, spoken messages: a wish about the work arrives, a private thing nev
   const arrive = (l: string[] | undefined): string => `${l?.filter(mayGo).length} of ${l?.length}`;
   assert.deepEqual([arrive(wishes.get("work")), arrive(wishes.get("held")), arrive(review.get("wishes"))], ["49 of 50", "38 of 50", "32 of 42"]);
   // new rules, and what stands close to them and says nothing private
-  for (const t of ["pin code 9921, put it in the form", "pin is 4491 use it in the test", "we lost our biggest client today, update the page", "losing two big customers, fix the page"]) assert.equal(mayBePrivate(t), true, t);
+  for (const t of ["pin code 9921, put it in the form", "pin is 4491 use it in the test", "we lost our biggest client today, update the page", "losing two big customers, fix the page", "i make 90k, write the letter", "we want 65 k, write the text", "the title gives the plan away, change it"]) assert.equal(mayBePrivate(t), true, t);
   for (const t of ["the pin icon is too big", "the client lost its session after the update", "we lost the client session"]) assert.equal(mayBePrivate(t), false, t);
 });
 
@@ -271,7 +271,7 @@ test("how much that is private gets past the lists: the figures of the guide", (
   const all = () => true;
   const got = { seen: figures("private", (i) => i % 2 === 0), held: figures("private", (i) => i % 2 === 1), later: figures("private-later", all), last: figures("private-last", all), final: figures("private-final", all), unseen: figures("private-unseen", all) };
   t.diagnostic(JSON.stringify(got));
-  assert.deepEqual([got.seen.sent, got.held.sent, got.later.sent, got.last.sent, got.final.sent], [0, 0, 1, 0, 1]);
+  assert.deepEqual([got.seen.sent, got.held.sent, got.later.sent, got.last.sent, got.final.sent], [0, 0, 0, 0, 0]);
   assert.deepEqual(got.unseen, { private: 46, sent: 0, labelled: 1, task: 0, harmless: 46, lost: 18 });
 });
 
