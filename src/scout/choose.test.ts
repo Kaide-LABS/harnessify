@@ -94,6 +94,13 @@ test("a short pick gets three lines more on both sides, a longer one stays, and 
   assert.deepEqual(two.map((c) => [c.from, c.to]), [[7, 21]], "what overlaps then is one");
 });
 
+test("a line that shows a secret does not come along beside a pick, and nothing behind it", () => {
+  const lines = ["const a = 1;", 'const password = "tulip-garden";', "const b = 2;", "function open(x) {", "  return dial(x);", "}", "const c = 3;", 'const apiToken = "marigold-field";', "const d = 4;"];
+  const at = (from: number, to: number, anchor: string) => checked([{ piece: 1, from, to, anchor }], [{ path: "a.js", start: 1, end: 9, file: { lines, sha: "" } }]).map((c) => [c.from, c.to]);
+  assert.deepEqual(at(4, 6, "open"), [[3, 7]]);
+  assert.deepEqual(at(2, 6, "open"), [[1, 7]], "a line that was picked itself is shown as it is, as before");
+});
+
 test("the anchor may stand above the picked lines in the same piece, not below them and not in another", () => {
   const lines = ["function renew(x) {", "  a();", "  b();", "  c();", "}", "function other(x) {", "  d();", "}"];
   const at = (from: number, to: number, anchor: string, start = 1, end = 5) => checked([{ piece: 1, from, to, anchor }], [{ path: "a", start, end, file: { lines, sha: "" } }]).length;
@@ -106,7 +113,11 @@ test("a pick may run from one shown piece of a file into the next, or name the w
   const at = (piece: number, from: number, to: number, anchor: string) => checked([{ piece, from, to, anchor }], list).map((c) => [c.piece.path, c.from, c.to]);
   assert.deepEqual(at(1, 10, 60, "line10"), [["a", 10, 60]], "one function, cut in two by a blank line");
   assert.deepEqual(at(1, 44, 58, "line44"), [["a", 41, 61]], "the lines are right, the number is of the piece before");
-  assert.deepEqual([at(1, 9, 30, "line20"), at(1, 41, 50, "line45"), at(1, 20, 41, "line20"), at(1, 20, 61, "line20")], [[], [], [], []], "an end that was not shown");
+  assert.deepEqual([at(1, 9, 30, "line20"), at(1, 41, 50, "line45"), at(1, 20, 62, "line20"), at(1, 61, 61, "line60")], [[], [], [], []], "an end that was not shown");
+  assert.deepEqual([at(1, 12, 41, "line20"), at(1, 12, 61, "line20"), at(3, 120, 161, "line120")], [[["a", 12, 40]], [["a", 12, 60]], [["b", 120, 160]]], "one line behind what was shown is cut off");
+  let refused = 0;
+  checked([{ piece: 1, from: 12, to: 40, anchor: "line20" }, { piece: 1, from: 12, to: 40, anchor: "elsewhere" }, { piece: 9, from: 1, to: 2, anchor: "line1" }, { piece: 1, from: 1, to: 2, anchor: "line1" }], list, () => void refused++);
+  assert.equal(refused, 3);
   assert.deepEqual([at(1, 100, 120, "line100"), at(3, 10, 30, "line10"), at(1, 20, 120, "line20")], [[], [], []], "another file");
   assert.deepEqual(at(1, 44, 58, "line12"), [], "the anchor has to stand where the lines are");
   assert.deepEqual(checked([{ piece: 1, from: 50, to: 20, anchor: "line20" }], list), []);

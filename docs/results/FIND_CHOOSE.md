@@ -1,5 +1,7 @@
 # Better choosing: both marks met, but the old search meets them on these questions too
 
+> **Corrected later:** the places lost here were not lost by Haiku. hfy's own check refused right picks that ran over a blank line between two pieces: 25 of 224 (`FIND_CHOOSE_REVIEW.md`, blocker 1, repaired in `347a510`). The figures below are right for `b7100a8`, the code before that repair; with it the same stored answers give 74.5% / 65.3%.
+
 **Both marks are met on 40 new questions:** right places **65.9%** (145 of 220; mark 60%), precision **62.7%** (mark 50%). **But the search as it was before scores 66.4% and 53.9% on the same questions.** So passing is mostly due to easier questions than set 2, not to this change. What the change seems to bring is fewer lines that do not belong; more places it does not show.
 
 | final test, set 3 | old (1 round) | new, round 1 | round 2 | **new, both** |
@@ -33,7 +35,7 @@
 ## What this proves, and what not
 
 - **Proved:** the marks, once, by rules pushed before the first paid call. Speed and price are unchanged.
-- **Not proved:** that the change finds more. The aim was that Haiku picks more of the listed places. It picks 78%, the old search 84% here: **not reached.**
+- **Not proved:** that the change finds more. The aim was that Haiku picks more of the listed places. It picks 78%, the old search 84% here: **not reached** (with the repair named above: 94%).
 - **The same author built the change and wrote the questions**, knowing what Haiku is now told to look for. That can favour the new search, also against the old one. The questions are easier than set 2, where the old search found 57%.
 
 ## Advice

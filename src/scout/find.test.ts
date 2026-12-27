@@ -52,7 +52,7 @@ test("S-3, S-4, L-8: of a thousand false picks none is printed, and no letter of
       sent++;
       const p = all[by(all.length)] as (typeof all)[number];
       return [
-        pick(p, { piece: all.length + 1 + by(9) }), pick(p, { piece: "1" }), pick(p, { piece: -1 }), pick(p, { from: p.from - 1 }), pick(p, { to: p.to + 1 }), pick(p, { from: p.to, to: p.from - 1 }),
+        pick(p, { piece: all.length + 1 + by(9) }), pick(p, { piece: "1" }), pick(p, { piece: -1 }), pick(p, { from: p.from - 1 }), pick(p, { from: p.from - 1, to: p.to + 1 }), pick(p, { from: p.to, to: p.from - 1 }),
         pick(p, { anchor: "SCOUT_WORDS" }), pick(p, { anchor: "se" }), pick(p, { anchor: "" }), pick(p, { anchor: ["session"] }), pick(p, { from: 1.5 }), pick(p, { from: null }),
         { path: "private/hidden.js", from: 1, to: 1, anchor: "session", why: says }, { piece: p.n, from: 1e99, to: 1e99, anchor: "session" },
       ][by(14)];

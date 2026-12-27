@@ -9,15 +9,13 @@ import { config, destination, settings } from "./back.ts";
 import { keysSet } from "./why.ts";
 import { indexError, spent } from "./find.ts";
 import { listFiles } from "../files.ts";
+import { byAgent } from "../agent.ts";
 import { check, log } from "./run.ts";
 import { summary } from "./log.ts";
 import { layer, project, tooWide } from "./state.ts";
 import type { Project } from "./state.ts";
 
 const USAGE = "usage: hfy scout on [--model M] [--min-files N] [--min-tokens N] [--yes] | off | status | keep --question Q REF... | get Q | check 'COMMAND' [--timeout SECONDS] | log R [--lines A-B] [--grep TEXT]   (all take --repo DIR)";
-
-/** What AI tools set in the shells they start. Claude Code is tried; the others are by their own documents. */
-const BY_AI = ["CLAUDECODE", "AI_AGENT", "OPENCODE", "CURSOR_AGENT"];
 
 /** Which files may be sent. Without an answer from git no ignore list counts, a .gitignore neither, and that must not look otherwise. */
 const privately = (p: Project): string =>
@@ -45,7 +43,7 @@ export async function main(argv: string[]): Promise<number> {
     const whole = (name: string): number | undefined => (text[name] === undefined ? undefined : /^\d+$/.test(text[name]) ? Number(text[name]) : Number.NaN);
     if (command === "on") {
       // Only the person decides that code goes to a model. This keeps an AI from doing it by the way; it is no wall against one that sets out to get around it.
-      const by = BY_AI.find((name) => (process.env[name] ?? "") !== "");
+      const by = byAgent();
       if (by !== undefined) throw new Error(`only a person switches the scout on, in an ordinary terminal: this one was started by an AI tool ($${by} is set). Nothing was changed`);
       // there the helpers would be the person's own, in every project, and no hook would hold them; on Windows `cd D:\\...` without /d stays in the home folder
       if (tooWide(p.root)) throw new Error(`${p.root} is your home folder or a whole disk, not a project. Go into the folder of one project first (on Windows: cd /d "D:\\path\\to\\it"). Nothing was changed`);

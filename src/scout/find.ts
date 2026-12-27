@@ -76,6 +76,8 @@ export interface Result {
   readonly named: readonly string[];
   /** What was searched, for the last line of the answer. */
   readonly searched: Searched;
+  /** How many picks the scout made, and how many of them hfy refused because they were not true of what it had been shown; missing if it was not asked. */
+  readonly picks?: { readonly given: number; readonly refused: number };
 }
 export interface Searched {
   /** Looked up by name, and nothing else was searched. */
@@ -237,23 +239,43 @@ function inCode(ix: HfyIndex, said: readonly string[]): string[] {
 const SHORT_PICK = 20;
 const MORE_LINES = 3;
 
+/** So many of the lines around a pick as show no secret: the scout did not ask for them, and a password often stands right beside the code that uses it. */
+function around(p: Piece, from: number, to: number): [number, number] {
+  const [a, b] = [Math.max(1, from - MORE_LINES), Math.min(p.file.lines.length, to + MORE_LINES)];
+  const sent = outgoing(p.file.lines, a, b, kindOf(p.path));
+  const open = (line: number): boolean => sent[line - a] === p.file.lines[line - 1];
+  while (from > a && open(from - 1)) from--;
+  while (to < b && open(to + 1)) to++;
+  return [from, to];
+}
+
 /** SPEC 5.4: a pick is taken only if every part of it is true of the file whose piece it names. A short one gets the lines around it; overlapping ones become one; the order of the scout is kept. */
-export function checked(picks: readonly unknown[], list: readonly Piece[]): { piece: Piece; from: number; to: number }[] {
+export function checked(picks: readonly unknown[], list: readonly Piece[], refuse: () => void = () => {}): { piece: Piece; from: number; to: number }[] {
   const out: { piece: Piece; from: number; to: number }[] = [];
   for (const { piece: n, from, to: last, anchor } of picks as { piece: unknown; from: unknown; to: unknown; anchor: unknown }[]) {
     const named = Number.isInteger(n) ? list[(n as number) - 1] : undefined;
-    if (named === undefined || !Number.isInteger(from) || !Number.isInteger(last)) continue;
+    if (named === undefined || !Number.isInteger(from) || !Number.isInteger(last)) {
+      refuse();
+      continue;
+    }
     // the pieces of a file stand together, and a function is often cut in two by a blank line: a pick may run from one piece of the named file into another, but both its ends have to be lines that were shown
     const holds = (line: number): Piece | undefined => [named, ...list].find((x) => x.path === named.path && x.start <= line && line <= x.end);
     const p = holds(from as number);
-    if (p === undefined || holds(last as number) === undefined) continue;
+    // the model often counts the end as the first line that is not meant any more: one line behind what was shown is cut off
+    const end = holds(last as number) === undefined ? (last as number) - 1 : (last as number);
     let a = from as number;
-    let b = Math.min(last as number, a + MOST_LINES - 1);
-    if (b < a) continue;
+    let b = Math.min(end, a + MOST_LINES - 1);
+    if (p === undefined || holds(end) === undefined || b < a) {
+      refuse();
+      continue;
+    }
     // the anchor shows that the scout means the piece it numbers; any name of any language will do, a bracket will not. It may stand above the lines: a function's name does if its middle was picked
     const mark = typeof anchor === "string" ? anchor.replace(/\(\)$/, "") : "";
-    if (mark.length < 3 || !/[\p{L}\p{N}]{2}/u.test(mark) || !p.file.lines.slice(p.start - 1, b).some((l) => l.includes(mark))) continue;
-    if (b - a < SHORT_PICK) [a, b] = [Math.max(1, a - MORE_LINES), Math.min(p.file.lines.length, b + MORE_LINES)];
+    if (mark.length < 3 || !/[\p{L}\p{N}]{2}/u.test(mark) || !p.file.lines.slice(p.start - 1, b).some((l) => l.includes(mark))) {
+      refuse();
+      continue;
+    }
+    if (b - a < SHORT_PICK) [a, b] = around(p, a, b);
     let at = out.length;
     for (;;) {
       const i = out.findIndex((o) => o.piece.path === p.path && o.from <= b && a <= o.to);
@@ -403,6 +425,7 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
   // 4. nobody to ask
   if (t.ask === null || db === null) return candidates(4, "off", t.why, s);
   // 5. the scout
+  let made: Pick<Result, "picks"> = {};
   try {
     const call = scout(t.ask, t.timeout, t.until);
     // words that came with the question take the place of the scout's first answer, in both its parts
@@ -415,11 +438,14 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
     const read = grouped(list);
     const picks = await call(picksPrompt(question, read), PICKS_SHAPE, readPicks);
     t.talk?.last();
-    const rows = checked(picks, read).map((c): Pointer => pointer(ix, c.piece.path, c.piece.file, c.from, c.to));
+    let refused = 0;
+    const taken = checked(picks, read, () => void refused++);
+    made = { picks: { given: picks.length, refused } };
+    const rows = taken.map((c): Pointer => pointer(ix, c.piece.path, c.piece.file, c.from, c.to));
     if (picks.length > 0 && rows.length === 0) throw new Error("no valid range");
     const parts = allowing(ix, rows.map((row) => row.path), () => rows.map((row) => ({ eid: row.eid, now: serveEvidence(ix, row.eid, row) })));
     if (rows.length > 0 && parts.every((p) => p.now.lines === null)) throw new Error("the files changed meanwhile");
-    let result = chosen(5, parts, s, { ...readBy(list), guessed: [...names, ...guesses], given: own.length > 0 });
+    let result = { ...chosen(5, parts, s, { ...readBy(list), guessed: [...names, ...guesses], given: own.length > 0 }), ...made };
     try {
       store(db, id, question, rows, names, guesses, digestOf(list)); // of what the scout was shown, not of what is there by now
     } catch {
@@ -428,7 +454,7 @@ async function answer(t: Tools, asked: string, budget: number, current: boolean,
     return result;
   } catch (e) {
     ix.update(); // the files may have changed while the scout was asked
-    return candidates(5, "failed", (e as Error).message, own.length > 0 ? ruled(ix, question, t.limits, undefined, own).s : undefined);
+    return { ...candidates(5, "failed", (e as Error).message, own.length > 0 ? ruled(ix, question, t.limits, undefined, own).s : undefined), ...made };
   }
 }
 
@@ -459,6 +485,9 @@ export function timeLine(t: Time): string {
   const each = t.calls.map((c) => `${seconds(c.ms)}${c.model === undefined ? "" : ` (model ${seconds(c.model.ms)}, start and end ${seconds(Math.max(0, c.ms - c.model.ms))}, ${c.model.out} tokens written${c.model.thinking === null ? "" : `, ${c.model.thinking} of them thinking`})`}`);
   return `time: ${seconds(t.all)} in all; plain code ${seconds(t.plain)}; scout ${seconds(t.scout)}, calls: ${t.calls.length}${each.length === 0 ? "" : `: ${each.join("; ")}`}\n`;
 }
+
+/** How many places the scout picked, and how many of them hfy did not take. */
+export const picksLine = (r: Result): string => (r.picks === undefined ? "" : `picks: ${r.picks.given} given by the cheap model, ${r.picks.refused} refused\n`);
 
 /** How the reader gets more lines, and more places. */
 export interface Ways { readonly lines: string; readonly words: string }
@@ -685,7 +714,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       throw indexError(p, e);
     }
     const told = current ? r : { ...r, notes: ["layer: not checked", ...r.notes] };
-    const text = o.json === true ? `${JSON.stringify({ ...told, time: watch.time() }, null, 1)}\n` : render(told, undefined, o.verbose === true ? timeLine(watch.time()) : "");
+    const text = o.json === true ? `${JSON.stringify({ ...told, time: watch.time() }, null, 1)}\n` : render(told, undefined, o.verbose === true ? `${picksLine(r)}${timeLine(watch.time())}` : "");
     process.stdout.write(text);
     note({ path: r.path, ms: Date.now() - from, tokens: tokens(text), usd: t.paid?.usd ?? 0 });
     return 0;
