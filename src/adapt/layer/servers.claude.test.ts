@@ -93,7 +93,7 @@ test("which servers `adapt servers` calls connected are those that `claude mcp l
     put(h.claude, { "settings.json": JSON.stringify(filled), ".claude.json": JSON.stringify({ hasCompletedOnboarding: true, projects: { [h.project.replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } }, mcpServers: { mine: made("mine"), "mine.too": made("mine.too") } }) });
     h.write(JSON.stringify(local));
     const cwd = where === "top" ? h.project : join(where === "sub" ? h.project : h.root, where);
-    if (where === "sub") put(cwd, { ".claude/settings.local.json": JSON.stringify({ enabledMcpjsonServers: ["two"] }) });
+    if (where === "sub") put(cwd, { ".claude/settings.local.json": JSON.stringify({ enabledMcpjsonServers: ["two", "below"] }), ".mcp.json": JSON.stringify({ mcpServers: { below: made("below") } }) });
     if (where === "tree") for (const args of [["add", ".mcp.json"], ["-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qm", "a"], ["worktree", "add", "-q", cwd]]) git(h.project, ...args);
     const env = { ...Object.fromEntries(keep), HOME: h.root, USERPROFILE: h.root, APPDATA: join(h.root, "roaming"), LOCALAPPDATA: join(h.root, "local"), CLAUDE_CONFIG_DIR: h.claude, ANTHROPIC_API_KEY: "none", ANTHROPIC_BASE_URL: shut, HTTPS_PROXY: shut, HTTP_PROXY: shut, DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" };
     let list = "";
@@ -121,7 +121,10 @@ test("which servers `adapt servers` calls connected are those that `claude mcp l
     compare({}, { enabledMcpjsonServers: ["one"] }, "sub"),
     compare({}, { enabledMcpjsonServers: ["one"] }, "tree"),
     compare({ deniedMcpServers: [{ serverName: "mine" }], model: 5 }, {}),
+    compare({ deniedMcpServers: [{ serverName: "mine" }], permissions: { defaultMode: "yolo" } }, {}),
+    compare({ deniedMcpServers: [{ serverCommand: "COMMAND" }] }, {}),
+    compare({ enableAllProjectMcpServers: true }, { deniedMcpServers: [{ serverName: "mine_too" }], disabledMcpjsonServers: ["one"] }),
   ]);
   const apart = process.platform === "win32" ? all.splice(6, 2) : [];
-  assert.deepEqual(all, [["mine", "mine.too"], ["mine", "mine.too", "one"], ["mine", "mine.too", "one"], ["mine", "one"], ["mine"], [], ...(apart.length > 0 ? [] : [["mine", "mine.too", "one", "two"], ["mine", "mine.too", "one"]]), ["mine", "mine.too"]]);
+  assert.deepEqual(all, [["mine", "mine.too"], ["mine", "mine.too", "one"], ["mine", "mine.too", "one"], ["mine", "one"], ["mine"], [], ...(apart.length > 0 ? [] : [["below", "mine", "mine.too", "one", "two"], ["mine", "mine.too", "one"]]), ["mine", "mine.too"], ["mine", "mine.too"], ["mine.too"], ["mine", "mine.too", "two"]]);
 });

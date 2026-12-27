@@ -146,7 +146,7 @@ function session(p: Places, file: string, seen: Set<string>): Session | null {
   let tools: number | null = null;
   let server = 0;
   const parts: Session["parts"] = {};
-  const servers: Record<string, number> = {};
+  const servers: Record<string, number> = Object.create(null); // a server may be called `constructor`
   const upfront: (readonly [string, number])[] = [];
   const of = (key: string | null, n: number): void => void (key !== null && n > 0 && (servers[key] = (servers[key] ?? 0) + n));
   const calls: { key: string; name: string }[] = [];
@@ -240,7 +240,7 @@ function session(p: Places, file: string, seen: Set<string>): Session | null {
     start = Math.max(0, Math.round(total - (typed + unsure) / (ratio ?? 4)));
     high = Math.max(0, Math.round(total - typed / (ratio ?? 4)));
   }
-  return { at, last: statSync(file).mtimeMs, copy, headless, start, high, ratio, parts: copy ? {} : parts, listing: copy ? null : listing, calls, servers: copy ? {} : servers };
+  return { at, last: statSync(file).mtimeMs, copy, headless, start, high, ratio, parts: copy ? {} : parts, listing: copy ? null : listing, calls, servers: copy ? Object.create(null) : servers };
 }
 
 /** All sessions of this project that Claude Code still has, the newest first. `unread`: files that could not be read. */

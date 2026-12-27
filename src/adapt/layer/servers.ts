@@ -259,6 +259,7 @@ async function takeAway(p: Look, v: Picture, io: Io): Promise<void> {
   io.say(`\nIn .claude/settings.local.json of this project, one entry each:`);
   for (const r of picked) io.say(`  ${named(r.server.name)}  under "${entry(r.server).list}"`);
   io.say("From the next session on it is not started here. Claude can not use it until you undo.");
+  if ((p.platform ?? process.platform) === "win32") io.say("On Windows a session that you begin in a subfolder may not read this file and start it all the same: begin at the top of the project, or type /mcp there and disable it.");
   if ([...picked].some((r) => r.server.source === "connector")) io.say("For a claude.ai connector that holds in the terminal and in VS Code, not in the desktop app, the chat or a cloud session.");
   io.say(WHY(sumOf([...picked])) + ([...picked].some((r) => r.tokens === null) ? " (Some are not measured and count as 0.)" : ""));
   if (!YES.test((await io.ask("Change the file? Type yes: ")) ?? "")) return io.say("Nothing was changed.");

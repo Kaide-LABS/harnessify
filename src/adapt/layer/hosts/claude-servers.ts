@@ -1,11 +1,12 @@
 // Where Claude Code gets its servers, and what its session files say about them (tried with 2.1.358). It reads only: it starts no server and no program, and calls nobody.
 
-import { lstatSync, readdirSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { managedFolder, takeInventory } from "../../inventory.ts";
 import type { Piece } from "../../types.ts";
 import { full } from "../../collect/store.ts";
 import { inside, readSmall } from "../read.ts";
+import { leftOut } from "./claude-kinds.ts";
 import { folders, lines, names, ofTool, serverKey } from "./claude-start.ts";
 import type { Places } from "./claude-start.ts";
 
@@ -54,19 +55,9 @@ function json(path: string, within?: string, most?: number): Obj | null {
 const states = (p: Look): Obj[] => [...new Set([...(p.env.CLAUDE_CONFIG_DIR ? [] : [join(p.home, ".claude.json")]), join(p.claude, ".claude.json")])].flatMap((f) => json(f, undefined, 64 * 1024 * 1024) ?? []);
 
 const isText = (v: unknown): boolean => typeof v === "string";
-const isObj = (v: unknown): boolean => typeof v === "object" && v !== null && !Array.isArray(v);
-const isSwitch = (v: unknown): boolean => typeof v === "boolean";
-const isNames = (v: unknown): boolean => isText(v) || (Array.isArray(v) && v.every(isText));
-/** Fields that are in many settings files. With one of a wrong kind Claude Code leaves out the WHOLE file, and what it denies starts (each tried with 2.1.358; an organisation's file loses only that field). */
-const KINDS: Record<string, (v: unknown) => boolean> = {
-  enableAllProjectMcpServers: isSwitch, enabledMcpjsonServers: isNames, disabledMcpjsonServers: isNames, disableClaudeAiConnectors: isSwitch, allowManagedMcpServersOnly: isSwitch, skipDangerousModePermissionPrompt: isSwitch,
-  alwaysThinkingEnabled: isSwitch, includeCoAuthoredBy: isSwitch, model: isText, outputStyle: isText, cleanupPeriodDays: (v) => typeof v === "number", env: isObj, enabledPlugins: isObj, statusLine: isObj,
-  permissions: (v) => isObj(v) && ["allow", "deny", "ask"].every((k) => obj(v)[k] === undefined || Array.isArray(obj(v)[k])),
-};
 /** Does Claude Code leave out this settings file whole? */
 export function skipped(file: string): boolean {
-  const s = json(file) ?? {};
-  return Object.entries(KINDS).some(([k, fine]) => s[k] !== undefined && !fine(s[k]));
+  return leftOut(json(file) ?? {});
 }
 /** The entries of a list of allowed or denied servers that count: one that says more than one of the three things, or an empty command, is dropped (tried with 2.1.358). */
 const rules = (v: unknown): Obj[] => list(v).map(obj).filter((e) => ["serverName", "serverCommand", "serverUrl"].filter((k) => e[k] !== undefined).length === 1 && (e.serverCommand === undefined || (list(e.serverCommand).length > 0 && list(e.serverCommand).every(isText))));
@@ -138,6 +129,26 @@ function allowed(entries: readonly Obj[], s: Pick<Server, "name" | "source" | "e
   }
   return /^[\w-]+$/.test(s.name) && entries.some((a) => a.serverName === s.name);
 }
+/** What `deniedMcpServers` says of a server beside its name: true, false, or null where it can not be told (all tried with 2.1.358). An address is held against the pattern as above, after its variables are
+ * filled in; a command has to be the same word for word, and its variables are not filled in. */
+function deniedBy(entries: readonly Obj[], s: Pick<Server, "source" | "entry">): boolean | null {
+  const patterns = entries.map((a) => str(a.serverUrl)).filter((t) => t !== "");
+  const commands = entries.map((a) => a.serverCommand).filter(Array.isArray);
+  if (s.source === "connector") return patterns.length > 0 ? null : false; // its address is written nowhere here
+  const e = s.entry ?? {};
+  const url = str(e.url);
+  if (url !== "") {
+    const at = plain(url);
+    if (patterns.length === 0) return false;
+    return at === null || url.includes("${") ? null : patterns.some((t) => takes(t, at)) ? true : patterns.some((t) => near(t, at)) ? null : false;
+  }
+  const words = [e.command, ...list(e.args)];
+  if (commands.some((c) => JSON.stringify(c) === JSON.stringify(words))) return true;
+  // the folder of a plug-in is filled in before, perhaps
+  return s.source === "plugin" && commands.length > 0 && words.some((w) => String(w).includes("${")) ? null : false;
+}
+/** Names in `disabledMcpjsonServers` are held against each other like this, those in the other lists letter for letter (tried with 2.1.358). */
+const flat = (name: string): string => name.replace(/[^\w-]/g, "_");
 
 /** The servers of the project. From a subfolder: what a session begun there and one begun at the top would do; where they differ, it is not known. */
 export function configured(p: Look, seen: Seen): Server[] {
@@ -147,16 +158,22 @@ export function configured(p: Look, seen: Seen): Server[] {
   // on Windows a session in a subfolder did not read settings.local.json of the top, on Linux it did (tried with 2.1.358): there both are held against each other
   const windows = (p.platform ?? process.platform) === "win32";
   const others = [...(below ? [begun(p, start, seen, true)] : []), ...(windows ? [begun(p, start, seen, false)] : [])].map((all) => new Map(all.map((s) => [s.name, s])));
-  return top.map((s) => {
+  // `.mcp.json` counts from the folder of the session upwards: one that stands lower is there for a session begun there only (tried with 2.1.358)
+  const lower = below ? begun(p, start, seen, true).filter((s) => !top.some((t) => t.name === s.name)).map((s) => (s.off !== null ? s : { ...s, unsure: s.unsure ?? SPLIT })) : [];
+  return [...top, ...lower].sort((a, b) => a.name.localeCompare(b.name)).map((s) => {
+    if (lower.includes(s)) return s;
     const all = [s, ...others.flatMap((o) => o.get(s.name) ?? [])];
     if (all.some((x) => (x.off === null) !== (s.off === null))) return { ...s, off: null, unsure: SPLIT };
+    // the same name set up lower down as another server: the one of the folder the person stands in is shown
+    const other = all.find((x) => x.source !== s.source || JSON.stringify(x.entry) !== JSON.stringify(s.entry));
+    if (other !== undefined && s.off === null) return { ...other, unsure: other.unsure ?? SPLIT };
     return s.off !== null ? s : (all.find((x) => x.unsure !== null) ?? s);
   });
 }
 
 /** `atRoot`: with settings.local.json of the repository's main folder, where the session begins in another one. */
 function begun(p: Look, start: string, seen: Seen, atRoot: boolean): Server[] {
-  const inventory = takeInventory({ project: p.project, home: p.home, env: p.env, managed: p.managed ?? managedFolder() });
+  const inventory = takeInventory({ project: start, home: p.home, env: p.env, managed: p.managed ?? managedFolder() });
   // of a second worktree Claude Code keeps the approvals under the main checkout, whose settings.local.json counts too, and more than the one here
   const root = inventory.main ?? p.project;
   const read = (...files: string[]): Obj[] => [...new Set(files)].filter((f) => !skipped(f)).flatMap((f) => json(f) ?? []);
@@ -168,9 +185,12 @@ function begun(p: Look, start: string, seen: Seen, atRoot: boolean): Server[] {
   const state = states(p);
   const of = (folder: string): [string, unknown][] => state.flatMap((s) => Object.entries(obj(s.projects))).filter(([path]) => inside(full(folder), full(path)) && inside(full(path), full(folder)));
   const here = of(root);
-  const denied = new Set(settings.flatMap((s) => rules(s.deniedMcpServers).map((e) => str(e.serverName))));
+  const denials = settings.flatMap((s) => rules(s.deniedMcpServers));
+  const denied = new Set(denials.map((e) => str(e.serverName)));
+  // with this file, whatever it holds, no server set up by anybody else starts; the desktop app brings its own all the same (tried with 2.1.358; of plug-ins and connectors by its documentation)
+  const alone = existsSync(join(organisation, "managed-mcp.json"));
   const some = (v: unknown): any[] => (isText(v) ? [v] : list(v)); // one name may stand there without a list
-  const notApproved = new Set([...settings, ...here.map(([, v]) => obj(v))].flatMap((s) => some(s.disabledMcpjsonServers).map(str)));
+  const notApproved = new Set([...settings, ...here.map(([, v]) => obj(v))].flatMap((s) => some(s.disabledMcpjsonServers).map((n) => flat(str(n)))));
   // approvals in the project's own files count only in a folder that the person said yes to
   const approves = (from: readonly Obj[]) => (name: string): boolean => (from.map((s) => s.enableAllProjectMcpServers).findLast((v) => typeof v === "boolean") ?? false) || from.some((s) => some(s.enabledMcpjsonServers).includes(name));
   const projects = here.map(([, v]) => obj(v));
@@ -193,7 +213,7 @@ function begun(p: Look, start: string, seen: Seen, atRoot: boolean): Server[] {
     if (first === undefined) return void found.set(s.name, { ...s, key: serverKey(s.name), also: [], off: null, unsure: null });
     const order: readonly Source[] = ["managed", "local", "shared", "personal", "plugin", "connector", "desktop", "session"];
     // one of .mcp.json that is not approved makes room for the next of that name (tried with 2.1.358)
-    const rank = (x: { readonly name: string; readonly source: Source }): number => order.indexOf(x.source) + (x.source === "shared" && (notApproved.has(x.name) || pending(x.name)) ? order.length : 0);
+    const rank = (x: { readonly name: string; readonly source: Source }): number => order.indexOf(x.source) + (x.source === "shared" && (notApproved.has(flat(x.name)) || pending(x.name)) ? order.length : 0);
     const [won, lost] = rank(s) < rank(first) ? [s, first] : [first, s];
     found.set(s.name, { ...won, key: first.key, also: [...first.also, lost.source], off: null, unsure: null });
   };
@@ -220,8 +240,10 @@ function begun(p: Look, start: string, seen: Seen, atRoot: boolean): Server[] {
   return [...found.values()]
     .map((s) => {
       const listed = s.unreadable === null && s.source !== "session" && s.source !== "desktop" && lists.length > 0 ? allowed(entries, s) : true;
-      const off = denied.has(s.name) ? "denied in a settings file"
-        : s.source === "shared" && notApproved.has(s.name) ? "not approved (disabledMcpjsonServers)"
+      const refused = s.unreadable === null && s.source !== "session" && s.source !== "desktop" ? deniedBy(denials, s) : false;
+      const off = denied.has(s.name) || refused === true ? "denied in a settings file"
+        : alone && !["managed", "desktop", "session", "connector"].includes(s.source) ? "your organisation decides alone which servers start (managed-mcp.json)"
+        : s.source === "shared" && notApproved.has(flat(s.name)) ? "not approved (disabledMcpjsonServers)"
         : inMcp.has(s.name) ? "switched off in /mcp"
         : s.source === "connector" && connectorsOff !== null ? `claude.ai connectors are switched off by ${connectorsOff}`
         : listed === false ? 'not among the servers that "allowedMcpServers" in a settings file lets start'
@@ -229,6 +251,8 @@ function begun(p: Look, start: string, seen: Seen, atRoot: boolean): Server[] {
       const unsure = off !== null ? null
         : s.unreadable !== null ? "its entry can not be read"
         : s.source === "session" ? "no file read here sets it up"
+        : alone && s.source === "connector" ? "your organisation decides alone which servers start (managed-mcp.json); whether it lets claude.ai connectors in all the same can not be told from here"
+        : refused === null ? '"deniedMcpServers" in a settings file denies servers by address or command, and whether this is one of them can not be told from here'
         : listed === null ? '"allowedMcpServers" in a settings file says which servers may start, and whether it lets this one can not be told from here'
         : s.source === "shared" && pending(s.name) ? BYPASS
         : s.source === "connector" && connectorsUnsure ? "a settings file of the project switches off claude.ai connectors by a variable, which Claude Code may not take from there"
