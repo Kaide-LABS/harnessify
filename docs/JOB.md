@@ -40,9 +40,42 @@ To work at the terminal instead, `text` prints your request with the text, ready
 hfy job text request.md
 ```
 
+## With a check: `--check`
+
+```
+hfy job run request.md --check "npm test"
+```
+
+**An option, not a recommendation: it has not been shown that it saves money or does more jobs right.** What happens:
+
+1. The check runs once before the job. If it fails already, that is said, and it is used all the same. If its program is not found, nothing is started.
+2. Claude Code starts at low effort.
+3. The check runs again. If it passes, the job is done: `Check passed at low.`
+4. If it fails, the same conversation is continued **once** at medium effort, with the last 4,000 bytes of what the check printed. Then the check runs a last time: `Check passed at medium.`, or `The check still fails` with an error code. The files stay as they are.
+
+The line at the end counts both parts together. A check that passed before the job already shows at the end only that nothing it looks at was broken.
+
+- **What the check prints goes to Claude** when it fails. Do not use a check that prints passwords.
+- The check runs as npm runs its scripts: with `sh`, on Windows with `cmd.exe`, in the folder you are in. Exit code 0 is a pass, all else is not.
+- It may take 10 minutes each time, then it is ended and counts as failed. `--check-minutes 20` changes that.
+- **Your own effort wins**, given as `--effort` behind the `--` or in the variable `CLAUDE_CODE_EFFORT_LEVEL`. Then both parts run at it.
+- If the job itself does not end well, the check still runs, but the conversation is not continued.
+- `--max-budget-usd` holds for both parts together. `--max-turns` holds for each part.
+- `--no-session-persistence` and `--worktree` do not go with a check.
+- The cache of the service forgets a conversation after five minutes or an hour, as your sign-in has it. After a long check the continuation can be paid anew; the line then says so, with the number of tokens.
+- After Ctrl-C nothing more is started, and the line says `Check not run.`
+
+## With fewer tools: `--lean`
+
+```
+hfy job run request.md --lean
+```
+
+Claude Code describes all its tools in every start, and you pay for that. `--lean` leaves out 13 that a job seldom needs, for this run only; no file is written: CronCreate, CronDelete, CronList, EnterWorktree, ExitWorktree, Monitor, NotebookEdit, PushNotification, RemoteTrigger, ReportFindings, ScheduleWakeup, SendMessage, Workflow. Claude is not told that they are missing. A tool that you name behind the `--`, for example `--allowedTools NotebookEdit`, stays. Do that for a job in a notebook (`.ipynb`). How much it saves on a whole job has not been measured.
+
 ## What it keeps
 
-One line for each job in `~/.local/state/hfy-job/history.jsonl`: the date, the model, the effort, the version of Claude Code, the figures, whether it ended well, whether the folder held fewer than 5 files that git knows, and a code of 12 characters for the folder. Not your request, no file names, no paths. Only your own user can read it (on Windows: as far as your user folder is private). Delete the file whenever you like. Claude Code itself keeps its own record of the session, with your request, as always.
+One line for each job in `~/.local/state/hfy-job/history.jsonl`: the date, the model, the effort, the version of Claude Code, the figures, whether it ended well, whether the folder held fewer than 5 files that git knows, a code of 12 characters for the folder, and with `--check` how the check ended (`passed at low`, `failed`, `not run`), not the check itself. Not your request, no file names, no paths. Only your own user can read it (on Windows: as far as your user folder is private). Delete the file whenever you like. Claude Code itself keeps its own record of the session, with your request, as always.
 
 ## Good to know
 
