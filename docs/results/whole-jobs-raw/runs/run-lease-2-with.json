@@ -1,0 +1,202 @@
+{
+ "id": "run-lease-2-with",
+ "part": "run",
+ "job": "lease",
+ "round": 2,
+ "side": "with",
+ "version": "2.1.358",
+ "end": "success",
+ "failedCall": false,
+ "right": true,
+ "failed": [],
+ "seconds": 35.8,
+ "usd": 0.30062300000000003,
+ "claude": 0.284625,
+ "models": {
+  "claude-opus-5-6": 0.284625
+ },
+ "cold": 0.3784022,
+ "warm": 0.07777919999999999,
+ "listed": 0.284625,
+ "hour": 0.119337,
+ "scout": {
+  "usd": 0.015998,
+  "questions": [
+   {
+    "path": 5,
+    "ms": 12880,
+    "tokens": 2416,
+    "usd": 0.004008
+   },
+   {
+    "path": 5,
+    "ms": 1839,
+    "tokens": 2003,
+    "usd": 0.004043
+   },
+   {
+    "path": 5,
+    "ms": 1426,
+    "tokens": 1713,
+    "usd": 0.003807
+   },
+   {
+    "path": 5,
+    "ms": 1789,
+    "tokens": 784,
+    "usd": 0.00414
+   }
+  ]
+ },
+ "tokens": {
+  "claude-opus-5-6": {
+   "input": 10,
+   "written": 39779,
+   "read": 172650,
+   "output": 2558,
+   "thinking": 327
+  }
+ },
+ "requests": 5,
+ "helpers": 0,
+ "finds": 4,
+ "gets": 2,
+ "questions": [
+  {
+   "question": "How long does a claim lease last, and how does heartbeat renew it?",
+   "words": [
+    "lease_expires_at",
+    "heartbeat",
+    "DefaultLeaseTTL",
+    "claim",
+    "lease"
+   ]
+  },
+  {
+   "question": "What reclaims issues with expired leases, default grace period, fields changed and event recorded?",
+   "words": [
+    "reclaim",
+    "ReclaimExpired",
+    "older-than",
+    "grace",
+    "expired",
+    "EventReclaimed"
+   ]
+  },
+  {
+   "question": "Why does reclaim skip leases granted by another replica or clone in synced databases?",
+   "words": [
+    "reclaim",
+    "replica",
+    "lease",
+    "skipped",
+    "foreign",
+    "origin"
+   ]
+  },
+  {
+   "question": "bd heartbeat command help: who must run it, how often; does any other command renew the lease?",
+   "words": [
+    "heartbeatCmd",
+    "heartbeat"
+   ]
+  }
+ ],
+ "calls": {
+  "mcp__plugin_hfy-search_hfy__find": 4,
+  "mcp__plugin_hfy-search_hfy__get": 2,
+  "Grep": 4
+ },
+ "searchesBefore": 0,
+ "searchesAfter": 4,
+ "readsAfter": 0,
+ "filesAfter": 0,
+ "money": {
+  "store start": 0.132328,
+  "write thinking": 0.006540000000000001,
+  "write find": 0.013936989343725215,
+  "carry start": 0.021171655642186996,
+  "store own": 0.008702187489879878,
+  "store find": 0.07873493584803136,
+  "write search": 0.017003010656274787,
+  "carry own": 0.0005401760300336857,
+  "carry find": 0.007901505868151273,
+  "store search": 0.06018987666208876,
+  "carry search": 0.0016758624596280483,
+  "write text": 0.01368
+ },
+ "steps": [
+  "1 find",
+  "1 find",
+  "1 find",
+  "2 find",
+  "2 search",
+  "2 find",
+  "3 search",
+  "3 search",
+  "4 search",
+  "4 find"
+ ],
+ "perRequest": [
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 10260,
+   "w1": 0,
+   "read": 16204,
+   "out": 408,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 11043,
+   "w1": 0,
+   "read": 26464,
+   "out": 499,
+   "thinking": 65
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 4308,
+   "w1": 0,
+   "read": 37507,
+   "out": 479,
+   "thinking": 38
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 8845,
+   "w1": 0,
+   "read": 41815,
+   "out": 354,
+   "thinking": 90
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 5323,
+   "w1": 0,
+   "read": 50660,
+   "out": 818,
+   "thinking": 134
+  }
+ ],
+ "denied": [],
+ "refused": [],
+ "index": {
+  "seconds": 10.267921455,
+  "status": 0
+ },
+ "servers": [
+  "plugin:hfy-search:hfy: connected"
+ ],
+ "errors": ""
+}

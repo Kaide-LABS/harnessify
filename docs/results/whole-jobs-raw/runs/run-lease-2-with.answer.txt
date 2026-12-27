@@ -1,0 +1,12 @@
+If an agent's computer dies, its task stays `in_progress` under its name until someone runs `bd reclaim`. bd doesn't do this by itself.
+
+- **How long the hold lasts:** 5 minutes by default (`internal/storage/issueops/lease.go:28`). You can set another length with `--ttl` when claiming. Expiry alone doesn't free the task.
+- **What keeps it alive:** the holder running `bd heartbeat <id>`, which sets the expiry to now plus 5 minutes, or plus its own `--ttl`. That `--ttl` must be repeated on every heartbeat. Claiming the task again doesn't extend it.
+- **What gives it back:** `bd reclaim`, or the equivalent server request. I found no built-in timer; the help text says to run it from a supervisor on a timer (`cmd/bd/reclaim.go:34`).
+- **Default wait:** reclaim only takes holds that expired more than 10 minutes ago (`--older-than`, twice the default hold). So a task is free about 15 minutes after the last claim or heartbeat at the earliest, plus the time until your next run.
+- **What changes:** the hold is deleted, the status returns to `open`, and the assignee and start time are cleared (`lease.go:1027-1050`). A late heartbeat that lands first saves the hold.
+- **Trace:** yes. A "lease reclaimed" event records the previous owner and who ran the reclaim, alongside a journal entry and a version record.
+
+**Why synced copies may leave tasks out:** holds are local to the copy that granted them. Another copy's view of the agent may be out of date by up to one sync interval, so reclaiming there could take work from a live agent. Reclaim therefore skips holds marked as granted by another copy and reports this on stderr.
+
+This protection only works if each copy has its own `node_id`; by default none is set. Run reclaim on the granting copy, or, if that copy is gone for good, use `bd reclaim --any-replica --id <id>`. Keep both the hold length and the wait longer than your sync interval.

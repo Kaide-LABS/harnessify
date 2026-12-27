@@ -1,0 +1,18 @@
+If an agent's computer dies, the task stays `in_progress` under its name until someone runs `bd reclaim`. Nothing in bd runs that for you.
+
+- **How long the hold lasts:** 5 minutes from the claim, unless the claim set `--ttl`. Expiry alone changes nothing on the task.
+- **What keeps it alive:** `bd heartbeat <id>` from the holder. Each one resets expiry to now plus 5 minutes, or plus its own `--ttl`, so repeat a longer `--ttl` every time.
+- **What gives it back:** `bd reclaim`, which you schedule yourself (e.g. cron). `bd serve` also offers it, but only on request.
+- **Default wait:** reclaim takes only holds that expired over 10 minutes ago (`--older-than`). That is about 15 minutes after the last claim or heartbeat, plus the time until your next run. The 10 minutes doesn't grow with `--ttl`.
+- **What changes:** status returns to `open`, the assignee and start time are cleared, and the hold is deleted.
+- **Trace:** a `lease_reclaimed` event stays, recording the previous owner and who ran the reclaim.
+
+**Why synced copies can miss tasks**
+- Holds are stored only in the copy that granted them and don't sync through Dolt; status and assignee do. Another copy may therefore show the task as taken but have no hold to expire, so reclaim passes over it without a message.
+- A JSONL import can bring a hold across. If copies are named (`node_id` or `BEADS_NODE_ID`), reclaim skips holds granted by another named copy, because its information may be out of date and the agent may still be alive. It reports the skipped count. Unnamed copies don't have this protection.
+
+Run reclaim on the copy that granted the hold. If that copy is gone for good, use `bd reclaim --any-replica --id <id>` for an imported hold, or `bd unclaim --force <id>` where no hold exists.
+
+Tasks set to `in_progress` by a plain update, without `--claim` or a heartbeat, have no hold and are never reclaimed.
+
+Main sources: `internal/storage/issueops/lease.go:28,941`, `cmd/bd/reclaim.go:286`.
