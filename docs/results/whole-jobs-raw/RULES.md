@@ -50,3 +50,8 @@ Each token of a conversation is charged to what brought it: the start (prompt, t
 ## Added after round 1 (four pairs, $4.74 with the trial), before round 2
 
 - `brackets` is much dearer than the others: up to $1.14 a run, as one run passed its limit of $0.90 with its last request. Two such runs must now fit before a pair may start side by side. If they do not, the two runs of a pair are done one after the other, each start checked against the dearest run so far. Two runs of `brackets` more will most likely not fit. It is then not in the main figure, by the rule above; the figure with its one round counted is given beside it, whatever it says.
+
+## Added after the usage limit struck (27 Dec 2026, 00:06 UTC), before the repeats
+
+- `calendar` 2 and `lease` 2 got no answer from the model on either side ("You've hit your 5-hour limit", $0). The service itself failed, so both sides are repeated. The four records are kept as `runs/service-failed-*` and are not read by `score.mjs`; their money ($0) stays in the ledger.
+- A new session went on. The projects, tools and caches were prepared again from the same commits (one commit, no history), hfy from `fe5e295` (`main` has moved since), the same Claude Code 2.1.358. Only `calendar` and `lease` were prepared: at $5.42 spent and $1.14 for the dearest run, no more than these two pairs can fit. The free `dry` way and the checks were tried again: the authors' patch is right, the untouched project wrong; the answers of round 1 right, the made-up wrong ones wrong.

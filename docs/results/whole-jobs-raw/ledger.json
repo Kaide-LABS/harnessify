@@ -113,25 +113,29 @@
    "id": "run-calendar-2-with",
    "usd": 0,
    "claude": 0,
-   "scout": 0
+   "scout": 0,
+   "note": "usage limit: no model answered; repeated"
   },
   {
    "id": "run-calendar-2-without",
    "usd": 0,
    "claude": 0,
-   "scout": 0
+   "scout": 0,
+   "note": "usage limit: no model answered; repeated"
   },
   {
    "id": "run-lease-2-without",
    "usd": 0,
    "claude": 0,
-   "scout": 0
+   "scout": 0,
+   "note": "usage limit: no model answered; repeated"
   },
   {
    "id": "run-lease-2-with",
    "usd": 0,
    "claude": 0,
-   "scout": 0
+   "scout": 0,
+   "note": "usage limit: no model answered; repeated"
   }
  ]
 }
