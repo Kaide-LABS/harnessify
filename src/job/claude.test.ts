@@ -306,6 +306,20 @@ test("--check and --lean: the continuation is the same conversation at medium wi
   for (const tool of ["ToolSearch", "WebFetch", "Bash", "Agent"]) assert.ok(names.includes(tool), tool);
 });
 
+test("--check: both parts are counted once, also when another session ran in the same folder in between", options, async () => {
+  for (const other of [false, true]) {
+    const d = desk();
+    const file = JSON.stringify(join(d.dir, "teapot.txt"));
+    // the second run of the check, after the first part, is the one that starts the other session
+    writeFileSync(join(d.dir, "check.cjs"), `const fs = require("fs"); if (fs.existsSync(${file})) process.exit(0); if (${other} && fs.existsSync("../once")) { const p = require("child_process").spawnSync("claude", ["-p", "--model", "claude-sonnet-5-6"], { input: "hello", encoding: "utf8" }); fs.writeFileSync("../other", String(p.status)); } fs.writeFileSync("../once", ""); process.exit(3);`);
+    const r = await run(d, [[say("done")], [use("Write", { file_path: join(d.dir, "teapot.txt"), content: "violet" })]], ["run", "request.md", "--check", "node check.cjs", "--", ...MODEL, "--permission-mode", "acceptEdits"]);
+    assert.equal(r.status, 0, r.stderr);
+    if (other) assert.equal(readFileSync(join(d.base, "other"), "utf8"), "0");
+    assert.equal(r.asked.length, other ? 4 : 3);
+    assert.deepEqual([r.history[0].output, r.history[0].cache_read, r.history[0].requests], [150, 9000, 3], `another session: ${other}`);
+  }
+});
+
 // What Claude Code does here is not ours to change; if one of these fails, src/job/main.ts has to be looked at.
 test("Claude Code puts its own variable for the effort before the option, and counts a cap from its start and not over the conversation", options, async () => {
   const d = desk();

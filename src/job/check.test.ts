@@ -1,12 +1,12 @@
 // `--check` and `--lean` with a stand-in for Claude Code, on every system. What the real one does with these options is in claude.test.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { ROOT, git, put, tmp } from "../limit/testkit.ts";
-import { TAIL, found, tailOf } from "./check.ts";
+import { TAIL, found, programOf, runCheck, strange, tailOf } from "./check.ts";
 import { again, forAgain, paidAgain, valueOf, withText } from "./core.ts";
 import { LEAN, leanOption } from "./lean.ts";
 
@@ -28,7 +28,7 @@ class C { static int Main(string[] a) {
   return bin;
 })();
 
-interface Step { write?: Record<string, string>; status?: number; result?: object; usage?: object; record?: false; silent?: true; hang?: true }
+interface Step { write?: Record<string, string>; status?: number; result?: object; usage?: object; record?: false; silent?: true; anew?: true; hang?: true }
 /** The check of these tests: right once state.txt says "right"; it counts its own runs. */
 const CHECK = `console.log("run"); require("fs").appendFileSync("../runs", "x"); const right = require("fs").readFileSync("state.txt", "utf8") === "right"; if (!right) { console.error("state is not right"); process.exit(3); }`;
 const RIGHT = { "state.txt": "right" };
@@ -234,4 +234,67 @@ test("a job that is stopped starts nothing more: neither the check nor the secon
     await new Promise((ok) => setTimeout(ok, 4500));
     assert.ok(!existsSync(join(r.base, "alive")), "the check runs on");
   }
+});
+
+// From the review of this change.
+test("a second part that Claude Code counts from its own start is added to the first, and one that it could not take up does not hide the first", async () => {
+  const r = await job([{}, { write: RIGHT, anew: true }], WITH);
+  assert.match(r.last, /^hfy-job: 200 output tokens \(thinking 40\), 2,000 written to the cache, 2 requests, effort mixed\. 0\.20 dollars/);
+  assert.deepEqual([r.history[0].output, r.history[0].thinking, r.history[0].cache_write, r.history[0].cache_read, r.history[0].input, r.history[0].dollars], [200, 40, 2000, 10000, 20, 0.2]);
+  const lost = await job([{}, { record: false, status: 1, result: { subtype: "error_during_execution", is_error: true, total_cost_usd: 0, modelUsage: {} } }], WITH);
+  assert.deepEqual([lost.status, lost.calls.length, lost.history[0].dollars, lost.history[0].output], [1, 2, 0.1, null]);
+});
+
+test("a check that passed before the job already is not sold as proof that the job was done", async () => {
+  const r = await job([{}], WITH, { files: RIGHT });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.last, / Check passed at low, but it passed before the job too: it does not show that the job was done\.$/);
+  assert.deepEqual([r.history[0].check, r.history[0].check_before], ["passed at low", "passed"]);
+  assert.equal((await job([{ write: RIGHT }], WITH)).history[0].check_before, "failed");
+});
+
+test("a check that has ended in time is not late because of a program that it leaves running", async () => {
+  const leave = `require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "inherit", cwd: require("os").tmpdir() }).unref(); setTimeout(() => process.exit(0), 1500);`;
+  const checked = await runCheck(`node -e "${leave.replaceAll('"', WINDOWS ? '\\"' : "'").replaceAll("\n", "")}"`, 3 / 60);
+  assert.deepEqual([checked.passed, checked.why], [true, "exit code 0"]);
+});
+
+test("--worktree in its short form with the name behind it is refused too", async () => {
+  const r = await job([{}], [...WITH, "--", "-wside"]);
+  assert.deepEqual([r.status, r.calls.length, r.runs], [2, 0, 0]);
+});
+
+test("habits of other shells that cmd.exe does not know: such a check is refused and does not pass for the wrong reason", async () => {
+  for (const c of ["npm run build; npm test", "$env:CI=1; npm test"]) assert.ok(strange(c, true) !== null, c);
+  for (const c of ["npm run build && npm test", 'node -e "a(); b()"', "for %x in (a; b) do echo %x", "npm test;", "set PATH=a;b&& x"]) assert.equal(strange(c, true), null, c);
+  assert.equal(strange("npm run build; npm test", false), null);
+  assert.deepEqual(["./x.cmd a", "node_modules/.bin/jest", "dir/b", "C:/a/b.exe x", ".\\x.cmd", '"./x y.cmd"'].map((c) => programOf(c, true)), [".", "node_modules", "dir", "C:/a/b.exe", ".\\x.cmd", "./x y.cmd"]);
+  assert.equal(programOf("./x a", false), "./x");
+});
+
+test("cmd.exe itself: what is refused would pass unseen or never run, and a network folder is refused", { skip: !WINDOWS }, async () => {
+  const files = { "ok.cmd": "@exit /b 0\r\n", "ok.js": "", "bad.js": "process.exit(1)" };
+  const semi = await job([{}], ["--check", "node ok.js; node bad.js"], { files });
+  assert.equal(spawnSync("node ok.js; node bad.js", { shell: true, cwd: semi.dir }).status, 0, "the second command is not run");
+  assert.deepEqual([semi.status, semi.calls.length], [2, 0]);
+  assert.match(semi.stderr, /&&/);
+  const slash = await job([{}], ["--check", "./ok.cmd"], { files });
+  assert.deepEqual([slash.status, slash.calls.length], [2, 0], slash.stderr);
+  const back = await job([{}], ["--check", ".\\ok.cmd"], { files });
+  assert.deepEqual([back.status, back.calls.length], [0, 1], back.stderr);
+  const far = back.dir.replace(/^([A-Za-z]):/, "\\\\localhost\\$1$$");
+  assert.ok(existsSync(far), far);
+  const p = spawnSync(process.execPath, ["--no-warnings", join(ROOT, "src/job/cli.ts"), "run", "request.md", "--check", "node ok.js"], { cwd: far, encoding: "utf8", env: { ...process.env, PATH: [BIN, process.env.PATH].join(delimiter), FAKE_BASE: back.base } });
+  assert.equal(p.status, 2, p.stderr);
+  assert.match(p.stderr, /network/);
+});
+
+test("100 MB of coloured output, quotes, pipes and && do no harm, and only the end is kept", async () => {
+  const loud = `const b = "\\x1b[32m" + "x".repeat(1 << 20) + "\\x1b[0m\\n"; let n = 0; const go = () => (n++ < 100 ? process.stdout.write(b, go) : process.stdout.write("\\x1b]8;;http://a\\x07link\\x1b]8;;\\x07 the end", () => process.exit(4))); go();`;
+  const r = await job([{}, {}], ["--check", `node -e "process.exit(0)" && node "loud one.js" 2>&1`], { files: { "loud one.js": loud } });
+  assert.equal(r.status, 1);
+  assert.equal(r.calls.length, 2);
+  assert.match(r.calls[1]?.text ?? "", /Result: exit code 4\n[^]*x\nlink the end\n-{10}/);
+  assert.doesNotMatch(r.calls[1]?.text ?? "", /\x1b/);
+  assert.doesNotMatch(JSON.stringify(r.history), /loud|xxx|the end/);
 });

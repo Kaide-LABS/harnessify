@@ -53,15 +53,18 @@ hfy job run request.md --check "npm test"
 3. The check runs again. If it passes, the job is done: `Check passed at low.`
 4. If it fails, the same conversation is continued **once** at medium effort, with the last 4,000 bytes of what the check printed. Then the check runs a last time: `Check passed at medium.`, or `The check still fails` with an error code. The files stay as they are.
 
-The line at the end counts both parts together. A check that passed before the job already shows at the end only that nothing it looks at was broken.
+The line at the end counts both parts together. A check that passed before the job already shows at the end only that nothing it looks at was broken; the line then says so.
 
 - **What the check prints goes to Claude** when it fails. Do not use a check that prints passwords.
 - The check runs as npm runs its scripts: with `sh`, on Windows with `cmd.exe`, in the folder you are in. Exit code 0 is a pass, all else is not.
+- **Only the exit code of the whole line counts.** `npm test | tail` and `npm test; echo done` pass although the tests fail, because the last command went well. Write `npm test` alone, and join several with `&&`.
+- On Windows it is `cmd.exe` also if you type in PowerShell: `&&` and not `;`, `.\x` and not `./x`, and double quotes inside the check, not single ones. A check with `;` between two commands is refused, and so is a network folder (`\\server\...`) without a drive letter.
+- A program that the check starts and leaves in the background can run on afterwards, as when you run the check by hand.
 - It may take 10 minutes each time, then it is ended and counts as failed. `--check-minutes 20` changes that.
 - **Your own effort wins**, given as `--effort` behind the `--` or in the variable `CLAUDE_CODE_EFFORT_LEVEL`. Then both parts run at it.
 - If the job itself does not end well, the check still runs, but the conversation is not continued.
 - `--max-budget-usd` holds for both parts together. `--max-turns` holds for each part.
-- `--no-session-persistence` and `--worktree` do not go with a check.
+- `--no-session-persistence` and `--worktree` (`-w`) do not go with a check.
 - The cache of the service forgets a conversation after five minutes or an hour, as your sign-in has it. After a long check the continuation can be paid anew; the line then says so, with the number of tokens.
 - After Ctrl-C nothing more is started, and the line says `Check not run.`
 
@@ -75,7 +78,7 @@ Claude Code describes all its tools in every start, and you pay for that. `--lea
 
 ## What it keeps
 
-One line for each job in `~/.local/state/hfy-job/history.jsonl`: the date, the model, the effort, the version of Claude Code, the figures, whether it ended well, whether the folder held fewer than 5 files that git knows, a code of 12 characters for the folder, and with `--check` how the check ended (`passed at low`, `failed`, `not run`), not the check itself. Not your request, no file names, no paths. Only your own user can read it (on Windows: as far as your user folder is private). Delete the file whenever you like. Claude Code itself keeps its own record of the session, with your request, as always.
+One line for each job in `~/.local/state/hfy-job/history.jsonl`: the date, the model, the effort, the version of Claude Code, the figures, whether it ended well, whether the folder held fewer than 5 files that git knows, a code of 12 characters for the folder, and with `--check` how the check ended (`passed at low`, `failed`, `not run`) and whether it passed before the job, not the check itself. Not your request, no file names, no paths. Only your own user can read it (on Windows: as far as your user folder is private). Delete the file whenever you like. Claude Code itself keeps its own record of the session, with your request, as always.
 
 ## Good to know
 

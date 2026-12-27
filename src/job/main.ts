@@ -2,10 +2,10 @@
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { askGit } from "../git.ts";
-import { runCheck } from "./check.ts";
+import { runCheck, strange } from "./check.ts";
 import type { Checked } from "./check.ts";
 import { records, start } from "./claude.ts";
-import { again, commandIn, count, effortOf, forAgain, given, lineOf, paidAgain, requestOf, resultOf, valueOf, withText } from "./core.ts";
+import { again, both, commandIn, count, effortOf, forAgain, given, lineOf, paidAgain, requestOf, resultOf, valueOf, withText } from "./core.ts";
 import { keep } from "./history.ts";
 import { leanOption } from "./lean.ts";
 import { stopped } from "./stop.ts";
@@ -32,7 +32,7 @@ async function part(text: string, options: readonly string[]) {
   const { record, helpers } = records(result?.session_id);
   const last = result === null ? printed : (result.result ?? result.errors?.join("\n") ?? "");
   if (last !== "") console.log(last);
-  return { status, started, record, session: result?.session_id as unknown, used: count(result, record, helpers) };
+  return { status, started, record, helpers, session: result?.session_id as unknown, used: count(result, record, helpers) };
 }
 
 export async function main(argv: readonly string[]): Promise<number> {
@@ -44,7 +44,9 @@ export async function main(argv: readonly string[]): Promise<number> {
   if ((command !== "run" && command !== "text") || file === undefined || own === null || (rest.length > 0 && command === "text")) return stop(USAGE);
   if (options.some((o) => /^--output-format(=|$)/.test(o))) return stop("hfy-job: --output-format can not be given; the count needs its own.");
   if (own.check !== null && given(options, "--no-session-persistence")) return stop("hfy-job: --check can not be used with --no-session-persistence: a job that is not kept can not be continued when the check fails. Nothing was started.");
-  if (own.check !== null && given(options, "--worktree", "-w")) return stop("hfy-job: --check can not be used with --worktree: the check would look at this folder and Claude would work in another. Nothing was started.");
+  if (own.check !== null && (given(options, "--worktree") || options.some((o) => /^-w/.test(o)))) return stop("hfy-job: --check can not be used with --worktree: the check would look at this folder and Claude would work in another. Nothing was started.");
+  const odd = own.check === null ? null : strange(own.check);
+  if (odd !== null) return stop(`hfy-job: this check can not be used: ${odd}. Nothing was started.`);
   let request: string | null;
   try {
     request = requestOf(readFileSync(file));
@@ -85,6 +87,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     else {
       console.error(`hfy-job: the check fails (${checked.why}). The same conversation is continued once${theirs ? "" : " at medium"}. Until here: ${lineOf(first.used).slice("hfy-job: ".length)}`);
       now = await part(again(own.check as string, checked.why, checked.tail), ["--resume", first.session as string, ...effort("medium"), ...(left === null ? [] : [`--max-budget-usd=${left.toFixed(4)}`]), ...lean, ...forAgain(options)]);
+      now.used = both(first.used, now.used, [first.record, ...first.helpers], [now.record, ...now.helpers]);
       const anew = paidAgain(first.record, now.record);
       if (anew !== null) anewText = ` The conversation was paid again when it was continued: ${anew.toLocaleString("en-US")} tokens written to the cache anew (the check took ${checked.minutes < 1 ? "less than a minute" : `${Math.round(checked.minutes)} min`}).`;
       checked = await look();
@@ -94,10 +97,10 @@ export async function main(argv: readonly string[]): Promise<number> {
   const { used, status } = now;
   const verdict = checked === null ? "not run" : checked.passed ? `passed at ${effortOf(now.record) ?? "an effort that is not known"}` : "failed";
   if (checked?.passed === false) console.error(`hfy-job: the end of what the check printed:\n${checked.tail}`);
-  console.log(`${lineOf(used)}${anewText}${own.check === null ? "" : checked?.passed === false ? ` The check still fails (${checked.why}).` : ` Check ${verdict}.`}`);
+  console.log(`${lineOf(used)}${anewText}${own.check === null ? "" : checked?.passed === false ? ` The check still fails (${checked.why}).` : ` Check ${verdict}${checked?.passed === true && before?.passed === true ? ", but it passed before the job too: it does not show that the job was done" : ""}.`}`);
   try {
     const project = createHash("sha256").update(folder).digest("hex").slice(0, 12);
-    keep({ v: 1, date: began, project, new: tracked.status === 0 ? tracked.out.split("\0").length - 1 < 5 : null, ...used, ...(own.check === null ? {} : { check: verdict }) });
+    keep({ v: 1, date: began, project, new: tracked.status === 0 ? tracked.out.split("\0").length - 1 < 5 : null, ...used, ...(own.check === null ? {} : { check: verdict, check_before: before?.passed === true ? "passed" : "failed" }) });
   } catch (e) {
     console.error(`hfy-job: the history could not be written (${(e as NodeJS.ErrnoException).code}); the job itself is not touched by that`);
   }

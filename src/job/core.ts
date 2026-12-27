@@ -121,6 +121,20 @@ export function count(result: any, record: string | null, helpers: string[]): Co
   };
 }
 
+/** Both parts together. Claude Code counts a continued conversation from its beginning, but from its own start if it did not take up the old count, as when
+ * another session ran in the same folder in between. The record tells which: what stands there for the second part alone is taken off, and the first part has to be left. */
+export function both(first: Count, all: Count, before: readonly (string | null)[], after: readonly (string | null)[]): Count {
+  const size = (u: any): number => (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0);
+  const total = (c: Count): Known<number> => (c.input === null || c.cache_write === null || c.cache_read === null ? null : c.input + c.cache_write + c.cache_read);
+  const old = new Set(before.flatMap(answers).map((l) => l.message.id));
+  const added = [...new Map(after.flatMap(answers).filter((l) => !old.has(l.message.id)).map((l) => [l.message.id, size(l.message.usage)])).values()].reduce((a, b) => a + b, 0);
+  const [one, two] = [total(first), total(all)];
+  const anew = one !== null && two !== null ? two - added < one / 2 : all.dollars !== null && first.dollars !== null && all.dollars < first.dollars;
+  if (!anew) return all;
+  const plus = (key: "output" | "thinking" | "cache_write" | "cache_read" | "input" | "dollars"): Known<number> => (first[key] === null || all[key] === null ? null : first[key] + all[key]);
+  return { ...all, output: plus("output"), thinking: plus("thinking"), cache_write: plus("cache_write"), cache_read: plus("cache_read"), input: plus("input"), dollars: plus("dollars") };
+}
+
 const say = (n: Known<number>, what: string): string => (n === null ? `${what}: not known` : `${n.toLocaleString("en-US")} ${what}`);
 export function lineOf(c: Count): string {
   const thinking = c.thinking === null ? "thinking: not known" : `thinking ${c.thinking.toLocaleString("en-US")}`;

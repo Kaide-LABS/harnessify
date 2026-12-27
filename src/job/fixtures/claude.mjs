@@ -1,5 +1,5 @@
 // A stand-in for Claude Code: notes how it was called, does what `plan.json` says for that call, and keeps a record as the real one does. A continued session is
-// counted from its beginning, and CLAUDE_CODE_EFFORT_LEVEL goes before --effort, both as seen with 2.1.358.
+// counted from its beginning (with `anew` only from its own start, as after another session in the same folder), and CLAUDE_CODE_EFFORT_LEVEL goes before --effort, both as seen with 2.1.358.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -21,7 +21,7 @@ if (step.hang) {
   mkdirSync(folder, { recursive: true });
   const usage = { input_tokens: 10, cache_creation_input_tokens: 1000, cache_read_input_tokens: 5000, ...step.usage };
   if (step.record !== false) appendFileSync(join(folder, "s.jsonl"), `${JSON.stringify({ type: "assistant", effort, version: "0", message: { id: `m${n}`, model: "m", usage } })}\n`);
-  const times = n + 1;
-  if (step.silent !== true) console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: `said ${times}`, session_id: "s", total_cost_usd: 0.1 * times, modelUsage: { m: { inputTokens: 10 * times, outputTokens: 100 * times, thinkingTokens: 20 * times, cacheCreationInputTokens: 1000 * times, cacheReadInputTokens: 5000 * times } }, ...step.result }));
+  const times = step.anew ? 1 : n + 1;
+  if (step.silent !== true) console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: `said ${n + 1}`, session_id: "s", total_cost_usd: 0.1 * times, modelUsage: { m: { inputTokens: 10 * times, outputTokens: 100 * times, thinkingTokens: 20 * times, cacheCreationInputTokens: 1000 * times, cacheReadInputTokens: 5000 * times } }, ...step.result }));
   process.exitCode = step.status ?? 0;
 }
