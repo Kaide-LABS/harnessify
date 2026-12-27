@@ -1,0 +1,220 @@
+{
+ "id": "run-calendar-2-with",
+ "part": "run",
+ "job": "calendar",
+ "round": 2,
+ "side": "with",
+ "version": "2.1.358",
+ "end": "success",
+ "failedCall": false,
+ "right": true,
+ "failed": [],
+ "seconds": 72.1,
+ "usd": 0.44114760000000003,
+ "claude": 0.43129860000000003,
+ "models": {
+  "claude-opus-5-6": 0.43129860000000003
+ },
+ "cold": 0.44114760000000003,
+ "warm": 0,
+ "listed": 0.4312986,
+ "hour": 0.15514800000000004,
+ "scout": {
+  "usd": 0.009849,
+  "questions": [
+   {
+    "path": 5,
+    "ms": 1425,
+    "tokens": 444,
+    "usd": 0.003375
+   },
+   {
+    "path": 5,
+    "ms": 3830,
+    "tokens": 1525,
+    "usd": 0.003384
+   },
+   {
+    "path": 5,
+    "ms": 1357,
+    "tokens": 1031,
+    "usd": 0.00309
+   }
+  ]
+ },
+ "tokens": {
+  "claude-opus-5-6": {
+   "input": 14,
+   "written": 51716,
+   "read": 244913,
+   "output": 6184,
+   "thinking": 761
+  }
+ },
+ "requests": 7,
+ "helpers": 0,
+ "finds": 3,
+ "gets": 0,
+ "questions": [
+  {
+   "question": "meal plan calendar ics feed with secret token address, event duration and meal names",
+   "words": [
+    "ical",
+    "ics",
+    "calendar",
+    "VEVENT",
+    "timedelta",
+    "mealplan",
+    "token"
+   ]
+  },
+  {
+   "question": "how translator is chosen from locale, local_provider, get_locale_provider accept-language fallback en-US",
+   "words": [
+    "local_provider",
+    "Translator",
+    "get_locale_context",
+    "accept_language",
+    "i18n"
+   ]
+  },
+  {
+   "question": "documentation and tests of the meal plan calendar subscription",
+   "words": [
+    "calendar",
+    "ics",
+    "subscribe",
+    "docs",
+    "test"
+   ]
+  }
+ ],
+ "calls": {
+  "mcp__plugin_hfy-search_hfy__find": 3,
+  "Read": 2,
+  "Bash": 5,
+  "Grep": 1
+ },
+ "searchesBefore": 0,
+ "searchesAfter": 2,
+ "readsAfter": 4,
+ "filesAfter": 9,
+ "money": {
+  "store start": 0.123588,
+  "write thinking": 0.015220000000000001,
+  "write find": 0.0081,
+  "carry start": 0.02966003563715245,
+  "store own": 0.02840125112081311,
+  "store find": 0.025617413786864482,
+  "write read": 0.003157994579945799,
+  "write run": 0.01515560975609756,
+  "write search": 0.006826395663956639,
+  "carry own": 0.002759885799484569,
+  "carry find": 0.005121758723743622,
+  "store read": 0.03600478645174767,
+  "store run": 0.018152540016162504,
+  "store search": 0.023141871034421158,
+  "carry read": 0.005759752096886578,
+  "carry run": 0.0024987458430038027,
+  "carry search": 0.0030104286989839297,
+  "write edit": 0.06428559646539028,
+  "store edit": 0.003730137589991076,
+  "carry edit": 0.00017199320074504608,
+  "write text": 0.01093440353460972
+ },
+ "steps": [
+  "1 find",
+  "1 find",
+  "1 find",
+  "2 read",
+  "2 read",
+  "2 run",
+  "2 search",
+  "3 search",
+  "4 edit",
+  "5 run",
+  "6 edit"
+ ],
+ "perRequest": [
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 24716,
+   "w1": 0,
+   "read": 0,
+   "out": 405,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 5527,
+   "w1": 0,
+   "read": 24716,
+   "out": 645,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 11972,
+   "w1": 0,
+   "read": 30243,
+   "out": 875,
+   "thinking": 617
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 4330,
+   "w1": 0,
+   "read": 42215,
+   "out": 3108,
+   "thinking": 144
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 3538,
+   "w1": 0,
+   "read": 46545,
+   "out": 354,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1028,
+   "w1": 0,
+   "read": 50083,
+   "out": 290,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 605,
+   "w1": 0,
+   "read": 51111,
+   "out": 507,
+   "thinking": 0
+  }
+ ],
+ "denied": [],
+ "refused": [],
+ "index": {
+  "seconds": 2.0617261399999998,
+  "status": 0
+ },
+ "servers": [
+  "plugin:hfy-search:hfy: connected"
+ ],
+ "errors": ""
+}

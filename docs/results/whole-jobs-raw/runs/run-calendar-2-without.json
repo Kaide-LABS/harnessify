@@ -1,0 +1,161 @@
+{
+ "id": "run-calendar-2-without",
+ "part": "run",
+ "job": "calendar",
+ "round": 2,
+ "side": "without",
+ "version": "2.1.358",
+ "end": "success",
+ "failedCall": false,
+ "right": true,
+ "failed": [],
+ "seconds": 61.7,
+ "usd": 0.4616548,
+ "claude": 0.4616548,
+ "models": {
+  "claude-opus-5-6": 0.4616548
+ },
+ "cold": 0.4616548,
+ "warm": 0,
+ "listed": 0.46165480000000003,
+ "hour": 0.16809299999999996,
+ "scout": {
+  "usd": 0,
+  "questions": []
+ },
+ "tokens": {
+  "claude-opus-5-6": {
+   "input": 16,
+   "written": 56031,
+   "read": 287079,
+   "output": 6201,
+   "thinking": 804
+  }
+ },
+ "requests": 8,
+ "helpers": 0,
+ "finds": 0,
+ "gets": 0,
+ "questions": [],
+ "calls": {
+  "Bash": 9
+ },
+ "searchesBefore": 4,
+ "searchesAfter": 0,
+ "readsAfter": 0,
+ "filesAfter": 0,
+ "money": {
+  "store start": 0.11890800000000001,
+  "write thinking": 0.01608,
+  "write search": 0.016543912175648705,
+  "carry start": 0.033293022124418696,
+  "store own": 0.028378281314836423,
+  "store search": 0.08623209492520968,
+  "write run": 0.010066603794867268,
+  "carry own": 0.002958281688942046,
+  "carry search": 0.016918282866460927,
+  "store run": 0.013162093365769345,
+  "carry run": 0.0012349296668800857,
+  "write edit": 0.06811745062836624,
+  "store edit": 0.03353853039418456,
+  "carry edit": 0.0030112836532982567,
+  "write text": 0.013212033401117781
+ },
+ "steps": [
+  "1 search",
+  "2 search",
+  "2 search",
+  "2 run",
+  "3 search",
+  "4 edit",
+  "5 edit",
+  "6 run",
+  "7 edit"
+ ],
+ "perRequest": [
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 23780,
+   "w1": 0,
+   "read": 0,
+   "out": 198,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 2950,
+   "w1": 0,
+   "read": 23780,
+   "out": 524,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 11533,
+   "w1": 0,
+   "read": 26730,
+   "out": 283,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 4650,
+   "w1": 0,
+   "read": 38263,
+   "out": 1516,
+   "thinking": 652
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 6369,
+   "w1": 0,
+   "read": 42913,
+   "out": 2463,
+   "thinking": 102
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 2712,
+   "w1": 0,
+   "read": 49282,
+   "out": 378,
+   "thinking": 0
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 2123,
+   "w1": 0,
+   "read": 51994,
+   "out": 311,
+   "thinking": 50
+  },
+  {
+   "chain": "main",
+   "model": "claude-opus-5-6",
+   "input": 2,
+   "w5": 1914,
+   "w1": 0,
+   "read": 54117,
+   "out": 528,
+   "thinking": 0
+  }
+ ],
+ "denied": [],
+ "refused": [],
+ "servers": [],
+ "errors": ""
+}

@@ -1,6 +1,6 @@
 {
  "cap": 8,
- "spent": 5.419886685,
+ "spent": 6.3226890849999995,
  "runs": [
   {
    "id": "trial-trial-1-with",
@@ -136,6 +136,18 @@
    "claude": 0,
    "scout": 0,
    "note": "usage limit: no model answered; repeated"
+  },
+  {
+   "id": "run-calendar-2-without",
+   "usd": 0.4616548,
+   "claude": 0.4616548,
+   "scout": 0
+  },
+  {
+   "id": "run-calendar-2-with",
+   "usd": 0.44114760000000003,
+   "claude": 0.43129860000000003,
+   "scout": 0.009849
   }
  ]
 }
