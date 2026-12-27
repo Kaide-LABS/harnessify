@@ -1,0 +1,58 @@
+diff --git a/src/mailer/index.ts b/src/mailer/index.ts
+index 2257fb5..a495962 100644
+--- a/src/mailer/index.ts
++++ b/src/mailer/index.ts
+@@ -1,6 +1,7 @@
+ import { EventEmitter } from 'node:events';
+ import * as shared from '../shared/index.js';
+ import * as mimeTypes from '../mime-funcs/mime-types.js';
++import addressparser from '../addressparser/index.js';
+ import MailComposer from '../mail-composer/index.js';
+ import DKIM, { type DKIMOptions } from '../dkim/index.js';
+ import httpProxyClient from '../smtp-connection/http-proxy-client.js';
+@@ -254,6 +255,8 @@ export interface TransportOptions {
+     normalizeHeaderKey?: MimeNodeOptions['normalizeHeaderKey'] | undefined;
+     /** Recipients allowed on one message, forced onto every message, 0 disables the limit, defaults to 100000 */
+     maxRecipients?: number | undefined;
++    /** Deliver every message to this one address only, the real recipients are listed in X-Original-Recipients */
++    redirectAllTo?: string | undefined;
+     /** Convert data: images in the html into embedded attachments */
+     attachDataUrls?: boolean | undefined;
+ }
+@@ -546,6 +549,8 @@ class Mail<out T = SentMessageInfo, out D extends TransportOptions = TransportOp
+                 // refused recipients count as well, each one is reported with an error of its own
+                 const { envelope, refused } = mail.message._readEnvelope();
+                 recipientCount = envelope.to.length + refused.to.length;
++
++                this._redirectRecipients(mail);
+             } catch (err: any) {
+                 // message data can throw while it is compiled, the error belongs to the callback
+                 this.logger.error(
+@@ -653,6 +658,27 @@ class Mail<out T = SentMessageInfo, out D extends TransportOptions = TransportOp
+         return promise;
+     }
+ 
++    /**
++     * Replaces the recipients of the envelope with the address of the redirectAllTo option
++     *
++     * @internal
++     */
++    _redirectRecipients(mail: MailMessage<T>): void {
++        const redirectAllTo = shared.readOption(this.options as TransportOptions, 'redirectAllTo');
++        if (redirectAllTo === undefined || redirectAllTo === null) {
++            return;
++        }
++        const target = addressparser(String(redirectAllTo), { flatten: true });
++        if (target.length !== 1 || !target[0].address || !target[0].address.includes('@')) {
++            const err: NodemailerError = new Error('The redirectAllTo option must be exactly one address');
++            err.code = errors.ECONFIG;
++            throw err;
++        }
++        const envelope = mail.message.getEnvelope();
++        mail.message.setHeader('X-Original-Recipients', envelope.to.join(', '));
++        mail.message.setEnvelope({ ...envelope, from: envelope.from || undefined, to: target[0].address } as MimeNodeEnvelopeInput);
++    }
++
+     getVersionString(): string {
+         return util.format('%s (%s; +%s; %s/%s)', packageData.name, packageData.version, packageData.homepage, this.transporter.name, this.transporter.version);
+     }

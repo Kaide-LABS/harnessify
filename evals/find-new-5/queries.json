@@ -1,0 +1,280 @@
+{
+ "schema_version": 1,
+ "set": "find-new-5",
+ "repos": {
+  "restic": {
+   "remote": "restic/restic",
+   "commit": "4ed79c0ab6c68dffb686b884f69b8ec9ade08b1e"
+  },
+  "huginn": {
+   "remote": "huginn/huginn",
+   "commit": "9f081676314b1c3d89d536b6901e31a1f711c347"
+  },
+  "lldap": {
+   "remote": "lldap/lldap",
+   "commit": "92e8ae2c949ba68b8008c4783128557f6e5d0a59"
+  },
+  "antennapod": {
+   "remote": "AntennaPod/AntennaPod",
+   "commit": "e696b5cb6a2360c369443afd09e6449dc7d54725"
+  },
+  "linkwarden": {
+   "remote": "linkwarden/linkwarden",
+   "commit": "8691bf1b45dd0b3e4e1f1944b6876e75b06995a7"
+  },
+  "firefly": {
+   "remote": "firefly-iii/firefly-iii",
+   "commit": "6534e32814746d805f75b5839fdfee974dd19068"
+  },
+  "hatamoto": {
+   "remote": "Zen-Labs-Corp/hatamoto",
+   "commit": "555cd75c560544fff11c2fda9e2f3ef688644b73"
+  },
+  "kiri": {
+   "remote": "libracoder/kiri",
+   "commit": "0fad079e1a79f0f1ef1eb7d7dfc52509efe4166e"
+  }
+ },
+ "queries": [
+  {
+   "id": "restic-n01",
+   "repo": "restic",
+   "kind": "cross-file",
+   "query": "My laptop went to sleep in the middle of a long run and woke up two hours later. Somebody else may have cleaned up the marker that says the storage is in use. How does the running job notice, and does it carry on or stop?"
+  },
+  {
+   "id": "restic-n02",
+   "repo": "restic",
+   "kind": "cross-file",
+   "query": "When I clean up old data, some files that are only partly needed are left as they are. How much waste is allowed to stay by default, how is a percentage meant, and which files are rewritten even so?"
+  },
+  {
+   "id": "restic-n03",
+   "repo": "restic",
+   "kind": "how-it-works",
+   "query": "A big file on my disk was not touched since last time. How is it decided that it need not be opened and read again, and what happens if the storage has lost pieces of it in the meantime?"
+  },
+  {
+   "id": "restic-n04",
+   "repo": "restic",
+   "kind": "cross-file",
+   "query": "The provider that holds my data keeps answering with errors for one file. For how long is reading it tried again, and why does a later attempt for the same file fail at once, without a try?"
+  },
+  {
+   "id": "restic-d01",
+   "repo": "restic",
+   "kind": "callers",
+   "query": "What calls `wrapLoadTreeError`?"
+  },
+  {
+   "id": "huginn-n01",
+   "repo": "huginn",
+   "kind": "how-it-works",
+   "query": "I watch a web page and only want to hear about something new. How far back is a finding compared with earlier ones, and what happens to the old entry when the same thing is found again?"
+  },
+  {
+   "id": "huginn-n02",
+   "repo": "huginn",
+   "kind": "cross-file",
+   "query": "I connect a new consumer to a source that already produced thousands of messages. Will it be flooded with the old ones? And how can I skip a backlog that piled up while it was switched off?"
+  },
+  {
+   "id": "huginn-n03",
+   "repo": "huginn",
+   "kind": "cross-file",
+   "query": "When is one of my little robots shown as not working because of problems in its log, and how many log lines are kept for each before the oldest are thrown away?"
+  },
+  {
+   "id": "huginn-n04",
+   "repo": "huginn",
+   "kind": "cross-file",
+   "query": "Somebody outside sends a request to one of my robots while it is in the middle of its own work. Does the request wait, and what does the sender get back?"
+  },
+  {
+   "id": "huginn-d01",
+   "repo": "huginn",
+   "kind": "exact-name",
+   "query": "What does `cleanup_failed_jobs!` delete, and how many does it leave?"
+  },
+  {
+   "id": "lldap-n01",
+   "repo": "lldap",
+   "kind": "cross-file",
+   "query": "A person signs out on one computer. Is the pass that another of their devices still holds, good for a day, refused from then on, and where is that noticed?"
+  },
+  {
+   "id": "lldap-n02",
+   "repo": "lldap",
+   "kind": "cross-file",
+   "query": "I forgot my password and get a link by mail. How long does the link work, can it be used twice, and what may somebody do who has opened it?"
+  },
+  {
+   "id": "lldap-n03",
+   "repo": "lldap",
+   "kind": "cross-file",
+   "query": "After moving to another machine the server refuses to start and says that all stored passwords would become useless. What does it compare, and how can I make it start all the same?"
+  },
+  {
+   "id": "lldap-n04",
+   "repo": "lldap",
+   "kind": "cross-file",
+   "query": "May the people from the help desk set a new password for anybody, also for the chief administrator? Which group gives them this right?"
+  },
+  {
+   "id": "lldap-d01",
+   "repo": "lldap",
+   "kind": "callers",
+   "query": "Where is `password_version` called?"
+  },
+  {
+   "id": "antennapod-n01",
+   "repo": "antennapod",
+   "kind": "cross-file",
+   "query": "I listened to the same show on two phones, one of them without internet. When they meet again, which position wins, and when does the show count as finished?"
+  },
+  {
+   "id": "antennapod-n02",
+   "repo": "antennapod",
+   "kind": "cross-file",
+   "query": "I allowed my phone to throw away shows some time after I heard them. The allowed number is full and a new one is to be fetched by itself. Which old ones go first, which are never touched, and how many go?"
+  },
+  {
+   "id": "antennapod-n03",
+   "repo": "antennapod",
+   "kind": "how-it-works",
+   "query": "Matching my shows with the server fails now and then. After how many failures in a row do I get a message about it, and can I turn these messages off?"
+  },
+  {
+   "id": "antennapod-n04",
+   "repo": "antennapod",
+   "kind": "cross-file",
+   "query": "I fall asleep to a show and it switches itself off after a while. What happens in the last seconds before that, and how can I make it go on without looking at the screen?"
+  },
+  {
+   "id": "antennapod-d01",
+   "repo": "antennapod",
+   "kind": "callers",
+   "query": "Who calls `makeRoomForEpisodes` or `getReclaimableItems` outside the clean-up classes?"
+  },
+  {
+   "id": "linkwarden-n01",
+   "repo": "linkwarden",
+   "kind": "how-it-works",
+   "query": "One user just imported ten thousand bookmarks. How is it made sure that the copies of everybody else's few pages are still made soon?"
+  },
+  {
+   "id": "linkwarden-n02",
+   "repo": "linkwarden",
+   "kind": "cross-file",
+   "query": "Somebody saves the address of a machine inside our own network, or a public name that leads to one. Is the server tricked into opening it, and what does the saved entry look like then?"
+  },
+  {
+   "id": "linkwarden-n03",
+   "repo": "linkwarden",
+   "kind": "cross-file",
+   "query": "A saved page loads for ever. When does the program give up on it, what is noted for the copies that are missing, and will it be tried again by itself?"
+  },
+  {
+   "id": "linkwarden-n04",
+   "repo": "linkwarden",
+   "kind": "how-it-works",
+   "query": "New people get a six digit number by mail to prove their address. How often can somebody guess it wrong, how soon may a new one be asked for, and could many guesses at the same moment get around the limit?"
+  },
+  {
+   "id": "linkwarden-d01",
+   "repo": "linkwarden",
+   "kind": "callers",
+   "query": "Which places call `getLinkBatchFairly`?"
+  },
+  {
+   "id": "firefly-n01",
+   "repo": "firefly",
+   "kind": "how-it-works",
+   "query": "I give myself a fixed sum for food each month. If I spent more than I had last month, what do I get this month when leftovers are carried over, and what when overspending is taken into account?"
+  },
+  {
+   "id": "firefly-n02",
+   "repo": "firefly",
+   "kind": "cross-file",
+   "query": "How late must a payment for one of my contracts be before I get a reminder, how often is that looked at for me, and how long before a contract ends am I told?"
+  },
+  {
+   "id": "firefly-n03",
+   "repo": "firefly",
+   "kind": "cross-file",
+   "query": "A program of mine is told about each new booking. If it does not answer, how often is that tried, how long does the sender wait for it, and when are old messages thrown away?"
+  },
+  {
+   "id": "firefly-n04",
+   "repo": "firefly",
+   "kind": "cross-file",
+   "query": "My rent is booked by itself on the first of the month. What happens if that is a Saturday, and what keeps it from being booked twice when the daily job runs again?"
+  },
+  {
+   "id": "firefly-d01",
+   "repo": "firefly",
+   "kind": "callers",
+   "query": "Where is `findBudgetLimit` used in the job that makes the automatic budgets?"
+  },
+  {
+   "id": "hatamoto-n01",
+   "repo": "hatamoto",
+   "kind": "cross-file",
+   "query": "Another program is told whenever something changes on my site, but it is down for the evening. How do the pauses between the tries grow, when is it given up, and can two of our servers send the same message twice?"
+  },
+  {
+   "id": "hatamoto-n02",
+   "repo": "hatamoto",
+   "kind": "cross-file",
+   "query": "I rename a page of my site. Do old links still lead to it, also after a second renaming? And if I later put a new page at the old address, which one do visitors see?"
+  },
+  {
+   "id": "hatamoto-n03",
+   "repo": "hatamoto",
+   "kind": "cross-file",
+   "query": "After how many wrong passwords is an account closed, for how long, and why can a stranger not keep it closed for ever with one wrong try now and then?"
+  },
+  {
+   "id": "hatamoto-n04",
+   "repo": "hatamoto",
+   "kind": "cross-file",
+   "query": "Some remarks of visitors appear at once, some wait for me and some go straight to the rubbish. What adds up to that decision and where are the borders?"
+  },
+  {
+   "id": "hatamoto-d01",
+   "repo": "hatamoto",
+   "kind": "callers",
+   "query": "What calls `MoveEntityPaths`?"
+  },
+  {
+   "id": "kiri-n01",
+   "repo": "kiri",
+   "kind": "cross-file",
+   "query": "A program in a box is asked regularly whether it is still well. How many bad answers in a row until it counts as ill, do bad ones while it is still starting count, and what happens to the count when the box is started anew?"
+  },
+  {
+   "id": "kiri-n02",
+   "repo": "kiri",
+   "kind": "how-it-works",
+   "query": "A box that is meant to come back by itself falls over again and again. How long is the pause before each new start, and when is it left lying?"
+  },
+  {
+   "id": "kiri-n03",
+   "repo": "kiri",
+   "kind": "cross-file",
+   "query": "On a Mac, somebody opens the window after three weeks and is asked to update first. How is it known that they were away so long, although opening the window itself notes that they are here now?"
+  },
+  {
+   "id": "kiri-n04",
+   "repo": "kiri",
+   "kind": "how-it-works",
+   "query": "The first of several servers that turn names into addresses is dead because a VPN is off. How soon is the next one asked, is a late answer of the first still taken, and when is it given up altogether?"
+  },
+  {
+   "id": "kiri-d01",
+   "repo": "kiri",
+   "kind": "callers",
+   "query": "Where is `too_new` called?"
+  }
+ ]
+}

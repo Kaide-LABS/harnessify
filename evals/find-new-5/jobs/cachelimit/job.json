@@ -1,0 +1,7 @@
+{
+ "remote": "SCons/scons",
+ "commit": "e44213999c15d29bcf1e3959f65f9e6ccb0a989a",
+ "prepare": [],
+ "check": "python3 runtest.py test/CacheDir/option--cache-max-size.py SCons/CacheDirTests.py",
+ "hidden": [["python3", "-B", "hidden_cachelimit.py"], ["python3", "-B", "runtest.py", "-j", "3", "test/CacheDir", "SCons/CacheDirTests.py", "test/SetOption.py"]]
+}

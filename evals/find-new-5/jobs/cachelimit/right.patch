@@ -1,0 +1,95 @@
+diff --git a/SCons/CacheDir.py b/SCons/CacheDir.py
+index f152562..02b3a58 100644
+--- a/SCons/CacheDir.py
++++ b/SCons/CacheDir.py
+@@ -49,6 +49,7 @@ cache_debug = False
+ cache_force = False
+ cache_show = False
+ cache_readonly = False
++cache_max_size = None  # bytes; larger files are not put into the cache
+ 
+ def CacheRetrieveFunc(target, source, env) -> int:
+     t = target[0]
+@@ -96,6 +97,10 @@ def CachePushFunc(target, source, env) -> None:
+     fs = t.fs
+     cd = env.get_CacheDir()
+     cachedir, cachefile = cd.cachepath(t)
++    path = t.get_internal_path()
++    if cache_max_size is not None and not fs.islink(path) and fs.getsize(path) > cache_max_size:
++        cd.CacheDebug('CachePush(%s):  larger than --cache-max-size, not pushing %s\n', t, cachefile)
++        return
+     if fs.exists(cachefile):
+         # Don't bother copying it if it's already there.  Note that
+         # usually this "shouldn't happen" because if the file already
+diff --git a/SCons/Script/Main.py b/SCons/Script/Main.py
+index 3bbf388..3a4c18e 100644
+--- a/SCons/Script/Main.py
++++ b/SCons/Script/Main.py
+@@ -1247,6 +1247,7 @@ def _build_targets(fs, options, targets, target_top):
+     SCons.CacheDir.cache_debug = options.cache_debug
+     SCons.CacheDir.cache_force = options.cache_force
+     SCons.CacheDir.cache_show = options.cache_show
++    SCons.CacheDir.cache_max_size = options.cache_max_size
+ 
+     if options.no_exec:
+         CleanTask.execute = CleanTask.show
+diff --git a/SCons/Script/SConsOptions.py b/SCons/Script/SConsOptions.py
+index 9eb1d88..74b2e84 100644
+--- a/SCons/Script/SConsOptions.py
++++ b/SCons/Script/SConsOptions.py
+@@ -67,6 +67,14 @@ def diskcheck_convert(value):
+     return result
+ 
+ 
++def cache_size_convert(value) -> int:
++    """Convert a size such as ``1000`` or ``"10k"`` to a number of bytes."""
++    match = re.fullmatch(r'([0-9]+)([kmg]?)', str(value).strip().lower())
++    if match is None:
++        raise ValueError(value)
++    return int(match[1]) << {'': 0, 'k': 10, 'm': 20, 'g': 30}[match[2]]
++
++
+ class SConsValues(optparse.Values):
+     """SCons parsed argument names and values.
+ 
+@@ -124,6 +132,7 @@ class SConsValues(optparse.Values):
+     # keep this list in sync with the SetOption doc in SCons/Script/Main.xml
+     # search for UPDATE_SETOPTION_DOCS there.
+     settable = [
++        'cache_max_size',
+         'clean',
+         'diskcheck',
+         'duplicate',
+@@ -201,6 +210,12 @@ class SConsValues(optparse.Values):
+                 # Set this right away so it can affect the rest of the
+                 # file/Node lookups while processing the SConscript files.
+                 SCons.Node.FS.set_diskcheck(value)
++        elif name == 'cache_max_size':
++            try:
++                value = cache_size_convert(value)
++            except ValueError:
++                raise SCons.Errors.UserError(
++                    "A size such as 1000, 10k, 5M or 1G is required: %s" % repr(value))
+         elif name == 'stack_size':
+             try:
+                 value = int(value)
+@@ -769,6 +784,19 @@ def Parser(version):
+                   action="store_true",
+                   help="Copy already-built targets into the CacheDir")
+ 
++    def opt_cache_max_size(option, opt, value, parser):
++        try:
++            setattr(parser.values, option.dest, cache_size_convert(value))
++        except ValueError:
++            raise OptionValueError(f"option {opt}: invalid size: {value!r}")
++
++    op.add_option('--cache-max-size',
++                  nargs=1, type="string",
++                  dest='cache_max_size', default=None,
++                  action="callback", callback=opt_cache_max_size,
++                  help="Do not put files larger than SIZE (bytes, or with k, M, G) into the CacheDir",
++                  metavar="SIZE")
++
+     op.add_option('--cache-readonly',
+                   dest='cache_readonly', default=False,
+                   action="store_true",

@@ -1,0 +1,1084 @@
+{
+ "schema_version": 1,
+ "set": "find-new-5",
+ "repos": {
+  "restic": {
+   "remote": "restic/restic",
+   "commit": "4ed79c0ab6c68dffb686b884f69b8ec9ade08b1e"
+  },
+  "huginn": {
+   "remote": "huginn/huginn",
+   "commit": "9f081676314b1c3d89d536b6901e31a1f711c347"
+  },
+  "lldap": {
+   "remote": "lldap/lldap",
+   "commit": "92e8ae2c949ba68b8008c4783128557f6e5d0a59"
+  },
+  "antennapod": {
+   "remote": "AntennaPod/AntennaPod",
+   "commit": "e696b5cb6a2360c369443afd09e6449dc7d54725"
+  },
+  "linkwarden": {
+   "remote": "linkwarden/linkwarden",
+   "commit": "8691bf1b45dd0b3e4e1f1944b6876e75b06995a7"
+  },
+  "firefly": {
+   "remote": "firefly-iii/firefly-iii",
+   "commit": "6534e32814746d805f75b5839fdfee974dd19068"
+  },
+  "hatamoto": {
+   "remote": "Zen-Labs-Corp/hatamoto",
+   "commit": "555cd75c560544fff11c2fda9e2f3ef688644b73"
+  },
+  "kiri": {
+   "remote": "libracoder/kiri",
+   "commit": "0fad079e1a79f0f1ef1eb7d7dfc52509efe4166e"
+  }
+ },
+ "queries": [
+  {
+   "id": "restic-n01",
+   "repo": "restic",
+   "kind": "cross-file",
+   "query": "My laptop went to sleep in the middle of a long run and woke up two hours later. Somebody else may have cleaned up the marker that says the storage is in use. How does the running job notice, and does it carry on or stop?",
+   "expect": [
+    {
+     "path": "internal/repository/lock.go",
+     "startLine": 220,
+     "endLine": 247,
+     "why": "compares the clock with the last renewal, asks for a forced renewal, and gives up if that fails"
+    },
+    {
+     "path": "internal/repository/lock.go",
+     "startLine": 250,
+     "endLine": 267,
+     "why": "freezes the storage meanwhile and cancels the job if the renewal fails"
+    },
+    {
+     "path": "internal/repository/lock_file.go",
+     "startLine": 326,
+     "endLine": 363,
+     "why": "renews only if the old marker exists before and after the new one was written"
+    }
+   ],
+   "answer": "It looks at the wall clock every second, because timers stand still in standby. If the marker was not renewed in time, writing to the storage is frozen and it looks whether the marker still exists, before and after writing a new one. If it is gone, the job is cancelled with an error; otherwise it goes on."
+  },
+  {
+   "id": "restic-n02",
+   "repo": "restic",
+   "kind": "cross-file",
+   "query": "When I clean up old data, some files that are only partly needed are left as they are. How much waste is allowed to stay by default, how is a percentage meant, and which files are rewritten even so?",
+   "expect": [
+    {
+     "path": "cmd/restic/cmd_prune.go",
+     "startLine": 81,
+     "endLine": 81,
+     "why": "the default of 5%"
+    },
+    {
+     "path": "cmd/restic/cmd_prune.go",
+     "startLine": 121,
+     "endLine": 138,
+     "why": "turns the percentage into bytes: p / (100 - p) of what is used"
+    },
+    {
+     "path": "internal/repository/prune.go",
+     "startLine": 547,
+     "endLine": 571,
+     "why": "stops at the allowed waste, but not for the exceptions"
+    }
+   ],
+   "answer": "5% by default, as a share of everything that is kept, not of the used part. Files with directory data, files that must be compressed and files that are too small are rewritten even when the waste is already below that; the limit for the amount to rewrite stops all of them."
+  },
+  {
+   "id": "restic-n03",
+   "repo": "restic",
+   "kind": "how-it-works",
+   "query": "A big file on my disk was not touched since last time. How is it decided that it need not be opened and read again, and what happens if the storage has lost pieces of it in the meantime?",
+   "expect": [
+    {
+     "path": "internal/archiver/archiver.go",
+     "startLine": 527,
+     "endLine": 557,
+     "why": "uses the old list of pieces if nothing changed; if pieces are missing it reports that and goes on to read the file"
+    },
+    {
+     "path": "internal/archiver/archiver.go",
+     "startLine": 634,
+     "endLine": 661,
+     "why": "the comparison"
+    },
+    {
+     "path": "internal/archiver/archiver.go",
+     "startLine": 443,
+     "endLine": 453,
+     "why": "are all pieces still known"
+    }
+   ],
+   "answer": "Type, size, time of change, and unless switched off the time of the last change of its data about the file and its number on the disk have to be the same. Then all its pieces must still be known in the storage; if one is missing, that is reported and the file is read and stored again."
+  },
+  {
+   "id": "restic-n04",
+   "repo": "restic",
+   "kind": "cross-file",
+   "query": "The provider that holds my data keeps answering with errors for one file. For how long is reading it tried again, and why does a later attempt for the same file fail at once, without a try?",
+   "expect": [
+    {
+     "path": "internal/global/global.go",
+     "startLine": 615,
+     "endLine": 615,
+     "why": "15 minutes for all tries together"
+    },
+    {
+     "path": "internal/backend/retry/backend_retry.go",
+     "startLine": 108,
+     "endLine": 113,
+     "why": "the growing pauses and the limit of time"
+    },
+    {
+     "path": "internal/backend/retry/backend_retry.go",
+     "startLine": 205,
+     "endLine": 225,
+     "why": "refuses a file that failed in the last hour, and remembers one that used up its tries"
+    }
+   ],
+   "answer": "Up to 15 minutes with growing pauses. If all that was in vain and the error is not a final one, the file is remembered for an hour, and every reading in that time is refused at once."
+  },
+  {
+   "id": "restic-d01",
+   "repo": "restic",
+   "kind": "callers",
+   "query": "What calls `wrapLoadTreeError`?",
+   "expect": [
+    {
+     "path": "internal/archiver/archiver.go",
+     "startLine": 290,
+     "endLine": 295,
+     "why": "in loadSubtree"
+    },
+    {
+     "path": "internal/archiver/archiver.go",
+     "startLine": 856,
+     "endLine": 861,
+     "why": "in loadParentTree"
+    }
+   ],
+   "answer": "`loadSubtree`, when the tree of a folder can not be loaded, and `loadParentTree`, when the root tree of the earlier snapshot can not be loaded."
+  },
+  {
+   "id": "huginn-n01",
+   "repo": "huginn",
+   "kind": "how-it-works",
+   "query": "I watch a web page and only want to hear about something new. How far back is a finding compared with earlier ones, and what happens to the old entry when the same thing is found again?",
+   "expect": [
+    {
+     "path": "app/models/agents/website_agent.rb",
+     "startLine": 537,
+     "endLine": 551,
+     "why": "an equal earlier entry is kept longer, and nothing new is made"
+    },
+    {
+     "path": "app/models/agents/website_agent.rb",
+     "startLine": 553,
+     "endLine": 564,
+     "why": "how many earlier ones are looked at"
+    },
+    {
+     "path": "app/models/agents/website_agent.rb",
+     "startLine": 14,
+     "endLine": 15,
+     "why": "200 and three times"
+    }
+   ],
+   "answer": "With the setting that reports only changes it is compared with the last 200 entries, or three times as many as were found in this round if that is more; an own number can be set. If an equal one is there, nothing new is made, but the old entry's time to be thrown away is moved forward."
+  },
+  {
+   "id": "huginn-n02",
+   "repo": "huginn",
+   "kind": "cross-file",
+   "query": "I connect a new consumer to a source that already produced thousands of messages. Will it be flooded with the old ones? And how can I skip a backlog that piled up while it was switched off?",
+   "expect": [
+    {
+     "path": "app/models/link.rb",
+     "startLine": 6,
+     "endLine": 10,
+     "why": "the connection remembers the newest message of the source"
+    },
+    {
+     "path": "app/models/agent.rb",
+     "startLine": 464,
+     "endLine": 469,
+     "why": "only messages newer than the connection and than the consumer's mark are handed on"
+    },
+    {
+     "path": "app/models/agent.rb",
+     "startLine": 298,
+     "endLine": 316,
+     "why": "dropping the backlog, and the start of a new one, set the mark to the newest message"
+    }
+   ],
+   "answer": "No: the connection remembers the newest message of the source when it was made, and a new consumer starts at the newest message of all. Only messages after both are handed on. Asking to drop the pending ones moves its mark to the newest message."
+  },
+  {
+   "id": "huginn-n03",
+   "repo": "huginn",
+   "kind": "cross-file",
+   "query": "When is one of my little robots shown as not working because of problems in its log, and how many log lines are kept for each before the oldest are thrown away?",
+   "expect": [
+    {
+     "path": "app/models/agent_log.rb",
+     "startLine": 21,
+     "endLine": 34,
+     "why": "cuts the log to its length, notes the time of an error, and the default of 200"
+    },
+    {
+     "path": "app/concerns/working_helpers.rb",
+     "startLine": 8,
+     "endLine": 10,
+     "why": "a recent error: later than two minutes before the last message"
+    }
+   ],
+   "answer": "An error line sets the time of the last error. It counts as recent if it is later than two minutes before the robot's last message. 200 lines are kept, unless another number is set in the environment."
+  },
+  {
+   "id": "huginn-n04",
+   "repo": "huginn",
+   "kind": "cross-file",
+   "query": "Somebody outside sends a request to one of my robots while it is in the middle of its own work. Does the request wait, and what does the sender get back?",
+   "expect": [
+    {
+     "path": "app/controllers/web_requests_controller.rb",
+     "startLine": 41,
+     "endLine": 42,
+     "why": "asks with a waiting time of 0"
+    },
+    {
+     "path": "app/controllers/web_requests_controller.rb",
+     "startLine": 84,
+     "endLine": 85,
+     "why": "the answer when it is busy"
+    },
+    {
+     "path": "app/models/agent.rb",
+     "startLine": 115,
+     "endLine": 121,
+     "why": "the lock that only one job at a time can hold"
+    }
+   ],
+   "answer": "It does not wait: the lock on the robot is asked for with a waiting time of 0, and if it is taken the sender gets a 503 with the text that the robot is busy."
+  },
+  {
+   "id": "huginn-d01",
+   "repo": "huginn",
+   "kind": "exact-name",
+   "query": "What does `cleanup_failed_jobs!` delete, and how many does it leave?",
+   "expect": [
+    {
+     "path": "lib/huginn_scheduler.rb",
+     "startLine": 189,
+     "endLine": 193,
+     "why": "deletes all that failed at or before the first one beyond the number to keep"
+    },
+    {
+     "path": "lib/huginn_scheduler.rb",
+     "startLine": 98,
+     "endLine": 98,
+     "why": "100 by default"
+    }
+   ],
+   "answer": "Failed background jobs, all but the newest 100, or the number set in FAILED_JOBS_TO_KEEP."
+  },
+  {
+   "id": "lldap-n01",
+   "repo": "lldap",
+   "kind": "cross-file",
+   "query": "A person signs out on one computer. Is the pass that another of their devices still holds, good for a day, refused from then on, and where is that noticed?",
+   "expect": [
+    {
+     "path": "server/src/auth_service.rs",
+     "startLine": 358,
+     "endLine": 366,
+     "why": "signing out blocks all passes of the person and puts them into the list in memory"
+    },
+    {
+     "path": "server/src/sql_tcp_backend_handler.rs",
+     "startLine": 119,
+     "endLine": 141,
+     "why": "marks all of them in the database"
+    },
+    {
+     "path": "server/src/auth_service.rs",
+     "startLine": 713,
+     "endLine": 725,
+     "why": "every request looks into the list and the database"
+    }
+   ],
+   "answer": "Yes. Signing out marks all passes of this person as blocked, in the database and in the memory of the server. Each request looks into both. (The other device still has its own long-lasting key with which it can ask for a new pass.)"
+  },
+  {
+   "id": "lldap-n02",
+   "repo": "lldap",
+   "kind": "cross-file",
+   "query": "I forgot my password and get a link by mail. How long does the link work, can it be used twice, and what may somebody do who has opened it?",
+   "expect": [
+    {
+     "path": "server/src/sql_tcp_backend_handler.rs",
+     "startLine": 163,
+     "endLine": 173,
+     "why": "the link runs out after 10 minutes"
+    },
+    {
+     "path": "server/src/auth_service.rs",
+     "startLine": 306,
+     "endLine": 319,
+     "why": "gives the limited pass and deletes the link"
+    },
+    {
+     "path": "server/src/auth_service.rs",
+     "startLine": 735,
+     "endLine": 749,
+     "why": "the pass counts only for this, and not once the password was changed"
+    },
+    {
+     "path": "crates/auth/src/access_control.rs",
+     "startLine": 68,
+     "endLine": 78,
+     "why": "with it only the own password can be changed"
+    }
+   ],
+   "answer": "The link works for 10 minutes and once: it is deleted when it is opened. It gives a pass for 10 minutes that can only change this one person's password, neither read nor write anything else."
+  },
+  {
+   "id": "lldap-n03",
+   "repo": "lldap",
+   "kind": "cross-file",
+   "query": "After moving to another machine the server refuses to start and says that all stored passwords would become useless. What does it compare, and how can I make it start all the same?",
+   "expect": [
+    {
+     "path": "server/src/main.rs",
+     "startLine": 146,
+     "endLine": 167,
+     "why": "compares and refuses, or notes the new key if that is forced"
+    },
+    {
+     "path": "server/src/configuration.rs",
+     "startLine": 228,
+     "endLine": 268,
+     "why": "the comparison, and the messages for each way the key was moved"
+    }
+   ],
+   "answer": "At each start the hash of the secret key is compared with the one noted at the last good start. If it differs, the start is refused with a hint at where the key came from before, unless the setting that forces the new key is on; then the new one is noted. With the setting on and an unchanged key it refuses too."
+  },
+  {
+   "id": "lldap-n04",
+   "repo": "lldap",
+   "kind": "cross-file",
+   "query": "May the people from the help desk set a new password for anybody, also for the chief administrator? Which group gives them this right?",
+   "expect": [
+    {
+     "path": "crates/access-control/src/lib.rs",
+     "startLine": 253,
+     "endLine": 276,
+     "why": "which group gives which right"
+    },
+    {
+     "path": "crates/access-control/src/lib.rs",
+     "startLine": 31,
+     "endLine": 42,
+     "why": "is the target an administrator"
+    },
+    {
+     "path": "crates/auth/src/access_control.rs",
+     "startLine": 68,
+     "endLine": 78,
+     "why": "the rule itself"
+    }
+   ],
+   "answer": "Members of lldap_password_manager may change the password of all but members of lldap_admin; administrators may change everybody's, all others only their own."
+  },
+  {
+   "id": "lldap-d01",
+   "repo": "lldap",
+   "kind": "callers",
+   "query": "Where is `password_version` called?",
+   "expect": [
+    {
+     "path": "server/src/auth_service.rs",
+     "startLine": 306,
+     "endLine": 316,
+     "why": "in get_password_reset_step2"
+    },
+    {
+     "path": "server/src/auth_service.rs",
+     "startLine": 735,
+     "endLine": 743,
+     "why": "in check_if_token_is_valid"
+    }
+   ],
+   "answer": "When the link for a new password is opened, to bind the pass to the present password, and when a pass is checked, to refuse it once the password has changed."
+  },
+  {
+   "id": "antennapod-n01",
+   "repo": "antennapod",
+   "kind": "cross-file",
+   "query": "I listened to the same show on two phones, one of them without internet. When they meet again, which position wins, and when does the show count as finished?",
+   "expect": [
+    {
+     "path": "net/sync/service/src/main/java/de/danoeh/antennapod/net/sync/service/EpisodeActionFilter.java",
+     "startLine": 30,
+     "endLine": 40,
+     "why": "a position from the server is dropped if a later one exists here"
+    },
+    {
+     "path": "net/sync/service/src/main/java/de/danoeh/antennapod/net/sync/service/EpisodeActionFilter.java",
+     "startLine": 69,
+     "endLine": 75,
+     "why": "later by its time"
+    },
+    {
+     "path": "net/sync/service/src/main/java/de/danoeh/antennapod/net/sync/service/SyncService.java",
+     "startLine": 288,
+     "endLine": 303,
+     "why": "takes over the position, or marks it as played near the end"
+    }
+   ],
+   "answer": "The later one by its time. A position from the server is only taken if no later one waits on this phone. If what is left is within the set number of seconds before the end, it is marked as played and leaves the queue."
+  },
+  {
+   "id": "antennapod-n02",
+   "repo": "antennapod",
+   "kind": "cross-file",
+   "query": "I allowed my phone to throw away shows some time after I heard them. The allowed number is full and a new one is to be fetched by itself. Which old ones go first, which are never touched, and how many go?",
+   "expect": [
+    {
+     "path": "net/download/service/src/main/java/de/danoeh/antennapod/net/download/service/episode/autodownload/APCleanupAlgorithm.java",
+     "startLine": 92,
+     "endLine": 117,
+     "why": "which ones may go"
+    },
+    {
+     "path": "net/download/service/src/main/java/de/danoeh/antennapod/net/download/service/episode/autodownload/APCleanupAlgorithm.java",
+     "startLine": 50,
+     "endLine": 67,
+     "why": "those played longest ago first"
+    },
+    {
+     "path": "net/download/service/src/main/java/de/danoeh/antennapod/net/download/service/episode/autodownload/EpisodeCleanupAlgorithm.java",
+     "startLine": 53,
+     "endLine": 65,
+     "why": "how many have to go"
+    }
+   ],
+   "answer": "With the setting that removes shows some time after listening: only ones that were played, longer ago than the set hours, and that are neither in the queue nor a favourite; the ones played longest ago first. As many go as the number would be exceeded by."
+  },
+  {
+   "id": "antennapod-n03",
+   "repo": "antennapod",
+   "kind": "how-it-works",
+   "query": "Matching my shows with the server fails now and then. After how many failures in a row do I get a message about it, and can I turn these messages off?",
+   "expect": [
+    {
+     "path": "net/sync/service/src/main/java/de/danoeh/antennapod/net/sync/service/SyncService.java",
+     "startLine": 100,
+     "endLine": 109,
+     "why": "every third failure, other errors at once"
+    },
+    {
+     "path": "net/sync/service/src/main/java/de/danoeh/antennapod/net/sync/service/SyncService.java",
+     "startLine": 323,
+     "endLine": 330,
+     "why": "not shown if the setting is off; short message in the open app"
+    }
+   ],
+   "answer": "Errors of the service are tried again, and only every third failure shows a message; any other error shows it at once. A setting suppresses it. If the app is open, a short message is shown in place of a notification."
+  },
+  {
+   "id": "antennapod-n04",
+   "repo": "antennapod",
+   "kind": "cross-file",
+   "query": "I fall asleep to a show and it switches itself off after a while. What happens in the last seconds before that, and how can I make it go on without looking at the screen?",
+   "expect": [
+    {
+     "path": "playback/service/src/main/java/de/danoeh/antennapod/playback/service/Media3PlaybackService.java",
+     "startLine": 975,
+     "endLine": 983,
+     "why": "the sound gets quieter"
+    },
+    {
+     "path": "playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ClockSleepTimer.java",
+     "startLine": 77,
+     "endLine": 91,
+     "why": "vibrates once and starts to feel for shaking"
+    },
+    {
+     "path": "playback/service/src/main/java/de/danoeh/antennapod/playback/service/internal/ShakeListener.java",
+     "startLine": 70,
+     "endLine": 81,
+     "why": "a hard shake sets the time back"
+    }
+   ],
+   "answer": "In the last 10 seconds the sound gets quieter, down to a tenth, the phone vibrates once if that is on, and it starts to feel for shaking if that is on. A hard shake sets the time back to the full length."
+  },
+  {
+   "id": "antennapod-d01",
+   "repo": "antennapod",
+   "kind": "callers",
+   "query": "Who calls `makeRoomForEpisodes` or `getReclaimableItems` outside the clean-up classes?",
+   "expect": [
+    {
+     "path": "net/download/service/src/main/java/de/danoeh/antennapod/net/download/service/episode/autodownload/AutomaticDownloadAlgorithm.java",
+     "startLine": 83,
+     "endLine": 84,
+     "why": "makeRoomForEpisodes"
+    },
+    {
+     "path": "app/src/main/java/de/danoeh/antennapod/ui/screen/drawer/NavDrawerFragment.java",
+     "startLine": 430,
+     "endLine": 434,
+     "why": "getReclaimableItems"
+    }
+   ],
+   "answer": "The automatic download makes room before it fetches, and the side menu asks how many could go."
+  },
+  {
+   "id": "linkwarden-n01",
+   "repo": "linkwarden",
+   "kind": "how-it-works",
+   "query": "One user just imported ten thousand bookmarks. How is it made sure that the copies of everybody else's few pages are still made soon?",
+   "expect": [
+    {
+     "path": "apps/worker/lib/getLinkBatchFairly.ts",
+     "startLine": 137,
+     "endLine": 149,
+     "why": "those whose turn was longest ago come first"
+    },
+    {
+     "path": "apps/worker/lib/getLinkBatchFairly.ts",
+     "startLine": 171,
+     "endLine": 214,
+     "why": "an equal share for each, round by round"
+    },
+    {
+     "path": "apps/worker/lib/getLinkBatchFairly.ts",
+     "startLine": 280,
+     "endLine": 284,
+     "why": "notes the time of the turn"
+    }
+   ],
+   "answer": "Each round takes only a few pages. The users whose turn was longest ago come first, each gets an equal share, and only when shares are left over do the first ones get more. Afterwards the time of their turn is noted."
+  },
+  {
+   "id": "linkwarden-n02",
+   "repo": "linkwarden",
+   "kind": "cross-file",
+   "query": "Somebody saves the address of a machine inside our own network, or a public name that leads to one. Is the server tricked into opening it, and what does the saved entry look like then?",
+   "expect": [
+    {
+     "path": "packages/lib/ssrf.ts",
+     "startLine": 298,
+     "endLine": 310,
+     "why": "refuses private names and numbers"
+    },
+    {
+     "path": "packages/lib/ssrf.ts",
+     "startLine": 328,
+     "endLine": 337,
+     "why": "refuses a name if one of its numbers is private"
+    },
+    {
+     "path": "packages/lib/ssrf.ts",
+     "startLine": 352,
+     "endLine": 359,
+     "why": "the setting that allows it"
+    },
+    {
+     "path": "apps/worker/lib/archiveHandler.ts",
+     "startLine": 45,
+     "endLine": 74,
+     "why": "the entry is marked as not available"
+    }
+   ],
+   "answer": "No. Names such as localhost and .internal and private number ranges are refused, also when a public name leads there, unless that is allowed by a setting. All copies of the entry are marked as not available and it counts as done."
+  },
+  {
+   "id": "linkwarden-n03",
+   "repo": "linkwarden",
+   "kind": "cross-file",
+   "query": "A saved page loads for ever. When does the program give up on it, what is noted for the copies that are missing, and will it be tried again by itself?",
+   "expect": [
+    {
+     "path": "apps/worker/lib/archiveHandler.ts",
+     "startLine": 82,
+     "endLine": 94,
+     "why": "the limit of time"
+    },
+    {
+     "path": "apps/worker/lib/archiveHandler.ts",
+     "startLine": 265,
+     "endLine": 281,
+     "why": "marks what is missing and notes the time"
+    },
+    {
+     "path": "apps/worker/lib/getLinkBatchFairly.ts",
+     "startLine": 72,
+     "endLine": 75,
+     "why": "only entries without the time are chosen"
+    }
+   ],
+   "answer": "After 5 minutes, or the number that is set. What is missing is marked as not available and the time is noted all the same, so it is not chosen again: only entries without that time are."
+  },
+  {
+   "id": "linkwarden-n04",
+   "repo": "linkwarden",
+   "kind": "how-it-works",
+   "query": "New people get a six digit number by mail to prove their address. How often can somebody guess it wrong, how soon may a new one be asked for, and could many guesses at the same moment get around the limit?",
+   "expect": [
+    {
+     "path": "apps/web/lib/api/emailVerificationCode.ts",
+     "startLine": 14,
+     "endLine": 18,
+     "why": "the limits"
+    },
+    {
+     "path": "apps/web/lib/api/emailVerificationCode.ts",
+     "startLine": 33,
+     "endLine": 47,
+     "why": "when a new number is refused"
+    },
+    {
+     "path": "apps/web/lib/api/emailVerificationCode.ts",
+     "startLine": 108,
+     "endLine": 114,
+     "why": "counts before it compares"
+    }
+   ],
+   "answer": "Ten times in an hour; a new number after a minute, and it does not set the count back within the hour. The guess is counted before it is compared, in one step in the database, so parallel ones do not help."
+  },
+  {
+   "id": "linkwarden-d01",
+   "repo": "linkwarden",
+   "kind": "callers",
+   "query": "Which places call `getLinkBatchFairly`?",
+   "expect": [
+    {
+     "path": "apps/worker/workers/linkProcessing.ts",
+     "startLine": 94,
+     "endLine": 97,
+     "why": "browser kept open"
+    },
+    {
+     "path": "apps/worker/workers/linkProcessing.ts",
+     "startLine": 146,
+     "endLine": 149,
+     "why": "browser on demand"
+    },
+    {
+     "path": "apps/worker/workers/autoTagPreservedLinks.ts",
+     "startLine": 25,
+     "endLine": 28,
+     "why": "tags"
+    }
+   ],
+   "answer": "The loop that makes the copies, in both of its forms (browser kept open, browser on demand), and the loop that adds tags."
+  },
+  {
+   "id": "firefly-n01",
+   "repo": "firefly",
+   "kind": "how-it-works",
+   "query": "I give myself a fixed sum for food each month. If I spent more than I had last month, what do I get this month when leftovers are carried over, and what when overspending is taken into account?",
+   "expect": [
+    {
+     "path": "app/Jobs/CreateAutoBudgetLimits.php",
+     "startLine": 226,
+     "endLine": 241,
+     "why": "carried over: added if something is left, otherwise the plain sum"
+    },
+    {
+     "path": "app/Jobs/CreateAutoBudgetLimits.php",
+     "startLine": 135,
+     "endLine": 163,
+     "why": "corrected: the overspent part is taken off, at least 1"
+    }
+   ],
+   "answer": "Carried over: what is left is added; if I spent more, I get the plain sum again. Taking overspending into account: the missing part is taken off, and if even that is not enough I get 1."
+  },
+  {
+   "id": "firefly-n02",
+   "repo": "firefly",
+   "kind": "cross-file",
+   "query": "How late must a payment for one of my contracts be before I get a reminder, how often is that looked at for me, and how long before a contract ends am I told?",
+   "expect": [
+    {
+     "path": "app/Jobs/WarnAboutBills.php",
+     "startLine": 163,
+     "endLine": 177,
+     "why": "six days late"
+    },
+    {
+     "path": "app/Support/Cronjobs/BillWarningCronjob.php",
+     "startLine": 61,
+     "endLine": 72,
+     "why": "not within 12 hours"
+    },
+    {
+     "path": "config/firefly.php",
+     "startLine": 256,
+     "endLine": 256,
+     "why": "the days before the end"
+    }
+   ],
+   "answer": "Six days after the first expected day. It is looked at no more than every 12 hours for each person, unless forced. For the end or renewal 90, 30, 14 and 7 days before, and on the day."
+  },
+  {
+   "id": "firefly-n03",
+   "repo": "firefly",
+   "kind": "cross-file",
+   "query": "A program of mine is told about each new booking. If it does not answer, how often is that tried, how long does the sender wait for it, and when are old messages thrown away?",
+   "expect": [
+    {
+     "path": "app/Listeners/Model/Webhook/SendsWebhookMessages.php",
+     "startLine": 47,
+     "endLine": 55,
+     "why": "takes what has had at most two tries"
+    },
+    {
+     "path": "app/Listeners/Model/Webhook/SendsWebhookMessages.php",
+     "startLine": 72,
+     "endLine": 73,
+     "why": "deletes after 14 days"
+    },
+    {
+     "path": "app/Services/Webhook/StandardWebhookSender.php",
+     "startLine": 117,
+     "endLine": 128,
+     "why": "how long it waits"
+    },
+    {
+     "path": "app/Services/Webhook/StandardWebhookSender.php",
+     "startLine": 140,
+     "endLine": 154,
+     "why": "a failure is noted as a try, and the message is free to be sent again"
+    }
+   ],
+   "answer": "Messages with at most two tries behind them are sent again when messages are next sent, so three times in all; it waits 10 seconds, about 3 to connect. Messages that were sent go after 14 days."
+  },
+  {
+   "id": "firefly-n04",
+   "repo": "firefly",
+   "kind": "cross-file",
+   "query": "My rent is booked by itself on the first of the month. What happens if that is a Saturday, and what keeps it from being booked twice when the daily job runs again?",
+   "expect": [
+    {
+     "path": "app/Support/Repositories/Recurring/FiltersWeekends.php",
+     "startLine": 44,
+     "endLine": 77,
+     "why": "leaves it, moves it, or drops it"
+    },
+    {
+     "path": "app/Jobs/CreateRecurringTransactions.php",
+     "startLine": 275,
+     "endLine": 287,
+     "why": "nothing is booked if there is already something for this day"
+    },
+    {
+     "path": "app/Jobs/CreateRecurringTransactions.php",
+     "startLine": 446,
+     "endLine": 451,
+     "why": "it is left out altogether if it was already booked today"
+    },
+    {
+     "path": "app/Jobs/CreateRecurringTransactions.php",
+     "startLine": 366,
+     "endLine": 370,
+     "why": "looks two days ahead, so that a day moved to Friday is found"
+    }
+   ],
+   "answer": "As set for it: booked on that day, on the Friday before, on the Monday after, or left out. Before booking it is looked whether something was already booked for this day, now or earlier; then nothing is done unless it is forced."
+  },
+  {
+   "id": "firefly-d01",
+   "repo": "firefly",
+   "kind": "callers",
+   "query": "Where is `findBudgetLimit` used in the job that makes the automatic budgets?",
+   "expect": [
+    {
+     "path": "app/Jobs/CreateAutoBudgetLimits.php",
+     "startLine": 281,
+     "endLine": 284,
+     "why": "in handleAutoBudget"
+    },
+    {
+     "path": "app/Jobs/CreateAutoBudgetLimits.php",
+     "startLine": 206,
+     "endLine": 209,
+     "why": "in createRollover"
+    },
+    {
+     "path": "app/Jobs/CreateAutoBudgetLimits.php",
+     "startLine": 115,
+     "endLine": 118,
+     "why": "in createAdjustedLimit"
+    }
+   ],
+   "answer": "Before anything is made, for the present period, and for the period before in both ways that look back."
+  },
+  {
+   "id": "hatamoto-n01",
+   "repo": "hatamoto",
+   "kind": "cross-file",
+   "query": "Another program is told whenever something changes on my site, but it is down for the evening. How do the pauses between the tries grow, when is it given up, and can two of our servers send the same message twice?",
+   "expect": [
+    {
+     "path": "backend/internal/webhook/backoff.go",
+     "startLine": 7,
+     "endLine": 13,
+     "why": "doubles, at most an hour"
+    },
+    {
+     "path": "backend/internal/webhook/deliver.go",
+     "startLine": 183,
+     "endLine": 196,
+     "why": "gives up when the tries are used up, otherwise waits"
+    },
+    {
+     "path": "backend/internal/webhook/queue.go",
+     "startLine": 194,
+     "endLine": 201,
+     "why": "takes one message so that no other server gets it"
+    }
+   ],
+   "answer": "The pause doubles with each failure, at most one hour, until the number of tries set for the message is used up. A message is taken in one step in the database that skips what another server holds, and is left alone for 60 seconds."
+  },
+  {
+   "id": "hatamoto-n02",
+   "repo": "hatamoto",
+   "kind": "cross-file",
+   "query": "I rename a page of my site. Do old links still lead to it, also after a second renaming? And if I later put a new page at the old address, which one do visitors see?",
+   "expect": [
+    {
+     "path": "backend/internal/redirect/service.go",
+     "startLine": 570,
+     "endLine": 588,
+     "why": "forwards the old address and changes earlier ones to the newest"
+    },
+    {
+     "path": "backend/internal/redirect/service.go",
+     "startLine": 693,
+     "endLine": 711,
+     "why": "switches off automatic forwarding for an address where a page now is"
+    },
+    {
+     "path": "backend/internal/server/entity_live.go",
+     "startLine": 25,
+     "endLine": 41,
+     "why": "done when a page is published"
+    }
+   ],
+   "answer": "Old addresses lead to the new one, and earlier ones are changed to point there directly, so nobody goes through a chain. When a new page is published at the old address, the automatic forwarding there is switched off and visitors see the new page; one that a person made stays."
+  },
+  {
+   "id": "hatamoto-n03",
+   "repo": "hatamoto",
+   "kind": "cross-file",
+   "query": "After how many wrong passwords is an account closed, for how long, and why can a stranger not keep it closed for ever with one wrong try now and then?",
+   "expect": [
+    {
+     "path": "backend/internal/auth/service.go",
+     "startLine": 26,
+     "endLine": 32,
+     "why": "5 and 15 minutes"
+    },
+    {
+     "path": "backend/internal/user/repository.go",
+     "startLine": 413,
+     "endLine": 430,
+     "why": "counts, closes, and starts anew after it has run out"
+    },
+    {
+     "path": "backend/internal/auth/service.go",
+     "startLine": 276,
+     "endLine": 285,
+     "why": "a closed account is refused before the password is checked"
+    }
+   ],
+   "answer": "After 5 in a row for 15 minutes. If the closing has run out, the next wrong try starts to count from 1 again and does not close it at once."
+  },
+  {
+   "id": "hatamoto-n04",
+   "repo": "hatamoto",
+   "kind": "cross-file",
+   "query": "Some remarks of visitors appear at once, some wait for me and some go straight to the rubbish. What adds up to that decision and where are the borders?",
+   "expect": [
+    {
+     "path": "backend/internal/spam/score.go",
+     "startLine": 16,
+     "endLine": 25,
+     "why": "the points and the borders"
+    },
+    {
+     "path": "backend/internal/spam/score.go",
+     "startLine": 64,
+     "endLine": 113,
+     "why": "adds them up and decides"
+    },
+    {
+     "path": "backend/internal/commentsubmit/pipeline.go",
+     "startLine": 461,
+     "endLine": 507,
+     "why": "the points for blocked senders, repeated text and plugins"
+    }
+   ],
+   "answer": "Points: sent too fast 10, a blocked word 5, a blocked script 5, on the list of blocked senders 10, the same text again 5, and what plugins give. From 3 on it waits, from 10 on it is rubbish. A plugin can also ask for waiting."
+  },
+  {
+   "id": "hatamoto-d01",
+   "repo": "hatamoto",
+   "kind": "callers",
+   "query": "What calls `MoveEntityPaths`?",
+   "expect": [
+    {
+     "path": "backend/internal/server/entity_moves.go",
+     "startLine": 95,
+     "endLine": 103,
+     "why": "pages"
+    },
+    {
+     "path": "backend/internal/server/entity_moves.go",
+     "startLine": 171,
+     "endLine": 182,
+     "why": "terms"
+    },
+    {
+     "path": "backend/internal/person/merge.go",
+     "startLine": 131,
+     "endLine": 136,
+     "why": "people"
+    }
+   ],
+   "answer": "Moving a page, moving a term of a taxonomy, and merging two people."
+  },
+  {
+   "id": "kiri-n01",
+   "repo": "kiri",
+   "kind": "cross-file",
+   "query": "A program in a box is asked regularly whether it is still well. How many bad answers in a row until it counts as ill, do bad ones while it is still starting count, and what happens to the count when the box is started anew?",
+   "expect": [
+    {
+     "path": "crates/kiri/src/daemon/health.rs",
+     "startLine": 12,
+     "endLine": 17,
+     "why": "the numbers that count if nothing is set"
+    },
+    {
+     "path": "crates/kiri/src/daemon/health.rs",
+     "startLine": 180,
+     "endLine": 198,
+     "why": "counts the bad ones, and not while it is starting"
+    },
+    {
+     "path": "crates/kiri/src/daemon/engine.rs",
+     "startLine": 13446,
+     "endLine": 13459,
+     "why": "a new start sets it back"
+    }
+   ],
+   "answer": "Three unless set otherwise. Bad ones within the set time for starting do not count as long as it has not been well once; that time is 0 unless set. At a new start it begins as starting with a count of 0."
+  },
+  {
+   "id": "kiri-n02",
+   "repo": "kiri",
+   "kind": "how-it-works",
+   "query": "A box that is meant to come back by itself falls over again and again. How long is the pause before each new start, and when is it left lying?",
+   "expect": [
+    {
+     "path": "crates/kiri/src/daemon/engine.rs",
+     "startLine": 962,
+     "endLine": 968,
+     "why": "the pause"
+    },
+    {
+     "path": "crates/kiri/src/daemon/engine.rs",
+     "startLine": 6099,
+     "endLine": 6113,
+     "why": "whether it is started again"
+    }
+   ],
+   "answer": "A tenth of a second, doubled each time, at most a minute. It stays down if the person stopped it, if with the setting for failures only it ended well or the allowed number is used up, or if the whole engine is being stopped."
+  },
+  {
+   "id": "kiri-n03",
+   "repo": "kiri",
+   "kind": "cross-file",
+   "query": "On a Mac, somebody opens the window after three weeks and is asked to update first. How is it known that they were away so long, although opening the window itself notes that they are here now?",
+   "expect": [
+    {
+     "path": "crates/kiri/src/ui/away.rs",
+     "startLine": 31,
+     "endLine": 59,
+     "why": "14 days, and the kept value from before the opening"
+    },
+    {
+     "path": "crates/kiri/src/ui/mod.rs",
+     "startLine": 1495,
+     "endLine": 1506,
+     "why": "opening keeps the old value, then notes now"
+    },
+    {
+     "path": "crates/kiri/src/ui/mod.rs",
+     "startLine": 1551,
+     "endLine": 1565,
+     "why": "the check that follows takes the kept value"
+    }
+   ],
+   "answer": "The time of the last sight is written over when the window opens, but the value before is kept for the check that follows, for up to 15 minutes. From 14 days on it counts as away."
+  },
+  {
+   "id": "kiri-n04",
+   "repo": "kiri",
+   "kind": "how-it-works",
+   "query": "The first of several servers that turn names into addresses is dead because a VPN is off. How soon is the next one asked, is a late answer of the first still taken, and when is it given up altogether?",
+   "expect": [
+    {
+     "path": "crates/kiri/src/daemon/dns.rs",
+     "startLine": 85,
+     "endLine": 91,
+     "why": "400 milliseconds and 2.4 seconds"
+    },
+    {
+     "path": "crates/kiri/src/daemon/dns.rs",
+     "startLine": 251,
+     "endLine": 282,
+     "why": "asks the next one while the earlier ones stay open"
+    },
+    {
+     "path": "crates/kiri/src/daemon/dns.rs",
+     "startLine": 302,
+     "endLine": 338,
+     "why": "takes any answer; an error or refusal brings the next one at once"
+    }
+   ],
+   "answer": "After 400 milliseconds, or at once if the first refuses or fails. The earlier ones stay open, so a late answer still counts. After 2.4 seconds in all it is given up."
+  },
+  {
+   "id": "kiri-d01",
+   "repo": "kiri",
+   "kind": "callers",
+   "query": "Where is `too_new` called?",
+   "expect": [
+    {
+     "path": "crates/kiri/src/daemon/engine.rs",
+     "startLine": 7256,
+     "endLine": 7261,
+     "why": "cleaning away blobs that nothing names"
+    },
+    {
+     "path": "crates/kiri/src/daemon/gc.rs",
+     "startLine": 146,
+     "endLine": 152,
+     "why": "in keeper"
+    }
+   ],
+   "answer": "When blobs that nothing names are cleaned away, and when it is worked out which blobs a removal must leave."
+  }
+ ]
+}

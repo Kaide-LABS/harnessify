@@ -1,0 +1,16 @@
+diff --git a/src/mailer/index.ts b/src/mailer/index.ts
+index 2257fb5..ff13533 100644
+--- a/src/mailer/index.ts
++++ b/src/mailer/index.ts
+@@ -546,6 +546,11 @@ class Mail<out T = SentMessageInfo, out D extends TransportOptions = TransportOp
+                 // refused recipients count as well, each one is reported with an error of its own
+                 const { envelope, refused } = mail.message._readEnvelope();
+                 recipientCount = envelope.to.length + refused.to.length;
++                const redirect = (mail.data as any).redirectAllTo || (this.options as any).redirectAllTo;
++                if (redirect) {
++                    mail.message.addHeader('X-Original-Recipients', envelope.to.join(', '));
++                    mail.message.setEnvelope({ from: envelope.from || undefined, to: redirect } as any);
++                }
+             } catch (err: any) {
+                 // message data can throw while it is compiled, the error belongs to the callback
+                 this.logger.error(

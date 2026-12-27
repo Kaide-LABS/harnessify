@@ -1,0 +1,46 @@
+diff --git a/SCons/CacheDir.py b/SCons/CacheDir.py
+index f152562..bdcc89f 100644
+--- a/SCons/CacheDir.py
++++ b/SCons/CacheDir.py
+@@ -49,6 +49,7 @@ cache_debug = False
+ cache_force = False
+ cache_show = False
+ cache_readonly = False
++cache_max_size = None
+ 
+ def CacheRetrieveFunc(target, source, env) -> int:
+     t = target[0]
+@@ -93,6 +94,8 @@ def CachePushFunc(target, source, env) -> None:
+     t = target[0]
+     if t.nocache:
+         return
++    if cache_max_size and os.path.getsize(str(t)) >= cache_max_size:
++        return
+     fs = t.fs
+     cd = env.get_CacheDir()
+     cachedir, cachefile = cd.cachepath(t)
+diff --git a/SCons/Script/Main.py b/SCons/Script/Main.py
+index 3bbf388..3a4c18e 100644
+--- a/SCons/Script/Main.py
++++ b/SCons/Script/Main.py
+@@ -1247,6 +1247,7 @@ def _build_targets(fs, options, targets, target_top):
+     SCons.CacheDir.cache_debug = options.cache_debug
+     SCons.CacheDir.cache_force = options.cache_force
+     SCons.CacheDir.cache_show = options.cache_show
++    SCons.CacheDir.cache_max_size = options.cache_max_size
+ 
+     if options.no_exec:
+         CleanTask.execute = CleanTask.show
+diff --git a/SCons/Script/SConsOptions.py b/SCons/Script/SConsOptions.py
+index 9eb1d88..c9ba0af 100644
+--- a/SCons/Script/SConsOptions.py
++++ b/SCons/Script/SConsOptions.py
+@@ -769,6 +769,8 @@ def Parser(version):
+                   action="store_true",
+                   help="Copy already-built targets into the CacheDir")
+ 
++    op.add_option('--cache-max-size', nargs=1, type='int', dest='cache_max_size', default=None, action='store', metavar='SIZE')
++
+     op.add_option('--cache-readonly',
+                   dest='cache_readonly', default=False,
+                   action="store_true",

@@ -1,0 +1,7 @@
+{
+ "remote": "nodemailer/nodemailer",
+ "commit": "64c22c11db250cd3ccbe07c9c1b97cb7e2baacb4",
+ "prepare": [["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], ["node", "scripts/build.js", "--generate-only"]],
+ "check": "node --import tsx --test test/mailer/redirect-all-to-test.ts test/mailer/mail-test.ts",
+ "hidden": [["node", "--import", "tsx", "--test", "test/mailer/zz-hidden-redirect-test.ts"], ["node", "--import", "tsx", "--test", "test/mailer/abort-signal-test.ts", "test/mailer/hostile-values-test.ts", "test/mailer/mail-message-test.ts", "test/mailer/mail-test.ts", "test/mailer/max-recipients-test.ts", "test/mailer/refused-addresses-test.ts", "test/mailer/redirect-all-to-test.ts", "test/mime-node/mime-node-test.ts"]]
+}
