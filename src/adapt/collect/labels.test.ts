@@ -238,12 +238,12 @@ test("loose, spoken messages: a wish about the work arrives, a private thing nev
     }
     return by;
   };
-  const [secret, wishes, review] = [parts("loose-private"), parts("loose-wishes"), parts("loose-review")];
-  const hidden = [...secret.values(), review.get("private") as string[]].flat();
-  assert.ok(hidden.length >= 225);
+  const [secret, wishes, review, own] = [parts("loose-private"), parts("loose-wishes"), parts("loose-review"), parts("plain-private")];
+  const hidden = [...secret.values(), review.get("private") as string[], own.get("before") as string[], own.get("after") as string[]].flat();
+  assert.ok(hidden.length >= 400);
   assert.deepEqual(hidden.filter((t) => mayGo(t) || mayBePrivate(t) === false || read(t).labelled === true), []);
   const arrive = (l: string[] | undefined): string => `${l?.filter(mayGo).length} of ${l?.length}`;
-  assert.deepEqual([arrive(wishes.get("work")), arrive(wishes.get("held")), arrive(review.get("wishes"))], ["49 of 50", "38 of 50", "32 of 42"]);
+  assert.deepEqual([arrive(wishes.get("work")), arrive(wishes.get("held")), arrive(review.get("wishes")), arrive(own.get("wishes"))], ["49 of 50", "38 of 50", "32 of 42", "61 of 80"]);
   // new rules, and what stands close to them and says nothing private
   for (const t of ["pin code 9921, put it in the form", "pin is 4491 use it in the test", "we lost our biggest client today, update the page", "losing two big customers, fix the page", "i make 90k, write the letter", "we want 65 k, write the text", "the title gives the plan away, change it"]) assert.equal(mayBePrivate(t), true, t);
   for (const t of ["the pin icon is too big", "the client lost its session after the update", "we lost the client session"]) assert.equal(mayBePrivate(t), false, t);

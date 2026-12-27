@@ -274,13 +274,39 @@ function aside(plain: string): boolean {
     return !WISH.has(first) && !inflected(first, WISH);
   });
 }
+/** A day, a week, a month: with them people speak of their lives. Hours and "last time" are left alone. */
+const CALENDAR = /(?<![a-z])(?:mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|weekend|weeks?|months?|years?|tomorrow|tonight|the [0-9]+(?:st|nd|rd|th))(?![a-z])/;
+/** What a sentence in the first person may say without a word about programs: what one sees, means or tried, and that it works or does not. */
+const OF_THE_WORK = /(?<![a-z'])(?:works?|working|worked|see|seen|saw|look|looks|looked|think|thought|said|say|asked|ask|mean|meant|told|sense|understand|understood|know|like|liked|prefer|tried|try|click|clicked|type|typed|press|scroll|changed?|added?|fixe?d?|wrote|write|copy|copied|agree|guess|hope|wonder|wondering)(?![a-z'])/;
+/** So much in so much time, as somebody is paid: "i make 1900 a month". */
+const RATE = /(?<![a-z'])(?:i|we)(?![a-z']).*(?<![a-z0-9])[0-9][0-9.,]{2,}(?: [a-z]+)? (?:an?|per|every|each) (?:hour|day|week|month|year)(?![a-z])/;
+/** A key, a code or a combination that is told: "the key for the box is 90 21 55", "type 90215". Three figures are an answer of a server. */
+const TOLD = /(?<![a-z])(?:(?:key|code|login|combination|number)(?: (?:for|to|on|at) (?:[a-z]+ ){0,3}[a-z]+)? (?:is|was)(?: now| still)?|type|types|typed|enter|dial) [0-9](?:[ -]?[0-9]){3,}(?![0-9a-z])/;
+const NOBODY = /(?<![a-z])(?:nobody|no ?one|no-one)(?: [a-z]+){0,2} (?:knows?|may|must|should|can|sees?|finds?|hears?)(?![a-z])/;
+/**
+ * Does the person say something of themselves in words that are all plain? A sentence whose subject is "I", "we" or what is mine or ours is about the work only if it has a word of the work in it; and with a day, a week or a month even that
+ * word can mean something else ("a check on monday", "we can run for two more months"). A client may be a person, and what is released not a program. A sentence that begins with "there's" or "it's" and comes to "me" is the same. English only.
+ */
+function ofOneself(plain: string): boolean {
+  if (RATE.test(plain) || TOLD.test(plain) || NOBODY.test(plain)) return true;
+  return plain.split(/[,.!?;:()\n]+|\s-+\s|\s(?:so|but|because|and|anyway|then|or)\s/).some((p) => {
+    const part = p.trim().replace(/^(?:(?:and|but|so|because|also|now|well|sorry|hello|hey|yes|no|ok|okay|as|since|today|maybe|then) )+/, "");
+    const own = /^(?:(?:[0-9]+|one|two|three|four|five|some|half|most|all|both|none|many) of us|i|we|my|our|i've|we've|i'd|we'd|i'll|we'll|we're|i'm)(?![a-z'])/.test(part);
+    if (!own && !(/^(?:there|there's|it|it's|this|that|that's|nothing|everything|all)(?![a-z'])/.test(part) && /(?<![a-z'])(?:me|us|i|we)(?![a-z'])/.test(part))) return false;
+    const all = part.match(/[\p{L}\d][\p{L}\d']*/gu) ?? [];
+    if (all.length < 5 || /(?<![a-z'])(?:you|your|you're|you've|you'll|yourself|claude)(?![a-z'])/.test(part)) return false;
+    if (own && CALENDAR.test(part)) return true;
+    // "i see no way out" says nothing of what is on the screen
+    return (!OF_THE_WORK.test(part) || /(?<![a-z'])(?:no|nothing|nowhere|none|never|any ?more)(?![a-z'])/.test(part)) && !all.some((w) => w.length > 2 && !/^(?:clients?|releas(?:e|es|ed|ing))$/.test(w) && (WORK.has(w) || inflected(w, WORK)));
+  });
+}
 /** Is every word of it a plain one? A name or a rare word is not. */
 const plainly = (text: string): boolean => reading(text).words.every(plainWord);
 /**
  * For the recorder: does the message stay without any label? So it does when a list finds something, in a language that can not be judged, and when a word stands in it that is on none of our lists of plain
  * words: the lists miss every hint ("the scan showed something on my lung"), and a label can wait.
  */
-export const mayBePrivate = (text: string): boolean => !known(text) || !plainly(text) || touches(text) || aside(reading(text).plain);
+export const mayBePrivate = (text: string): boolean => !known(text) || !plainly(text) || touches(text) || aside(reading(text).plain) || ofOneself(reading(text).plain);
 /** What is said about the way to work without one of the words of `WORK`. */
 const ABOUT = /\b(?:stop|don't|quit|never|always|no more|without) (?:say(?:ing)? sorry|apologi[sz](?:e|ing)|guess(?:ing)?|(?:ask(?:ing)? (?:me )?)?(?:so many |too many |any |more )?questions?|rambl(?:e|ing)|assum(?:e|ing)|invent(?:ing)?|repeat(?:ing)?)\b/;
 /** For the reader, which sends the words: the same, and the message has to say that it is about the work. What is private and said in plain words alone still gets through. */
