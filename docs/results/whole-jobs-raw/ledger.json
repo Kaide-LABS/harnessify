@@ -108,6 +108,18 @@
    "usd": 0.42025379999999996,
    "claude": 0.42025379999999996,
    "scout": 0
+  },
+  {
+   "id": "run-calendar-2-with",
+   "usd": 0,
+   "claude": 0,
+   "scout": 0
+  },
+  {
+   "id": "run-calendar-2-without",
+   "usd": 0,
+   "claude": 0,
+   "scout": 0
   }
  ]
 }

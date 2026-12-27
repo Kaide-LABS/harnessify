@@ -1,0 +1,51 @@
+{
+ "id": "run-calendar-2-with",
+ "part": "run",
+ "job": "calendar",
+ "round": 2,
+ "side": "with",
+ "version": "2.1.358",
+ "end": "success",
+ "failedCall": true,
+ "right": false,
+ "failed": [
+  "-q -p no:cacheprovider tests/integration_tests/user_household_tests/test_hidden.py -k duration",
+  "-q -p no:cacheprovider tests/integration_tests/user_household_tests/test_hidden.py -k lang"
+ ],
+ "seconds": 0.7,
+ "usd": 0,
+ "claude": 0,
+ "models": {},
+ "cold": 0,
+ "warm": 0,
+ "listed": 0,
+ "hour": 0,
+ "scout": {
+  "usd": 0,
+  "questions": []
+ },
+ "tokens": {},
+ "requests": 0,
+ "helpers": 0,
+ "finds": 0,
+ "gets": 0,
+ "questions": [],
+ "calls": {},
+ "searchesBefore": 0,
+ "searchesAfter": 0,
+ "readsAfter": 0,
+ "filesAfter": 0,
+ "money": {},
+ "steps": [],
+ "perRequest": [],
+ "denied": [],
+ "refused": [],
+ "index": {
+  "seconds": 1.8140117109999998,
+  "status": 0
+ },
+ "servers": [
+  "plugin:hfy-search:hfy: connected"
+ ],
+ "errors": ""
+}
