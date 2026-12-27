@@ -1,6 +1,13 @@
 # Harnessify
 
-Small tools for people who let an AI coding agent work on their project. The aim is to cut the tokens the agent spends reading and writing without making its work worse. **That aim is not proven**, see below. Harnessify calls no model unless you switch the scout on for a project.
+Small tools for people who let an AI coding agent work on their project. The aim is to cut the tokens the agent spends reading and writing without making its work worse. Early tests are promising, but **that aim is not proven yet**, see below. Harnessify calls no model unless you switch the scout on for a project.
+
+## Early results
+
+- **Reading: 20% cheaper** with the search, on two small jobs, with every result right.
+- **Writing and thinking: 37% cheaper** for the whole job with a token budget, on six small jobs. This is an experiment and not yet in the tool.
+
+This is early testing. We are confident that savings will continue in larger tests, which come next. The two were tested separately, and the budget was set from earlier runs of the same jobs. [The numbers and their limits](docs/results/EARLY_SAVINGS.md).
 
 ## What works today
 
@@ -15,13 +22,13 @@ Small tools for people who let an AI coding agent work on their project. The aim
 
 - Everything here was tested by the people and agents who built it, not by outside users.
 - Installing from GitHub, switching on, switching off and removing were tried by hand on Linux only. On Windows and macOS automatic tests do the same with a packed copy; nobody has tried it there by hand.
-- The search was tried in real Claude Code sessions, a few dozen short tasks in public projects ([what came out](docs/results/PLUGIN_FIND.md)); that is far too few to say whether it saves anything. OpenCode connects to it. It was not tried in Cursor.
+- The search was tried in real Claude Code sessions, a few dozen short tasks in public projects ([what came out](docs/results/PLUGIN_FIND.md)); those tasks were too few to measure a saving. A later test of whole jobs is under Early results. OpenCode connects to it. It was not tried in Cursor.
 
 ## What is not proven
 
 - **The pass marks of the search were not met** ([measurements](docs/results/PHASE1A_QUALITY.md)). On the questions kept apart from tuning it found 36.1 percent of the wanted places where the mark is 55, with a precision of 9.4 percent where the mark is 25, at a budget of 8,000 tokens. Questions about a name do much better than questions that describe behaviour in other words (8 of 9 against 5 of 27 on that set). Limits of these numbers: a small set (27 questions), code only, measured on an earlier version of the search that was not measured on this set again after later fixes.
 - The writing limit has **not been shown to save anything**.
-- **No end-to-end saving with a real model has been measured**, and none is promised.
+- **A saving on larger or longer jobs has not been measured**, and none is promised.
 
 ## Install, switch on, switch off, remove
 

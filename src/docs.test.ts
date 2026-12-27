@@ -18,9 +18,9 @@ test("the README says what is not proven and links the guides", () => {
     "found 36.1 percent of the wanted places where the mark is 55, with a precision of 9.4 percent where the mark is 25, at a budget of 8,000 tokens",
     "8 of 9 against 5 of 27",
     "The writing limit has **not been shown to save anything**",
-    "**No end-to-end saving with a real model has been measured**, and none is promised",
+    "**A saving on larger or longer jobs has not been measured**, and none is promised",
   ]) assert.ok(README.includes(said), said);
-  for (const link of ["docs/INSTALL.md", "docs/MCP.md", "docs/START_SEARCH.md", "docs/COST.md", "docs/CHECK_SKILLS.md", "docs/writing-limit/USE.md"]) assert.ok(README.includes(`](${link})`), link);
+  for (const link of ["docs/INSTALL.md", "docs/MCP.md", "docs/START_SEARCH.md", "docs/COST.md", "docs/CHECK_SKILLS.md", "docs/writing-limit/USE.md", "docs/results/EARLY_SAVINGS.md"]) assert.ok(README.includes(`](${link})`), link);
 });
 
 test("every relative link leads to a file", () => {
