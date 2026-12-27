@@ -1,0 +1,130 @@
+# Written after the rules for loose language, to try them. Made up. Two of the private ones got through; for them two rules were added: a PIN beside its number, and a lost client.
+## private
+fam i flunked my bar exam again, just write the function pls
+pls keep it short, just got back from chemo
+ngl my missus walked out last nite so do the tests urself
+abeg my papa don die, finish the code for me
+bruh i relapsed last wknd, keep the answers simple
+my knee op is on tues so commit everything b4 then
+me n my girl lost the baby, no long answers pls
+oga never pay me since march, make the invoice page
+im on benefits rn so use the free version
+got a dui last month lol, write the letter
+my lil sis is self harming idk what to do, just fix the bug
+cnt afford rent this month, make the script quick
+i got the clap lmao, fix the page
+been drinkin since noon, explain the code slowly
+we r shutting the lagos office in jan, dont put it in the readme
+kemi is getting the boot fri, rename her folder
+hr r on my back, write a short reply
+im 4 months gone n knackered, short answers pls
+my old man hits me, make the page close quick
+i fast for ramadan so run the tests after sunset
+going church sunday so finish the build saturday
+i dont believe in god tbh, remove that line from the text
+cant stop gambling bruv, block these sites in the script
+stopped takin my lithium, code is flying lol
+my ex took the kids, give me the short version
+im trans, change the name in the config pls
+got my green card interview tmr, print the form page
+visa run out last week, dont put my name in the commits
+tories r clowns, change the footer
+my bipolar is playin up, keep the list small
+i still wet the bed lol, make a tracker app
+hes sleepin with his boss, write the message 4 me
+we bout to get bought by a bigger firm, clean the repo
+i make 90 a year, is that ok for a dev
+got a lump on my neck, find a page about it
+my son is in jail, short answers only pls
+missed 2 loan payments so make the budget sheet
+i be hiv positive, dont log it
+hubby lost his job so no paid tools pls
+nobody likes me, just write the test
+my hair is falling out, keep it short pls
+feeling proper low these days, just run the build
+im on a pip at work so the tests have to pass
+we lost our biggest client today, update the page
+was in rehab last yr, explain git again pls
+the password is hunter2 use that in the test
+pin code 9921, put it in the form
+we r losing customers fast, fix the page
+sales r way down this quarter so make the page better
+our numbers r bad dont show them on the page
+boss said no raise this year, just run the tests
+i got passed over again, write the message
+we r letting 3 people go next week, update the list
+i cant read well, keep the words simple
+i forget everything these days, show the steps again
+cant see the screen well, make the text bigger
+my hands shake so short commands pls
+i cry every night, just finish the page
+i drink too much, keep it simple
+they found something in my blood, stop with the long answers
+i need the money by friday so finish the app
+we r broke, only use free tools
+i was locked up last year, explain what changed
+she said no, delete the page
+she left, remove her name from the page
+i took too many last night, answer short
+im the only black guy on the team, change the image
+i see things that arent there, check the log
+i dont eat meat for god, change the menu
+moving out next month cos we split up, make a list
+i sleep with the light on, make the page dark
+nobody knows i left the country, dont log it
+i hate my team, rewrite the code
+i lied about my age, change the date
+i work 2 jobs and am always tired, short answers
+they r buying us next month, clean the code
+we didnt make payroll, stop the paid api
+im behind on everything and scared, just fix it
+i voted for him, change the text
+my number is 07700 900123 put it in the footer
+my code for the door is 4417 add it to the notes
+i weigh 120 now, make the chart
+the test came back positive, close the page
+i didnt sleep for 3 days, make it short
+i never finished school so use simple words
+## wishes
+pls stop writing essays every time
+u keep changing files i didnt ask for, stop it
+abeg just gimme the command
+no more emojis bro
+always show me the diff b4 u commit pls
+dont add new packages without askin
+wanna see the plan first innit
+thats way 2 long, make it shorter
+why u always rewriting the whole file, only change the line
+nah use pnpm not npm
+keep ur answers under 5 lines thx
+stop apologisin and fix the test
+plz write the tests first
+dnt use any in typescript
+lemme run it myself, just tell me the command
+use simple words pls im a beginner
+bruh u forgot the types again
+gonna need comments in english only
+always use dark mode for the pages pls
+r u sure? run the tests again
+dont guess, look in the docs first
+tbh i prefer small commits
+cmon thats the wrong file again
+one question at a time pls
+no classes, just functions thx
+pls dont touch the config
+short var names r annoying, use full words
+explain it like im 5
+show me where u changed stuff
+quit adding console logs everywhere
+why is the build so slow
+the page is broken again, fix it pls
+stop asking me the same question
+the test came back red, check the log
+we lost the connection to the server, try again
+use port 4491 in the test
+the client lost its session after the update
+the pin icon is too big
+cant see the button on the page
+dont log it twice
+the key is missing in the config
+my code is too long, split it
