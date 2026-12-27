@@ -7,6 +7,7 @@ import { config, Failed } from "./back.ts";
 import type { Ask } from "./back.ts";
 import { CODE_BYTES, ENTRY_BYTES, OPENED_BYTES, contentsText, wanted } from "./contents.ts";
 import type { Entry } from "./contents.ts";
+import { find, render } from "./find.ts";
 import { WIDE, answer, bench, configure, honest, isPicks, live, pick, program, project, seen } from "./findkit.ts";
 import type { Bench, Seen } from "./findkit.ts";
 import { ranked, served } from "./layer.ts";
@@ -18,7 +19,24 @@ const filler = (n: number, lines = 8): string => Array.from({ length: lines }, (
 const fn = (n: number, lines = 8): string => `export function keepSession${n}(session) {\n  // a session is renewed before it runs out\n${filler(n, lines)}  return session;\n}\n`;
 /** So much code about sessions that most of it is on no list. */
 const wide = (more = {}, folder = "src/much"): Record<string, string> => ({ ...Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`${folder}/part${i}.js`, fn(i)])), ...more });
-const on = (files = wide(), view: Bench["view"] = ON): Bench => Object.assign(bench(files), { view });
+const WIDE_FILES = wide();
+let shared: Bench | null = null;
+/** The wide project is written once, for all tests that do not change it: 500 new files for each would hold up the tests beside this one on Windows. Nothing is known in it from before. */
+const on = (files: Record<string, string> = WIDE_FILES, view: Bench["view"] = ON): Bench => {
+  if (files !== WIDE_FILES) return Object.assign(bench(files), { view });
+  shared ??= bench(files);
+  shared.db!.exec("DELETE FROM finding; DELETE FROM evidence");
+  const b: Bench = {
+    ...shared, view, calls: [],
+    async go(q, ask = null, budget = 2500) {
+      const counted: Ask | null = ask === null ? null : (p, ms) => (b.calls.push(p), ask(p, ms));
+      const r = await find({ ...b, ask: counted }, q, budget, true);
+      return { r, text: render(r) };
+    },
+  };
+  b.ix.update();
+  return b;
+};
 
 const isOpened = (p: string): boolean => p.startsWith("You chose lines");
 interface Line { no: string; path: string; from: number; to: number; text: string }
@@ -42,7 +60,8 @@ const places = (r: { ranges: readonly { path: string; from: number; to: number }
 test("with both settings off the requests are byte for byte those of 757f92e, before the settings were there", async () => {
   // if the usual instruction or list is changed on purpose, this sum changes with it
   for (const view of [undefined, { contents: false, list: 1 } as const]) {
-    const b = Object.assign(bench(wide()), view === undefined ? {} : { view });
+    const b = on(undefined, view);
+    if (view === undefined) delete (b as { view?: unknown }).view;
     for (const q of [WIDE, "which part holds the session and what does it return"]) assert.equal((await b.go(q, honest())).r.scout, "used");
     assert.equal(b.calls.length, 4);
     assert.equal(sha256(b.calls.join("\0")), "cba3ed78dc5482922f2f10cb4292247b887e6e7b9e1673d6f88a8e55cc18710b");
@@ -202,9 +221,10 @@ test("no added line stands twice, and none takes a pick out of the answer", asyn
 });
 
 test("a list twice as long, and nothing else", async () => {
-  const usual = on(wide(), { contents: false, list: 1 });
-  const b = on(wide(), DOUBLE);
-  for (const x of [usual, b]) await x.go(WIDE, honest());
+  const usual = on(undefined, { contents: false, list: 1 });
+  await usual.go(WIDE, honest());
+  const b = on(undefined, DOUBLE);
+  await b.go(WIDE, honest());
   const [one, two] = [usual, b].map((x) => x.calls[1] as string) as [string, string];
   const size = (p: string): number => seen(p).reduce((n, s) => n + s.lines.reduce((m, l) => m + Buffer.byteLength(l) + 8, 0), 0);
   assert.ok(size(one) <= 70_000 && size(two) > 1.9 * size(one) && size(two) <= 140_000, `${size(one)} ${size(two)}`);
@@ -217,8 +237,10 @@ test("a list twice as long, and nothing else", async () => {
 });
 
 test("an answer is known again as long as the code behind the contents is the same, and is checked against what was shown for it", async () => {
+  const changing = on(wide()); // a project of its own: files are changed
   for (const view of [ON, DOUBLE]) {
-    const b = on(wide(), view);
+    const b = view === ON ? changing : Object.assign(changing, { view, calls: [] });
+    b.db!.exec("DELETE FROM finding");
     const ask: Ask = view === ON ? opening(three) : honest();
     const { r } = await b.go(WIDE, ask);
     const calls = b.calls.length;
@@ -234,7 +256,7 @@ test("an answer is known again as long as the code behind the contents is the sa
 });
 
 test("another setting asks the known question again without the first call; if nobody can be asked the kept answer is good", async () => {
-  const b = on(wide(), { contents: false, list: 1 });
+  const b = on(undefined, { contents: false, list: 1 });
   await b.go(WIDE, honest());
   for (const view of [ON, DOUBLE, { contents: false, list: 1 } as const]) {
     Object.assign(b, { view, calls: [] });
@@ -256,7 +278,7 @@ test("no secret and no order in the contents", async () => {
 });
 
 test("the settings: off by default, wrong values and both together are named, and they reach the search", () => {
-  const d = desk(project(wide()));
+  const d = desk(project(Object.fromEntries(Object.entries(WIDE_FILES).slice(0, 220))));
   const file = join(d.home, ".config/hfy/config.json");
   assert.deepEqual([config(file).contents, config(file).list], [false, 1]);
   for (const [scout, key] of [[{ contents: "yes" }, "scout.contents"], [{ contents: 1 }, "scout.contents"], [{ contents: null }, "scout.contents"], [{ list: 3 }, "scout.list"], [{ list: "2" }, "scout.list"], [{ list: 0 }, "scout.list"], [{ contents: true, list: 2 }, "scout.list"]] as const) {
