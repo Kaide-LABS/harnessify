@@ -318,15 +318,13 @@ export function on(folder: string): string {
 }
 
 /** The scout was switched on after lean: what it would put back holds our entries, so they are taken out there too. */
-function tellScout(p: Project, id: string, record: Record_, now: Buffer, left: Buffer | null): void {
+function tellScout(p: Project, id: string, record: Record_): void {
   const s = scoutOf(p);
   const file = settingsOf(p.root);
   const c = s?.record.changes.find((x) => x.kind === "settings");
   const before = unpack(c?.before ?? null);
   if (s === null || c === undefined || before === null || (s.how !== "here" && s.how !== "moved") || saidIn(before, file)?.id !== id) return;
-  const clean = strip(before, record, file);
-  if (left !== null && sha256(now) === c.written) c.written = sha256(left);
-  c.before = pack(clean);
+  c.before = pack(strip(before, record, file));
   const claude = dirname(c.path);
   if (record.folder && !s.record.folders.includes(claude)) s.record.folders.unshift(claude);
   const was = readFileSync(s.file);
@@ -346,7 +344,7 @@ const idle = (root: string | null): string[] => ids().filter((id) => {
   if (r === null) return root === null;
   return (root === null || r.root === root) && here(r.root)?.found.id !== id;
 });
-const roots = (folder: string | null): string[] => (folder === null ? [...new Set(ids().flatMap((id) => load(id)?.root ?? []))].filter((r) => existsSync(r)) : [project(folder).root]);
+const roots = (folder: string | null): string[] => (folder === null ? [...new Set(ids().flatMap((id) => load(id)?.root ?? []))] : [project(folder).root]);
 
 export function planOff(folder: string | null): Changes {
   const change: string[] = [];
@@ -374,7 +372,7 @@ export function off(folder: string | null): string {
     unchanged(root, h.now);
     const { now, found, left } = h;
     const p = project(root);
-    tellScout(p, found.id, found.record, now, left);
+    tellScout(p, found.id, found.record);
     replace(settingsOf(root), now, left);
     const claude = dirname(settingsOf(root));
     if (left === null && found.record.folder && readdirSync(claude).length === 0) rmdirSync(claude);

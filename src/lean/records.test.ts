@@ -62,7 +62,7 @@ test("a call counts only as a real call of the last 30 days, also of a helper, a
   const text = 'he said {"type":"tool_use","name":"Workflow"}';
   session(d, "p/one", [said(text, "m1"), { type: "user", timestamp: ago(1), message: { content: [{ type: "tool_use", name: "Workflow" }] } }, "not json", call("ReportFindings", 31)]);
   assert.equal(off(d), "PushNotification, ReportFindings, ScheduleWakeup, Workflow");
-  session(d, "p/one/subagents/agent-1", [said("x".repeat(9_000_000), "long"), call("Workflow", 29)], "");
+  session(d, "p/one/subagents/agent-1", [said("x".repeat(9_000_000), "long"), { ...call("Workflow", 29), padding: "x".repeat(9_000_000) }], "");
   assert.equal(off(d), "PushNotification, ReportFindings, ScheduleWakeup");
   // a record that nobody wrote to for a month is not even opened
   const old = join(d.home, ".claude/projects/p/two.jsonl");

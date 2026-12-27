@@ -8,6 +8,7 @@ Small tools for people who let an AI coding agent work on their project. The aim
 |---|---|
 | Search | finds places in a project and gives the exact current lines, on the command line (`hfy find`) or inside Claude Code and other AI tools (`hfy on search`, [START_SEARCH.md](docs/START_SEARCH.md)) |
 | Writing limit | limits how much code Claude Code may write for a task, switched per folder |
+| Lean | leaves the descriptions of tools you do not use out of Claude Code's start, switched per folder; what it saves in whole jobs is not measured yet ([LEAN.md](docs/LEAN.md)) |
 | `hfy cost` | shows what your Claude Code sessions paid for ([COST.md](docs/COST.md)) |
 | `adapt check-skills` | lists what Claude Code loads and what of it runs by itself ([CHECK_SKILLS.md](docs/CHECK_SKILLS.md)) |
 

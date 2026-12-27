@@ -1,7 +1,9 @@
 // `hfy on | off lean`, `hfy lean allow`: the person's settings file comes back byte for byte, and nothing of theirs is lost on the way.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { git, print, put } from "../limit/testkit.ts";
 import { inside } from "../setup/testkit.ts";
@@ -46,6 +48,10 @@ for (const [what, text] of Object.entries(FILES)) {
     lean(d, "on");
     assert.deepEqual(json(d).permissions.deny.slice(-LOADED.length), LOADED);
     assert.deepEqual(Object.keys(json(d).hooks), ["SessionStart", "UserPromptSubmit"]);
+    const now = readFileSync(settings(d), "utf8");
+    assert.equal(now.startsWith("\uFEFF"), text?.startsWith("\uFEFF") === true, "the mark at the start");
+    assert.equal(/\r\n/.test(now), /\r\n/.test(text ?? ""));
+    if (/\r\n/.test(now)) assert.doesNotMatch(now, /[^\r]\n/, "no line end of the other kind");
     assert.match(good(d.hfy("features")), /^lean +on /m);
     lean(d, "off");
     assert.deepEqual(all(d.dir), before);
@@ -118,7 +124,7 @@ test("the hook taken out by hand: off still finds its entries; all taken out: of
 });
 
 test("not valid, not UTF-8, another shape, a link: nothing is written, and it says why", () => {
-  for (const text of ["{ // mine\n}", "[]", '{"permissions": []}', '{"permissions": {"deny": "Bash"}}', '{"hooks": {"SessionStart": {}}}', Buffer.from([0xff, 0xfe, 0x7b, 0, 0x7d, 0])]) {
+  for (const text of ["{ // mine\n}", "[]", '{"permissions": []}', '{"permissions": {"deny": "Bash"}}', '{"hooks": {"SessionStart": {}}}', Buffer.from([0xff, 0xfe, 0x7b, 0, 0x7d, 0]), Buffer.from('{"a": "\xfc"}', "latin1")]) {
     const d = desk();
     put(d.dir, { [FILE]: text });
     const before = all(d.dir);
@@ -161,6 +167,29 @@ test("changed between the question and the yes: nothing is written, on and off",
     assert.equal(readFileSync(settings(d), "utf8"), `${now} `);
     assert.equal(records(d).length, 1, "the way back stays");
   });
+});
+
+test("changed in the very moment of writing: the other's text stays, and nothing of ours is left", async () => {
+  for (const text of [null, "{}"]) {
+    const d = desk();
+    if (text !== null) put(d.dir, { [FILE]: text });
+    const real = fs.fsyncSync;
+    // our new file is on the disk and not yet in place: now somebody else writes
+    fs.fsyncSync = (fd) => {
+      real(fd);
+      writeFileSync(settings(d), '{"theirs": 1}');
+    };
+    syncBuiltinESMExports();
+    try {
+      await within(d, () => assert.throws(() => on(d.dir), /meanwhile; nothing was written/));
+    } finally {
+      fs.fsyncSync = real;
+      syncBuiltinESMExports();
+    }
+    assert.equal(readFileSync(settings(d), "utf8"), '{"theirs": 1}');
+    assert.deepEqual(readdirSync(dirname(settings(d))), ["settings.local.json"]);
+    assert.deepEqual(records(d), []);
+  }
 });
 
 test("the file keeps its rights, and no half-written file is left beside it", { skip: process.platform === "win32" }, () => {
@@ -276,6 +305,13 @@ test("a record or a hook that was tampered with can not make lean deny or take o
     assert.throws(() => allow(d.dir, "Monitor"), /never switches off Bash/);
     off(d.dir);
   });
+  assert.deepEqual(json(d), { permissions: { deny: ["Bash"] } });
+  // the hook gone by hand, so that only the record says what is ours
+  lean(d, "on");
+  writeFileSync(settings(d), JSON.stringify({ permissions: json(d).permissions }));
+  const again = join(d.home, "state/harnessify/lean", records(d)[0] as string);
+  writeFileSync(again, JSON.stringify({ ...JSON.parse(readFileSync(again, "utf8")), tools: ["Bash", ...LOADED] }));
+  lean(d, "off");
   assert.deepEqual(json(d), { permissions: { deny: ["Bash"] } });
 });
 

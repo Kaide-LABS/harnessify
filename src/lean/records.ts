@@ -81,7 +81,7 @@ export function used(tools: readonly string[]): Set<string> {
     const open = tools.filter((t) => !found.has(t));
     if (open.length === 0) break;
     for (const r of lines(file, open.map((t) => `"name":"${t}"`)))
-      if (recent(r)) for (const b of blocks(r)) if (b?.type === "tool_use" && open.includes(b.name)) found.add(b.name);
+      if (recent(r)) for (const b of blocks(r)) if (open.includes(b?.name)) found.add(b.name);
   }
   return found;
 }

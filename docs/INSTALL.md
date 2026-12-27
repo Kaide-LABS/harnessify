@@ -50,7 +50,8 @@ If npm says that it needs administrator rights, do not force it. Use Node from n
 | `hfy features` | lists what there is and whether it is on |
 | `hfy on limit` | the writing limit for Claude Code, **for the folder you are in** |
 | `hfy on search` | the search for Claude Code, **for every project** |
-| `hfy off limit` or `hfy off search` | switches it off |
+| `hfy on lean` | a smaller start for Claude Code, **for the folder you are in** ([LEAN.md](LEAN.md)) |
+| `hfy off limit` or `hfy off search` or `hfy off lean` | switches it off |
 
 `on`, `off` and `remove` first show every file they will make, change or delete, and ask. `--yes` skips the question. Sessions of Claude Code that are already open have to be started anew.
 
@@ -84,7 +85,7 @@ What `adapt` recorded stays with `--data` too. `adapt forget everything` deletes
 
 ## After an update
 
-After an update of Node or Harnessify type `hfy on` again for each feature that is on (for the limit: in each folder), also when `hfy features` still says on.
+After an update of Node or Harnessify type `hfy on` again for each feature that is on (for the limit and lean: in each folder), also when `hfy features` still says on.
 
 If the recorder of `adapt` was on, type `adapt status` once: before that, the earlier recorder can go on storing what you type (see [adapt/USE.md](adapt/USE.md)).
 

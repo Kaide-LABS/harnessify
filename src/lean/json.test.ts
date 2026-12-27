@@ -24,6 +24,7 @@ test("missing parts on the way are made, laid out like the file, and pruned only
   for (const text of ["{}\n", '{\n    "a": 1\n}\n', '{"a":1}', '{\r\n  "hooks": {}\r\n}']) {
     let more = add(text, ["hooks", "Stop"], { hooks: [1] });
     assert.deepEqual(JSON.parse(more), { ...JSON.parse(text), hooks: { Stop: [{ hooks: [1] }] } });
+    if (text.includes("\r\n")) assert.doesNotMatch(more, /[^\r]\n/);
     assert.equal(prune(more, ["hooks", "Stop"]), more, "not empty");
     more = prune(prune(take(more, ["hooks", "Stop"], () => true) as string, ["hooks", "Stop"]), ["hooks"]);
     const { hooks: _, ...rest } = JSON.parse(text);
