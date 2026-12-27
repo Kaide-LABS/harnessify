@@ -43,4 +43,4 @@ Places found; picks right (share of the printed text that belongs to the answer)
 - **Contents are out** if Haiku opens under half of the places that only the contents show.
 - **The doubled list is out** if under 70% of its listed places are found.
 - Both out: stop, and spend nothing on new questions.
-- Few places decide this: only about one in seven stands in the contents alone, some 13 in one round. Half of them opened can be 5 or 8 by chance.
+- Few places decide this: only about one in six stands in the contents alone, 15 in this round. Half of them opened can be 5 or 10 by chance.
