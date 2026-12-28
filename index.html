@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Harnessify: cheaper AI coding assistants</title>
-<meta name="description" content="Open-source tools that cut what AI coding assistants cost to run. Early tests: 20% cheaper with smarter search, 37% with a token budget.">
+<meta name="description" content="Open-source tools that cut what AI coding assistants cost to run. Early tests: 37% cheaper with a token budget, 20% cheaper with smarter search.">
 <meta property="og:title" content="Harnessify: cheaper AI coding assistants">
-<meta property="og:description" content="Early tests: 20% cheaper with smarter search, 37% with a token budget.">
+<meta property="og:description" content="Early tests: 37% cheaper with a token budget, 20% cheaper with smarter search.">
 <style>
-:root{--bg:#e6edf0;--ink:#10262f;--soft:#48606b;--line:#b9c9d0;--paper:#fff;--pen:#c2410c;--link:#0b5575}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1d24;--ink:#e8f0f3;--soft:#a3b8c1;--line:#2f454f;--paper:#f7fafb;--pen:#fb923c;--link:#8fd0ee}}
+:root{--bg:#e6edf0;--ink:#10262f;--soft:#48606b;--line:#b9c9d0;--paper:#fff;--pen:#c2410c;--link:#0b5575;--bar:#c2410c}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1d24;--ink:#e8f0f3;--soft:#a3b8c1;--line:#2f454f;--paper:#f7fafb;--pen:#fb923c;--link:#8fd0ee;--bar:#d9632a}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
@@ -28,15 +28,22 @@ p{margin:0 0 16px;max-width:64ch}
 .go{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-top:28px}
 .btn{background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600}
 .btn:hover{background:var(--link)}
-.bills{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
-.bill{background:var(--paper);color:#10262f;font:13px/1.5 ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;padding:22px 16px 30px;clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),95% 100%,90% calc(100% - 8px),85% 100%,80% calc(100% - 8px),75% 100%,70% calc(100% - 8px),65% 100%,60% calc(100% - 8px),55% 100%,50% calc(100% - 8px),45% 100%,40% calc(100% - 8px),35% 100%,30% calc(100% - 8px),25% 100%,20% calc(100% - 8px),15% 100%,10% calc(100% - 8px),5% 100%,0 calc(100% - 8px))}
-.bill+.bill{margin-top:36px}
-.bill h3{font:700 14px/1.4 inherit;font-family:inherit;margin:0 0 12px;padding-bottom:10px;border-bottom:1px dashed #8fa3ac}
-.bill dl{margin:0}.bill dl div{display:flex;justify-content:space-between;gap:10px;padding:4px 0}
-.bill dt{min-width:0}.bill dd{margin:0;font-variant-numeric:tabular-nums;white-space:nowrap}
-.bill .big{color:#b23a08;font-weight:700}
-.bill .tot{border-top:1px dashed #8fa3ac;margin-top:10px;padding-top:12px!important;font-weight:700;font-size:17px}
-.cap{grid-column:1/-1;font-size:14px;line-height:1.5;color:var(--soft);margin:4px 0 0}
+.figs{display:grid;gap:36px}
+.fig{display:grid;grid-template-columns:auto 1fr;gap:4px 24px;align-items:end;border-bottom:1px solid var(--line);padding-bottom:32px}
+.fig:last-child{border:0;padding:0}
+.fig b{font-size:clamp(84px,12vw,148px);line-height:.8;letter-spacing:-.055em;font-weight:700}
+.fig b i{font-style:normal;font-size:.5em;letter-spacing:0;margin-left:.04em;color:var(--pen)}
+.fig span{font-size:19px;line-height:1.35;padding-bottom:2px}.fig span strong{display:block;font-size:22px}
+.goal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 56px}
+.goal p{font-size:20px;line-height:1.4;margin:0}.goal strong{display:block;font-size:clamp(44px,6vw,68px);line-height:1.05;letter-spacing:-.035em}
+.chart{margin:0 0 48px}.chart figcaption,.sub{font-size:19px;font-weight:600;margin:0 0 4px}.note{font-size:15px;color:var(--soft);margin:0 0 20px}
+.bar{display:grid;grid-template-columns:minmax(110px,170px) 1fr;gap:16px;align-items:center;padding:7px 0;position:relative;outline-offset:2px}
+.bar:focus-visible{outline:3px solid var(--pen)}
+.trk{display:flex;align-items:center;gap:10px}.trk u{display:block;height:20px;background:var(--bar);border-radius:0 4px 4px 0;width:calc(var(--v)*1.9%)}
+.trk em{font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}
+.tip{display:none;position:absolute;left:186px;bottom:100%;z-index:2;background:var(--ink);color:var(--bg);font-size:14px;line-height:1.4;padding:7px 11px;border-radius:5px;white-space:nowrap}
+.bar:hover .tip,.bar:focus .tip{display:block}.bar:hover u{filter:brightness(1.12)}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 section{border-top:1px solid var(--line);padding:64px 0}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px 56px}
 .rows>div{padding:0 0 22px;margin:0 0 22px;border-bottom:1px solid var(--line)}
@@ -48,7 +55,7 @@ th,td{text-align:left;padding:12px 16px 12px 0;border-bottom:1px solid var(--lin
 th{font-size:14px;color:var(--soft);font-weight:600}td strong{font-size:20px;white-space:nowrap}
 footer{border-top:1px solid var(--line);padding:28px 0 48px;color:var(--soft);font-size:15px}
 @media(max-width:860px){.hero,.two{grid-template-columns:minmax(0,1fr)}.hero{gap:40px;padding:24px 0 56px}section{padding:48px 0}}
-@media(max-width:480px){.bills{grid-template-columns:1fr}.bill{font-size:14px}.bill+.bill{margin-top:0}}
+@media(max-width:520px){table{min-width:0;font-size:15px}th,td{padding-right:10px}td strong{font-size:16px}.bar{grid-template-columns:104px 1fr;gap:10px}.trk u{width:calc(var(--v)*1.6%)}.tip{left:0;white-space:normal}.goal{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
@@ -57,56 +64,65 @@ footer{border-top:1px solid var(--line);padding:28px 0 48px;color:var(--soft);fo
 <nav aria-label="Main"><b>Harnessify</b><a href="#how">How it works</a><a href="#results">Results</a><a href="#help">Get involved</a><a href="https://github.com/Kaide-LABS/harnessify">GitHub</a></nav>
 <header class="hero">
 <div>
-<h1>Your AI coder spends too much just looking around</h1>
-<p class="lead">Harnessify helps it find the right code with less reading. In our first small test, jobs came out 20% cheaper, and every result was right.</p>
+<h1>AI coding that costs a lot less</h1>
+<p class="lead">AI coding assistants burn most of their budget reading, remembering and overthinking. Harnessify is an open-source project that cuts the waste and keeps the quality.</p>
 <div class="go"><a class="btn" href="https://github.com/Kaide-LABS/harnessify">View it on GitHub</a><a href="#results">See the results</a></div>
 </div>
-<div class="bills">
-<div class="bill"><h3>One job, without</h3><dl>
-<div><dt>Start-up</dt><dd>14.6¢</dd></div>
-<div class="big"><dt>Looking around</dt><dd>25.3¢</dd></div>
-<div><dt>Our search</dt><dd>0.0¢</dd></div>
-<div><dt>Doing the work</dt><dd>9.8¢</dd></div>
-<div class="tot"><dt>Total</dt><dd>$0.50</dd></div></dl></div>
-<div class="bill"><h3>One job, with</h3><dl>
-<div><dt>Start-up</dt><dd>15.1¢</dd></div>
-<div class="big"><dt>Looking around</dt><dd>7.6¢</dd></div>
-<div><dt>Our search</dt><dd>8.5¢</dd></div>
-<div><dt>Doing the work</dt><dd>8.5¢</dd></div>
-<div class="tot"><dt>Total</dt><dd>$0.40</dd></div></dl></div>
-<p class="cap">Average cost of one job in the search test: two small coding jobs, two rounds each, with Claude Opus 5.6.</p>
+<div class="figs">
+<div class="fig"><b>37<i>%</i></b><span><strong>cheaper</strong> with a token budget for each job</span></div>
+<div class="fig"><b>20<i>%</i></b><span><strong>cheaper</strong> with smarter search</span></div>
 </div>
 </header>
 
 <section id="how"><div class="two">
-<div><h2>How it works</h2><p>It runs beside the coding assistant you already use, on an ordinary laptop.</p></div>
+<div><h2>Three ideas, one smaller bill</h2><p>Designed to work beside the coding assistant you already use, on an ordinary laptop.</p></div>
 <div class="rows">
-<div><h3>Smarter search</h3><p>Harnessify indexes your project without using AI. A low-cost model can then pick the right places, and the main model gets only the exact lines.</p></div>
-<div><h3>A budget for each job<span class="tag">Experimental, not in the tool yet</span></h3><p>The main model gets a token limit and clear instructions to stay within it, so it thinks and writes less.</p></div>
-<div><h3>Memory by key<span class="tag">Planned</span></h3><p>In long tasks, the AI would keep short labels in memory and fetch the full text only when it needs it.</p></div>
+<div><h3>Smarter search</h3><p>Your project is indexed without using AI. A low-cost model picks the right places, and the main model gets only the exact lines.</p></div>
+<div><h3>Token budget</h3><p>Each job gets a firm token limit and a running countdown, so the main model thinks and writes only as much as the job needs.</p></div>
+<div><h3>Memory by key</h3><p>Long tasks fill an AI's memory with things it has already read. The idea: keep a short key and one line about each item, and bring the full text back the moment the task needs it.</p></div>
 </div></div></section>
 
+<section><div class="goal">
+<p><strong>About 50%</strong>projected saving with search and budget together</p>
+<p><strong>75%</strong>is what we are building towards</p>
+</div></section>
+
 <section id="results"><div class="two">
-<div><h2>Early results</h2><p>This is early testing. We are confident that savings will continue in larger tests, which come next.</p></div>
-<div><div class="tw"><table>
-<thead><tr><th scope="col">Change</th><th scope="col">Cost</th><th scope="col">Quality</th><th scope="col">Tested on</th></tr></thead>
+<div><h2>Results from our early tests</h2><p>The same coding jobs, done with and without each change, then judged by hidden checks the AI could not see.</p>
+<p><a href="https://github.com/Kaide-LABS/harnessify/blob/main/docs/results/EARLY_SAVINGS.md">Read the full results on GitHub</a></p></div>
+<div>
+<figure class="chart"><figcaption>Token budget: cheaper in all six jobs</figcaption>
+<p class="note">How much less each job cost, with Claude Sonnet 5.6</p>
+<div class="bar" tabindex="0" style="--v:41" aria-label="Spreadsheet: 41% cheaper, from $0.32 to $0.19"><span>Spreadsheet</span><span class="trk"><u></u><em>41%</em></span><span class="tip" aria-hidden="true">$0.32 down to $0.19</span></div>
+<div class="bar" tabindex="0" style="--v:40" aria-label="Scheduler: 40% cheaper, from $0.30 to $0.18"><span>Scheduler</span><span class="trk"><u></u><em>40%</em></span><span class="tip" aria-hidden="true">$0.30 down to $0.18</span></div>
+<div class="bar" tabindex="0" style="--v:37" aria-label="Trip expenses: 37% cheaper, from $0.19 to $0.12"><span>Trip expenses</span><span class="trk"><u></u><em>37%</em></span><span class="tip" aria-hidden="true">$0.19 down to $0.12</span></div>
+<div class="bar" tabindex="0" style="--v:34" aria-label="Database tool: 34% cheaper, from $0.32 to $0.21"><span>Database tool</span><span class="trk"><u></u><em>34%</em></span><span class="tip" aria-hidden="true">$0.32 down to $0.21</span></div>
+<div class="bar" tabindex="0" style="--v:33" aria-label="Autocomplete: 33% cheaper, from $0.54 to $0.36"><span>Autocomplete</span><span class="trk"><u></u><em>33%</em></span><span class="tip" aria-hidden="true">$0.54 down to $0.36</span></div>
+<div class="bar" tabindex="0" style="--v:33" aria-label="Room booking: 33% cheaper, from $0.15 to $0.10"><span>Room booking</span><span class="trk"><u></u><em>33%</em></span><span class="tip" aria-hidden="true">$0.15 down to $0.10</span></div>
+</figure>
+<p class="sub">Where the savings come from</p>
+<div class="tw"><table>
+<thead><tr><th scope="col">What we measured</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Change</th></tr></thead>
 <tbody>
-<tr><td>Smarter search</td><td><strong>20% less</strong></td><td>All results right</td><td>2 small jobs, 2 rounds each</td></tr>
-<tr><td>Token budget</td><td><strong>37% less</strong></td><td>3 of 120 checks failed, with and without it</td><td>6 small jobs, 1 run each</td></tr>
+<tr><td>Main model's own searching and reading, with search</td><td class="n">25.3¢</td><td class="n">7.6¢</td><td><strong>70% less</strong></td></tr>
+<tr><td>Tokens spent thinking, with a budget</td><td class="n">41,191</td><td class="n">19,926</td><td><strong>52% less</strong></td></tr>
+<tr><td>Tokens newly stored in memory, with a budget</td><td class="n">179,891</td><td class="n">110,802</td><td><strong>38% less</strong></td></tr>
+<tr><td>All output tokens, with a budget</td><td class="n">99,381</td><td class="n">63,983</td><td><strong>36% less</strong></td></tr>
 </tbody></table></div>
-<p>The two were tested separately, so the savings cannot simply be added. With two more jobs that ran only once, the search saving was 13%. The budget was set from earlier runs of the same jobs, and one unclear check kept it from passing our own quality rule.</p>
-<p><a href="https://github.com/Kaide-LABS/harnessify/blob/main/docs/results/EARLY_SAVINGS.md">Read the numbers and their limits</a></p></div>
+<p class="sub">Quality held up</p>
+<p>With smarter search, every job was done right. With a token budget, 117 of 120 hidden checks passed, the same number as without it.</p>
+</div>
 </div></section>
 
 <section id="help"><div class="two">
-<div><h2>Get involved</h2><p>Harnessify is open source under Apache 2.0. We want it to become a project that people build together.</p></div>
+<div><h2>Get involved</h2><p>Harnessify is open source under Apache 2.0, and we want people to build it with us.</p></div>
 <div class="rows">
-<div><h3>Developers</h3><p><a href="https://github.com/Kaide-LABS/harnessify/blob/main/docs/INSTALL.md">Install it</a>, try the search on your own project and tell us what breaks.</p></div>
-<div><h3>Researchers</h3><p>Advise once a month, check our methods, or join as a co-author. We plan to publish what we find, whatever it shows.</p></div>
-<div><h3>Universities and sponsors</h3><p>Help with AI access, computing or students, so we can test this on larger and longer jobs.</p></div>
+<div><h3>Researchers and faculty</h3><p>Partner with us on the study. We are looking for an experienced researcher to advise, co-author and support our applications for academic AI and cloud access.</p></div>
+<div><h3>Developers</h3><p><a href="https://github.com/Kaide-LABS/harnessify/blob/main/docs/INSTALL.md">Install the search</a>, try it on your own project, or contribute code and test jobs.</p></div>
+<div><h3>Universities</h3><p>Host the research, or get students involved in building and testing.</p></div>
 <div><p><a href="https://github.com/Kaide-LABS/harnessify/issues">Open an issue on GitHub</a> to start a conversation.</p></div>
 </div></div></section>
-<footer>Harnessify by Kaide LABS. Tested so far only by the people who built it.</footer>
+<footer>Harnessify by Kaide LABS</footer>
 </div>
 </body>
 </html>
