@@ -17,18 +17,16 @@ h3{font-size:24px;line-height:1.15;letter-spacing:-.015em;margin:0 0 8px;font-we
 a{color:inherit;text-underline-offset:3px;text-decoration-thickness:2px}a:focus-visible,.job:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
 nav{position:absolute;z-index:2;inset:0 0 auto;display:flex;flex-wrap:wrap;gap:4px 26px;padding:22px max(5vw,20px,calc((100vw - 1200px)/2))}
 nav b{font-size:22px;font-weight:800;letter-spacing:-.02em;margin-right:auto}nav a{text-decoration:none;font-weight:600;padding:4px 0}nav a:hover{text-decoration:underline}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(32px,4vw,64px);padding-top:0;padding-bottom:clamp(40px,5vw,72px);min-height:min(820px,100svh)}
-.hero>div:first-child{align-self:center;padding-top:96px}.lead{font-size:clamp(18px,1.6vw,21px);line-height:1.45;max-width:38ch}
+.hero{padding-top:92px;padding-bottom:clamp(40px,5vw,72px)}.hero h1{margin-bottom:28px;font-size:clamp(44px,7.4vw,100px)}.under{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:20px 48px;margin-top:40px}.under .go,.under p{margin:0}.lead{font-size:clamp(18px,1.6vw,21px);line-height:1.45;max-width:58ch}
 .go{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:center;margin-top:28px;font-weight:600}.btn{background:var(--ink);color:#fff;padding:14px 22px;border-radius:4px;text-decoration:none}.btn:hover{background:var(--red)}
-.till{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.6vw,22px);align-items:start;padding-top:84px;align-content:start}
-.till small{grid-column:1/-1;font-size:14px;line-height:1.4}
+.till{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(14px,2.2vw,32px);align-items:start}
 .rc{background:#fff;padding:22px clamp(12px,1.5vw,20px) 30px;font:13px/1.3 "Spline Sans Mono",ui-monospace,Consolas,monospace;position:relative;
 --z:9px;--m:linear-gradient(#000 0 0) top/100% calc(100% - var(--z) + 1px) no-repeat,conic-gradient(from -45deg at 50% 100%,#000 90deg,#0000 0) bottom/calc(var(--z)*2) var(--z) repeat-x;-webkit-mask:var(--m);mask:var(--m)}
 .nx{background:var(--pale)}.nx .ln{margin-top:14px}.nx .ln i{opacity:.75}.rc>b{white-space:nowrap;display:block;font-size:15px;font-weight:600;padding-bottom:9px;border-bottom:2px dashed var(--ink)}
 .rc p{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 8px;margin:10px 0 5px}
-.ln i{display:block;height:3px;margin-bottom:3px;background:var(--ink);opacity:.82}.ln i:nth-child(3n){width:86%}.ln i:nth-child(5n+2){width:72%}.ln i:nth-child(7n){width:93%}.red i{background:var(--red);opacity:1}
+.ln i{display:block;height:3px;margin-bottom:2px;background:var(--ink);opacity:.82}.ln i:nth-child(3n){width:86%}.ln i:nth-child(5n+2){width:72%}.ln i:nth-child(7n){width:93%}.red i{background:var(--red);opacity:1}
 .rc .tot{border-top:2px dashed var(--ink);margin:12px 0 0;padding-top:9px;font-size:clamp(19px,1.9vw,26px);font-weight:600;align-items:baseline}
-.off{font:800 clamp(42px,5.4vw,80px)/.86 "Schibsted Grotesk",sans-serif;letter-spacing:-.05em;color:var(--red);margin:26px 0 0;max-width:none}.off span{display:block;font-size:.42em;letter-spacing:-.02em;line-height:1.1;color:var(--ink)}
+.off{font:800 clamp(46px,6vw,84px)/.86 "Schibsted Grotesk",sans-serif;letter-spacing:-.05em;color:var(--red);margin:20px 0 0;max-width:none}.off span{display:block;font-size:.38em;letter-spacing:-.02em;line-height:1.1;color:var(--ink)}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px clamp(28px,4vw,60px);margin-top:44px}
 .pic{height:210px;margin-bottom:22px;background:var(--pale);padding:22px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;font:13px/1.35 "Spline Sans Mono",ui-monospace,Consolas,monospace}
 .code i{display:block;height:6px;margin:0 0 6px;background:#f0b3c6}.code i.on{background:var(--red);height:10px}
@@ -44,27 +42,28 @@ nav b{font-size:22px;font-weight:800;letter-spacing:-.02em;margin-right:auto}nav
 .ref{columns:2;column-gap:clamp(32px,5vw,72px);margin-top:36px;font-size:15px;line-height:1.42}.ref h3{font-size:18px;margin:0 0 10px;break-after:avoid}.ref ol{margin:0 0 30px;padding:0;list-style:none}.ref li{break-inside:avoid;margin-bottom:11px;padding-left:32px;position:relative}.ref li::before{content:attr(value);position:absolute;left:0;font-weight:800;color:var(--red)}
 .ask h2{max-width:14ch}.three.g{margin-top:36px}.three.g>div{border-top:3px solid var(--ink);padding-top:16px}
 footer{background:var(--ink);color:#fff;display:flex;flex-wrap:wrap;gap:8px 28px;padding-block:26px;font-size:15px}footer span{margin-right:auto}
-@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}.hero{min-height:0}.hero>div:first-child{padding-top:112px}.till{padding-top:8px}.three{grid-template-columns:minmax(0,1fr)}.less{grid-template-columns:1fr 1fr}.ref{columns:1}}
-@media(max-width:560px){body{font-size:16px}nav a:not(:last-child){display:none}.rc{font-size:11px;padding:16px 10px 24px}.rc>b{font-size:11px;letter-spacing:-.04em}.rc p:not(.tot) span+span{display:none}.rc .tot{font-size:15px}.st{grid-template-columns:1fr;gap:4px}.st u{height:34px}.job{grid-template-columns:104px minmax(0,1fr) 70px;gap:10px}.job b{font-size:17px}.dots{gap:3px}}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}.three{grid-template-columns:minmax(0,1fr)}.less{grid-template-columns:1fr 1fr}.ref{columns:1}}
+@media(min-width:561px) and (max-width:900px){.rc{font-size:11.5px;padding-inline:11px}.rc>b{font-size:13px;letter-spacing:-.03em}.rc .tot{font-size:16px}}
+@media(max-width:560px){body{font-size:16px}nav a:not(:last-child){display:none}.till{grid-template-columns:1fr 1fr;gap:28px 14px}.st{grid-template-columns:1fr;gap:4px}.st u{height:34px}.job{grid-template-columns:104px minmax(0,1fr) 70px;gap:10px}.job b{font-size:17px}.dots{gap:3px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style></head><body>
 <nav aria-label="Main"><b>Harnessify</b><a href="#how">How it works</a><a href="#results">Results</a><a href="#sources">Sources</a><a href="#help">Get involved</a><a href="https://github.com/Kaide-LABS/harnessify">GitHub</a></nav>
-<header class="b pink hero"><div><h1>Same jobs. Smaller bill.</h1>
-<p class="lead">AI coding assistants spend a lot of money reading, remembering and overthinking. Harnessify cuts the waste: <b>37% off</b> with a token budget, <b>20% off</b> with smarter search, and <b>on course for 50%</b> with both.</p>
-<div class="go"><a class="btn" href="https://github.com/Kaide-LABS/harnessify">View it on GitHub</a><a href="#results">See the results</a></div></div>
-<div class="till" role="img" aria-label="Two receipts for the same six coding jobs. The usual way used 41,191 thinking, 58,190 writing and 179,891 memory tokens. With a token budget: 19,926, 44,057 and 110,802, and the cost was 37% lower. A third receipt shows where budget and search together are heading: 50%.">
+<header class="b pink hero"><h1>Same jobs. Smaller bill.</h1>
+<div class="till" role="img" aria-label="Four receipts, each shorter than the last. Usual way: cost 100%. Smarter search: 20% cheaper. Token budget: 37% cheaper. Budget and search together: approximately 50% cheaper.">
 <div class="rc "><b>Usual way</b>
 <p><span>Thinking</span><span>41,191</span></p><div class="ln red"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <p><span>Writing</span><span>58,190</span></p><div class="ln "><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <p><span>Memory</span><span>179,891</span></p><div class="ln "><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <p class="tot"><span>Cost</span><span>100%</span></p></div>
-<div><div class="rc "><b>Budget</b>
+<div><div class="rc"><b>Smarter search</b><p><span>Finding code</span></p><div class="ln red"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p><span>Everything else</span></p><div class="ln "><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="tot"><span>Cost</span><span>80%</span></p></div><p class="off">20%<span>cheaper</span></p></div>
+<div><div class="rc "><b>Token budget</b>
 <p><span>Thinking</span><span>19,926</span></p><div class="ln red"><i></i><i></i><i></i><i></i></div>
 <p><span>Writing</span><span>44,057</span></p><div class="ln "><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <p><span>Memory</span><span>110,802</span></p><div class="ln "><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <p class="tot"><span>Cost</span><span>63%</span></p></div><p class="off">37%<span>cheaper</span></p></div>
-<div><div class="rc nx"><b>Budget + search</b><div class="ln red"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="tot"><span>Cost</span><span>50%</span></p></div><p class="off">50%<span>is next</span></p></div>
-<small>Usual way and budget: the same six coding jobs, one printed line for every 5,000 tokens.</small></div></header>
+<div><div class="rc nx"><b>Budget + search</b><div class="ln red"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p class="tot"><span>Cost</span><span>~50%</span></p></div><p class="off"><span>approximately</span>50%<span>cheaper</span></p></div></div>
+<div class="under"><p class="lead">AI coding assistants spend a lot of money reading, remembering and overthinking. Harnessify is an open-source project that cuts the waste, on course for about half the cost.</p>
+<div class="go"><a class="btn" href="https://github.com/Kaide-LABS/harnessify">View it on GitHub</a><a href="#results">See the results</a></div></div></header>
 
 <section class="b" id="how"><h2>Three ways to waste less</h2><p>Designed to work beside the coding assistant you already use, on an ordinary laptop.</p>
 <div class="three">
@@ -74,7 +73,7 @@ footer{background:var(--ink);color:#fff;display:flex;flex-wrap:wrap;gap:8px 28px
 </div></section>
 
 <section class="b dark"><h2>Where the bill is heading</h2><p>What the same work costs, compared with the usual way.</p>
-<div class="steps"><div class="st" style="--v:100"><span>The usual way</span><div><u></u><em></em></div></div><div class="st" style="--v:80"><span>Smarter search</span><div><u></u><em>20% off</em></div></div><div class="st" style="--v:63"><span>Token budget</span><div><u></u><em>37% off</em></div></div><div class="st" style="--v:50"><span>Both together, next</span><div><u></u><em>50% off</em></div></div><div class="st" style="--v:25"><span>Our goal</span><div><u></u><em>75% off</em></div></div></div></section>
+<div class="steps"><div class="st" style="--v:100"><span>The usual way</span><div><u></u><em></em></div></div><div class="st" style="--v:80"><span>Smarter search</span><div><u></u><em>20% off</em></div></div><div class="st" style="--v:63"><span>Token budget</span><div><u></u><em>37% off</em></div></div><div class="st" style="--v:50"><span>Both together</span><div><u></u><em>about 50% off</em></div></div><div class="st" style="--v:25"><span>Our goal</span><div><u></u><em>75% off</em></div></div></div></section>
 
 <section class="b" id="results"><h2>Cheaper in all six jobs</h2><p>The same coding jobs, done with and without each change, then judged by hidden checks the AI could not see.</p>
 <div class="two"><div><h3>What each job cost with a token budget</h3><p class="note">The full bar is the usual cost. Black is what was left to pay, with Claude Sonnet 5.6.</p>
