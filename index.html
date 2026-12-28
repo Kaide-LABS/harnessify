@@ -1,128 +1,99 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Harnessify: cheaper AI coding assistants</title>
 <meta name="description" content="Open-source tools that cut what AI coding assistants cost to run. Early tests: 37% cheaper with a token budget, 20% cheaper with smarter search.">
-<meta property="og:title" content="Harnessify: cheaper AI coding assistants">
-<meta property="og:description" content="Early tests: 37% cheaper with a token budget, 20% cheaper with smarter search.">
+<meta property="og:title" content="Harnessify: cheaper AI coding assistants"><meta property="og:description" content="Early tests: 37% cheaper with a token budget, 20% cheaper with smarter search.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&family=Spline+Sans+Mono:wght@400;600&display=swap">
 <style>
-:root{--bg:#e6edf0;--ink:#10262f;--soft:#48606b;--line:#b9c9d0;--paper:#fff;--pen:#c2410c;--link:#0b5575;--bar:#c2410c}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1d24;--ink:#e8f0f3;--soft:#a3b8c1;--line:#2f454f;--paper:#f7fafb;--pen:#fb923c;--link:#8fd0ee;--bar:#d9632a}}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
-a{color:var(--link);text-underline-offset:3px}
-a:focus-visible{outline:3px solid var(--pen);outline-offset:3px}
-.w{max-width:1080px;margin:0 auto;padding:0 24px}
-nav{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;padding:20px 0}
-nav b{font-size:20px;margin-right:auto}
-nav a{color:var(--ink);text-decoration:none}nav a:hover{text-decoration:underline}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:56px;align-items:center;padding:48px 0 72px}
-h1{font-size:clamp(36px,5vw,58px);line-height:1.05;letter-spacing:-.025em;margin:0 0 20px;text-wrap:balance}
-h2{font-size:clamp(26px,3vw,34px);line-height:1.15;letter-spacing:-.015em;margin:0 0 16px;text-wrap:balance}
-h3{font-size:19px;margin:0 0 4px}
-p{margin:0 0 16px;max-width:64ch}
-.lead{font-size:20px;color:var(--soft)}
-.go{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-top:28px}
-.btn{background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:600}
-.btn:hover{background:var(--link)}
-.figs{display:grid;gap:36px}
-.fig{display:grid;grid-template-columns:auto 1fr;gap:4px 24px;align-items:end;border-bottom:1px solid var(--line);padding-bottom:32px}
-.fig:last-child{border:0;padding:0}
-.fig b{font-size:clamp(84px,12vw,148px);line-height:.8;letter-spacing:-.055em;font-weight:700}
-.fig b i{font-style:normal;font-size:.5em;letter-spacing:0;margin-left:.04em;color:var(--pen)}
-.fig span{font-size:19px;line-height:1.35;padding-bottom:2px}.fig span strong{display:block;font-size:22px}
-.goal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 56px}
-.goal p{font-size:20px;line-height:1.4;margin:0}.goal strong{display:block;font-size:clamp(44px,6vw,68px);line-height:1.05;letter-spacing:-.035em}
-.chart{margin:0 0 48px}.chart figcaption,.sub{font-size:19px;font-weight:600;margin:0 0 4px}.note{font-size:15px;color:var(--soft);margin:0 0 20px}
-.bar{display:grid;grid-template-columns:minmax(110px,170px) 1fr;gap:16px;align-items:center;padding:7px 0;position:relative;outline-offset:2px}
-.bar:focus-visible{outline:3px solid var(--pen)}
-.trk{display:flex;align-items:center;gap:10px}.trk u{display:block;height:20px;background:var(--bar);border-radius:0 4px 4px 0;width:calc(var(--v)*1.9%)}
-.trk em{font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}
-.tip{display:none;position:absolute;left:186px;bottom:100%;z-index:2;background:var(--ink);color:var(--bg);font-size:14px;line-height:1.4;padding:7px 11px;border-radius:5px;white-space:nowrap}
-.bar:hover .tip,.bar:focus .tip{display:block}.bar:hover u{filter:brightness(1.12)}
-td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
-section{border-top:1px solid var(--line);padding:64px 0}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px 56px}
-.rows>div{padding:0 0 22px;margin:0 0 22px;border-bottom:1px solid var(--line)}
-.rows>div:last-child{border:0;margin:0;padding:0}.rows p{margin:0;color:var(--soft)}
-.tag{font-size:14px;font-weight:400;color:var(--pen);margin-left:8px;white-space:nowrap}
-.tw{overflow-x:auto}
-table{border-collapse:collapse;width:100%;min-width:480px;font-size:16px;margin:0 0 20px}
-th,td{text-align:left;padding:12px 16px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:14px;color:var(--soft);font-weight:600}td strong{font-size:20px;white-space:nowrap}
-footer{border-top:1px solid var(--line);padding:28px 0 48px;color:var(--soft);font-size:15px}
-@media(max-width:860px){.hero,.two{grid-template-columns:minmax(0,1fr)}.hero{gap:40px;padding:24px 0 56px}section{padding:48px 0}}
-@media(max-width:520px){table{min-width:0;font-size:15px}th,td{padding-right:10px}td strong{font-size:16px}.bar{grid-template-columns:104px 1fr;gap:10px}.trk u{width:calc(var(--v)*1.6%)}.tip{left:0;white-space:normal}.goal{grid-template-columns:1fr}}
+:root{color-scheme:light;--pink:#ff9dbd;--ink:#1d0b13;--red:#c5002f;--pale:#ffe3ec;--w:#fff}
+*{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--w);color:var(--ink);font:17px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.b{padding:clamp(56px,7vw,104px) max(5vw,20px,calc((100vw - 1200px)/2))}
+.pink{background:var(--pink)}.pale{background:var(--pale)}.dark{background:var(--red);color:#fff}
+h1{font-size:clamp(44px,6.4vw,88px);line-height:.98;letter-spacing:-.04em;font-weight:800;margin:0 0 22px;text-wrap:balance}
+h2{font-size:clamp(32px,4.2vw,54px);line-height:1.02;letter-spacing:-.03em;font-weight:800;margin:0 0 16px;max-width:18ch;text-wrap:balance}
+h3{font-size:24px;line-height:1.15;letter-spacing:-.015em;margin:0 0 8px;font-weight:800}p{margin:0 0 14px;max-width:60ch}
+a{color:inherit;text-underline-offset:3px;text-decoration-thickness:2px}a:focus-visible,.job:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
+nav{position:absolute;z-index:2;inset:0 0 auto;display:flex;flex-wrap:wrap;gap:4px 26px;padding:22px max(5vw,20px,calc((100vw - 1200px)/2))}
+nav b{font-size:22px;font-weight:800;letter-spacing:-.02em;margin-right:auto}nav a{text-decoration:none;font-weight:600;padding:4px 0}nav a:hover{text-decoration:underline}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(32px,5vw,80px);padding-top:0;padding-bottom:clamp(40px,5vw,72px);min-height:min(820px,100svh)}
+.hero>div:first-child{align-self:center;padding-top:96px}.lead{font-size:clamp(18px,1.6vw,21px);line-height:1.45;max-width:38ch}
+.go{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:center;margin-top:28px;font-weight:600}.btn{background:var(--ink);color:#fff;padding:14px 22px;border-radius:4px;text-decoration:none}.btn:hover{background:var(--red)}
+.till{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,2vw,28px);align-items:start;padding-top:84px;align-content:start}
+.till small{grid-column:1/-1;font-size:14px;line-height:1.4}
+.rc{background:#fff;padding:22px clamp(12px,1.5vw,20px) 30px;font:13px/1.3 "Spline Sans Mono",ui-monospace,Consolas,monospace;position:relative;
+--z:9px;--m:linear-gradient(#000 0 0) top/100% calc(100% - var(--z) + 1px) no-repeat,conic-gradient(from -45deg at 50% 100%,#000 90deg,#0000 0) bottom/calc(var(--z)*2) var(--z) repeat-x;-webkit-mask:var(--m);mask:var(--m)}
+.rc>b{display:block;font-size:15px;font-weight:600;padding-bottom:9px;border-bottom:2px dashed var(--ink)}
+.rc p{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 8px;margin:10px 0 5px}
+.ln i{display:block;height:3px;margin-bottom:3px;background:var(--ink);opacity:.82}.ln i:nth-child(3n){width:86%}.ln i:nth-child(5n+2){width:72%}.ln i:nth-child(7n){width:93%}.red i{background:var(--red);opacity:1}
+.rc .tot{border-top:2px dashed var(--ink);margin:12px 0 0;padding-top:9px;font-size:clamp(19px,1.9vw,26px);font-weight:600;align-items:baseline}
+.off{font:800 clamp(46px,5.6vw,84px)/.86 "Schibsted Grotesk",sans-serif;letter-spacing:-.05em;color:var(--red);margin:26px 0 0;max-width:none}.off span{display:block;font-size:.42em;letter-spacing:-.02em;line-height:1.1;color:var(--ink)}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px clamp(28px,4vw,60px);margin-top:44px}
+.pic{height:210px;margin-bottom:22px;background:var(--pale);padding:22px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;font:13px/1.35 "Spline Sans Mono",ui-monospace,Consolas,monospace}
+.code i{display:block;height:6px;margin:0 0 6px;background:#f0b3c6}.code i.on{background:var(--red);height:10px}
+.bud{height:52px;background:#fff;position:relative}.bud i{position:absolute;inset:0 37% 0 0;background:var(--ink)}.bud u{position:absolute;left:63%;top:-14px;bottom:-14px;width:5px;background:var(--red)}.bl{display:flex;justify-content:space-between;margin-top:22px}
+.key{background:#fff;padding:9px 12px;margin-bottom:8px;white-space:nowrap}.key b{color:var(--red);margin-right:10px}.key.o{white-space:normal;background:var(--ink);color:#fff;margin:0}.key.o b{color:var(--pink)}
+.steps{display:grid;gap:12px;margin-top:40px}.st{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);gap:18px;align-items:center;font-weight:600}
+.st div{display:flex;align-items:center;gap:14px}.st u{display:block;height:46px;background:#fff;width:calc(var(--v)*.78%);flex:none}.st:nth-child(n+4) u{background:repeating-linear-gradient(115deg,#fff 0 5px,#ffffff55 5px 10px)}.st em{font-style:normal;font-size:20px;font-weight:800;white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:56px clamp(40px,6vw,96px);margin-top:44px}
+.job{display:grid;grid-template-columns:120px minmax(0,1fr) 84px;gap:14px;align-items:center;padding:8px 0;position:relative}.trk{height:26px;background:var(--pale)}.trk u{display:block;height:100%;width:calc(var(--v)*1%);background:var(--ink)}.job b{color:var(--red);font-size:19px;font-weight:800;white-space:nowrap}
+.tip{display:none;position:absolute;left:134px;bottom:calc(100% - 4px);background:var(--red);color:#fff;font-size:14px;padding:5px 10px;z-index:2}.job:hover .tip,.job:focus .tip{display:block}
+.note{font-size:15px}.dots{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:5px;margin:18px 0}.dots i{aspect-ratio:1;border-radius:50%;background:var(--ink)}.dots i.x{background:none;border:2px solid var(--red)}
+.less{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;margin-top:64px;padding-top:30px;border-top:3px solid var(--ink)}.less p{margin:0;font-size:16px;line-height:1.4}.less strong{display:block;font-size:clamp(44px,5.4vw,72px);line-height:1;letter-spacing:-.045em;font-weight:800;color:var(--red)}.less span{display:block;font-size:14px;margin-top:6px;font-variant-numeric:tabular-nums}
+.ref{columns:2;column-gap:clamp(32px,5vw,72px);margin-top:36px;font-size:15px;line-height:1.42}.ref h3{font-size:18px;margin:0 0 10px;break-after:avoid}.ref ol{margin:0 0 30px;padding:0;list-style:none}.ref li{break-inside:avoid;margin-bottom:11px;padding-left:32px;position:relative}.ref li::before{content:attr(value);position:absolute;left:0;font-weight:800;color:var(--red)}
+.ask h2{max-width:14ch}.three.g{margin-top:36px}.three.g>div{border-top:3px solid var(--ink);padding-top:16px}
+footer{background:var(--ink);color:#fff;display:flex;flex-wrap:wrap;gap:8px 28px;padding-block:26px;font-size:15px}footer span{margin-right:auto}
+@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}.hero{min-height:0}.hero>div:first-child{padding-top:112px}.till{padding-top:8px}.three{grid-template-columns:minmax(0,1fr)}.less{grid-template-columns:1fr 1fr}.ref{columns:1}}
+@media(max-width:560px){body{font-size:16px}nav a:not(:last-child){display:none}.rc{font-size:12px}.st{grid-template-columns:1fr;gap:4px}.st u{height:34px}.job{grid-template-columns:104px minmax(0,1fr) 70px;gap:10px}.job b{font-size:17px}.dots{gap:3px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-</style>
-</head>
-<body>
-<div class="w">
-<nav aria-label="Main"><b>Harnessify</b><a href="#how">How it works</a><a href="#results">Results</a><a href="#help">Get involved</a><a href="https://github.com/Kaide-LABS/harnessify">GitHub</a></nav>
-<header class="hero">
-<div>
-<h1>AI coding that costs a lot less</h1>
-<p class="lead">AI coding assistants burn most of their budget reading, remembering and overthinking. Harnessify is an open-source project that cuts the waste and keeps the quality.</p>
-<div class="go"><a class="btn" href="https://github.com/Kaide-LABS/harnessify">View it on GitHub</a><a href="#results">See the results</a></div>
-</div>
-<div class="figs">
-<div class="fig"><b>37<i>%</i></b><span><strong>cheaper</strong> with a token budget for each job</span></div>
-<div class="fig"><b>20<i>%</i></b><span><strong>cheaper</strong> with smarter search</span></div>
-</div>
-</header>
+</style></head><body>
+<nav aria-label="Main"><b>Harnessify</b><a href="#how">How it works</a><a href="#results">Results</a><a href="#sources">Sources</a><a href="#help">Get involved</a><a href="https://github.com/Kaide-LABS/harnessify">GitHub</a></nav>
+<header class="b pink hero"><div><h1>Same jobs. Smaller bill.</h1>
+<p class="lead">AI coding assistants spend a lot of money reading, remembering and overthinking. Harnessify is an open-source project that cuts the waste.</p>
+<div class="go"><a class="btn" href="https://github.com/Kaide-LABS/harnessify">View it on GitHub</a><a href="#results">See the results</a></div></div>
+<div class="till" role="img" aria-label="Two receipts for the same six coding jobs. The usual way used 41,191 thinking, 58,190 writing and 179,891 memory tokens. With a token budget: 19,926, 44,057 and 110,802, and the cost was 37% lower.">
+<div class="rc "><b>The usual way</b>
+<p><span>Thinking</span><span>41,191</span></p><div class="ln red"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<p><span>Writing</span><span>58,190</span></p><div class="ln "><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<p><span>Memory</span><span>179,891</span></p><div class="ln "><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<p class="tot"><span>Cost</span><span>100%</span></p></div>
+<div><div class="rc "><b>With a budget</b>
+<p><span>Thinking</span><span>19,926</span></p><div class="ln red"><i></i><i></i><i></i><i></i></div>
+<p><span>Writing</span><span>44,057</span></p><div class="ln "><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<p><span>Memory</span><span>110,802</span></p><div class="ln "><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<p class="tot"><span>Cost</span><span>63%</span></p></div><p class="off">37%<span>cheaper</span></p></div>
+<small>The same six coding jobs. Each printed line is about 5,000 tokens, the units AI use is billed in.</small></div></header>
 
-<section id="how"><div class="two">
-<div><h2>Three ideas, one smaller bill</h2><p>Designed to work beside the coding assistant you already use, on an ordinary laptop.</p></div>
-<div class="rows">
-<div><h3>Smarter search</h3><p>Your project is indexed without using AI. A low-cost model picks the right places, and the main model gets only the exact lines.</p></div>
-<div><h3>Token budget</h3><p>Each job gets a firm token limit and a running countdown, so the main model thinks and writes only as much as the job needs.</p></div>
-<div><h3>Memory by key</h3><p>Long tasks fill an AI's memory with things it has already read. The idea: keep a short key and one line about each item, and bring the full text back the moment the task needs it.</p></div>
-</div></div></section>
-
-<section><div class="goal">
-<p><strong>About 50%</strong>projected saving with search and budget together</p>
-<p><strong>75%</strong>is what we are building towards</p>
+<section class="b" id="how"><h2>Three ways to waste less</h2><p>Designed to work beside the coding assistant you already use, on an ordinary laptop.</p>
+<div class="three">
+<div><div class="pic code" aria-hidden="true"><i class="" style="width:92%"></i><i class="" style="width:70%"></i><i class="" style="width:84%"></i><i class="" style="width:60%"></i><i class="" style="width:96%"></i><i class="on" style="width:78%"></i><i class="on" style="width:88%"></i><i class="on" style="width:52%"></i><i class="" style="width:90%"></i><i class="" style="width:74%"></i><i class="" style="width:66%"></i><i class="" style="width:86%"></i></div><h3>Smarter search</h3><p>Your project is indexed without using AI. A low-cost model picks the right places, and the main model gets only the exact lines.</p></div>
+<div><div class="pic" aria-hidden="true"><div class="bud"><i></i><u></u></div><div class="bl"><span>tokens used</span><span>stop here</span></div></div><h3>Token budget</h3><p>Each job gets a firm token limit and a running countdown, so the main model thinks and writes only as much as the job needs.</p></div>
+<div><div class="pic" aria-hidden="true"><div class="key"><b>K11</b>sign-up form</div><div class="key o"><b>K12</b>login check, handles expired sessions</div><div class="key" style="margin:8px 0 0"><b>K13</b>password reset</div></div><h3>Memory by key</h3><p>Long tasks fill an AI's memory with things it has already read. The idea: keep a short key and one line about each item, and bring the full text back the moment it is needed.</p></div>
 </div></section>
 
-<section id="results"><div class="two">
-<div><h2>Results from our early tests</h2><p>The same coding jobs, done with and without each change, then judged by hidden checks the AI could not see.</p>
-<p><a href="https://github.com/Kaide-LABS/harnessify/blob/main/docs/results/EARLY_SAVINGS.md">Read the full results on GitHub</a></p></div>
-<div>
-<figure class="chart"><figcaption>Token budget: cheaper in all six jobs</figcaption>
-<p class="note">How much less each job cost, with Claude Sonnet 5.6</p>
-<div class="bar" tabindex="0" style="--v:41" aria-label="Spreadsheet: 41% cheaper, from $0.32 to $0.19"><span>Spreadsheet</span><span class="trk"><u></u><em>41%</em></span><span class="tip" aria-hidden="true">$0.32 down to $0.19</span></div>
-<div class="bar" tabindex="0" style="--v:40" aria-label="Scheduler: 40% cheaper, from $0.30 to $0.18"><span>Scheduler</span><span class="trk"><u></u><em>40%</em></span><span class="tip" aria-hidden="true">$0.30 down to $0.18</span></div>
-<div class="bar" tabindex="0" style="--v:37" aria-label="Trip expenses: 37% cheaper, from $0.19 to $0.12"><span>Trip expenses</span><span class="trk"><u></u><em>37%</em></span><span class="tip" aria-hidden="true">$0.19 down to $0.12</span></div>
-<div class="bar" tabindex="0" style="--v:34" aria-label="Database tool: 34% cheaper, from $0.32 to $0.21"><span>Database tool</span><span class="trk"><u></u><em>34%</em></span><span class="tip" aria-hidden="true">$0.32 down to $0.21</span></div>
-<div class="bar" tabindex="0" style="--v:33" aria-label="Autocomplete: 33% cheaper, from $0.54 to $0.36"><span>Autocomplete</span><span class="trk"><u></u><em>33%</em></span><span class="tip" aria-hidden="true">$0.54 down to $0.36</span></div>
-<div class="bar" tabindex="0" style="--v:33" aria-label="Room booking: 33% cheaper, from $0.15 to $0.10"><span>Room booking</span><span class="trk"><u></u><em>33%</em></span><span class="tip" aria-hidden="true">$0.15 down to $0.10</span></div>
-</figure>
-<p class="sub">Where the savings come from</p>
-<div class="tw"><table>
-<thead><tr><th scope="col">What we measured</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Change</th></tr></thead>
-<tbody>
-<tr><td>Main model's own searching and reading, with search</td><td class="n">25.3¢</td><td class="n">7.6¢</td><td><strong>70% less</strong></td></tr>
-<tr><td>Tokens spent thinking, with a budget</td><td class="n">41,191</td><td class="n">19,926</td><td><strong>52% less</strong></td></tr>
-<tr><td>Tokens newly stored in memory, with a budget</td><td class="n">179,891</td><td class="n">110,802</td><td><strong>38% less</strong></td></tr>
-<tr><td>All output tokens, with a budget</td><td class="n">99,381</td><td class="n">63,983</td><td><strong>36% less</strong></td></tr>
-</tbody></table></div>
-<p class="sub">Quality held up</p>
-<p>With smarter search, every job was done right. With a token budget, 117 of 120 hidden checks passed, the same number as without it.</p>
-</div>
-</div></section>
+<section class="b dark"><h2>Where the bill is heading</h2><p>What the same work costs, compared with the usual way.</p>
+<div class="steps"><div class="st" style="--v:100"><span>The usual way</span><div><u></u><em></em></div></div><div class="st" style="--v:80"><span>Smarter search</span><div><u></u><em>20% off</em></div></div><div class="st" style="--v:63"><span>Token budget</span><div><u></u><em>37% off</em></div></div><div class="st" style="--v:50"><span>Both together, projected</span><div><u></u><em>about 50% off</em></div></div><div class="st" style="--v:25"><span>Our goal</span><div><u></u><em>75% off</em></div></div></div></section>
 
-<section id="help"><div class="two">
-<div><h2>Get involved</h2><p>Harnessify is open source under Apache 2.0, and we want people to build it with us.</p></div>
-<div class="rows">
-<div><h3>Researchers and faculty</h3><p>Partner with us on the study. We are looking for an experienced researcher to advise, co-author and support our applications for academic AI and cloud access.</p></div>
-<div><h3>Developers</h3><p><a href="https://github.com/Kaide-LABS/harnessify/blob/main/docs/INSTALL.md">Install the search</a>, try it on your own project, or contribute code and test jobs.</p></div>
-<div><h3>Universities</h3><p>Host the research, or get students involved in building and testing.</p></div>
-<div><p><a href="https://github.com/Kaide-LABS/harnessify/issues">Open an issue on GitHub</a> to start a conversation.</p></div>
-</div></div></section>
-<footer>Harnessify by Kaide LABS</footer>
-</div>
-</body>
-</html>
+<section class="b" id="results"><h2>Cheaper in all six jobs</h2><p>Results from our early tests: the same coding jobs, done with and without each change, then judged by hidden checks the AI could not see.</p>
+<div class="two"><div><h3>What each job cost with a token budget</h3><p class="note">The full bar is the usual cost. Black is what was left to pay, with Claude Sonnet 5.6.</p>
+<div class="job" tabindex="0" style="--v:59" aria-label="Spreadsheet: 41% cheaper, from $0.32 to $0.19"><span>Spreadsheet</span><div class="trk"><u></u></div><b>41% off</b><span class="tip" aria-hidden="true">$0.32 down to $0.19</span></div>
+<div class="job" tabindex="0" style="--v:60" aria-label="Scheduler: 40% cheaper, from $0.30 to $0.18"><span>Scheduler</span><div class="trk"><u></u></div><b>40% off</b><span class="tip" aria-hidden="true">$0.30 down to $0.18</span></div>
+<div class="job" tabindex="0" style="--v:63" aria-label="Trip expenses: 37% cheaper, from $0.19 to $0.12"><span>Trip expenses</span><div class="trk"><u></u></div><b>37% off</b><span class="tip" aria-hidden="true">$0.19 down to $0.12</span></div>
+<div class="job" tabindex="0" style="--v:66" aria-label="Database tool: 34% cheaper, from $0.32 to $0.21"><span>Database tool</span><div class="trk"><u></u></div><b>34% off</b><span class="tip" aria-hidden="true">$0.32 down to $0.21</span></div>
+<div class="job" tabindex="0" style="--v:67" aria-label="Autocomplete: 33% cheaper, from $0.54 to $0.36"><span>Autocomplete</span><div class="trk"><u></u></div><b>33% off</b><span class="tip" aria-hidden="true">$0.54 down to $0.36</span></div>
+<div class="job" tabindex="0" style="--v:67" aria-label="Room booking: 33% cheaper, from $0.15 to $0.10"><span>Room booking</span><div class="trk"><u></u></div><b>33% off</b><span class="tip" aria-hidden="true">$0.15 down to $0.10</span></div></div>
+<div><h3>117 of 120 quality checks passed</h3><p class="note">The same score as without the budget. With smarter search, every job was done right.</p><div class="dots" role="img" aria-label="117 of 120 checks passed"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="x"></i><i class="x"></i><i class="x"></i></div></div></div>
+<div class="less"><p><strong>70%</strong>less searching and reading by the main model, with search<span>25.3¢ to 7.6¢ a job</span></p><p><strong>52%</strong>less thinking, with a budget<span>41,191 to 19,926 tokens</span></p><p><strong>38%</strong>less stored in memory, with a budget<span>179,891 to 110,802 tokens</span></p><p><strong>36%</strong>less output in total, with a budget<span>99,381 to 63,983 tokens</span></p></div>
+<p style="margin-top:36px"><a href="https://github.com/Kaide-LABS/harnessify/blob/main/docs/results/EARLY_SAVINGS.md"><b>Read the full results on GitHub</b></a></p></section>
+
+<section class="b pale" id="sources"><h2>Built on other people's research</h2><p>The papers and tools we drew on while designing and testing the pilot.</p>
+<div class="ref"><h3>Cheaper models doing part of the work</h3><ol><li value="1"><a href="https://arxiv.org/abs/2611.33098">Delegent: A Multi-Agent Harness That Reduces Cost without Sacrificing Performance</a><br>L. Gu and J. Lin, 2026</li><li value="2"><a href="https://arxiv.org/abs/2612.02273">Does Training-Free Delegation Improve Cost Efficiency in Multi-Agent Software Engineering Systems? An Empirical Study</a><br>M. Saad, M. M. Rahman and T. Sharma, 2026</li><li value="3"><a href="https://arxiv.org/abs/2610.37700">The Coordination Tax and the Heterogeneity Dividend: Break-Even Conditions for Multi-Agent LLM Pipelines</a><br>A. Zettl and D. Gosmar, 2026</li></ol><h3>Finding the right code</h3><ol><li value="4"><a href="https://arxiv.org/abs/2603.17829">CodeScout: An Effective Recipe for Reinforcement Learning of Code Search Agents</a><br>L. Sutawika et al., 2026</li><li value="5"><a href="https://arxiv.org/abs/2606.14066">FastContext: Training Efficient Repository Explorer for Coding Agents</a><br>S. Zhang et al., 2026</li><li value="6"><a href="https://arxiv.org/abs/2610.05099">Small Agents with Semantic Search: Efficient Multilingual Code Localization</a><br>M. Lasbordes et al., 2026</li><li value="7"><a href="https://arxiv.org/abs/2609.08355">RepoNav: From Snippet Retrieval to File-Centered Repository Navigation for Code Agents</a><br>H. Chai et al., 2026</li><li value="8"><a href="https://arxiv.org/abs/2610.33958">How Much Do Structural Tools Help Small Coding Agents? A Placebo-Controlled Scale Study of Code Localization</a><br>S. Bellam, 2026</li></ol><h3>Token budgets and where the money goes</h3><ol><li value="9"><a href="https://arxiv.org/abs/2604.22750">How Do AI Agents Spend Your Money? Analyzing and Predicting Token Consumption in Agentic Coding Tasks</a><br>L. Bai et al., 2026</li><li value="10"><a href="https://arxiv.org/abs/2611.21614">Does Your Agent Need to Know Its Budget? A Placebo-Controlled Experiment on LLM Coding Agents</a><br>I. Nabi et al., 2026</li><li value="11"><a href="https://arxiv.org/abs/2607.12161">Token Reduction Is Not Cost Reduction</a><br>S. Weinberger and A. Hozez, 2026</li><li value="12"><a href="https://arxiv.org/abs/2612.05657">HarnessTax: How Much Does the Harness Matter for Coding Agents?</a><br>M. Z. Pan et al., 2026</li><li value="13"><a href="https://arxiv.org/abs/2612.04613">Don't Over-Engineer It: AI Coding Agents Write Too Much Code, and a Short Prompt Reduces It</a><br>J. Desai, F. Wu and S. H. Sengamedu, 2026</li></ol><h3>Memory in long tasks</h3><ol><li value="14"><a href="https://arxiv.org/abs/2611.22238">Context Has a Price: Adding and Removing Context for LLM Coding Agents under Prefix Caching</a><br>Z. Yang et al., 2026</li><li value="15"><a href="https://arxiv.org/abs/2606.11213">Beyond Compaction: Structured Context Eviction for Long-Horizon Agents</a><br>A. Semenov and S. Dorofeev, 2026</li><li value="16"><a href="https://arxiv.org/abs/2609.26779">CliffCompaction: Cost-Efficient Compaction for Long-Horizon Coding Agents</a><br>T. Nguyen et al., 2026</li><li value="17"><a href="https://arxiv.org/abs/2508.21433">The Complexity Trap: Simple Observation Masking Is as Efficient as LLM Summarization for Agent Context Management</a><br>T. Lindenbauer et al., 2025</li></ol><h3>Tools and documentation</h3><ol><li value="18"><a href="https://www.sqlite.org/fts5.html">SQLite FTS5, the full-text index behind the search</a><br>SQLite</li><li value="19"><a href="https://platform.claude.com/docs/en/about-claude/pricing">Claude pricing, used to work out every cost</a><br>Anthropic</li><li value="20"><a href="https://code.claude.com/docs/en/hooks">Claude Code hooks, used to connect to the assistant</a><br>Anthropic</li><li value="21"><a href="https://github.com/castorini/delegent">Delegent source code</a><br>castorini</li><li value="22"><a href="https://github.com/DietrichGebert/ponytail">Ponytail, a rule set for writing less code</a><br>D. Gebert</li></ol></div></section>
+
+<section class="b pink ask" id="help"><h2>Help us shrink it further</h2><p>Harnessify is open source under Apache 2.0, and we want people to build it with us.</p>
+<div class="three g"><div><h3>Researchers and faculty</h3><p>Partner with us on the study. We are looking for an experienced researcher to advise, co-author and support our applications for academic AI and cloud access.</p></div>
+<div><h3>Universities</h3><p>Host the research, share servers, GPUs or cloud access, or get students involved in building and testing.</p></div>
+<div><h3>Developers</h3><p><a href="https://github.com/Kaide-LABS/harnessify/blob/main/docs/INSTALL.md">Install the search</a>, try it on your own project, or contribute code and test jobs.</p></div></div>
+<div class="go"><a class="btn" href="https://github.com/Kaide-LABS/harnessify/issues">Start a conversation on GitHub</a></div></section>
+<footer class="b" style="padding-block:26px"><span>Harnessify by Kaide LABS</span><a href="https://github.com/Kaide-LABS/harnessify">GitHub</a><a href="https://github.com/Kaide-LABS/harnessify/blob/main/LICENSE">Apache 2.0 licence</a></footer>
+</body></html>
